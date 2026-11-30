@@ -153,3 +153,33 @@ func TestScanRawInfoField_RespectsContextCancel(t *testing.T) {
 		t.Error("scanRawInfoField with live ctx visited 0 times, want >0")
 	}
 }
+
+// TestScanRawInfoFieldNeedsAnotherInfoKey checks that a hit counts as an Info
+// value only next to an Info key other than its own: an outline item's /Title
+// and an annotation's /CreationDate are no document metadata, while a
+// superseded Info dictionary still is.
+func TestScanRawInfoFieldNeedsAnotherInfoKey(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		raw  string
+		key  string
+		want []string
+	}{
+		"outline item":           {raw: "9 0 obj\n<< /Title (A1) /Parent 8 0 R /Dest (A1) >>\nendobj\n", key: "Title"},
+		"annotation":             {raw: "5 0 obj\n<< /Type /Annot /Subtype /Text /CreationDate (D:20250224172738) /Rect [0 0 1 1] >>\nendobj\n", key: "CreationDate"},
+		"longer name":            {raw: "<< /Title (A1) /ProducerName (x) >>", key: "Title"},
+		"superseded Info":        {raw: "3 0 obj\n<< /Title (Old) /Producer (tool) >>\nendobj\n", key: "Title", want: []string{"Old"}},
+		"superseded Info, dated": {raw: "3 0 obj\n<< /CreationDate (D:2020) /Author (me) >>\nendobj\n", key: "CreationDate", want: []string{"D:2020"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []string
+			scanRawInfoField(context.Background(), []byte(tc.raw), tc.key, func(v string) { got = append(got, v) })
+			if strings.Join(got, "|") != strings.Join(tc.want, "|") {
+				t.Errorf("visited %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

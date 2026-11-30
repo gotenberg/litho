@@ -38,6 +38,7 @@ func richReaderPDF(t *testing.T) []byte {
 		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (filled) /V (value) /Rect [0 0 10 10] >>",
 		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (blank) /Rect [0 0 10 10] >>",
 		"<< /Type /Annot /Subtype /Link /Rect [10 10 50 50] /Dest [4 0 R /Fit] >>",
+		"<< /Title (rich) /Author (litho) >>",
 	}
 
 	var buf bytes.Buffer
@@ -52,7 +53,7 @@ func richReaderPDF(t *testing.T) []byte {
 	for i := 1; i <= len(objs); i++ {
 		fmt.Fprintf(&buf, "%010d 00000 n\r\n", offs[i])
 	}
-	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, len(objs), xref)
 	return buf.Bytes()
 }
 

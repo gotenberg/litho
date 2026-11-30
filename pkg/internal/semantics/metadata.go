@@ -459,12 +459,7 @@ func scanRawInfoField(ctx context.Context, raw []byte, key string, visit func(st
 		// miss legitimate values on minimalist producers.
 		contextStart := max(0, absIdx-500)
 		context := raw[contextStart:min(len(raw), absIdx+500)]
-		hasSibling := bytes.Contains(context, []byte("/Producer")) ||
-			bytes.Contains(context, []byte("/Author")) ||
-			bytes.Contains(context, []byte("/Creator")) ||
-			bytes.Contains(context, []byte("/Title")) ||
-			bytes.Contains(context, []byte("/CreationDate"))
-		if !hasSibling {
+		if !hasInfoSibling(context, key) {
 			continue
 		}
 		// Extract the string value.
@@ -495,6 +490,36 @@ func scanRawInfoField(ctx context.Context, raw []byte, key string, visit func(st
 			visit(document.DecodePdfString(ast.PdfString(decoded)))
 		}
 	}
+}
+
+// infoSiblingKeys are the Info keys whose presence near a hit marks the hit
+// as an Info dictionary's.
+var infoSiblingKeys = []string{"Producer", "Author", "Creator", "Title", "CreationDate"}
+
+// hasInfoSibling reports whether context holds an Info key other than key
+// itself. The searched key always sits in its own context, so counting it
+// admitted every outline item's /Title and every annotation's /CreationDate
+// (ISO 32000-1, Tables 153 and 170) as a value of a document with no such
+// /Info entry.
+func hasInfoSibling(context []byte, key string) bool {
+	for _, sibling := range infoSiblingKeys {
+		if sibling == key {
+			continue
+		}
+		pattern := []byte("/" + sibling)
+		for rest := context; ; {
+			idx := bytes.Index(rest, pattern)
+			if idx == -1 {
+				break
+			}
+			end := idx + len(pattern)
+			if end >= len(rest) || !isNameContinuation(rest[end]) {
+				return true
+			}
+			rest = rest[end:]
+		}
+	}
+	return false
 }
 
 // isNameContinuation reports whether a byte is a valid continuation of
