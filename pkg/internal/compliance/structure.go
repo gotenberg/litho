@@ -900,7 +900,6 @@ func walkChildren(ctx context.Context, state *walkState, kObj ast.PdfObject, dep
 		return
 	}
 
-	hCount := 0 // Count of H (generic heading) children for §7.4.4 t1.
 	for _, item := range arr {
 		if ctx.Err() != nil {
 			return
@@ -918,20 +917,6 @@ func walkChildren(ctx context.Context, state *walkState, kObj ast.PdfObject, dep
 		// Only process structure elements (skip marked content refs, object refs):
 		// [isStructElemDict] keeps an element whose /S is missing.
 		if isStructElemDict(ctx, state.doc, dict) {
-			// §7.4.4 t1 (at most one H child per node) is PDF/UA-1 only.
-			// PDF/UA-2 has no analogue: ISO 14289-2 §8.2.5.12 forbids H
-			// entirely (t1, emitted per element in walkElement).
-			if state.profile == "PDF/UA-1" {
-				childType, _ := document.ResolveName(ctx, state.doc, dict["S"])
-				if childType == "H" {
-					hCount++
-					if hCount > 1 {
-						*state.results = append(*state.results,
-							failf(Rule_14289_1_7_4_4_t01, "node contains %d H children (max 1)", hCount)...)
-					}
-				}
-			}
-
 			walkElement(ctx, state, dict, depth, lastHeadingLevel)
 		}
 	}
@@ -1011,6 +996,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	}
 	if state.profile == "PDF/UA-1" {
 		validateUA1CaptionKidPositions(ctx, state, elem, typeName)
+		validateOneHeadingKid(ctx, state, elem)
 	}
 
 	// Tag-containment rules (§7.2 parent/child tables) are PDF/UA-1 only.
@@ -1319,6 +1305,9 @@ func walkTypelessElement(ctx context.Context, state *walkState, elem ast.PdfDict
 	if !ok {
 		return
 	}
+	if state.profile == "PDF/UA-1" {
+		validateOneHeadingKid(ctx, state, elem)
+	}
 	prevISOParent, prevUA1Parent := state.iso32005Parent, state.ua1Parent
 	state.iso32005Parent, state.ua1Parent = "", ua1ParentRef{}
 	walkChildren(ctx, state, kObj, depth+1, lastHeadingLevel)
@@ -1390,6 +1379,30 @@ func validateUA1CaptionKidPositions(ctx context.Context, state *walkState, elem 
 				failf(rule, "Caption at position %d of the %d kids of %s", i+1, len(kidKeys), typeName)...)
 			return
 		}
+	}
+}
+
+// validateOneHeadingKid checks ISO 14289-1, 7.4.4 t1: each node of the tag
+// tree contains at most one H. veraPDF tests it on every PDStructElem, typeless
+// ones included, over kidsStandardTypes: the kids resolved as [iso32005Kids]
+// resolves them, where the role map decides each type and a Div, Part, or
+// NonStruct kid contributes its own kids. So a name mapped to H counts, an H
+// wrapped in a Div counts toward the Div's parent too, and an element fails
+// once however many H it holds. The structure tree root is no structure
+// element and is not judged. PDF/UA-2 has no such test: ISO 14289-2, 8.2.5.12
+// forbids H altogether. Measured against veraPDF 1.30.4 on mapped, wrapped and
+// root variants.
+func validateOneHeadingKid(ctx context.Context, state *walkState, elem ast.PdfDict) {
+	kidKeys, _ := iso32005Kids(ctx, state, elem)
+	n := 0
+	for _, k := range kidKeys {
+		if k == "H" {
+			n++
+		}
+	}
+	if n > 1 {
+		*state.results = append(*state.results,
+			failf(Rule_14289_1_7_4_4_t01, "node contains %d H kids", n)...)
 	}
 }
 

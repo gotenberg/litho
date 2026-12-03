@@ -127,3 +127,50 @@ func TestHeadingNesting_AgainstThePreviousHeading(t *testing.T) {
 		})
 	}
 }
+
+// TestOneHeadingKid pins ISO 14289-1, 7.4.4 t1 as the profile tests it: on
+// every structure element, over its kids' standard types, where the role map
+// decides each type and a Div, Part, or NonStruct kid contributes its own
+// kids. An element fails once however many H it holds, and the structure tree
+// root, no structure element, is not judged. Each case was measured against
+// veraPDF 1.30.4, which reports the same count.
+func TestOneHeadingKid(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		k    string // the structure tree root's /K
+		want int
+	}{
+		{"two H under the root", "[<< /S /H >> << /S /H >>]", 0},
+		{"two H in a section", "[<< /S /Sect /K [<< /S /H >> << /S /P >> << /S /H >>] >>]", 1},
+		{"three H in a section", "[<< /S /Sect /K [<< /S /H >> << /S /H >> << /S /H >>] >>]", 1},
+		{"one H in each of two sections", "[<< /S /Sect /K [<< /S /H >> << /S /P >>] >> << /S /Sect /K [<< /S /H >>] >>]", 0},
+		{"two names mapped to H", "[<< /S /Sect /K [<< /S /MyH >> << /S /MyH >>] >>]", 1},
+		{"an H beside a name mapped to P", "[<< /S /Sect /K [<< /S /H >> << /S /Hx >>] >>]", 0},
+		{"an H inside a Div beside an H", "[<< /S /Sect /K [<< /S /Div /K [<< /S /H >>] >> << /S /H >>] >>]", 1},
+		{"an H inside a Part beside an H", "[<< /S /Sect /K [<< /S /Part /K [<< /S /H >>] >> << /S /H >>] >>]", 1},
+		{"one H in each of two NonStruct", "[<< /S /Sect /K [<< /S /NonStruct /K [<< /S /H >>] >> << /S /NonStruct /K [<< /S /H >>] >>] >>]", 1},
+		{"two H in a Div under the root", "[<< /S /Div /K [<< /S /H >> << /S /H >>] >>]", 1},
+		{"two H under a typeless element", "[<< /S /Sect /K [<< /Type /StructElem /K [<< /S /H >> << /S /H >>] >>] >>]", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			doc, _ := objsDocPDF(t,
+				"<< /Type /Catalog >>",
+				"<< /Type /StructTreeRoot /RoleMap << /MyH /H /Hx /P >> /K "+tt.k+" >>",
+			)
+			root, err := document.ResolveDict(ctx, doc, ast.PdfIndirectRef{ObjectNum: 2})
+			if err != nil {
+				t.Fatalf("resolve root: %v", err)
+			}
+			var results []Violation
+			walkStructureTree(ctx, doc, root, "PDF/UA-1", &results)
+			if got := countRule(results, Rule_14289_1_7_4_4_t01); got != tt.want {
+				t.Errorf("7.4.4 t1 fired %d times, want %d (%v)", got, tt.want, results)
+			}
+		})
+	}
+}
