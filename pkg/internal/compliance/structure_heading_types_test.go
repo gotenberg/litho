@@ -58,3 +58,72 @@ func TestHeadingNesting_ByStandardType(t *testing.T) {
 		})
 	}
 }
+
+// TestHeadingNesting_AgainstThePreviousHeading pins ISO 14289-1, 7.4.2 t1 as
+// the profile tests it (hasCorrectNestingLevel on SEHn): each H1 to H6, in the
+// tree's depth-first document order, is judged against the heading right
+// before it, starting from 0. A heading one level deeper or any number of
+// levels higher passes; one that goes down by more than one level fails, and
+// so does a first heading other than H1. Each case was measured against
+// veraPDF 1.30.4, which reports the same count.
+func TestHeadingNesting_AgainstThePreviousHeading(t *testing.T) {
+	t.Parallel()
+
+	const roleMap = "/RoleMap << /Heading1 /H1 /Heading2 /H2 /Heading3 /H3 /MyH3 /Heading3 >>"
+	tests := []struct {
+		name string
+		k    string
+		want int
+	}{
+		{"H1 then H3 skips H2", "[<< /S /H1 >> << /S /H3 >>]", 1},
+		{"going up by any amount", "[<< /S /H1 >> << /S /H2 >> << /S /H3 >> << /S /H1 >>]", 0},
+		{"going up then down one at a time", "[<< /S /H1 >> << /S /H2 >> << /S /H3 >> << /S /H4 >> << /S /H2 >> << /S /H3 >>]", 0},
+		{"repeated levels", "[<< /S /H1 >> << /S /H1 >> << /S /H2 >> << /S /H2 >> << /S /H3 >>]", 0},
+		{"H3 under a second H1 skips H2", "[<< /S /H1 >> << /S /H2 >> << /S /H1 >> << /S /H3 >> << /S /H4 >> << /S /H1 >>]", 1},
+		{"a first H2", "[<< /S /H2 >> << /S /H3 >>]", 1},
+		{"a first H3", "[<< /S /H3 >>]", 1},
+		{
+			"a skip across two sections",
+			"[<< /S /Sect /K [<< /S /H1 >> << /S /H2 >>] >> << /S /Sect /K [<< /S /H1 >> << /S /H3 >>] >>]", 1,
+		},
+		{
+			"nested sections in order",
+			"[<< /S /Sect /K [<< /S /H1 >> << /S /Sect /K [<< /S /H2 >> << /S /Sect /K [<< /S /H3 >>] >>] >>] >> << /S /Sect /K [<< /S /H2 >>] >>]", 0,
+		},
+		{
+			"depth-first, not breadth-first",
+			"[<< /S /Sect /K [<< /S /H1 >> << /S /Sect /K [<< /S /H2 >>] >>] >> << /S /Sect /K [<< /S /H3 >>] >>]", 0,
+		},
+		{
+			"a deeper H1 before a shallower H3",
+			"[<< /S /Sect /K [<< /S /Sect /K [<< /S /H1 >>] >> << /S /H3 >>] >> << /S /H2 >>]", 1,
+		},
+		{"headings under Part and Div", "[<< /S /Part /K [<< /S /Div /K [<< /S /H1 >>] >>] >> << /S /Div /K [<< /S /H3 >>] >>]", 1},
+		{"a heading inside a heading's sibling", "[<< /S /H1 /K [<< /S /P >>] >> << /S /H3 /K [<< /S /P >>] >>]", 1},
+		{"role-mapped headings that skip", "[<< /S /Heading1 >> << /S /Heading3 >>]", 1},
+		{"role-mapped headings in order", "[<< /S /Heading1 >> << /S /Heading2 >>]", 0},
+		{"a role map chain to H3", "[<< /S /Heading1 >> << /S /MyH3 >>]", 1},
+		{"generic H alone", "[<< /S /Sect /K [<< /S /H >> << /S /P >>] >> << /S /Sect /K [<< /S /H >> << /S /P >>] >>]", 0},
+		{"a generic H leaves the sequence", "[<< /S /H >> << /S /H1 >> << /S /H3 >>]", 1},
+		{"H7 is no heading", "[<< /S /H1 >> << /S /H7 >>]", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			doc, _ := objsDocPDF(t,
+				"<< /Type /Catalog >>",
+				"<< /Type /StructTreeRoot "+roleMap+" /K [<< /S /Document /K "+tt.k+" >>] >>",
+			)
+			root, err := document.ResolveDict(ctx, doc, ast.PdfIndirectRef{ObjectNum: 2})
+			if err != nil {
+				t.Fatalf("resolve root: %v", err)
+			}
+			var results []Violation
+			walkStructureTree(ctx, doc, root, "PDF/UA-1", &results)
+			if got := countRule(results, Rule_14289_1_7_4_2_t01); got != tt.want {
+				t.Errorf("7.4.2 t1 fired %d times, want %d (%v)", got, tt.want, results)
+			}
+		})
+	}
+}

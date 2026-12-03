@@ -1504,25 +1504,34 @@ func headingLevel(typeName ast.PdfName) int {
 	}
 }
 
-// checkHeadingHierarchy validates that heading levels are not skipped in a
-// descending sequence.
+// checkHeadingHierarchy reports ISO 14289-1, 7.4.2 t1: a descending sequence
+// of headings proceeds in strict numerical order and skips no level, and the
+// first heading is H1. Each H1 to H6 heading, by standard type and in the
+// structure tree's depth-first document order, is judged against the heading
+// right before it, wherever in the tree that one sits: one deeper by more than
+// one level skips a level, while a heading may go back up by any amount
+// (7.4.2: "a document may increment its heading sequence without restarting
+// at H1"). This is the profile's test, hasCorrectNestingLevel on SEHn:
+// veraPDF compares each heading's level with the last heading's, starting
+// from 0, so a first heading other than H1 fails too. A generic H is no SEHn
+// and leaves the sequence unchanged.
+//
+// A comparison against the deepest level seen so far, rather than the level
+// right before, passes H1, H2, H1, H3, where the H3 under the second H1
+// skips H2.
 func checkHeadingHierarchy(state *walkState) {
-	if len(state.headingLevels) == 0 {
-		return
-	}
-
-	maxSeen := 0
+	previous := 0
 	for _, level := range state.headingLevels {
-		// If the level jumps forward by more than 1, a level was skipped.
-		// When maxSeen == 0 (first heading), the first heading must be H1.
-		if level > maxSeen+1 {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_4_2_t01,
-					"heading level H%d skipped (previous max H%d)", level, maxSeen)...)
+		if level > previous+1 {
+			if previous == 0 {
+				*state.results = append(*state.results,
+					failf(Rule_14289_1_7_4_2_t01, "first heading is H%d, not H1", level)...)
+			} else {
+				*state.results = append(*state.results,
+					failf(Rule_14289_1_7_4_2_t01, "heading H%d follows H%d, skipping H%d", level, previous, previous+1)...)
+			}
 		}
-		if level > maxSeen {
-			maxSeen = level
-		}
+		previous = level
 	}
 }
 
