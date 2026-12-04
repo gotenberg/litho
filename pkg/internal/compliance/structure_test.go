@@ -2,7 +2,9 @@ package compliance
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -473,7 +475,7 @@ func TestLegacyRoleMapCycle(t *testing.T) {
 	}
 }
 
-func TestLegacyStandardType(t *testing.T) {
+func TestRoleMapChains_StandardType(t *testing.T) {
 	t.Parallel()
 
 	mapping := map[ast.PdfName]ast.PdfName{
@@ -501,9 +503,9 @@ func TestLegacyStandardType(t *testing.T) {
 		{"PDF/A-2a", "P", "P", true},           // nothing maps it
 		{"PDF/A-2a", "Nope", "", false},        // a private type nothing maps
 	} {
-		got, ok := legacyStandardType(mapping, tc.name, tc.profile)
+		got, ok := newRoleMapChains(mapping, tc.profile).standardType(tc.name)
 		if got != tc.want || ok != tc.ok {
-			t.Errorf("%s: legacyStandardType(%s) = %s, %v, want %s, %v",
+			t.Errorf("%s: standardType(%s) = %s, %v, want %s, %v",
 				tc.profile, tc.name, got, ok, tc.want, tc.ok)
 		}
 	}
@@ -629,5 +631,76 @@ func TestCheckRoleMap_StandardSelfMapCircularScope(t *testing.T) {
 		if got := mk("PDF/UA-2", cycle, used); !hasRule(got, Rule_14289_2_8_2_4_t02) {
 			t.Errorf("PDF/UA-2: /%s on a /Sect->/Book->/Sect cycle must fire §8.2.4 t2, got %v", used, got)
 		}
+	}
+}
+
+// walkStandardType is the standard type of name under mapping, its chain
+// walked anew: what [roleMapChains.standardType] answers once a name.
+func walkStandardType(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName, profile string) (ast.PdfName, bool) {
+	cur, ok := mapping[name]
+	if (PDFAPart(profile) == 1 || !ok || cur == name) && isStandardStructType(name, profile) {
+		return name, true
+	}
+	visited := map[ast.PdfName]bool{name: true}
+	for range len(mapping) + 1 {
+		if !ok || visited[cur] {
+			return "", false
+		}
+		if isStandardStructType(cur, profile) {
+			return cur, true
+		}
+		visited[cur] = true
+		cur, ok = mapping[cur]
+	}
+	return "", false
+}
+
+// TestRoleMapChains_AnswersEachNameOnce gives, over maps of every shape
+// (chains, cycles, self-maps, standard and private types), the answers of
+// walking each chain anew, and walks each name of a map once whatever the
+// names asked about: a cycle through 20,000 names asked of each of them is
+// linear, not quadratic.
+func TestRoleMapChains_AnswersEachNameOnce(t *testing.T) {
+	names := []ast.PdfName{"P", "Sect", "Div", "H1", "Table", "A", "B", "C", "D", "E"}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for round := range 2000 {
+		mapping := map[ast.PdfName]ast.PdfName{}
+		for _, n := range names {
+			if rng.IntN(3) > 0 {
+				mapping[n] = names[rng.IntN(len(names))]
+			}
+		}
+		for _, profile := range []string{"PDF/A-1a", "PDF/A-2a"} {
+			chains := newRoleMapChains(mapping, profile)
+			for _, i := range rng.Perm(len(names)) {
+				n := names[i]
+				if got, want := chains.leadsToCycle(n), legacyRoleMapCycle(mapping, n); got != want {
+					t.Fatalf("round %d %v: leadsToCycle(%s) = %v, want %v", round, mapping, n, got, want)
+				}
+				got, ok := chains.standardType(n)
+				want, wantOK := walkStandardType(mapping, n, profile)
+				if got != want || ok != wantOK {
+					t.Fatalf("round %d %s %v: standardType(%s) = %s, %v, want %s, %v", round, profile, mapping, n, got, ok, want, wantOK)
+				}
+			}
+		}
+	}
+	const n = 20_000
+	mapping := map[ast.PdfName]ast.PdfName{}
+	for i := range n {
+		mapping[ast.PdfName(fmt.Sprint("R", i))] = ast.PdfName(fmt.Sprint("R", (i+1)%n))
+	}
+	chains := newRoleMapChains(mapping, "PDF/A-2a")
+	for i := range n {
+		name := ast.PdfName(fmt.Sprint("R", i))
+		if !chains.leadsToCycle(name) {
+			t.Fatalf("%s leads to no cycle", name)
+		}
+		if _, ok := chains.standardType(name); ok {
+			t.Fatalf("%s has a standard type", name)
+		}
+	}
+	if chains.walked > 2*(n+1) {
+		t.Errorf("the walks visited %d names for a map of %d", chains.walked, n)
 	}
 }

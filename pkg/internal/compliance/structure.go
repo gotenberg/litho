@@ -518,7 +518,8 @@ func checkRoleMap(ctx context.Context, doc *document.Document, structTreeRoot as
 // ISO 14289-2 an element is also in one when its namespace chain comes back
 // to the type it left a namespace from ([namespaceRoleLoop]). PDF/UA judges
 // every element (veraPDF's object is PDStructElem); PDF/A judges only an
-// element that reaches no standard type (SENonStandard, [legacyStandardType]).
+// element that reaches no standard type (SENonStandard,
+// [roleMapChains.standardType]). One [roleMapChains] answers every element.
 //
 // # Corpus evidence
 //
@@ -541,13 +542,14 @@ func checkCircularRoleMappings(ctx context.Context, doc *document.Document, stru
 
 	type verdict struct{ circular, sameNS bool }
 	memo := make(map[string]verdict)
+	chains := newRoleMapChains(roleMap, profile)
 	walkStructureElements(ctx, doc, structTreeRoot, func(elem ast.PdfDict, _ string) {
 		sType, _ := document.ResolveName(ctx, doc, elem["S"])
 		if sType == "" {
 			return
 		}
 		if !ua {
-			if _, ok := legacyStandardType(roleMap, sType, profile); ok {
+			if _, ok := chains.standardType(sType); ok {
 				return
 			}
 		}
@@ -555,7 +557,7 @@ func checkCircularRoleMappings(ctx context.Context, doc *document.Document, stru
 		key := t.key()
 		v, seen := memo[key]
 		if !seen {
-			v.circular = legacyRoleMapCycle(roleMap, sType)
+			v.circular = chains.leadsToCycle(sType)
 			if ua2 {
 				nsCircular, sameNS := namespaceRoleLoop(ctx, doc, t)
 				v.circular = v.circular || nsCircular
@@ -597,7 +599,95 @@ func legacyRoleMapCycle(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName) b
 	return false
 }
 
-// legacyStandardType returns the standard type the /RoleMap gives name under a
+// roleMapChains answers, for one legacy /RoleMap, [legacyRoleMapCycle] and
+// the standard type the map gives a name ([roleMapChains.standardType]) for
+// every structure type of a tree. Each answer holds for every name the walk
+// passed through on its way, so each name of the map is walked once whatever
+// the number of types asked about: a map whose chains run through thousands
+// of names is read in time linear in its size, where walking the chain anew
+// for each type would take its square.
+type roleMapChains struct {
+	mapping map[ast.PdfName]ast.PdfName
+	profile string
+	// cycle holds, for a name walked, whether its chain revisits a name;
+	// first the first standard type its chain meets, itself included, ""
+	// for none.
+	cycle map[ast.PdfName]bool
+	first map[ast.PdfName]ast.PdfName
+	// walked counts the names the walks visited.
+	walked int
+}
+
+// newRoleMapChains returns the chains of mapping under profile.
+func newRoleMapChains(mapping map[ast.PdfName]ast.PdfName, profile string) *roleMapChains {
+	return &roleMapChains{mapping: mapping, profile: profile, cycle: map[ast.PdfName]bool{}, first: map[ast.PdfName]ast.PdfName{}}
+}
+
+// leadsToCycle reports what [legacyRoleMapCycle] reports for name: whether
+// following the map from name, one name at a time, revisits a name.
+func (c *roleMapChains) leadsToCycle(name ast.PdfName) bool {
+	var path []ast.PdfName
+	onPath := map[ast.PdfName]bool{}
+	cur, res := name, false
+	for {
+		if v, ok := c.cycle[cur]; ok {
+			res = v
+			break
+		}
+		if onPath[cur] {
+			res = true
+			break
+		}
+		onPath[cur] = true
+		path = append(path, cur)
+		c.walked++
+		next, ok := c.mapping[cur]
+		if !ok {
+			break
+		}
+		cur = next
+	}
+	for _, p := range path {
+		c.cycle[p] = res
+	}
+	return res
+}
+
+// firstStandard returns the first standard type the chain from name meets,
+// name itself included, "" when the chain ends or closes on a name before
+// meeting one.
+func (c *roleMapChains) firstStandard(name ast.PdfName) ast.PdfName {
+	var path []ast.PdfName
+	onPath := map[ast.PdfName]bool{}
+	cur, res := name, ast.PdfName("")
+	for {
+		if v, ok := c.first[cur]; ok {
+			res = v
+			break
+		}
+		if isStandardStructType(cur, c.profile) {
+			res = cur
+			break
+		}
+		if onPath[cur] {
+			break
+		}
+		onPath[cur] = true
+		path = append(path, cur)
+		c.walked++
+		next, ok := c.mapping[cur]
+		if !ok {
+			break
+		}
+		cur = next
+	}
+	for _, p := range path {
+		c.first[p] = res
+	}
+	return res
+}
+
+// standardType returns the standard type the /RoleMap gives name under a
 // PDF 1.7-based profile, and false when it gives none: what decides whether a
 // PDF/A element is veraPDF's SENonStandard (TaggedPDFRoleMapHelper
 // .getStandardType). A standard type the map does not map, or maps straight
@@ -606,21 +696,18 @@ func legacyRoleMapCycle(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName) b
 // first standard type it meets (ISO 32000-1:2008, 14.7.3), and a chain that
 // ends, or closes on a visited name, before meeting one gives none: a Sect the
 // map sends to Book and Book back to Sect has no standard type.
-func legacyStandardType(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName, profile string) (ast.PdfName, bool) {
-	cur, ok := mapping[name]
-	if (PDFAPart(profile) == 1 || !ok || cur == name) && isStandardStructType(name, profile) {
+func (c *roleMapChains) standardType(name ast.PdfName) (ast.PdfName, bool) {
+	cur, ok := c.mapping[name]
+	if (PDFAPart(c.profile) == 1 || !ok || cur == name) && isStandardStructType(name, c.profile) {
 		return name, true
 	}
-	visited := map[ast.PdfName]bool{name: true}
-	for range len(mapping) + 1 {
-		if !ok || visited[cur] {
-			return "", false
-		}
-		if isStandardStructType(cur, profile) {
-			return cur, true
-		}
-		visited[cur] = true
-		cur, ok = mapping[cur]
+	if !ok {
+		return "", false
+	}
+	// The chain from the name's target: one that comes back to the name
+	// before meeting another standard type closes on a visited name.
+	if first := c.firstStandard(cur); first != "" && first != name {
+		return first, true
 	}
 	return "", false
 }
