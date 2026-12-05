@@ -1592,7 +1592,13 @@ func checkPUAWithoutActualText(ctx context.Context, doc *document.Document, font
 		return nil
 	}
 	treeRoot, _ := document.ResolveDict(ctx, doc, catalog["StructTreeRoot"])
-	contentData, _ := resolvePageContentBytes(ctx, doc, page)
+	// The page's content is read only for a font that maps a code to the
+	// Private Use Area: a composed page's is joined for the read
+	// ([resolvePageContentBytes]), once a font that shows one.
+	contentData := func() []byte {
+		data, _ := resolvePageContentBytes(ctx, doc, page)
+		return data
+	}
 	return checkStreamPUAWithoutActualText(ctx, doc, fontDict, fontName, pageNum, profile, treeRoot,
 		contentData, page, &markedContentProps{doc: doc, page: page, resources: res})
 }
@@ -1619,7 +1625,7 @@ func checkFormPUA(ctx context.Context, doc *document.Document, res, pageRes ast.
 			continue
 		}
 		results = append(results, checkStreamPUAWithoutActualText(ctx, doc, font, string(fontName), pageNum, profile,
-			treeRoot, data, form, props)...)
+			treeRoot, func() []byte { return data }, form, props)...)
 	}
 	return results
 }
@@ -1656,7 +1662,7 @@ func checkFormPUA(ctx context.Context, doc *document.Document, res, pageRes ast.
 //   - All corpora: no other file moves at those three profiles. pdfjs
 //     issue5010.pdf, the one other file whose /ToUnicode builds on another
 //     CMap, names Adobe-Korea1-UCS2, which maps no Private Use value.
-func checkStreamPUAWithoutActualText(ctx context.Context, doc *document.Document, fontDict ast.PdfDict, fontName string, pageNum int, profile string, treeRoot ast.PdfDict, contentData []byte, holder ast.PdfDict, props *markedContentProps) []Violation {
+func checkStreamPUAWithoutActualText(ctx context.Context, doc *document.Document, fontDict ast.PdfDict, fontName string, pageNum int, profile string, treeRoot ast.PdfDict, readContent func() []byte, holder ast.PdfDict, props *markedContentProps) []Violation {
 	rule := puaActualTextRule(profile)
 	if rule.Specification == "" {
 		return nil
@@ -1685,6 +1691,7 @@ func checkStreamPUAWithoutActualText(ctx context.Context, doc *document.Document
 		return nil
 	}
 
+	contentData := readContent()
 	hasContentActualText := len(contentData) > 0 && bytes.Contains(contentData, []byte("/ActualText"))
 
 	// Over-exemption is an under-report, never a false positive.
