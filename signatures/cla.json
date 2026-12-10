@@ -9,6 +9,16 @@
       "pullRequestNo": 1,
       "claVersion": "1",
       "claUrl": "https://github.com/gotenberg/litho/blob/main/CLA.md"
+    },
+    {
+      "name": "Zuescho",
+      "id": 13680959,
+      "comment_id": 7596091132,
+      "created_at": "2026-12-10T18:22:46Z",
+      "repoId": 1176009403,
+      "pullRequestNo": 10,
+      "claVersion": "1",
+      "claUrl": "https://github.com/gotenberg/litho/blob/main/CLA.md"
     }
   ]
 }
