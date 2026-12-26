@@ -746,13 +746,21 @@ func cmpFloat(a, b float64) int {
 	return 1
 }
 
-// approxEqual reports two numbers equal but for their last few bits.
+// approxEqual reports two numbers equal but for their last few bits, which two
+// whole numbers never are (rtl::math::approxEqual).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes FALSE for
+//     =123456789012345=123456789012344.
 func approxEqual(a, b float64) bool {
 	if a == b {
 		return true
 	}
-	d := math.Abs(a - b)
-	return d < math.Max(math.Abs(a), math.Abs(b))*(1.0/(1<<44))
+	if a == math.Trunc(a) && b == math.Trunc(b) && max(math.Abs(a), math.Abs(b)) <= 1<<53 {
+		return false
+	}
+	return math.Abs(a-b) < min(math.Abs(a), math.Abs(b))*(1.0/(1<<48))
 }
 
 // ranked reports a value among the n largest (top) or smallest of the
