@@ -12,13 +12,13 @@ import (
 // colX returns the x of column c's left edge from the sheet's origin, in
 // printed points ([grid.colWidth]), hidden columns taking no room.
 func (g *grid) colX(c int) float64 {
-	return colSum(&g.colPrefix, g.colWidth, c)
+	return colSum(g.sums(&g.colPrefix), g.colWidth, c)
 }
 
 // rowY returns the y of row r's top edge from the sheet's origin, in
 // printed points ([grid.rowHeight]), hidden rows taking no room.
 func (g *grid) rowY(r int) float64 {
-	return rowSum(&g.rowPrefix, g.rowHeight, r)
+	return rowSum(g.sums(&g.rowPrefix), g.rowHeight, r)
 }
 
 // mirrored reports a sheet whose columns run from the right edge of its
@@ -72,7 +72,7 @@ func (g *grid) layoutColX(c int) float64 {
 	if g.doc.ExcelRules {
 		return g.colX(c)
 	}
-	return colSum(&g.layoutColPrefix, g.layoutColWidth, c)
+	return colSum(g.sums(&g.layoutColPrefix), g.layoutColWidth, c)
 }
 
 // layoutRowY is [grid.layoutColX] for row r's top edge.
@@ -80,7 +80,47 @@ func (g *grid) layoutRowY(r int) float64 {
 	if g.doc.ExcelRules {
 		return g.rowY(r)
 	}
-	return rowSum(&g.layoutRowPrefix, g.layoutRowHeight, r)
+	return rowSum(g.sums(&g.layoutRowPrefix), g.layoutRowHeight, r)
+}
+
+// sums returns the running sums rowSum extends: prefix, or once the grid is
+// frozen a copy of its header, whose extension stays with the caller.
+func (g *grid) sums(prefix *[]float64) *[]float64 {
+	if !g.frozen {
+		return prefix
+	}
+	p := (*prefix)[:len(*prefix):len(*prefix)]
+	return &p
+}
+
+// freeze fills the running sums the pages of the sheet read, to the end of
+// row and col and of every merge, and stops their growth, for goroutines that
+// read the grid at once. It goes no further: a workbook may hold a sheet of
+// one cell many thousand times.
+func (g *grid) freeze(row, col int) {
+	for _, m := range g.merges {
+		row, col = max(row, m.LastRow), max(col, m.LastColumn)
+	}
+	g.colX(col + 1)
+	g.layoutColX(col + 1)
+	g.rowY(row + 1)
+	g.layoutRowY(row + 1)
+	g.frozen = true
+}
+
+// freezeGrids freezes the grid of every sheet pages print, to the last row
+// and column they show.
+func freezeGrids(pages []*pagePlan) {
+	last := map[*grid][2]int{}
+	for _, p := range pages {
+		if p.notes == nil {
+			l := last[p.sp.g]
+			last[p.sp.g] = [2]int{max(l[0], p.rows.last), max(l[1], p.cols.last)}
+		}
+	}
+	for g, l := range last {
+		g.freeze(l[0], l[1])
+	}
 }
 
 // colSum returns the running sum of width over the columns before c,
@@ -96,6 +136,9 @@ func colSum(prefix *[]float64, width func(int) float64, c int) float64 {
 func rowSum(prefix *[]float64, height func(int) float64, r int) float64 {
 	r = min(max(r, 0), maxRows)
 	p := *prefix
+	if r < len(p) {
+		return p[r]
+	}
 	if len(p) <= r {
 		// One allocation reaches a far row: append's growth would copy the
 		// sums once per doubling on the way.

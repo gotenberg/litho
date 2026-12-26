@@ -69,7 +69,10 @@ type grid struct {
 	// colPrefix and rowPrefix are the running sums of the printed column
 	// widths and row heights, filled on first use; layoutColPrefix and
 	// layoutRowPrefix those of the layout ones, under Calc's rules.
-	colPrefix, rowPrefix             []float64
+	colPrefix, rowPrefix []float64
+	// frozen is set once several goroutines read the grid ([grid.freeze]):
+	// a sum past the running sums is taken aside.
+	frozen                           bool
 	layoutColPrefix, layoutRowPrefix []float64
 	// zoom is, under Excel's rules, the print scale the rows and columns
 	// are printed at, 0 for 100% ([excelZoomed]).

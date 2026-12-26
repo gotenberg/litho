@@ -166,7 +166,13 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("sheet %s: %w", quote(b.g.sh.Name), err)
 	}
-	b.warnings = append(b.warnings, res.Warnings...)
+	if b.record != nil {
+		for _, w := range res.Warnings {
+			*b.record = append(*b.record, pageNote{w: w})
+		}
+	} else {
+		b.warnings = append(b.warnings, res.Warnings...)
+	}
 	// The page holds the first page the cells lay out on: the others are
 	// given back.
 	res.Keep(1)

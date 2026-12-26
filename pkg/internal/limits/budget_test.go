@@ -282,3 +282,44 @@ func TestBudget_ChargeOnce(t *testing.T) {
 		t.Errorf("a nil budget: %v", err)
 	}
 }
+
+// TestBudgetPart locks the budget of a part of a conversion: its own memory
+// against its own limit, the shared memory listed for the whole, once each,
+// and a refusal that ends the part alone.
+func TestBudgetPart(t *testing.T) {
+	whole, b, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1000, MaxImagePixels: 7})
+	defer done()
+	b.SetStrict()
+	ctx, part, end := b.Part(whole, 100)
+	defer end()
+	if limits.BudgetFrom(ctx) != part || !part.Strict() || part.Limits().MaxImagePixels != 7 || part.Limits().MaxConvertMemoryBytes != 100 {
+		t.Fatalf("part with the limits %+v, strict %v", part.Limits(), part.Strict())
+	}
+	for range 2 {
+		if err := part.ChargeOnce("font", 600, "fonts"); err != nil {
+			t.Fatalf("shared memory is held against the part: %v", err)
+		}
+	}
+	if err := part.Charge(90, "glyph runs"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := part.PassShares(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := b.Held(); got != 600 {
+		t.Errorf("the whole holds %d bytes, want the 600 shared", got)
+	}
+	if err := part.Charge(20, "glyph runs"); !errors.Is(err, limits.ErrMemoryBudget) || ctx.Err() == nil {
+		t.Errorf("a part past its limit: %v, ctx %v", err, ctx.Err())
+	}
+	if b.Err() != nil || whole.Err() != nil {
+		t.Errorf("the refusal of a part reached the whole: %v, %v", b.Err(), whole.Err())
+	}
+	if _, small, end := b.Part(whole, 5000); small.Limits().MaxConvertMemoryBytes != 1000 {
+		t.Errorf("a part may hold %d bytes, want the whole's 1000 at most", small.Limits().MaxConvertMemoryBytes)
+	} else {
+		end()
+	}
+}

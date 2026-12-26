@@ -66,6 +66,9 @@ type builder struct {
 	traces *traceIndex
 	// links resolves the links into the book once the pages are planned.
 	links *sheetLinker
+	// record, when not nil, takes the warnings of a page built ahead
+	// ([pageAhead]).
+	record *[]pageNote
 }
 
 // newBuilder returns the builder of one conversion.
@@ -99,6 +102,10 @@ func (b *builder) symbolRule() symbolfont.Rule {
 
 // warn records a warning once per code, effect and message.
 func (b *builder) warn(code warn.Code, effect warn.Effect, msg string) {
+	if b.record != nil {
+		*b.record = append(*b.record, pageNote{w: typeset.Warning{Code: code, Effect: effect, Message: msg}, once: true})
+		return
+	}
 	k := code.String() + "\x00" + effect.String() + "\x00" + msg
 	if b.warned[k] {
 		return
@@ -284,11 +291,17 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	}
 	links := &sheetLinker{doc: doc, pages: pages, waiting: map[int][]*typeset.Dest{}}
 	b.links, b.untagged = links, elems.untagged
+	ahead := newPageAhead(b, pages)
+	defer func() { ahead.stop() }()
 	for k, p := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		pg, st, err := b.renderPage(p, k == 0 || pages[k-1].sp != p.sp, len(pages))
+		built, _, err := ahead.take(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		pg, st, err := b.renderPage(p, k == 0 || pages[k-1].sp != p.sp, len(pages), built)
 		if err != nil {
 			return nil, err
 		}
@@ -299,6 +312,8 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			if elems.untagged && !b.untagged {
 				// The pages laid out so far leave memory with their elements.
 				b.untagged = true
+				ahead.stop()
+				ahead = nil // the pages built ahead carry tags
 				out.Structure.Kids = nil
 				links.untag()
 			}
@@ -341,7 +356,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 				return nil, err
 			}
 			p.number = max(sp.g.sh.Page.FirstPageNumber, 1)
-			r, st, err := b.renderPage(p, true, 1)
+			r, st, err := b.renderPage(p, true, 1, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -644,7 +659,7 @@ func (b *builder) emitSheet(sp *sheetPlan, sparse bool) (int64, error) {
 
 // renderPage draws the page p, first reporting the first page of its
 // sheet, total the document's page count.
-func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page, *typeset.StructElem, error) {
+func (b *builder) renderPage(p *pagePlan, first bool, total int, built *builtPage) (*typeset.Page, *typeset.StructElem, error) {
 	sp := p.sp
 	if p.notes != nil {
 		pg := &typeset.Page{Width: sp.width, Height: sp.height}
@@ -655,11 +670,15 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 		}
 		return pg, st, nil
 	}
-	pb := &pageBuilder{builder: b, g: sp.g, p: p}
-	frags, links, st, err := pb.build()
-	if err != nil {
-		return nil, nil, err
+	if built == nil {
+		pb := &pageBuilder{builder: b, g: sp.g, p: p}
+		frags, links, st, err := pb.build()
+		if err != nil {
+			return nil, nil, err
+		}
+		built = &builtPage{pb: pb, frags: frags, links: links, st: st}
 	}
+	pb, frags, links, st := built.pb, built.frags, built.links, built.st
 	z := p.zoom()
 	ox, oy := cellsOrigin(p, pb.dataW, pb.dataH)
 	pg := &typeset.Page{Width: sp.width, Height: sp.height, Fitted: sp.single}

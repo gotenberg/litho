@@ -40,6 +40,11 @@ func NewSymbolCodes() *SymbolCodes {
 	return &SymbolCodes{codes: map[rune]rune{}, actual: map[string]bool{}, names: map[rune]rune{}}
 }
 
+// Empty reports that c records nothing.
+func (c *SymbolCodes) Empty() bool {
+	return c == nil || len(c.actual) == 0 && len(c.codes) == 0
+}
+
 // Restore gives every glyph of pg that draws a recorded character, in a
 // run whose structure element carries the ActualText of a recorded run,
 // the code the source wrote as its text: the text a symbol font's glyph

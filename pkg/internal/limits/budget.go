@@ -57,6 +57,11 @@ type Budget struct {
 
 	// once holds the keys [Budget.ChargeOnce] charged.
 	once map[any]struct{}
+	// part marks the budget of a part of a conversion ([Budget.Part]), and
+	// shares lists the shared memory it was asked for, in order, for
+	// [Budget.PassShares].
+	part   bool
+	shares []share
 
 	// trace, nil unless [Budget.Trace] turned it on, follows the account
 	// by what it holds.
@@ -303,6 +308,40 @@ func (b *Budget) ChargeUnits(count, cost int64, what string) error {
 	return b.Charge(count*cost, what)
 }
 
+// share is one charge of [Budget.ChargeOnce].
+type share struct {
+	key  any
+	n    int64
+	what string
+}
+
+// Part returns ctx with the budget of a part of b's conversion that is built
+// on a goroutine of its own, and a function that releases it: b's limits, but
+// for memory, of which the part holds limit bytes at the most. What the part
+// shares with the rest of the conversion ([Budget.ChargeOnce]) lives on in the
+// whole: it is not held against limit but listed for [Budget.PassShares].
+func (b *Budget) Part(ctx context.Context, limit int64) (context.Context, *Budget, func()) {
+	l := b.Limits()
+	l.MaxConvertMemoryBytes = min(l.MaxConvertMemoryBytes, limit)
+	ctx, part, done := WithBudget(ctx, l)
+	part.part, part.strict = true, b.Strict()
+	return ctx, part, done
+}
+
+// PassShares charges to, the budget of the whole conversion, for the shared
+// memory its part b was asked for, in that order.
+func (b *Budget) PassShares(to *Budget) error {
+	b.mu.Lock()
+	shares := b.shares
+	b.mu.Unlock()
+	for _, s := range shares {
+		if err := to.ChargeOnce(s.key, s.n, s.what); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ChargeOnce is [Budget.Charge] for memory the conversion shares: n bytes
 // are charged the first time it is called with key, and nothing after. The
 // budget keeps key reachable as long as it is itself, so a key that points
@@ -324,9 +363,12 @@ func (b *Budget) ChargeOnce(key any, n int64, what string) error {
 			b.once = make(map[any]struct{})
 		}
 		b.once[key] = struct{}{}
+		if b.part {
+			b.shares = append(b.shares, share{key, n, what})
+		}
 	}
 	b.mu.Unlock()
-	if charged {
+	if charged || b.part {
 		return b.Err()
 	}
 	return b.charge(n, what, key)
