@@ -148,16 +148,21 @@ func (b *builder) optimalHeights(g *grid) error {
 			}
 			u := &unit{r: ri, c: c.Column, lastR: ri, lastC: lastC, cell: c, st: g.style(ri, c.Column, c)}
 			u.w = g.spanW(c.Column, lastC)
-			d, ok := pb.display(u)
-			if !ok {
-				continue
-			}
-			if !excel && g.calcStandard(ri, c, u.st, &d) {
-				size := d.font.size
-				if len(c.Runs) == 1 && c.Runs[0].Font != nil && numeric.Positive(c.Runs[0].Font.Size) {
-					size = c.Runs[0].Font.Size
+			if !excel {
+				// Most cells take their height from the size of their font,
+				// whatever the width of their text. One without a text yet
+				// may hold the fill of its format.
+				if d, ok := pb.display(u, false); ok && g.calcStandard(ri, c, u.st, &d) {
+					size := d.font.size
+					if len(c.Runs) == 1 && c.Runs[0].Font != nil && numeric.Positive(c.Runs[0].Font.Size) {
+						size = c.Runs[0].Font.Size
+					}
+					need = max(need, calcStandardHeight(size, d.padding))
+					continue
 				}
-				need = max(need, calcStandardHeight(size, d.padding))
+			}
+			d, ok := pb.display(u, true)
+			if !ok {
 				continue
 			}
 			lineH := 0.0

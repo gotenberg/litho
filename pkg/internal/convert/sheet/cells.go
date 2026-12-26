@@ -188,7 +188,8 @@ func printedError(e PrintErrors) string {
 }
 
 // display returns what the unit u shows in its box, or false when it
-// shows nothing.
+// shows nothing. Without fit it measures no text: a value too wide keeps its
+// characters, a format's fill is left out and textW is 0.
 //
 // # Corpus evidence
 //
@@ -198,7 +199,7 @@ func printedError(e PrintErrors) string {
 //     64473.xlsx: Excel centres #DIV/0!, #N/A, #REF! and #VALUE!, and the
 //     "--" and "#N/A" it prints in their place under errors="dash" and
 //     "NA".
-func (b *pageBuilder) display(u *unit) (display, bool) {
+func (b *pageBuilder) display(u *unit, fit bool) (display, bool) {
 	c := u.cell
 	if !hasContent(c) {
 		return display{}, false
@@ -252,7 +253,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		if b.doc.ExcelRules {
 			measure = func(s string) float64 { return b.m.printedWidth(d.font, s) }
 		}
-		if d.value && !st.Align.Shrink {
+		if d.value && !st.Align.Shrink && fit {
 			d.res = f.Fit(v, room, measure)
 		} else {
 			d.res = f.Apply(v)
@@ -319,6 +320,9 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		default:
 			d.hAlign = HLeft
 		}
+	}
+	if !fit {
+		return d, d.text != ""
 	}
 	if b.doc.ExcelRules && d.res.Hash {
 		var whole bool
@@ -534,7 +538,7 @@ func (b *pageBuilder) emptyAt(r, c int) bool {
 // the horizontal span of its clip in region coordinates, nil when it shows
 // nothing.
 func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, float64) {
-	d, ok := b.display(u)
+	d, ok := b.display(u, true)
 	if !ok {
 		return nil, 0, 0
 	}

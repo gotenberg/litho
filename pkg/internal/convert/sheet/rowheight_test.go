@@ -341,3 +341,22 @@ func TestFittedRow(t *testing.T) {
 		}
 	}
 }
+
+// TestOptimalHeights_ValuesThatDoNotFit locks that a row takes the height of
+// its font whatever its cell shows: a value, one too wide for its column, or
+// a format's fill alone.
+func TestOptimalHeights_ValuesThatDoNotFit(t *testing.T) {
+	font := Font{Families: []string{"Liberation Sans"}, Size: 20}
+	doc := newDoc(&Sheet{Name: "S", DefaultColumnWidth: 30, Rows: []Row{
+		{Index: 0, Cells: []Cell{numCell(0, 1, &Style{Font: font})}},
+		{Index: 1, Cells: []Cell{numCell(0, 123456789, &Style{Font: font, Format: "0.00"})}},
+		{Index: 2, Cells: []Cell{numCell(0, 1, &Style{Font: font, Format: "*-"})}},
+	}})
+	var ys []float64
+	for _, r := range runs(convert(t, doc, office.Options{}).Pages[0]) {
+		ys = append(ys, r.y)
+	}
+	if len(ys) != 3 || ys[0]-ys[1] < 20 || !near(ys[0]-ys[1], ys[1]-ys[2], 1e-6) {
+		t.Errorf("baselines %v, want three as far apart as a line of 20 points", ys)
+	}
+}

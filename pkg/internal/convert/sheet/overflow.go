@@ -45,7 +45,7 @@ func (b *builder) textNeed(g *grid) func(r, c int, cell *Cell) float64 {
 			return 0
 		}
 		u := &unit{r: r, c: c, lastR: r, lastC: c, cell: cell, st: st, w: g.colWidth(c), h: g.rowHeight(r)}
-		d, ok := pb.display(u)
+		d, ok := pb.display(u, true)
 		if !ok || d.wrap {
 			return 0
 		}
