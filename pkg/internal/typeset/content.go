@@ -17,6 +17,19 @@ import (
 // text matrix (9.4.3). It is the implementation limit halved, not a guard.
 const maxTJElements = 4096
 
+// minAdjust is the least distance in points a TJ adjustment moves a glyph
+// by along a line. The text stack places glyphs on a grid of 1/4096 point,
+// whose rounding alone would otherwise part every pair of glyphs: it is a
+// little over one step of that grid. The pen keeps what is left out, so the
+// glyphs never stand further than this from their places.
+//
+// # Corpus evidence
+//
+//   - wpt: css/CSS2/tables/table-anonymous-objects-079 and -086 set the same
+//     text as cells and as one line, over each other: at two steps the two
+//     draw apart by more than the comparison allows.
+const minAdjust = 1.01 / 4096
+
 // maxStringGlyphs bounds the glyphs of one string in a TJ array: Annex C.2,
 // Table C.1 bounds a string at 32767 bytes, and each glyph takes a 2-byte
 // code.
@@ -561,7 +574,7 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			b = appendNum(b, y+p.off.Y)
 			p.buf.Write(append(b, " Tm\n"...))
 			started, penX, baseline = true, x, y
-		} else if adj := round((penX - x) / (size * hs) * 1000); adj != 0 {
+		} else if adj := round((penX - x) / (size * hs) * 1000); adj != 0 && math.Abs(penX-x) >= minAdjust {
 			// A positive adjustment moves the next glyph left (9.4.3, the
 			// TJ operator), by adj/1000 of the text space unit, which the
 			// text matrix scales to size points and the horizontal

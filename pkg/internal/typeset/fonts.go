@@ -63,8 +63,7 @@ func (fe *fontEntry) glyphBox() ([4]float64, bool) {
 
 // advance returns the advance of gid in text space units at font size 1,
 // the width the font's /W array gives a reader (ISO 32000-1, 9.7.4.3):
-// embed writes each width in whole thousandths of an em, so the pen
-// follows that rounding rather than the program's exact width, and a glyph
+// [embed.ScaledWidth], so that the pen moves as a reader's does and a glyph
 // placed at its natural advance needs no adjustment. It reports false for
 // a glyph the program does not hold.
 func (fe *fontEntry) advance(gid uint16) (float64, bool) {
@@ -72,7 +71,7 @@ func (fe *fontEntry) advance(gid uint16) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return float64(int(float64(w)*1000/fe.unitsPerEm)) / 1000, true
+	return embed.ScaledWidth(w, fe.unitsPerEm) / 1000, true
 }
 
 // type0Ref returns the object of fe's Type 0 font, allocating it on first

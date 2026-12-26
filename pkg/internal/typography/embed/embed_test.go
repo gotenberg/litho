@@ -222,8 +222,8 @@ func TestSubsetTrueTypeCodesPerGlyphAndText(t *testing.T) {
 	}
 	// Widths scale from 2000 units per em: B is 700, so 350.
 	w, _ := desc["W"].(ast.PdfArray)
-	if len(w) != 8 || w[0] != ast.PdfInt(1) || !reflect.DeepEqual(w[1], ast.PdfArray{ast.PdfInt(350)}) {
-		t.Errorf("W = %v, want codes 1 to 4 with B at 350", w)
+	if want := (ast.PdfArray{ast.PdfInt(1), ast.PdfArray{ast.PdfInt(350), ast.PdfInt(400), ast.PdfInt(350), ast.PdfInt(300)}}); !reflect.DeepEqual(w, want) {
+		t.Errorf("W = %v, want %v", w, want)
 	}
 	cmap := string(pendingBytes(t, alloc, font["ToUnicode"]))
 	for _, entry := range []string{"<0001> <0042>\n", "<0002> <00660069>\n", "<0003> <03B2>\n"} {
@@ -250,6 +250,22 @@ func TestSubsetCodeOfTwoGlyphsForOneCharacter(t *testing.T) {
 	}
 	if want := []uint16{1, 2, 2, 1, 2, 1, 1}; !reflect.DeepEqual(codes, want) {
 		t.Errorf("codes = %v, want %v", codes, want)
+	}
+}
+
+// TestCIDWidthArray locks the /W array of a CIDFont (ISO 32000-1, 9.7.4.3):
+// a run for each range of codes, and widths to a ten-thousandth, whole ones
+// as integers.
+func TestCIDWidthArray(t *testing.T) {
+	t.Parallel()
+	got := cidWidthArray(map[uint16]uint16{1: 1024, 2: 1139, 3: 0, 7: 2048, 9: 1}, 2048)
+	want := ast.PdfArray{
+		ast.PdfInt(1), ast.PdfArray{ast.PdfInt(500), ast.PdfReal(556.1523), ast.PdfInt(0)},
+		ast.PdfInt(7), ast.PdfArray{ast.PdfInt(1000)},
+		ast.PdfInt(9), ast.PdfArray{ast.PdfReal(0.4883)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("W = %v, want %v", got, want)
 	}
 }
 

@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/typography/embed"
 )
 
 // placed is one glyph of a hand-made run: its glyph name in markFace, its
@@ -56,7 +59,7 @@ func TestWriteGlyphsOffTheBaselineAndClusters(t *testing.T) {
 	t.Parallel()
 	const (
 		wantContent = "d7db3ea80bf22b9ce0230a29e4ce8307a62d3290e4fdd35406d596dac04b1bdc"
-		wantFile    = "51b0794cd6d5100995bc59298cbc21629245ecba22f80994ab05bfe70af0ea70"
+		wantFile    = "4bec64018c324e87fa216aee15f148a07d3d2ccbba13c5d9919dc95a67515f86"
 		wantText    = "975d7ae343e9b81ed06060cb78a7fd490095bffc8003178e810b50202de7ae0a"
 	)
 	builds := map[string]func(run *typeset.Text, gids map[string]uint16, gs []placed){
@@ -140,5 +143,60 @@ func TestText_GlyphTextKeepsTheCharacters(t *testing.T) {
 				t.Errorf("%s: glyph %d reads %q, want %q", name, i, got[:min(len(got), 16)], want[:min(len(want), 16)])
 			}
 		}
+	}
+}
+
+// TestWriteKeepsGlyphsInPlaceWithoutSmallAdjustments locks that a reader
+// that moves by the widths and the adjustments of a run finds every glyph
+// within a thousandth of a point of its place at 10 points, however many
+// adjustments too small to write come one after the other, and that glyphs
+// at their own advances are one string.
+func TestWriteKeepsGlyphsInPlaceWithoutSmallAdjustments(t *testing.T) {
+	t.Parallel()
+	face, gids := markFace(t)
+	font, err := embed.Load(context.Background(), face.Program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := font.Width(gids["a"])
+	advance := embed.ScaledWidth(w, float64(font.UnitsPerEm())) / 1000 * 10
+	for name, tc := range map[string]struct {
+		extra       float64 // added to each advance, in points
+		adjustments bool
+	}{
+		"own advances": {},
+		"a grid step":  {extra: 1.0 / 4096, adjustments: true},
+		"spacing":      {extra: 0.5, adjustments: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			run := &typeset.Text{Face: face, Size: 10, Color: typeset.Black, Origin: typeset.Point{X: 0, Y: 20}}
+			const n = 400
+			for i := range n {
+				run.AddGlyph(gids["a"], float64(i)*(advance+tc.extra), 0, "a")
+			}
+			out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 5000, Height: 40, Content: []typeset.Fragment{run}}}})
+			array := regexp.MustCompile(`(?s)\[(<.*?)\] TJ`).FindSubmatch(inflated(t, out))
+			if array == nil {
+				t.Fatal("no text array in the page's content")
+			}
+			pen, i, adjusted := 0.0, 0, false
+			for el := range strings.FieldsSeq(string(array[1])) {
+				if adj, err := strconv.ParseFloat(el, 64); err == nil {
+					pen, adjusted = pen-adj/1000*10, true
+					continue
+				}
+				for range (len(el) - len("<>")) / 4 {
+					if want := float64(i) * (advance + tc.extra); math.Abs(pen-want) > 1e-3+1e-9 {
+						t.Fatalf("glyph %d stands at %v, want %v", i, pen, want)
+					}
+					pen += advance
+					i++
+				}
+			}
+			if i != n || adjusted != tc.adjustments {
+				t.Errorf("%d glyphs, adjusted %v, want %d and %v", i, adjusted, n, tc.adjustments)
+			}
+		})
 	}
 }

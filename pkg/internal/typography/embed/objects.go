@@ -2,6 +2,7 @@ package embed
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"unicode/utf16"
@@ -118,11 +119,18 @@ func flateStream(d *writer.Deflater, dict ast.PdfDict, data []byte) ast.PdfStrea
 	return ast.NewStream(dict, z)
 }
 
+// ScaledWidth returns the advance w, in font units of unitsPerEm to the em,
+// in the 1000-unit glyph space as a CIDFont's /W array writes it: to a
+// ten-thousandth, so that a glyph set at its own advance needs no
+// adjustment.
+func ScaledWidth(w uint16, unitsPerEm float64) float64 {
+	return math.Round(float64(w)*1000/unitsPerEm*1e4) / 1e4
+}
+
 // cidWidthArray emits the /W array of a CIDFont (ISO 32000-1, 9.7.4.3),
 // keyed by code, scaled to the 1000-unit glyph space from unitsPerEm, which
-// [Font.scaler] never leaves 0. The format used here is the sparse "c [w]"
-// variant: one run per code, which is slightly verbose but trivial to
-// generate.
+// [Font.scaler] never leaves 0. Consecutive codes share one "c [w1 w2 ...]"
+// run.
 func cidWidthArray(widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
 	codes := make([]int, 0, len(widths))
 	for code := range widths {
@@ -130,13 +138,19 @@ func cidWidthArray(widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
 	}
 	sort.Ints(codes)
 
-	result := make(ast.PdfArray, 0, len(codes)*3)
-	for _, code := range codes {
-		w := float64(widths[uint16(code)]) * 1000 / unitsPerEm //nolint:gosec // code came from a uint16 map
-		result = append(result,
-			ast.PdfInt(code),
-			ast.PdfArray{ast.PdfInt(int(w))},
-		)
+	var result ast.PdfArray
+	for i := 0; i < len(codes); {
+		first := codes[i]
+		var run ast.PdfArray
+		for ; i < len(codes) && codes[i] == first+len(run); i++ {
+			w := ScaledWidth(widths[uint16(codes[i])], unitsPerEm) //nolint:gosec // code came from a uint16 map
+			if w == math.Trunc(w) {
+				run = append(run, ast.PdfInt(int(w)))
+			} else {
+				run = append(run, ast.PdfReal(w))
+			}
+		}
+		result = append(result, ast.PdfInt(first), run)
 	}
 	return result
 }

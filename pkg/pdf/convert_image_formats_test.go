@@ -493,7 +493,7 @@ var imageSameBytes = []struct {
 	}, "6c13b22f21acfc15c76554a7c5a5f690fffb76862b77f285d2e4d403caef6e2b"},
 	{"svg", func() []byte {
 		return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect x="5" y="5" width="50" height="30" fill="#c33"/><text x="10" y="55" font-family="Liberation Sans" font-size="12">Pinned</text></svg>`)
-	}, "6278bed0c8fab7b010307572b042452be4d196f2794946f03b4627d194879ff5"},
+	}, "43f962f1d49fdb7c9e4edc7f6755e9193d08060d0b43ec15a826d80e58ae1149"},
 }
 
 func encodePNGBytes(img image.Image) []byte {
