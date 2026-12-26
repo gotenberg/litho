@@ -217,6 +217,9 @@ type Paragraph struct {
 	// gives it ([inkClass]), punctNone for the other characters; nil when
 	// the paragraph holds none.
 	ink []punct
+	// ascii marks a paragraph of printable ASCII alone ([asciiRuns]): graph
+	// is nil, and brk until [Paragraph.breaks].
+	ascii bool
 }
 
 // The largest run index of a [Paragraph] fits the 16 bits a character's
@@ -429,8 +432,12 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 		text:       make([]rune, 0, total),
 		runOf:      make([]uint16, 0, total),
 		objects:    make([]*Object, len(runs)),
+		ascii:      asciiRuns(runs, opts),
 	}
-	shapeText := make([]rune, 0, total)
+	var shapeText []rune
+	if !p.ascii {
+		shapeText = make([]rune, 0, total)
+	}
 	for i, r := range runs {
 		run := uint16(i) //nolint:gosec // fits uint16: at most MaxLayoutRuns runs, checked above
 		if r.Object != nil {
@@ -442,6 +449,14 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 			continue
 		}
 		from := len(p.text)
+		if p.ascii {
+			for k := 0; k < len(r.Text); k++ {
+				p.text = append(p.text, rune(r.Text[k]))
+				p.runOf = append(p.runOf, run)
+			}
+			p.setExtract(from, r.Extract, total)
+			continue
+		}
 		chromium := r.Style.Fallback.rule() == FallbackChromium
 		for _, c := range r.Text {
 			p.text = append(p.text, c)
@@ -458,6 +473,18 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 	}
 	n := len(p.text)
 	p.adv = make([]float64, n)
+	if p.ascii {
+		p.base = LeftToRight
+		if n == 0 {
+			return p, st.report(), nil
+		}
+		p.level = make([]int8, n)
+		p.freeItems = freeItems + n/charsPerFreeItem
+		if err := p.shape(ctx, st, p.text); err != nil {
+			return nil, Report{}, err
+		}
+		return p, st.report(), nil
+	}
 	p.brk = make([]Break, n)
 	p.graph = make([]bool, n)
 	bidiText, at := bidiInput(runs, shapeText, p.runOf)
@@ -714,8 +741,8 @@ func (p *Paragraph) joinCombined(st *layoutState, items []shaping.Input) {
 // shapeSegment shapes text[start:end], which holds no object. ctx's
 // error stops it between two items.
 func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []rune, start, end int, baseDir di.Direction) error {
-	first := st.styles[p.runOf[start]]
-	items, err := st.split(ctx, shaping.Input{
+	first := &st.styles[p.runOf[start]]
+	in := shaping.Input{
 		Text:      text,
 		RunStart:  start,
 		RunEnd:    end,
@@ -723,9 +750,18 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 		Face:      st.face(first.primary),
 		Size:      first.size,
 		Language:  first.lang,
-	}, fixedFontmap{face: st.face(first.primary)})
-	if err != nil {
-		return fmt.Errorf("shaping text: %w", err)
+	}
+	var items []shaping.Input
+	if it, ok := st.asciiItem(in); p.ascii && ok {
+		items = []shaping.Input{it}
+	} else {
+		var err error
+		if items, err = st.split(ctx, in, fixedFontmap{face: in.Face}); err != nil {
+			return fmt.Errorf("shaping text: %w", err)
+		}
+		if p.ascii && len(items) == 1 {
+			st.noteLanguage(in.Language, &items[0])
+		}
 	}
 	p.joinCombined(st, items)
 	if extra := int64(len(items) - p.freeItems); extra > 0 {
@@ -736,9 +772,19 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 		}
 		defer st.mem.Release(extra * pieceCost)
 	}
-	seqs := emojiSequences(text[start:end],
-		func(i int) EmojiVariant { return st.emojiVariant(st.styles[p.runOf[start+i]].style.emojiVariant()) },
-		func(i int) bool { return st.primaryDrawsAsText(int(p.runOf[start+i]), text[start+i]) })
+	// A run of ASCII its primary face draws holds no emoji sequence.
+	plain := p.ascii
+	for i := start; plain && i < end; i++ {
+		if i == start || p.runOf[i] != p.runOf[i-1] {
+			plain = st.asciiFace(&st.styles[p.runOf[i]])
+		}
+	}
+	var seqs []emojiSeq
+	if !plain {
+		seqs = emojiSequences(text[start:end],
+			func(i int) EmojiVariant { return st.emojiVariant(st.styles[p.runOf[start+i]].style.emojiVariant()) },
+			func(i int) bool { return st.primaryDrawsAsText(int(p.runOf[start+i]), text[start+i]) })
+	}
 	for i := range seqs {
 		seqs[i].start += start
 		seqs[i].end += start
@@ -771,9 +817,14 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 			if p.level[s]%2 == 1 {
 				piece.Direction = di.DirectionRTL
 			}
-			inputs := st.splitByFace(piece, idx, seqs)
-			if r := ss.style.Fallback.rule(); r == FallbackChromium || r == FallbackExcel {
-				inputs = st.spacesOwnFace(inputs, text, idx)
+			var inputs []shaping.Input
+			if plain {
+				inputs = []shaping.Input{piece}
+			} else {
+				inputs = st.splitByFace(piece, idx, seqs)
+				if r := ss.style.Fallback.rule(); r == FallbackChromium || r == FallbackExcel {
+					inputs = st.spacesOwnFace(inputs, text, idx)
+				}
 			}
 			if o := ss.style.Orientation; o != OrientNone {
 				var oriented []shaping.Input
@@ -1065,10 +1116,10 @@ func (p *Paragraph) TakeCharge() int64 {
 
 // Break returns the line break opportunity before the character at i,
 // always [NoBreak] at 0.
-func (p *Paragraph) Break(i int) Break { return p.brk[i] }
+func (p *Paragraph) Break(i int) Break { return p.breaks()[i] }
 
 // GraphemeStart reports whether a grapheme cluster starts at i (UAX #29).
-func (p *Paragraph) GraphemeStart(i int) bool { return p.graph[i] }
+func (p *Paragraph) GraphemeStart(i int) bool { return p.ascii || p.graph[i] }
 
 // ClusterStart reports whether a shaped cluster starts at i: a line
 // broken before i cuts no ligature or other glyph that draws several
@@ -1111,6 +1162,10 @@ func IsHangingSpace(r rune) bool {
 // the spaces that would hang at its end: its max-content inline size (CSS
 // Sizing 3, 5.1) when nothing forces a break.
 func (p *Paragraph) MaxContent() float64 {
+	if p.ascii {
+		// No printable character forces a break.
+		return p.width(0, len(p.text))
+	}
 	best, cur := 0.0, 0.0
 	end := 0
 	for i := range p.text {
@@ -1130,7 +1185,7 @@ func (p *Paragraph) MinContent() float64 {
 	best := 0.0
 	start := 0
 	for i := 1; i <= len(p.text); i++ {
-		if i == len(p.text) || p.brk[i] != NoBreak {
+		if i == len(p.text) || p.breaks()[i] != NoBreak {
 			best = max(best, p.width(start, i))
 			start = i
 		}

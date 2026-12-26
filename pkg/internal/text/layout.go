@@ -624,7 +624,7 @@ func (st *layoutState) face(fc *Face) *font.Face {
 		if fc.coords != nil {
 			face.SetCoords(fc.coords)
 		}
-		st.kit.faces[fc] = kitFace{face, st.parsed[fc].img}
+		st.kit.faces[fc] = kitFace{Face: face, img: st.parsed[fc].img}
 	}
 	st.byFace[face] = fc
 	return face

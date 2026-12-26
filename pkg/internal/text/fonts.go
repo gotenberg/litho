@@ -174,6 +174,9 @@ type shapingKit struct {
 	// plans holds the shaping plans the shaper has cached, by what
 	// HarfBuzz builds one for ([shapingKit.shape]).
 	plans map[planKey]struct{}
+	// langs holds the language the segmenter gives each script of ASCII
+	// text ([layoutState.asciiItem]).
+	langs map[asciiKey]language.Language
 }
 
 // kitFace is a go-text face of a kit and the image its font reads, which it
@@ -181,6 +184,9 @@ type shapingKit struct {
 type kitFace struct {
 	*font.Face
 	img *fontImage
+	// ascii is 1 when the face maps every printable ASCII character, -1
+	// when it lacks one, 0 before it is known ([layoutState.asciiFace]).
+	ascii int8
 }
 
 // planKey is what HarfBuzz caches a shaping plan by: the face, the
