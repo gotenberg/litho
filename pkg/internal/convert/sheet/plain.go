@@ -17,7 +17,9 @@ import (
 type plainCell struct {
 	at   [2]int
 	clip typeset.Rect
-	text *typeset.Text
+	// whole is set when the line stands inside clip, which then cuts nothing.
+	whole bool
+	text  *typeset.Text
 }
 
 // plainLine is what [pageBuilder.plainCell] places: the text of a cell's
@@ -75,7 +77,12 @@ func (b *pageBuilder) plainCell(u *unit, d *display, f font, l plainLine) *plain
 	t := sp.Text
 	t.Origin = typeset.Point{X: x, Y: y}
 	t.Color = typeset.Color{R: f.color.R, G: f.color.G, B: f.color.B, A: f.color.A}
-	return &plainCell{at: [2]int{u.r, u.c}, text: t, clip: typeset.Rect{X: l.clipX, Y: u.y, Width: math.Max(l.clipW, 0.01), Height: l.clipH}}
+	clip := typeset.Rect{X: l.clipX, Y: u.y, Width: math.Max(l.clipW, 0.01), Height: l.clipH}
+	return &plainCell{
+		at: [2]int{u.r, u.c}, text: t, clip: clip,
+		// A slanted glyph leans out of its advance.
+		whole: !f.italic && x >= clip.X && x+line.Width <= clip.X+clip.Width && y-sp.Ascent >= clip.Y && y+sp.Descent <= clip.Y+clip.Height,
+	}
 }
 
 // plainText reports a text of one line that starts and ends with a
@@ -124,6 +131,10 @@ func (b *pageBuilder) plainRegion(rg *region, h float64, cells []*plainCell) {
 			c.text.Parent = &typeset.StructElem{Role: "TD"}
 			b.plainAt = append(b.plainAt, c.at)
 			b.plainElems = append(b.plainElems, c.text.Parent)
+		}
+		if c.whole {
+			content[i] = c.text
+			continue
 		}
 		paths[i] = typeset.Path{Ops: rectOps(c.clip.X, c.clip.Y, c.clip.Width, c.clip.Height), Fill: &plainFill}
 		texts[i][0] = c.text

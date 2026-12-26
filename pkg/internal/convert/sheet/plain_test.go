@@ -165,3 +165,42 @@ func TestConvert_PlainCellsKeepTheTableLanguage(t *testing.T) {
 		t.Errorf("table %+v, want one in de-DE", table)
 	}
 }
+
+// TestConvert_PlainCellsClipWhatRunsOut locks that a cell's own clip is left
+// out where its line stands inside it, and kept where the line runs out of
+// its row or its column, or leans.
+func TestConvert_PlainCellsClipWhatRunsOut(t *testing.T) {
+	font := Font{Families: []string{"Liberation Sans"}, Size: 10}
+	tall, italic := font, font
+	tall.Size, italic.Italic = 30, true
+	doc := newDoc(&Sheet{Name: "S", DefaultColumnWidth: 60, Rows: []Row{{Index: 0, Height: 14, CustomHeight: true, Cells: []Cell{
+		textCell(0, "in", &Style{Font: font}),
+		textCell(1, "Ay", &Style{Font: tall}),
+		textCell(2, "lean", &Style{Font: italic}),
+		textCell(3, "cut by the next cell", &Style{Font: font}),
+		textCell(4, "in", &Style{Font: font}),
+	}}}})
+	clips := map[string]int{}
+	var walk func(fs []typeset.Fragment, depth int)
+	walk = func(fs []typeset.Fragment, depth int) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				if v.Clip != nil {
+					walk(v.Content, depth+1)
+				} else {
+					walk(v.Content, depth)
+				}
+			case *typeset.Text:
+				clips[v.GlyphText(0)] = depth
+			}
+		}
+	}
+	walk(convert(t, doc, office.Options{}).Pages[0].Content, 0)
+	in := clips["i"]
+	for _, first := range []string{"A", "l", "c"} {
+		if clips[first] != in+1 {
+			t.Errorf("the text that starts with %q is under %d clips, want %d", first, clips[first], in+1)
+		}
+	}
+}

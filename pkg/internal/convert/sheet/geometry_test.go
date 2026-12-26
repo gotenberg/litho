@@ -266,8 +266,8 @@ func TestConvert_ExcelTextHangsBelowRow(t *testing.T) {
 			if tc.hangs && bottom < feet {
 				t.Errorf("%s: %q is cut at %.2f, its descenders reach %.2f", tc.name, s, bottom, feet)
 			}
-			if end := 36 + float64(i+1)*row; !tc.hangs && bottom > end+0.2 {
-				t.Errorf("%s: %q is cut at %.2f, want at its row's bottom, %.2f", tc.name, s, bottom, end)
+			if end := 36 + float64(i+1)*row; !tc.hangs && min(bottom, feet) > end+0.2 {
+				t.Errorf("%s: %q shows down to %.2f, want its row's bottom, %.2f, at most", tc.name, s, min(bottom, feet), end)
 			}
 		}
 	}
