@@ -1422,15 +1422,18 @@ func excelRound(x, f float64) float64 {
 
 // calcRound rounds x to places decimals, a half away from zero, as Calc's ROUND
 // does (rtl::math::round): the scaled number loses its binary error before it
-// is cut, so that 1.005, whose nearest double is lower, rounds to 1.01.
+// is cut, so that 1.005, whose nearest double is lower, rounds to 1.01. A
+// number of 2^52 or more has no decimals to round.
 //
 // # Corpus evidence
 //
 //   - probe, ods: LibreOffice 26.8.4.1 computes 1.01 for =ROUND(1.005;2),
 //     -1.01 for =ROUND(-1.005;2) and 0 for =ROUND(2.5;-400).
+//   - probe, ods: LibreOffice 26.8.3.1 computes 101 for =ROUND(1.005*100;0), a
+//     product just under 100.5.
 func calcRound(x, places float64) float64 {
-	if places == 0 || places > 0 && x == math.Trunc(x) {
-		return math.Round(x)
+	if places >= 0 && x == math.Trunc(x) {
+		return x
 	}
 	p := detmath.Pow(10, math.Abs(places))
 	n := float64(math.Abs(x) * p)
@@ -1440,7 +1443,10 @@ func calcRound(x, places float64) float64 {
 	if !numeric.Finite(n) {
 		return x
 	}
-	r := approxFloor(n + 0.5)
+	r := n
+	if n < 1<<52 {
+		r = approxFloor(n + 0.5)
+	}
 	switch {
 	case r == 0:
 		return 0
@@ -1453,14 +1459,17 @@ func calcRound(x, places float64) float64 {
 }
 
 // approxFloor returns the floor of x rounded to 15 significant digits, and of x
-// itself past 2^41, whose digits all count (rtl::math::approxFloor).
+// itself where its fraction takes 11 bits or fewer, as every one does past 2^41
+// (rtl::math::approxFloor).
 //
 // # Corpus evidence
 //
 //   - probe, ods: LibreOffice 26.8.4.1 computes 1999 for =INT(19.99*100), a
 //     product just under it, and 0 for =MOD(0.3;0.1).
+//   - probe, ods: LibreOffice 26.8.3.1 computes 2199023255551 for
+//     =INT(2199023255551.9995).
 func approxFloor(x float64) float64 {
-	if math.Abs(x) > 1<<41 {
+	if n := float64(x * (1 << 11)); n == math.Trunc(n) {
 		return math.Floor(x)
 	}
 	return math.Floor(excelDigits(x))
@@ -1481,30 +1490,34 @@ func approxSum(x, y float64) float64 {
 }
 
 // sum returns the sum of nums. By Calc's rules it carries what each addition
-// loses, and the last number may cancel the others ([approxSum]): a column that
-// balances sums to 0 (KahanSum).
+// loses, and the last number but the zeros may cancel the others ([approxSum]):
+// a column that balances sums to 0 (KahanSum).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.3.1 computes 0 for =SUM(0.1;0.2;-0.3;0).
 func (e *formulaEval) sum(nums []float64) float64 {
-	total, lost := 0.0, 0.0
-	if e.whole || len(nums) == 0 {
-		for _, n := range nums {
+	total, lost, last := 0.0, 0.0, 0.0
+	for _, n := range nums {
+		if e.whole {
 			total += n
+			continue
 		}
-		return total
-	}
-	last := len(nums) - 1
-	for _, n := range nums[:last] {
-		t := total + n
-		if math.Abs(total) >= math.Abs(n) {
-			lost += (total - t) + n
+		if n == 0 {
+			continue
+		}
+		t := total + last
+		if math.Abs(total) >= math.Abs(last) {
+			lost += (total - t) + last
 		} else {
-			lost += (n - t) + total
+			lost += (last - t) + total
 		}
-		total = t
+		total, last = t, n
 	}
 	if numeric.Finite(lost) {
 		total += lost
 	}
-	return approxSum(total, nums[last])
+	return approxSum(total, last)
 }
 
 // textOfValue returns the text a value concatenates as: a number in
