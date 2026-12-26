@@ -451,6 +451,8 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	var penX, baseline float64
 	vadvance := 1.0
 	curFont, curMode := "", 0
+	// upright is the name of the run's Type 0 font, asked once a run.
+	upright := ""
 	gt := clusterTexts(fe.font, t)
 	spans := gt.spans
 	for i, g := range t.Glyphs {
@@ -482,7 +484,10 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			if column {
 				name = p.fontName(p.w.verticalRef(fe))
 			} else {
-				name = p.fontName(p.w.type0Ref(fe))
+				if upright == "" {
+					upright = p.fontName(p.w.type0Ref(fe))
+				}
+				name = upright
 			}
 		}
 		if name != curFont || glyphMode != curMode {
@@ -666,11 +671,14 @@ func (t *tjWriter) code(c uint16, width int) {
 		t.buf.WriteByte('<')
 		t.inString, t.glyphs = true, 0
 	}
-	if width == 1 {
-		fmt.Fprintf(t.buf, "%02X", c)
+	const digits = "0123456789ABCDEF"
+	b := t.buf.AvailableBuffer()
+	if width == 1 && c <= 0xFF {
+		b = append(b, digits[c>>4], digits[c&15])
 	} else {
-		fmt.Fprintf(t.buf, "%04X", c)
+		b = append(b, digits[c>>12], digits[c>>8&15], digits[c>>4&15], digits[c&15])
 	}
+	t.buf.Write(b)
 	t.glyphs++
 	if t.glyphs >= maxStringGlyphs {
 		t.closeString()
@@ -686,7 +694,7 @@ func (t *tjWriter) number(adj float64) {
 	if t.elements > 0 {
 		t.buf.WriteByte(' ')
 	}
-	t.buf.Write(writer.AppendReal(t.buf.AvailableBuffer(), adj))
+	t.buf.Write(appendNum(t.buf.AvailableBuffer(), adj)) // adj is rounded
 	t.buf.WriteByte(' ')
 	t.elements++
 	if t.elements >= maxTJElements {

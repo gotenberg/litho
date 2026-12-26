@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -96,8 +97,31 @@ func num(f float64) string {
 
 // appendNum appends f to b as [num] formats it.
 func appendNum(b []byte, f float64) []byte {
-	return writer.AppendReal(b, round(f))
+	n := math.Round(f * precision)
+	if !(math.Abs(n) < maxFixed) {
+		return writer.AppendReal(b, round(f))
+	}
+	// n / precision has at most fifteen significant digits, so its shortest
+	// decimal form, the one AppendReal writes, is n's digits with the point
+	// set, without trailing zeros.
+	v := int64(n)
+	if v < 0 {
+		b, v = append(b, '-'), -v
+	}
+	b = strconv.AppendInt(b, v/precision, 10)
+	if frac := v % precision; frac != 0 {
+		b = append(b, '.')
+		for p := int64(precision / 10); frac > 0; p /= 10 {
+			b = append(b, byte('0'+frac/p)) //nolint:gosec // a digit.
+			frac %= p
+		}
+	}
+	return b
 }
+
+// maxFixed bounds the scaled numbers appendNum writes as whole numbers of
+// 1/[precision], which a float64 holds to the last digit.
+const maxFixed = 1e14
 
 // round rounds f to [precision], turning a negative zero into zero.
 func round(f float64) float64 {

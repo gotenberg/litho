@@ -239,6 +239,20 @@ func TestSubsetTrueTypeCodesPerGlyphAndText(t *testing.T) {
 	}
 }
 
+// TestSubsetCodeOfTwoGlyphsForOneCharacter locks that a character drawn by
+// two glyphs in turn, as a stylistic alternate is, keeps a code for each.
+func TestSubsetCodeOfTwoGlyphsForOneCharacter(t *testing.T) {
+	t.Parallel()
+	s := mustLoad(t, testTrueType()).NewSubset()
+	var codes []uint16
+	for _, gid := range []uint16{1, 2, 2, 1, 2, 1, 1} {
+		codes = append(codes, s.Code(gid, "A"))
+	}
+	if want := []uint16{1, 2, 2, 1, 2, 1, 1}; !reflect.DeepEqual(codes, want) {
+		t.Errorf("codes = %v, want %v", codes, want)
+	}
+}
+
 // TestSubsetWriteStopsWhenCancelled checks that a Write whose ctx has
 // ended writes nothing and returns ctx's error, for TrueType and CFF
 // programs alike, rather than embed the whole program in place of the

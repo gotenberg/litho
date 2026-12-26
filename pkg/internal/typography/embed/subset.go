@@ -43,6 +43,17 @@ type Subset struct {
 	// each code a column has set ([Subset.VerticalAdvance]), the default
 	// em included.
 	vertical map[uint16]int
+	// ascii holds the last glyph drawn for each ASCII character and its
+	// code, 0 for none, for a TrueType program.
+	ascii [asciiCodes]asciiCode
+}
+
+// asciiCodes is how many characters [Subset.Code] finds without hashing.
+const asciiCodes = 0x80
+
+// asciiCode is the code of a glyph drawn for one ASCII character.
+type asciiCode struct {
+	gid, code uint16
 }
 
 // glyphText is a glyph and the text one drawing of it stands for.
@@ -70,6 +81,14 @@ func (f *Font) NewSubset() *Subset {
 // returns 0, .notdef. Text longer than 256 UTF-16 code units is cut at a
 // character boundary before it is recorded.
 func (s *Subset) Code(gid uint16, text string) uint16 {
+	// The glyph of one ASCII character is asked for again and again: its
+	// code is found without hashing.
+	ascii := len(text) == 1 && text[0] < asciiCodes && !s.font.isCFF()
+	if ascii {
+		if c := s.ascii[text[0]]; c.code != 0 && c.gid == gid {
+			return c.code
+		}
+	}
 	text = clampText(text)
 	s.keep[gid] = true
 	if s.font.isCFF() {
@@ -86,6 +105,9 @@ func (s *Subset) Code(gid uint16, text string) uint16 {
 	}
 	key := glyphText{gid, text}
 	if c, ok := s.codes[key]; ok {
+		if ascii {
+			s.ascii[text[0]] = asciiCode{gid: gid, code: c}
+		}
 		return c
 	}
 	if len(s.entries) >= math.MaxUint16 {
