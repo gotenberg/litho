@@ -55,11 +55,18 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	}
 	var nodes []*layout.Node
 	collectCells(table, &nodes)
-	var elems []*typeset.StructElem
+	elems := make([]*typeset.StructElem, 0, len(nodes)+len(b.plainElems))
 	collectCellElems(tbl, &elems)
 	if len(nodes) != len(elems) {
 		return
 	}
+	// The cells set as plain text follow those the engine laid out.
+	ats := make([][2]int, 0, len(nodes)+len(b.plainAt))
+	for _, n := range nodes {
+		ats = append(ats, b.cellKeys[n])
+	}
+	ats = append(ats, b.plainAt...)
+	elems = append(elems, b.plainElems...)
 	rows, cols := b.printedRows(), b.printedCols()
 	if len(rows) == 0 || len(cols) == 0 || len(rows) > maxPageCells/len(cols) {
 		return
@@ -83,10 +90,9 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	}
 	// target is the cell each tagged node's content belongs to; filled
 	// marks the cells that hold content.
-	target := make([][2]int, len(nodes))
+	target := make([][2]int, len(ats))
 	filled := map[[2]int]bool{}
-	for i, n := range nodes {
-		at := b.cellKeys[n]
+	for i, at := range ats {
 		k := key(at[0], at[1])
 		if !printed[k] {
 			k = nearestCell(key, rows, cols, at)
@@ -194,7 +200,7 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	connectHeaders(placed, len(rows), len(cols))
 	remap := map[*typeset.StructElem]*typeset.StructElem{tbl: nil}
 	b.dropRepeatedMerges(elems, target, rows, cols, links, remap)
-	for i := range nodes {
+	for i := range ats {
 		if _, gone := remap[elems[i]]; gone {
 			continue
 		}

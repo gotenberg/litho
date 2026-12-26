@@ -41,6 +41,15 @@ type pageBuilder struct {
 	// cellKeys maps each TD node to the row and column of the cell or
 	// merge whose content it holds.
 	cellKeys map[*layout.Node][2]int
+	// direct is the cell [pageBuilder.textNode] set as plain text, nil for
+	// one it made a node for; plain holds the page's plain text by region,
+	// plainAt and plainElems the row and column and the element of each
+	// ([pageBuilder.plainRegion]); laid counts the cells made nodes.
+	direct     *plainCell
+	plain      []plainGroup
+	plainAt    [][2]int
+	plainElems []*typeset.StructElem
+	laid       int
 	// styles holds the styles the page's cells share.
 	styles cellStyles
 	// marks are the comment marks of the page's notes, in the coordinates
@@ -140,7 +149,14 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 		})
 	}
 	height := b.layoutHeight()
-	res, err := lay(height)
+	var res *layout.Result
+	var err error
+	if b.laid == 0 && b.plainText() > 0 && !b.g.sh.Page.Headings {
+		// Every cell of the page is plain text: nothing is left to lay out.
+		res = &layout.Result{Structure: &typeset.StructElem{Role: "Document", Lang: b.lang, Kids: []*typeset.StructElem{{Role: "Table", Lang: b.lang}}}}
+	} else {
+		res, err = lay(height)
+	}
 	if errors.Is(err, limits.ErrTooManyPages) && height < b.layoutLimit() {
 		// Wrapped text far taller than its row runs on past the pages
 		// the cells' page leaves out; its cell clips it, so a page as tall
@@ -159,8 +175,24 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 	frags = append(frags, b.borderPaths...)
 	var links []typeset.Link
 	if len(res.Pages) > 0 {
-		frags = append(frags, res.Pages[0].Content...)
 		links = res.Pages[0].Links
+	}
+	if b.plainText() == 0 {
+		if len(res.Pages) > 0 {
+			frags = append(frags, res.Pages[0].Content...)
+		}
+	} else {
+		held := typeset.TextHeld(&typeset.Page{Content: b.plainFragments()})
+		var laid []typeset.Fragment
+		if len(res.Pages) > 0 {
+			laid = res.Pages[0].Content
+		}
+		frags = append(frags, b.plainPage(height, laid)...)
+		// The page's glyphs are given back as it is handed over
+		// ([builder.handOver]), those the layout charged with them.
+		if err := limits.BudgetFrom(b.ctx).Charge(held, "glyph runs"); err != nil {
+			return nil, nil, nil, fmt.Errorf("sheet %s: %w", quote(b.g.sh.Name), err)
+		}
 	}
 	if !b.untagged {
 		b.tagTable(table, res.Structure, frags, links)
@@ -234,15 +266,29 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 	b.hung = 0
 	clipFills := len(b.fills)
 	spans := map[int][][2]float64{}
+	// seq holds each row's cells in order, nil for one made a node.
+	seq := map[int][]*plainCell{}
+	var seqRows []int
+	var plain int
 	add := func(u *unit) {
+		b.direct = nil
 		n, cx0, cx1 := b.textNode(rg, u)
-		if n == nil || cx1 <= rg.x0+epsilon || cx0 >= rg.x0+rg.w-epsilon {
+		if n == nil && b.direct == nil || cx1 <= rg.x0+epsilon || cx0 >= rg.x0+rg.w-epsilon {
 			return
 		}
-		b.cellKeys[n] = [2]int{u.r, u.c}
 		if cx1-cx0 > u.w+epsilon {
 			spans[u.r] = append(spans[u.r], [2]float64{cx0, cx1})
 		}
+		if _, ok := seq[u.r]; !ok {
+			seqRows = append(seqRows, u.r)
+		}
+		seq[u.r] = append(seq[u.r], b.direct)
+		if b.direct != nil {
+			plain++
+			return
+		}
+		b.laid++
+		b.cellKeys[n] = [2]int{u.r, u.c}
 		row, ok := rows[u.r]
 		if !ok {
 			st := b.style()
@@ -325,6 +371,15 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 		// The text that hangs below the last row shows in the grid line's
 		// room, where Excel's print area ends.
 		box.Height = css.Pts(min(low, rg.h+excelGridLine/g.printZoom()))
+	}
+	if plain > 0 {
+		cells := make([]*plainCell, 0, plain)
+		for _, r := range seqRows {
+			cells = append(cells, seq[r]...)
+		}
+		b.plainRegion(rg, box.Height.Value, cells)
+	} else if len(rowOrder) > 0 {
+		b.plain = append(b.plain, plainGroup{laid: true})
 	}
 	b.borderPaths = append(b.borderPaths, bs.paths(b.excelScale())...)
 	// Fills and borders of a region stay in it.

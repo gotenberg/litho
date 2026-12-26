@@ -493,6 +493,11 @@ type measurer struct {
 	// styles holds the text style of each font measured
 	// ([measurer.textStyle]).
 	styles map[styleID]text.Style
+	// last is the text shaped last, lastKey what it is and lastReport what
+	// its shaping reported ([measurer.para]).
+	last       *text.Paragraph
+	lastKey    measureKey
+	lastReport text.Report
 }
 
 // styleID is what the text style of a font depends on ([font.textStyle]),
@@ -626,7 +631,14 @@ func (m *measurer) width(f font, s string) float64 {
 	if w, ok := m.cache[k]; ok {
 		return w
 	}
-	w := m.runsWidth([]text.ParagraphRun{{Text: s, Style: m.textStyle(f)}})
+	w := 0.0
+	if !startsRTL(s) {
+		if p, _ := m.para(f, s); p != nil {
+			w = p.MaxContent()
+		}
+	} else {
+		w = m.runsWidth([]text.ParagraphRun{{Text: s, Style: m.textStyle(f)}})
+	}
 	m.remember(k, w)
 	return w
 }
@@ -916,6 +928,24 @@ func (m *measurer) descent(f font) float64 {
 		m.lineCache[k] = d
 	}
 	return d
+}
+
+// ascent returns the ascent of the face f matches, at the size its text is
+// set in, 0 without one.
+func (m *measurer) ascent(f font) float64 {
+	k := lineKey{'a', m.key(f)}
+	if a, ok := m.lineCache[k]; ok {
+		return a
+	}
+	a := 0.0
+	ts := m.textStyle(f)
+	if fc := m.fonts.Match(ts); fc != nil {
+		a = fc.Metrics(ts.Size).Ascent
+	}
+	if len(m.lineCache) < maxMeasureCache {
+		m.lineCache[k] = a
+	}
+	return a
 }
 
 // printedLine returns the line GDI gives f on Excel's printer, in points:

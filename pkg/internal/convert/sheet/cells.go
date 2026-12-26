@@ -746,7 +746,16 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 			}
 		}
 	}
-	para := b.paragraph(&d, f, pitch, align, paraTurn{rtl: b.cellRTL(st, rg)})
+	rtl := b.cellRTL(st, rg)
+	if !rtl && !st.Align.Stacked {
+		if b.direct = b.plainCell(u, &d, f, plainLine{
+			x: boxX, width: math.Max(boxW, 0.01), top: u.y + shift, height: u.h, padTop: padTop, padBottom: padBottom, pitch: pitch,
+			align: align, vertical: st.Align.Vertical, clipX: cx0, clipW: cx1 - cx0, clipH: u.h + hang,
+		}); b.direct != nil {
+			return nil, cx0, cx1
+		}
+	}
+	para := b.paragraph(&d, f, pitch, align, paraTurn{rtl: rtl})
 	if b.doc.ExcelRules && d.wrap && st.Align.Vertical == VTop {
 		n := b.keepShownLines(para, u.h-padTop-shift, pitch)
 		// The last line kept may cross the row's bottom, where the
