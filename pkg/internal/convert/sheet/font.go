@@ -490,7 +490,45 @@ type measurer struct {
 	// hashes is the longest run of "#" a cell was filled with
 	// ([pageBuilder.excelHashes]).
 	hashes string
+	// styles holds the text style of each font measured
+	// ([measurer.textStyle]).
+	styles map[styleID]text.Style
 }
+
+// styleID is what the text style of a font depends on ([font.textStyle]),
+// its families as in [fontID].
+type styleID struct {
+	fontID
+	substitute string
+	script     Script
+	color      css.Color
+}
+
+// textStyle returns f.textStyle for the measurer's language and fallback
+// rule, worked out once for each font: a sheet measures each cell in one of
+// a few fonts. Callers do not write the style's families.
+func (m *measurer) textStyle(f font) text.Style {
+	id := styleID{fontID: fontID{n: len(f.families), size: f.size, bold: f.bold, italic: f.italic, excel: f.excel, zoom: f.zoom}, substitute: f.substitute, script: f.script, color: f.color}
+	if len(f.families) > 0 {
+		id.families = &f.families[0]
+	}
+	if ts, ok := m.styles[id]; ok {
+		return ts
+	}
+	ts := f.textStyle(m.lang, m.fallback)
+	if m.styles == nil {
+		m.styles = map[styleID]text.Style{}
+	}
+	if len(m.styles) < maxMeasureStyles {
+		m.styles[id] = ts
+	}
+	return ts
+}
+
+// maxMeasureStyles caps the text styles a measurer keeps, one a font and
+// size: past it a style is worked out again. Complexity guard, not
+// spec-mandated.
+const maxMeasureStyles = 1 << 10
 
 // measureKey is a text and the key of its font.
 type measureKey struct {
@@ -588,7 +626,7 @@ func (m *measurer) width(f font, s string) float64 {
 	if w, ok := m.cache[k]; ok {
 		return w
 	}
-	w := m.runsWidth([]text.ParagraphRun{{Text: s, Style: f.textStyle(m.lang, m.fallback)}})
+	w := m.runsWidth([]text.ParagraphRun{{Text: s, Style: m.textStyle(f)}})
 	m.remember(k, w)
 	return w
 }
@@ -622,7 +660,7 @@ func (m *measurer) printedWidth(f font, s string) float64 {
 	if w, ok := t.width(s); ok {
 		return w
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	ts.Size = t.size
 	w := 0.0
 	if p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: ts}}, text.ParagraphOptions{}); err == nil {
@@ -651,7 +689,7 @@ func (m *measurer) printTable(f font) *printTable {
 	if t, ok := m.prints[k]; ok {
 		return t
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	t := &printTable{size: math.Round(ts.Size/excelPixel) * excelPixel}
 	if fc := m.fonts.Match(ts); fc != nil {
 		if gf := fc.GlyphFace(limits.BudgetFrom(m.ctx)); gf != nil && gf.Upem() > 0 {
@@ -800,7 +838,7 @@ func (m *measurer) textLineHeight(f font, s string) float64 {
 	if v, ok := m.cache[k]; ok {
 		return v
 	}
-	p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: f.textStyle(m.lang, m.fallback)}}, text.ParagraphOptions{})
+	p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: m.textStyle(f)}}, text.ParagraphOptions{})
 	if err == nil {
 		defer p.Release()
 		for _, sp := range p.Line(0, p.Len(), false).Spans {
@@ -818,7 +856,7 @@ func (m *measurer) lineHeight(f font) float64 {
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	h := ts.Size * 1.2
 	if fc := m.fonts.Match(ts); fc != nil {
 		mt := fc.Metrics(ts.Size)
@@ -842,7 +880,7 @@ func (m *measurer) digit(f font) float64 {
 		return w
 	}
 	w := 0.0
-	if fc := m.fonts.Match(f.textStyle(m.lang, m.fallback)); fc != nil {
+	if fc := m.fonts.Match(m.textStyle(f)); fc != nil {
 		if gf := fc.GlyphFace(limits.BudgetFrom(m.ctx)); gf != nil && gf.Upem() > 0 {
 			for r := '0'; r <= '9'; r++ {
 				if gid, ok := gf.NominalGlyph(r); ok {
@@ -867,7 +905,7 @@ func (m *measurer) descent(f font) float64 {
 	if d, ok := m.lineCache[k]; ok {
 		return d
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	d := ts.Size * 0.2
 	if fc := m.fonts.Match(ts); fc != nil {
 		if mt := fc.Metrics(ts.Size); mt.Ascent+mt.Descent > 0 {
@@ -892,7 +930,7 @@ func (m *measurer) printedLine(f font) float64 {
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	h := m.lineHeight(f)
 	if fc := m.fonts.Match(ts); fc != nil {
 		mt := fc.Metrics(1)
@@ -916,7 +954,7 @@ func (m *measurer) screenLine(f font) float64 {
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	em := math.Round(float64(ts.Size * 96 / 72))
 	h := 2 + math.Round(float64(m.lineHeight(f)*96/72))
 	if fc := m.fonts.Match(ts); fc != nil {
@@ -943,7 +981,7 @@ func (m *measurer) fittedRow(f font) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	if fc := m.fonts.Match(f.textStyle(m.lang, m.fallback)); fc != nil && strings.EqualFold(fc.Family(), family) {
+	if fc := m.fonts.Match(m.textStyle(f)); fc != nil && strings.EqualFold(fc.Family(), family) {
 		return 0, false
 	}
 	return px, true
@@ -953,7 +991,7 @@ func (m *measurer) fittedRow(f font) (float64, bool) {
 // [substituteFamily] without asking for it is not, and its measures are
 // not the ones of the face the book names, whatever face draws it.
 func (m *measurer) served(f font) bool {
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	f.substitute = ""
 	ts.Families = text.BrowserFamilies(f.cssFamilies(false), "")
 	fc := m.fonts.Match(ts)
@@ -969,7 +1007,7 @@ func (m *measurer) lineGap(f font) float64 {
 		return g
 	}
 	g := 0.0
-	ts := f.textStyle(m.lang, m.fallback)
+	ts := m.textStyle(f)
 	if fc := m.fonts.Match(ts); fc != nil {
 		g = max(fc.Metrics(ts.Size).LineGap, 0)
 	}
