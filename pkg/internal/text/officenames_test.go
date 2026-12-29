@@ -122,7 +122,9 @@ func TestWithOfficeFamilies_StandIns(t *testing.T) {
 		fontFile{name: "a.ttf", data: namedFace("Noto Sans")}, fontFile{name: "b.ttf", data: namedFace("Caladea")},
 		fontFile{name: "c.ttf", data: namedFace("Carlito")}, fontFile{name: "d.ttf", data: namedFace("Selawik")},
 		fontFile{name: "e.ttf", data: namedFace("Liberation Sans")}, fontFile{name: "f.ttf", data: namedFace("Noto Sans Mono")},
-		fontFile{name: "g.ttf", data: namedFace("DejaVu Sans Mono")})
+		fontFile{name: "g.ttf", data: namedFace("DejaVu Sans Mono")}, fontFile{name: "h.ttf", data: namedFace("Noto Naskh Arabic")},
+		fontFile{name: "i.ttf", data: namedFace("Noto Nastaliq Urdu")},
+		fontFile{name: "j.ttf", data: namedFace("Noto Serif Hebrew")}, fontFile{name: "k.ttf", data: namedFace("Noto Sans Hebrew")})
 	office := plain.WithOfficeFamilies()
 	for _, tc := range []struct {
 		f    *Fonts
@@ -134,6 +136,13 @@ func TestWithOfficeFamilies_StandIns(t *testing.T) {
 		{office, "Segoe UI", "Selawik"},
 		{office, "Arial Unicode MS", "Liberation Sans"},
 		{office, "Consolas", "DejaVu Sans Mono"},
+		{office, "Traditional Arabic", "Noto Naskh Arabic"},
+		{office, "Sakkal Majalla", "Noto Naskh Arabic"},
+		{office, "Urdu Typesetting", "Noto Nastaliq Urdu"},
+		{office, "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu"},
+		{office, "David", "Noto Serif Hebrew"},
+		{office, "FrankRuehl", "Noto Serif Hebrew"},
+		{office, "Miriam", "Noto Sans Hebrew"},
 		{office, "No Such Font", "Noto Sans"},
 		{plain, "Constantia", "Noto Sans"},
 	} {

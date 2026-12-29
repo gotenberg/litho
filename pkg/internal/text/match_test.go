@@ -2,6 +2,7 @@ package text
 
 import (
 	"context"
+	"encoding/binary"
 	"os"
 	"runtime"
 	"slices"
@@ -33,6 +34,21 @@ func familyFace(family, subfamily string, weight uint16, italic bool, extra ...r
 		Glyphs:         glyphs,
 	}.Build()
 	return withAspect(prog, weight, italic)
+}
+
+// TestMatch_BoldFaceOfRegularWeight checks that a bold face whose OS/2 table
+// states the weight of the regular one, as Noto Nastaliq Urdu Bold's does,
+// draws bold text and leaves the regular text to the regular face.
+func TestMatch_BoldFaceOfRegularWeight(t *testing.T) {
+	t.Parallel()
+	bold := familyFace("Test", "Bold", 700, false)
+	binary.BigEndian.PutUint16(sfntTable(t, bold, "OS/2")[4:], 400)
+	f := newTestFonts(t, fontFile{name: "a_bold.ttf", data: bold}, fontFile{name: "b_regular.ttf", data: familyFace("Test", "Regular", 400, false)})
+	for _, weight := range []int{400, 700} {
+		if got := f.Match(Style{Families: []string{"Test"}, Weight: weight, Size: 10}).weight; got != weight {
+			t.Errorf("weight %d draws in a face of weight %d", weight, got)
+		}
+	}
 }
 
 func TestMatch_MetricAliases(t *testing.T) {

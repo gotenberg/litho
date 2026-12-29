@@ -505,6 +505,7 @@ func localizedNames(raw []byte) []string {
 // OS/2 fsSelection bits (ISO/IEC 14496-22, OS/2 table, fsSelection).
 const (
 	fsSelectionItalic         = 1 << 0
+	fsSelectionBold           = 1 << 5
 	fsSelectionUseTypoMetrics = 1 << 7
 	fsSelectionOblique        = 1 << 9
 )
@@ -524,6 +525,11 @@ func (fc *Face) setAspect(hasOS2 bool, os2 tables.Os2, macStyle uint16, subfamil
 		if w > 0 && w < 10 {
 			// Some fonts state the weight on the old 1 to 9 scale.
 			w *= 100
+		}
+		if w == 400 && os2.FsSelection&fsSelectionBold != 0 {
+			// Noto Nastaliq Urdu Bold and Noto Serif Myanmar Bold state the
+			// weight of their regular face.
+			w = 700
 		}
 		fc.weight = min(w, 1000)
 		if c := int(os2.USWidthClass); c >= 1 && c <= 9 {

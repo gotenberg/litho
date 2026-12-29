@@ -149,6 +149,11 @@ type face struct {
 //     of govdocs/pptx 288/288847.pptx lies 0.1 points off PowerPoint's
 //     baselines, 2.1 with Liberation Serif's, and the Consolas of govdocs/pptx
 //     037/037829.pptx on it, 1.4 off with DejaVu Sans Mono's.
+//   - poi/docx integration/stress010.docx, litho/docx intl-rtl-arabic: the
+//     references embed Traditional Arabic (win 2036 and 1025, typo the same)
+//     and Sakkal Majalla (1810, 1050; 1395, -653).
+//   - libreoffice/docx ooxmlexport/fdo72560.docx: the reference embeds David
+//     (win 1505 and 510; typo 1505, -543).
 var faces = [...]face{
 	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048, stTop: 512.0 / 2048, stThick: 134.0 / 2048, boldStTop: 512.0 / 2048, boldStThick: 186.0 / 2048},
 	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 261.0 / 2048, ulThick: 104.0 / 2048, boldTop: 261.0 / 2048, boldThick: 104.0 / 2048},
@@ -208,6 +213,9 @@ var faces = [...]face{
 	{family: "ｍｓ ゴシック", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
 	{family: "pmingliu", ascent: 820.0 / 1024, line: 820.0 / 1024, typo: 820.0 / 1024},
 	{family: "新細明體", ascent: 820.0 / 1024, line: 820.0 / 1024, typo: 820.0 / 1024},
+	{family: "traditional arabic", ascent: 2036.0 / 2048, line: 2036.0 / 3061, typo: 2036.0 / 3061},
+	{family: "sakkal majalla", ascent: 1810.0 / 2048, line: 1810.0 / 2860, typo: 1395.0 / 2048},
+	{family: "david", ascent: 1505.0 / 2048, line: 1505.0 / 2015, typo: 1505.0 / 2048},
 }
 
 // substitutes are the PostScript faces Windows draws in other ones, at their
@@ -239,7 +247,9 @@ func Substitute(family string) string {
 // standIns are the families that stand in for a family Office prints with a
 // face no free font set has a clone of: of the same class, the one whose
 // letters are closest in width, so that lines break where Office breaks
-// them.
+// them. An Arabic family takes a face of its writing style, Naskh or
+// Nastaliq, and a Hebrew one a face with or without serifs, as its own. A
+// family with no entry in [faces] keeps its stand-in's line.
 //
 // # Corpus evidence
 //
@@ -269,6 +279,18 @@ func Substitute(family string) string {
 //     Lucida Sans Unicode, print so in govdocs/pptx 242/242658.pptx, openxmlsdk/pptx
 //     O12_templates/BrainstrmSess_TP10167123.potx and poi/pptx
 //     slideshow/ae.ac.uaeu.faculty_nafaachbili_GeomLec1.pptx.
+//   - poi/docx: Word prints integration/stress010.docx and stress011.docx,
+//     Arabic text in Traditional Arabic, on 118 and 27 pages; Noto Naskh
+//     Arabic, about a third wider, sets them on 157 and 37, DejaVu Sans, more
+//     than half wider and of a sans-serif design, on 180 and 42.
+//   - pdfjs issue5874.pdf: the Jameel Noori Nastaleeq it embeds has a line of
+//     1.69 em (win 2570 and 900 of 2048), on which the taller words of Noto
+//     Nastaliq Urdu touch those of the line above: the stand-in keeps its own
+//     line, 2.5 em.
+//   - No reference embeds the Hebrew letters of David, Miriam or FrankRuehl.
+//     On running Hebrew text, Noto Serif Hebrew is wider than David Libre by
+//     0.5% and than Frank Ruhl Libre by 12.1%, and Noto Sans Hebrew than
+//     Miriam Libre by 3.8%; DejaVu Sans by 6.1%, 18.4% and 5.8%.
 var standIns = [...]struct {
 	family, by string
 	// one is true for a family of a single weight.
@@ -300,6 +322,15 @@ var standIns = [...]struct {
 	{"lucida sans unicode", "noto sans", true},
 	{"lucida sans", "noto sans", false},
 	{"consolas", "dejavu sans mono", false},
+	{"traditional arabic", "noto naskh arabic", false},
+	{"simplified arabic", "noto naskh arabic", false},
+	{"arabic typesetting", "noto naskh arabic", false},
+	{"sakkal majalla", "noto naskh arabic", false},
+	{"urdu typesetting", "noto nastaliq urdu", false},
+	{"jameel noori nastaleeq", "noto nastaliq urdu", false},
+	{"david", "noto serif hebrew", false},
+	{"frankruehl", "noto serif hebrew", false},
+	{"miriam", "noto sans hebrew", false},
 }
 
 // StandIn returns the family that stands in for family, one of Office's
@@ -408,7 +439,7 @@ func StandInDigit(family string) (digit, space float64, ok bool) {
 // sets text of family on, where family is one that another stands in for
 // ([StandIn]), whose own line is another: the ascent and descent DirectWrite
 // reads from Office's face (see [LineShares]). ok is false for a family no
-// other stands in for.
+// other stands in for, and for one whose stand-in keeps its own line.
 //
 // # Corpus evidence
 //

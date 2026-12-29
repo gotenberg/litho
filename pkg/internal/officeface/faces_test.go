@@ -2,6 +2,7 @@ package officeface
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -65,6 +66,9 @@ func TestStandIn(t *testing.T) {
 		regular bool
 	}{
 		"Aptos": {"arial", false}, "Aptos Display": {"calibri", false}, "Calibri Light": {"calibri", true}, "VERDANA": {"dejavu sans", false}, "Calibri": {"", false},
+		"Traditional Arabic": {"noto naskh arabic", false}, "Simplified Arabic": {"noto naskh arabic", false}, "Arabic Typesetting": {"noto naskh arabic", false}, "Sakkal Majalla": {"noto naskh arabic", false},
+		"Urdu Typesetting": {"noto nastaliq urdu", false}, "Jameel Noori Nastaleeq": {"noto nastaliq urdu", false},
+		"David": {"noto serif hebrew", false}, "FrankRuehl": {"noto serif hebrew", false}, "Miriam": {"noto sans hebrew", false},
 	} {
 		if by, regular := StandIn(family); by != want.by || regular != want.regular {
 			t.Errorf("%s: drawn by %q, single weight %v, want %q, %v", family, by, regular, want.by, want.regular)
@@ -73,11 +77,19 @@ func TestStandIn(t *testing.T) {
 }
 
 // TestStandInLine checks that every family another stands in for has a line of
-// its own, its ascent and descent, and that no other family does.
+// its own, its ascent and descent, but for those that keep their stand-in's,
+// and that no other family does.
 func TestStandInLine(t *testing.T) {
 	t.Parallel()
+	keep := []string{"simplified arabic", "arabic typesetting", "urdu typesetting", "jameel noori nastaleeq", "frankruehl", "miriam"}
 	for _, s := range standIns {
-		if ascent, descent, ok := StandInLine(s.family); !ok || !(ascent > 0.8 && ascent < 1.2) || !(descent > 0.2 && descent < 0.5) {
+		if slices.Contains(keep, s.family) {
+			if _, _, ok := StandInLine(s.family); ok {
+				t.Errorf("%s does not keep its stand-in's line", s.family)
+			}
+			continue
+		}
+		if ascent, descent, ok := StandInLine(s.family); !ok || !(ascent > 0.7 && ascent < 1.2) || !(descent > 0.2 && descent < 0.52) {
 			t.Errorf("%s: line %v and %v, %v", s.family, ascent, descent, ok)
 		}
 	}
