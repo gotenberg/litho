@@ -396,12 +396,43 @@ func (r *renderer) unitSquareRect(m geom.Matrix) image.Rectangle {
 // offscreen counts the pixels of the rasters a render holds besides its
 // page: groups, layers, soft masks and pattern tiles. banded counts the pixels
 // of the soft masks drawn in bands so far ([maxBandedShare]).
-type offscreen struct{ live, banded int64 }
+type offscreen struct {
+	live, banded int64
+	// groups keeps the rasters of the groups the render is done with for its
+	// next ones ([renderer.newGroup]). They take only the room the live
+	// rasters and the pictures kept leave in the render pixel budget
+	// ([renderer.shrinkGroups]), so no raster is refused or made coarser for
+	// them, and end with the render. Nil draws each group on new ones.
+	groups *surface.Pool
+}
 
 // reserve counts n pixels of offscreen raster against the render pixel
 // budget, refusing them past it, and returns their release. The pictures kept give
 // way to them ([pictureCache]).
 func (r *renderer) reserve(n int64) (func(), error) {
+	release, err := r.count(n)
+	if err == nil {
+		r.shrinkGroups()
+	}
+	return release, err
+}
+
+// shrinkGroups lets go of the group rasters kept past what the render pixel
+// budget leaves beside the live rasters and the pictures.
+func (r *renderer) shrinkGroups() {
+	r.offscreen.groups.Shrink((r.budget-r.offscreen.live)*valuesPerPixel - r.pictures.Held()/bytesPerValue)
+}
+
+// valuesPerPixel is how many values a pixel of the render pixel budget stands
+// for, those of a canvas, and bytesPerValue what one takes.
+const (
+	valuesPerPixel = 4
+	bytesPerValue  = canvasPixelBytes / valuesPerPixel
+)
+
+// count is [renderer.reserve] for a caller that takes rasters kept for it: those
+// are let go of once it has taken its own.
+func (r *renderer) count(n int64) (func(), error) {
 	if n > r.budget-r.offscreen.live {
 		return nil, pastRenderPixels(fmt.Errorf("offscreen rasters of %d pixels, more than %d", r.offscreen.live+n, r.budget))
 	}
@@ -422,7 +453,8 @@ func groupPlanes(attrs blend.Attributes) int64 {
 }
 
 // newGroup starts a group over bounds, a backdrop and attributes, and
-// returns it with the release of its pixels. It returns nil, without error,
+// returns it with the release of its pixels, which may be those of a later
+// group: nothing may read the group after it. It returns nil, without error,
 // when its planes and the layer of one element as large as itself would
 // pass the render pixel budget: the caller then paints without the group and
 // counts [TransparencyOverBudget].
@@ -432,16 +464,21 @@ func (r *renderer) newGroup(bounds image.Rectangle, backdrop blend.Backdrop, att
 	if px > r.budget || need+px > r.budget-r.offscreen.live {
 		return nil, nil, nil
 	}
-	release, err := r.reserve(need)
+	release, err := r.count(need)
 	if err != nil {
 		return nil, nil, err
 	}
-	g, err := blend.NewGroup(bounds, backdrop, attrs, r.budget)
+	g, err := blend.NewGroupOn(r.offscreen.groups, bounds, backdrop, attrs, r.budget)
+	r.shrinkGroups()
 	if err != nil {
 		release()
 		return nil, nil, fmt.Errorf("%w: transparency group: %w", ErrTooLarge, err)
 	}
-	return g, release, nil
+	return g, func() {
+		release()
+		g.Release(r.offscreen.groups)
+		r.shrinkGroups()
+	}, nil
 }
 
 // groupAttrs reads the group attributes dictionary of a form XObject or a

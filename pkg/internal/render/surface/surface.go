@@ -148,10 +148,8 @@ type Mask struct {
 // NewMask returns an all-zero mask of width × height pixels. It refuses, with
 // [ErrTooLarge], a side that is not positive and more than maxPixels pixels.
 func NewMask(width, height int, maxPixels int64) (*Mask, error) {
-	if err := checkSize(width, height, maxPixels); err != nil {
-		return nil, err
-	}
-	return &Mask{Width: width, Height: height, A: make([]float32, width*height)}, nil // fits int: w*h <= maxPixels by checkSize; callers pass MaxRenderPixels (MaxInt/16)
+	var pool *Pool
+	return pool.NewMask(width, height, maxPixels)
 }
 
 // At returns the value of (x, y), and zero outside the mask.

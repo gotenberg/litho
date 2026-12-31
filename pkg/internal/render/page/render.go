@@ -282,6 +282,8 @@ type Options struct {
 	StopOverBudget, StopCoarseMasks bool
 	// operators, when not 0, stands for [maxRenderOperators] in tests.
 	operators int64
+	// freshGroups, in tests, draws each group on rasters of its own.
+	freshGroups bool
 }
 
 // Report says what a render left out.
@@ -526,7 +528,7 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		m:           m,
 		clips:       []*clip{newClip(g.Width, g.Height)},
 		edition:     blend.EditionFor(doc.Version),
-		offscreen:   &offscreen{},
+		offscreen:   &offscreen{groups: &surface.Pool{}},
 		work:        spent,
 		masks:       newMaskCache(),
 		normalForms: make(map[int]bool),
@@ -554,6 +556,9 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		imagePixels: opts.ImagePixels,
 		stopOver:    opts.StopOverBudget,
 		stopCoarse:  opts.StopCoarseMasks,
+	}
+	if opts.freshGroups {
+		r.offscreen.groups = nil
 	}
 	if opts.Shared != nil {
 		r.forms = opts.Shared.forms

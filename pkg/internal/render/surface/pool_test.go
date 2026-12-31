@@ -47,3 +47,33 @@ func TestPoolReusesZeroedBuffers(t *testing.T) {
 		t.Errorf("a nil pool made %v, %v", plane, err)
 	}
 }
+
+// TestPoolShrinkDropsTheOldest pins that Shrink lets go of the buffers released
+// longest ago and keeps the later ones that fit.
+func TestPoolShrinkDropsTheOldest(t *testing.T) {
+	t.Parallel()
+	var pool Pool
+	old, last := make([]float32, 6), make([]float32, 4)
+	pool.Release(old, last)
+	pool.Shrink(10)
+	if len(pool.free) != 2 {
+		t.Fatalf("pool keeps %d buffers under a limit both fit, want 2", len(pool.free))
+	}
+	pool.Shrink(9)
+	m, err := pool.NewMask(2, 2, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &m.A[0] != &last[0] || len(pool.free) != 0 {
+		t.Errorf("pool did not keep the buffer released last alone, %d left", len(pool.free))
+	}
+	pool.Release(old)
+	if pool.Shrink(-1); len(pool.free) != 0 {
+		t.Error("pool keeps a buffer under a negative limit")
+	}
+	if _, err := pool.NewMask(3, 2, 5); err == nil {
+		t.Error("a mask past its limit was made")
+	}
+	var none *Pool
+	none.Shrink(0)
+}

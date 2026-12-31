@@ -131,16 +131,22 @@ func (g *Group) allocColor(pool *surface.Pool, space *Space, maxPixels int64) er
 // isolated group ignores backdrop. Each of the group's planes is refused
 // beyond maxPixels.
 func NewGroup(bounds image.Rectangle, backdrop Backdrop, attrs Attributes, maxPixels int64) (*Group, error) {
+	return NewGroupOn(nil, bounds, backdrop, attrs, maxPixels)
+}
+
+// NewGroupOn returns the group of [NewGroup], its planes taken from pool
+// ([surface.Pool]); a nil pool allocates them. [Group.Release] hands them back.
+func NewGroupOn(pool *surface.Pool, bounds image.Rectangle, backdrop Backdrop, attrs Attributes, maxPixels int64) (*Group, error) {
 	w, h := bounds.Dx(), bounds.Dy()
 	space := attrs.Space
 	if !attrs.Isolated && backdrop.parent != nil {
 		space = backdrop.parent.space
 	}
 	g := &Group{bounds: bounds, attrs: attrs}
-	if err := g.allocColor(nil, space, maxPixels); err != nil {
+	if err := g.allocColor(pool, space, maxPixels); err != nil {
 		return nil, fmt.Errorf("allocating group colour: %w", err)
 	}
-	shape, err := surface.NewMask(w, h, maxPixels)
+	shape, err := pool.NewMask(w, h, maxPixels)
 	if err != nil {
 		return nil, fmt.Errorf("allocating group shape: %w", err)
 	}
@@ -149,15 +155,28 @@ func NewGroup(bounds image.Rectangle, backdrop Backdrop, attrs Attributes, maxPi
 		return g, nil
 	}
 
-	if g.alpha, err = surface.NewMask(w, h, maxPixels); err != nil {
+	if g.alpha, err = pool.NewMask(w, h, maxPixels); err != nil {
 		return nil, fmt.Errorf("allocating group alpha: %w", err)
 	}
-	g.initial = make([]float32, len(g.color.Pix))
+	g.initial = pool.NewValues(len(g.color.Pix))
 	g.copyBackdrop(backdrop)
 	// Per 11.4.4, the stack starts at C0 and α0: the first element is
 	// composited over the backdrop itself.
 	copy(g.color.Pix, g.initial)
 	return g, nil
+}
+
+// Release hands the planes of a group of [NewGroupOn] to pool, once it is
+// composited or its mask derived. Nothing may read or paint the group
+// afterwards, nor a canvas or a plane it returned.
+func (g *Group) Release(pool *surface.Pool) {
+	pool.Release(g.color.Pix, g.initial)
+	for _, m := range []*surface.Mask{g.shape, g.alpha} {
+		if m != nil {
+			pool.Release(m.A)
+		}
+	}
+	g.color, g.rgb, g.shape, g.alpha, g.initial, g.spots = nil, nil, nil, nil, nil, nil
 }
 
 // copyBackdrop fills g.initial from backdrop over g's bounds.

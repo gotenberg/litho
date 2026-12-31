@@ -107,6 +107,7 @@ func (r *renderer) keepPicture(key pictureKey, p *picture) {
 	room := min(r.pictures.limit, (r.budget-r.offscreen.live)*canvasPixelBytes)
 	if n := p.bytes(); n <= room {
 		r.pictures.Put(key, p, n, room)
+		r.shrinkGroups()
 	}
 }
 

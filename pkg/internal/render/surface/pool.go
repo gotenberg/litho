@@ -7,9 +7,11 @@ import (
 
 // maxPooledBuffers bounds the buffers a [Pool] keeps between uses. Anti-DoS
 // guard, not spec-mandated: each buffer may hold a whole page at the render
-// pixel budget, so the bound caps the memory a pool keeps idle. 4 holds the
-// page-sized rasters a caller drawing one page three times releases together.
-const maxPooledBuffers = 4
+// pixel budget, so the bound caps the memory a pool keeps idle. 8 holds the
+// rasters of a transparency group and of the soft mask it is composited
+// through, four each, which are released together. Buffers of one size that lie
+// idle were all in use at once before, whatever the bound.
+const maxPooledBuffers = 8
 
 // Pool keeps the pixel buffers of rasters a caller is done with, so the next
 // rasters of the same size reuse them: a caller that draws page after page
@@ -69,6 +71,36 @@ func (p *Pool) Release(buffers ...[]float32) {
 		p.free = append(p.free, b)
 	}
 }
+
+// Shrink lets go of the buffers released longest ago until those kept hold at
+// most values values. A nil pool holds none.
+func (p *Pool) Shrink(values int64) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var held int64
+	first := len(p.free)
+	for first > 0 && held+int64(len(p.free[first-1])) <= values {
+		first--
+		held += int64(len(p.free[first]))
+	}
+	p.free = slices.Delete(p.free, 0, first)
+}
+
+// NewMask returns the mask [NewMask] makes, its values taken from the pool as
+// [Pool.NewPlane] takes a plane's.
+func (p *Pool) NewMask(width, height int, maxPixels int64) (*Mask, error) {
+	if err := checkSize(width, height, maxPixels); err != nil {
+		return nil, err
+	}
+	return &Mask{Width: width, Height: height, A: p.get(width * height)}, nil // fits int: w*h <= maxPixels by checkSize; callers pass MaxRenderPixels (MaxInt/16)
+}
+
+// NewValues returns n zeros in a slice the caller owns, taken from the pool as
+// [Pool.NewPlane] takes a plane's pixels.
+func (p *Pool) NewValues(n int) []float32 { return p.get(n) }
 
 // NewPlane returns the plane [NewPlane] makes, its pixels taken from the pool
 // when it holds a buffer of their size. When it holds none, it allocates them
