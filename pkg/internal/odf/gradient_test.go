@@ -42,3 +42,58 @@ func TestGradient_Paint(t *testing.T) {
 		}
 	}
 }
+
+// TestGradient_Fade checks that an opacity gradient fades a color along the
+// paint of its style, and that a radial one's border counts from the edge and
+// from the center.
+func TestGradient_Fade(t *testing.T) {
+	t.Parallel()
+	at := func(offset, alpha float64) typeset.ColorStop {
+		return typeset.ColorStop{Offset: offset, Color: typeset.Color{G: 1, A: alpha}}
+	}
+	fades := []FadeStop{{0, 0}, {1, 1}}
+	for _, tt := range []struct {
+		style string
+		want  []typeset.ColorStop
+	}{
+		{"linear", []typeset.ColorStop{at(0, 0), at(0.5, 0), at(1, 0.5)}},
+		{"ellipsoid", []typeset.ColorStop{at(0, 0.5), at(0.5, 0), at(1, 0)}},
+		{"radial", []typeset.ColorStop{at(0.25, 0.5), at(0.5, 0), at(1, 0)}},
+	} {
+		g := &Gradient{Style: tt.style, CX: 0.5, CY: 0.5, Border: 0.5, Fades: fades}
+		if got, near := g.Fade(typeset.Color{G: 1, A: 0.5}); !slices.Equal(got.Stops, tt.want) || near != "" {
+			t.Errorf("%s: %+v %q, want the stops %+v", tt.style, got, near, tt.want)
+		}
+	}
+}
+
+// TestDrawStyles_Opacity checks which of its attributes decides how opaque a
+// fill is.
+func TestDrawStyles_Opacity(t *testing.T) {
+	t.Parallel()
+	d := &DrawStyles{Opacities: map[string]*Gradient{
+		"fade": {Fades: []FadeStop{{0, 0}, {1, 1}}},
+		"flat": {Fades: []FadeStop{{0, 0.4}, {0.5, 0.4}, {1, 0.4}}},
+	}}
+	for _, tt := range []struct {
+		name string
+		p    map[string]string
+		flat float64
+		fade bool
+	}{
+		{"none", nil, 1, false},
+		{"opacity", map[string]string{"draw:opacity": "30%"}, 0.3, false},
+		{"transparency", map[string]string{"draw:transparency": "30%"}, 0.7, false},
+		{"opacity over transparency", map[string]string{"draw:opacity": "100%", "draw:transparency": "30%"}, 1, false},
+		{"gradient", map[string]string{"draw:opacity-name": "fade"}, 1, true},
+		{"gradient of one opacity", map[string]string{"draw:opacity-name": "flat"}, 0.4, false},
+		{"unknown gradient", map[string]string{"draw:opacity-name": "?"}, 1, false},
+		{"opacity over gradient", map[string]string{"draw:opacity-name": "fade", "draw:opacity": "99%"}, 0.99, false},
+		{"gradient over full opacity", map[string]string{"draw:opacity-name": "fade", "draw:opacity": "100%"}, 1, true},
+		{"gradient over transparency", map[string]string{"draw:opacity-name": "fade", "draw:transparency": "40%"}, 1, true},
+	} {
+		if flat, fade := d.Opacity(Props{attrs: tt.p}); flat != tt.flat || (fade != nil) != tt.fade {
+			t.Errorf("%s: %g, gradient %v; want %g, %v", tt.name, flat, fade != nil, tt.flat, tt.fade)
+		}
+	}
+}

@@ -23,6 +23,11 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 	if f == nil || len(ops) == 0 || !b.inReach(box) {
 		return nil
 	}
+	if f.Fade != nil {
+		plain := *f
+		plain.Fade = nil
+		return shape.Faded(ops, box, b.gradientPaint(f.Fade), b.fill(&plain, box, ops, mode))
+	}
 	switch f.Kind {
 	case FillSolid:
 		if f.Color.A <= 0 {
@@ -33,23 +38,7 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 		if f.Gradient == nil || len(f.Gradient.Stops) < 2 {
 			return nil
 		}
-		g := f.Gradient
-		p := shape.Paint{
-			Kind: shape.PaintGradient, Angle: g.Angle, Scaled: g.Scaled, Upright: g.Upright, Radial: g.Radial, Circle: g.Circle, Tile: g.Tile,
-			Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
-		}
-		stops := g.Stops
-		if g.Blend != nil {
-			stops = g.Blend
-		}
-		for _, st := range stops {
-			p.Stops = append(p.Stops, typeset.ColorStop{Offset: st.Position, Color: typeset.Color(st.Color)})
-		}
-		var sampled bool
-		if p.Stops, sampled = typeset.FitStops(p.Stops); sampled {
-			b.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
-		}
-		return shape.Fill(ops, box, p)
+		return shape.Fill(ops, box, b.gradientPaint(f.Gradient))
 	case FillPicture:
 		content := b.pictureFill(f.Picture, f, box)
 		if len(content) == 0 {
@@ -61,6 +50,27 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 	case FillNone:
 	}
 	return nil
+}
+
+// gradientPaint returns the shape engine's paint of the gradient g, its stops
+// fitted to what a shading holds, with a warning when that samples them.
+func (b *builder) gradientPaint(g *Gradient) shape.Paint {
+	p := shape.Paint{
+		Kind: shape.PaintGradient, Angle: g.Angle, Scaled: g.Scaled, Upright: g.Upright, Radial: g.Radial, Circle: g.Circle, Tile: g.Tile,
+		Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
+	}
+	stops := g.Stops
+	if g.Blend != nil {
+		stops = g.Blend
+	}
+	for _, st := range stops {
+		p.Stops = append(p.Stops, typeset.ColorStop{Offset: st.Position, Color: typeset.Color(st.Color)})
+	}
+	var sampled bool
+	if p.Stops, sampled = typeset.FitStops(p.Stops); sampled {
+		b.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
+	}
+	return p
 }
 
 // pictureFill returns the fragments of the picture pic over box:

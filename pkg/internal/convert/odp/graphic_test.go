@@ -39,11 +39,6 @@ func TestRead_Fill(t *testing.T) {
 		{"pool default", ``, slides.Fill{Kind: slides.FillSolid, Color: poolFill.CSS()}},
 		{"none", `draw:fill="none"`, slides.Fill{}},
 		{"solid with opacity", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="25%"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.25}}},
-		// A transparency gradient, from opaque to half transparent, prints at
-		// its mean beside an opacity of 100%, and not at all beside a lower one.
-		{"opacity gradient", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
-		{"opacity gradient beside 100%", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="100%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
-		{"opacity gradient beside 100% and a transparency", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="100%" draw:transparency="90%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
 		{"opacity gradient beside 50%", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="50%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.5}}},
 		// Measured on the pinned LibreOffice: a linear gradient at 90
 		// degrees runs left to right, its border in the start colour.
@@ -94,6 +89,22 @@ func TestRead_Fill(t *testing.T) {
 			}
 		})
 	}
+	t.Run("opacity gradient", func(t *testing.T) {
+		for kind, props := range map[slides.FillKind]string{
+			slides.FillSolid:    `draw:fill="solid" draw:fill-color="#ff0000"`,
+			slides.FillGradient: `draw:fill="gradient" draw:fill-gradient-name="lin"`,
+			slides.FillPattern:  `draw:fill="hatch" draw:fill-hatch-name="h"`,
+			slides.FillPicture:  `draw:fill="bitmap" draw:fill-image-name="img"`,
+		} {
+			f := firstShape(t, styledRect(grads, props+` draw:opacity-name="fade"`)).Fill
+			if f.Kind != kind || f.Fade == nil || f.Fade.Angle != 90 || !slices.Equal(f.Fade.Stops, []slides.Stop{{Position: 0, Color: css.Color{A: 1}}, {Position: 1, Color: css.Color{A: 0.5}}}) {
+				t.Errorf("%s: fill = %+v, want it under the opacity gradient", props, f)
+			}
+		}
+		if f := firstShape(t, styledRect(grads, `draw:fill="none" draw:opacity-name="fade"`)).Fill; f.Kind != slides.FillNone || f.Fade != nil {
+			t.Errorf("no fill = %+v", f)
+		}
+	})
 	t.Run("bitmap once", func(t *testing.T) {
 		got := firstShape(t, styledRect(grads, `draw:fill="bitmap" draw:fill-image-name="img" style:repeat="no-repeat" draw:fill-image-width="2cm" draw:fill-image-height="1cm" draw:fill-image-ref-point="top-left"`)).Fill
 		if got.Kind != slides.FillPicture || got.Tile || got.Picture == nil || got.Picture.Vector == nil {

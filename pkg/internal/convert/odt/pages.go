@@ -758,7 +758,7 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 		st.BackgroundColor = ps.background
 		f.b.warn("page-gradient", warn.ContentUnsupported, warn.Approximated, "the gradient of a page is drawn as a plain colour")
 	case "hatch":
-		f.b.hatchFill(st, fill, 1)
+		f.b.hatchFill(st, fill, 1, nil, 0, 0)
 		f.warnOpaque(fill)
 	}
 	if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {
@@ -770,7 +770,7 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 // warnOpaque reports a page's colour or hatch whose transparency, in the
 // properties fill, is not drawn.
 func (f *pageFlow) warnOpaque(fill odf.Props) {
-	if alpha, graded := f.b.fillAlpha(fill); alpha < 1 || graded {
+	if alpha, fade := f.b.fillAlpha(fill); alpha < 1 || fade != nil {
 		f.b.warn("page-opacity", warn.ContentUnsupported, warn.Approximated, "a transparent page background is drawn opaque")
 	}
 }
@@ -793,7 +793,7 @@ func (b *builder) fillImage(st *css.Style, p odf.Props) {
 		}
 		return
 	}
-	if alpha, graded := b.fillAlpha(p); alpha < 1 || graded {
+	if alpha, fade := b.fillAlpha(p); alpha < 1 || fade != nil {
 		b.warnOpaquePicture()
 	}
 	st.BackgroundImage = pictureURL(href)

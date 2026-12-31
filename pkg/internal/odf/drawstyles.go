@@ -38,9 +38,9 @@ type DrawStyles struct {
 	legacy bool
 }
 
-// Gradient is a draw:gradient (ODF 1.3, Part 3, 16.42.1) or, for an
-// opacity gradient, a draw:opacity (16.42.7), whose Start and End are then
-// the opacities in StartValue and EndValue.
+// Gradient is a draw:gradient (ODF 1.3, Part 3, 16.42.1) or an opacity
+// gradient, a draw:opacity (16.42.7), whose Fades then take the place of its
+// colors.
 type Gradient struct {
 	// Style is draw:style (19.218): linear, axial, radial, ellipsoid,
 	// square or rectangular; linear when absent.
@@ -53,9 +53,10 @@ type Gradient struct {
 	// 19.141), black and white when absent, already multiplied by
 	// draw:start-intensity and draw:end-intensity (19.216, 19.143).
 	Start, End Color
-	// StartValue and EndValue are an opacity gradient's draw:start and
-	// draw:end as fractions (19.212, 19.139), 1 and 0 when absent.
-	StartValue, EndValue float64
+	// Fades are the opacities of an opacity gradient, two or more, nil for a
+	// draw:gradient: LibreOffice's loext:opacity-stop children, or draw:start
+	// and draw:end (19.212, 19.139), 1 and 0 when absent.
+	Fades []FadeStop
 	// Angle is draw:angle in degrees, counterclockwise, 0 drawing the
 	// start colour at the top (19.112), read as [ParseAngle] reads it.
 	Angle float64
@@ -74,6 +75,12 @@ type GradientStop struct {
 	Offset float64
 	// Color is loext:color-value.
 	Color Color
+}
+
+// FadeStop is the opacity of an opacity gradient at one place along it.
+type FadeStop struct {
+	// Offset is svg:offset and Opacity svg:stop-opacity, both from 0 to 1.
+	Offset, Opacity float64
 }
 
 // Hatch is a draw:hatch (ODF 1.3, Part 3, 16.42.5).
@@ -203,7 +210,7 @@ func (d *DrawStyles) add(sec *Element) {
 // parseGradient reads a draw:gradient, or a draw:opacity when opacity is
 // set.
 func parseGradient(el *Element, opacity, legacy bool) *Gradient {
-	g := &Gradient{Style: el.A(NSDraw, "style"), CX: 0.5, CY: 0.5, End: Color{255, 255, 255}, StartValue: 1}
+	g := &Gradient{Style: el.A(NSDraw, "style"), CX: 0.5, CY: 0.5, End: Color{255, 255, 255}}
 	if g.Style == "" {
 		g.Style = "linear"
 	}
@@ -220,14 +227,24 @@ func parseGradient(el *Element, opacity, legacy bool) *Gradient {
 		g.Border = numeric.Unit(v)
 	}
 	if opacity {
+		for _, s := range el.All(NSLOExt, "opacity-stop") {
+			off, okOff := stopFraction(s.A(NSSVG, "offset"))
+			v, ok := stopFraction(s.A(NSSVG, "stop-opacity"))
+			if okOff && ok {
+				g.Fades = append(g.Fades, FadeStop{Offset: off, Opacity: v})
+			}
+		}
+		if len(g.Fades) >= 2 {
+			return g
+		}
+		start, end := 1.0, 0.0
 		if v, ok := Percent(el.A(NSDraw, "start")); ok {
-			g.StartValue = numeric.Unit(v)
+			start = numeric.Unit(v)
 		}
 		if v, ok := Percent(el.A(NSDraw, "end")); ok {
-			g.EndValue = numeric.Unit(v)
-		} else {
-			g.EndValue = 0
+			end = numeric.Unit(v)
 		}
+		g.Fades = []FadeStop{{Offset: 0, Opacity: start}, {Offset: 1, Opacity: end}}
 		return g
 	}
 	if c, ok := ParseColor(el.A(NSDraw, "start-color")); ok {
@@ -243,20 +260,23 @@ func parseGradient(el *Element, opacity, legacy bool) *Gradient {
 		g.End = intensity(g.End, v)
 	}
 	for _, s := range el.All(NSLOExt, "gradient-stop") {
-		off, err := strconv.ParseFloat(strings.TrimSpace(s.A(NSSVG, "offset")), 64)
-		if err != nil || math.IsNaN(off) {
-			continue
-		}
+		off, okOff := stopFraction(s.A(NSSVG, "offset"))
 		c, ok := ParseColor(s.A(NSLOExt, "color-value"))
-		if !ok {
-			continue
+		if okOff && ok {
+			g.Stops = append(g.Stops, GradientStop{Offset: off, Color: c})
 		}
-		g.Stops = append(g.Stops, GradientStop{Offset: numeric.Unit(off), Color: c})
 	}
 	if len(g.Stops) < 2 {
 		g.Stops = nil
 	}
 	return g
+}
+
+// stopFraction reads the number v of a gradient stop, brought into [0, 1],
+// and whether it is one.
+func stopFraction(v string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	return numeric.Unit(f), err == nil && !math.IsNaN(f)
 }
 
 // intensity scales a colour by an intensity in [0, 1], as LibreOffice

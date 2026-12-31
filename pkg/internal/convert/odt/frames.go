@@ -34,9 +34,13 @@ type picResult struct {
 func pictureURL(href string) string { return "odf:" + href }
 
 // loadPicture is the layout's image loader: a background picture of the
-// package by its [pictureURL], or a hatch by its [hatchURL].
+// package by its [pictureURL], a hatch by its [hatchURL], or a fill that fades
+// by its [fadedURL].
 func (b *builder) loadPicture(_ context.Context, u string) (*layout.Picture, error) {
 	if pic := b.hatchPicture(u); pic != nil {
+		return pic, nil
+	}
+	if pic := b.fadedPicture(u); pic != nil {
 		return pic, nil
 	}
 	href, ok := strings.CutPrefix(u, "odf:")
@@ -2177,21 +2181,29 @@ func basicGeometry(c *odf.Element) *shape.Geometry {
 }
 
 // geometryFill returns the fill (draw:fill, draw:fill-color,
-// draw:fill-gradient-name) of a shape of the graphic properties p, nil for
-// none, LibreOffice's default blue where the style says none.
+// draw:fill-gradient-name) of a shape of the graphic properties p, under the
+// opacity gradient of its draw:opacity-name, nil for none, LibreOffice's
+// default blue where the style says none.
 func (b *builder) geometryFill(p odf.Props) *shape.Paint {
+	_, fade := b.fillAlpha(p)
 	switch p.Get("draw:fill") {
 	case "none":
 		return nil
 	case "gradient":
 		if g := b.draws().Gradients[p.Get("draw:fill-gradient-name")]; g != nil {
-			fill := b.gradient(g, 1)
+			fill := b.gradient(g.Paint(1))
+			if fade != nil {
+				fill.Fade = new(b.gradient(fade.Fade(typeset.Color{A: 1})))
+			}
 			return &fill
 		}
 	}
 	fill := &shape.Paint{Kind: shape.PaintSolid, Color: typeset.Color{R: 0x72 / 255.0, G: 0x9f / 255.0, B: 0xcf / 255.0, A: 1}}
 	if col, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
 		fill.Color = typeset.Color(col.CSS())
+	}
+	if fade != nil {
+		return new(b.gradient(fade.Fade(fill.Color)))
 	}
 	return fill
 }
@@ -2246,7 +2258,7 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 	}
 	if geom != nil {
 		fill := b.geometryFill(g.props)
-		b.warnShapePaint(c, g.props, fill != nil && fill.Kind == shape.PaintGradient)
+		b.warnShapePaint(c, g.props, g.props.Get("draw:fill") == "gradient" && fill != nil && fill.Kind == shape.PaintGradient)
 		return b.shapeNode(c, b.geometryPicture(geom, fill, g))
 	}
 	b.warnShapePaint(c, g.props, false)
@@ -2298,7 +2310,7 @@ func (b *builder) warnShapePaint(c *odf.Element, p odf.Props, filled bool) {
 			b.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "a shape's gradient, hatch or picture is drawn as a plain colour")
 		}
 	}
-	if alpha, graded := b.fillAlpha(p); alpha < 1 || graded {
+	if alpha, _ := b.fillAlpha(p); alpha < 1 {
 		b.warn("shape-opacity", warn.ContentUnsupported, warn.Approximated, "a transparent shape is drawn opaque")
 	}
 }

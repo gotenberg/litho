@@ -256,23 +256,18 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 	if !ok {
 		kind = "solid"
 	}
-	alpha := 1.0
-	if v, ok := odf.Percent(p.Get("draw:opacity")); ok {
-		alpha = math.Max(0, math.Min(1, v))
-	} else if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
-		alpha = math.Max(0, math.Min(1, 1-v))
-	}
-	col := func(c odf.Color) typeset.Color {
-		tc := typeset.Color(c.CSS())
-		tc.A = alpha
-		return tc
-	}
+	alpha, fade := r.drawStyles().Opacity(p)
 	solid := func() *shape.Paint {
 		c, ok := odf.ParseColor(p.Get("draw:fill-color"))
 		if !ok {
 			c = poolFill
 		}
-		return &shape.Paint{Kind: shape.PaintSolid, Color: col(c)}
+		col := typeset.Color(c.CSS())
+		col.A = alpha
+		if fade != nil {
+			return r.gradientPaint(fade.Fade(col))
+		}
+		return &shape.Paint{Kind: shape.PaintSolid, Color: col}
 	}
 	switch kind {
 	case "none":
@@ -282,16 +277,11 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 		if g == nil {
 			return solid()
 		}
-		pt, near := g.Paint(alpha)
-		if near != "" {
-			r.warn("gradient-"+g.Style, warn.ContentUnsupported, warn.Approximated, near)
+		pt := r.gradientPaint(g.Paint(alpha))
+		if pt != nil && fade != nil {
+			pt.Fade = r.gradientPaint(fade.Fade(typeset.Color{A: 1}))
 		}
-		// Every shape of the style holds its own copy. A refusal stops the
-		// conversion, which reports it.
-		if !limits.BudgetFrom(r.ctx).Take(int64(len(pt.Stops)), int64(unsafe.Sizeof(typeset.ColorStop{})), "gradient stops") {
-			return nil
-		}
-		return &pt
+		return pt
 	case "hatch":
 		// The lines are drawn over this ([reader.shapeHatch]).
 		if p.Get("draw:fill-hatch-solid") == "true" {
@@ -303,6 +293,20 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 		return solid()
 	}
 	return solid()
+}
+
+// gradientPaint returns p, the paint of a gradient ([odf.Gradient.Paint],
+// [odf.Gradient.Fade]), with the warning near for one drawn as another kind.
+// Every shape of the style holds its own copy: nil for one the memory budget
+// refuses, which stops the conversion.
+func (r *reader) gradientPaint(p shape.Paint, near string) *shape.Paint {
+	if near != "" {
+		r.warn(near, warn.ContentUnsupported, warn.Approximated, near)
+	}
+	if !limits.BudgetFrom(r.ctx).Take(int64(len(p.Stops)), int64(unsafe.Sizeof(typeset.ColorStop{})), "gradient stops") {
+		return nil
+	}
+	return &p
 }
 
 // hatchArt draws a hatch's lines over the area ops encloses within box,
@@ -328,17 +332,22 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	if h == nil {
 		return nil
 	}
-	alpha := 1.0
-	if v, ok := odf.Percent(p.Get("draw:opacity")); ok {
-		alpha = math.Max(0, math.Min(1, v))
-	} else if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
-		alpha = math.Max(0, math.Min(1, 1-v))
+	alpha, graded := r.drawStyles().Opacity(p)
+	var fade *shape.Paint
+	if graded != nil {
+		if fade = r.gradientPaint(graded.Fade(typeset.Color{A: 1})); fade == nil {
+			return nil
+		}
 	}
 	col := typeset.Color(h.Color.CSS())
 	col.A = alpha
 	style := office.ParseHatchStyle(h.Style)
 	return func(ops []typeset.PathOp, box typeset.Rect) []typeset.Fragment {
-		return office.Hatch(limits.BudgetFrom(r.ctx), style, h.Distance, h.Rotation, col, ops, box)
+		lines := office.Hatch(limits.BudgetFrom(r.ctx), style, h.Distance, h.Rotation, col, ops, box)
+		if fade != nil {
+			return shape.Faded(ops, box, *fade, lines)
+		}
+		return lines
 	}
 }
 

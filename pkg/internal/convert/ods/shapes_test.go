@@ -302,6 +302,46 @@ func TestRead_ShapeHatch(t *testing.T) {
 	}
 }
 
+// TestShapePaint_Faded checks that a draw:opacity-name fades the color, the
+// gradient and the hatch of a shape.
+func TestShapePaint_Faded(t *testing.T) {
+	style := func(props string) flat {
+		return flat{
+			styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff"/>` +
+				`<draw:hatch draw:name="h" draw:style="single" draw:color="#000000" draw:distance="0.1cm"/>` +
+				`<draw:opacity draw:name="o" draw:style="linear" draw:start="0%" draw:end="100%"/>`,
+			auto: `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:opacity-name="o" ` + props + `/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:rect draw:style-name="gr1" svg:x="2cm" svg:y="3cm" svg:width="3cm" svg:height="3cm"/></table:shapes></table:table>`,
+		}
+	}
+	for props, masked := range map[string]bool{
+		`draw:fill="solid" draw:fill-color="#ff0000"`:      false,
+		`draw:fill="gradient" draw:fill-gradient-name="g"`: true,
+		`draw:fill="hatch" draw:fill-hatch-name="h"`:       true,
+	} {
+		f := style(props)
+		doc, _ := read(t, f.bytes())
+		d := doc.Sheets[0].Drawings[0]
+		art := d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height})
+		for {
+			g, ok := art[0].(*typeset.Group)
+			if !ok || g.Transparency != nil {
+				break
+			}
+			art = g.Content
+		}
+		if masked {
+			if g, ok := art[0].(*typeset.Group); !ok || g.Transparency.Mask == nil {
+				t.Errorf("%s: %+v, want a masked group", props, art[0])
+			}
+			continue
+		}
+		if p, ok := art[0].(*typeset.Path); !ok || p.Fill.Shading == nil || p.Fill.Shading.Stops[0].Color != (typeset.Color{R: 1}) {
+			t.Errorf("%s: %+v, want a gradient from transparent red", props, art[0])
+		}
+	}
+}
+
 // TestRead_Caption draws a draw:caption as a shape of the sheet, its box
 // and its text, as Calc prints a callout.
 func TestRead_Caption(t *testing.T) {

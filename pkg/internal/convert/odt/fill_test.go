@@ -8,6 +8,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -49,6 +50,63 @@ func TestFrameFill(t *testing.T) {
 	}
 	if st := fill("bmp"); st.BackgroundImage != pictureURL("Pictures/p.png") {
 		t.Errorf("bitmap: %q", st.BackgroundImage)
+	}
+}
+
+// TestFrameFill_Faded checks that a draw:opacity-name fades the color, the
+// gradient and the hatch of a frame, and the shapes' fills with them.
+func TestFrameFill_Faded(t *testing.T) {
+	style := func(name, props string) string {
+		return `<style:style style:name="` + name + `" style:family="graphic"><style:graphic-properties draw:opacity-name="a:b" ` + props + `/></style:style>`
+	}
+	b := newTestBuilder(t, doc{
+		styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff"/>` +
+			`<draw:hatch draw:name="h" draw:style="single" draw:color="#000000" draw:distance="0.1cm"/>` +
+			`<draw:opacity draw:name="a:b" draw:style="linear" draw:start="0%" draw:end="100%"/>`,
+		contentAuto: style("solid", `draw:fill="solid" draw:fill-color="#ff0000"`) + style("grad", `draw:fill="gradient" draw:fill-gradient-name="g"`) +
+			style("hatch", `draw:fill="hatch" draw:fill-hatch-name="h" draw:fill-hatch-solid="true" draw:fill-color="#ff0000"`),
+	})
+	frame := func(name string) *css.Style {
+		st := baseStyle()
+		b.frameFill(st, b.graphicProps(name), 30, 40)
+		return st
+	}
+	red := func(g *css.Gradient) bool {
+		return g != nil && len(g.Stops) == 2 && g.Stops[0].Color == css.Color{R: 1} && g.Stops[1].Color == css.Color{R: 1, A: 1}
+	}
+	if st := frame("solid"); !red(st.BackgroundGradient) || st.BackgroundColor.A != 0 {
+		t.Errorf("solid: %+v over %+v, want red from transparent to opaque", st.BackgroundGradient, st.BackgroundColor)
+	}
+	masked := func(st *css.Style) *typeset.Group {
+		pic, err := b.loadPicture(b.ctx, st.BackgroundImage)
+		if err != nil {
+			t.Fatalf("%q: %v", st.BackgroundImage, err)
+		}
+		f := pic.Vector(b.ctx, typeset.Rect{Width: 30, Height: 40})
+		if g, ok := f[0].(*typeset.Group); ok && len(f) == 1 && g.Transparency != nil && g.Transparency.Mask != nil {
+			return g
+		}
+		t.Fatalf("%q draws %+v, want a masked group", st.BackgroundImage, f)
+		return nil
+	}
+	if g := masked(frame("grad")); g.Content[0].(*typeset.Path).Fill.Shading == nil {
+		t.Error("the gradient is not drawn under its mask")
+	}
+	st := frame("hatch")
+	if g := masked(st); g.Content[0].(*typeset.Group).Content[0].(*typeset.Path).Stroke == nil {
+		t.Error("the hatch is not drawn under its mask")
+	}
+	if st.BackgroundRest == nil || !red(st.BackgroundRest.Images[0].Gradient) {
+		t.Errorf("under the hatch: %+v, want red from transparent to opaque", st.BackgroundRest)
+	}
+	if p := b.geometryFill(b.graphicProps("solid")); p.Kind != shape.PaintGradient || p.Fade != nil || p.Stops[0].Color.A != 0 {
+		t.Errorf("solid shape: %+v", p)
+	}
+	if p := b.geometryFill(b.graphicProps("grad")); p.Kind != shape.PaintGradient || p.Fade == nil || p.Stops[0].Color.A != 1 {
+		t.Errorf("gradient shape: %+v", p)
+	}
+	if b.fadedPicture("fade:x:gradient:g") != nil || b.fadedPicture("fade:a%3Ab:gradient:x") != nil || b.fadedPicture("odf:x") != nil {
+		t.Error("a URL of no gradient draws")
 	}
 }
 
@@ -138,7 +196,7 @@ func TestFrameFill_Reported(t *testing.T) {
 			`<style:style style:name="bin" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="bin"/></style:style>`,
 	}
 	for name, want := range map[string][]string{
-		"fade": {"a transparency gradient is drawn at its mean opacity"},
+		"fade": nil,
 		"flat": nil,
 		"pic":  {"a transparent background picture is drawn opaque"},
 		"bin":  {"an inline background picture is not drawn"},

@@ -32,7 +32,6 @@ func TestRead_Losses(t *testing.T) {
 		mirrored = `mirrored top to bottom`
 		level    = `a line is set level`
 		faint    = `transparent text is drawn opaque`
-		mean     = `a transparency gradient is drawn as its mean`
 		callout  = `the line of a caption`
 		flatly   = `the 3-D extrusion`
 		over     = `the text over an embedded object`
@@ -94,11 +93,8 @@ func TestRead_Losses(t *testing.T) {
 		{"transparent text without a color", "", "", "", span("thin"), faint},
 		{"link in transparent text", "", "", "", strings.Replace(span("thin"), "words", `<text:a xlink:href="https://example.com/">words</text:a>`, 1), ""},
 		{"transparent Fontwork", "", "", "", strings.Replace(strings.Replace(custom(`draw:text-path="true"`, `<text:p><text:span text:style-name="faint">words</text:span></text:p>`), "non-primitive", "fontwork-wave", 1), "L 10 0 10 10 Z N", "L 10 0 N M 0 10 L 10 10 N", 1), ""},
-		{"gradient beside an opacity", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="fade"`, "", "", ellipse, mean},
-		{"gradient beside a lower opacity", `draw:fill="solid" draw:opacity="50%" draw:opacity-name="fade"`, "", "", ellipse, ""},
-		{"opaque gradient", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="full"`, "", "", ellipse, ""},
-		{"gradient alone", `draw:fill="solid" draw:opacity-name="fade"`, "", "", ellipse, mean},
-		{"gradient of no fill", `draw:fill="none" draw:opacity-name="fade"`, "", "", ellipse, ""},
+		{"gradient beside an opacity", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="fade"`, "", "", ellipse, ""},
+		{"gradient alone", `draw:fill="solid" draw:opacity-name="fade"`, "", "", ellipse, ""},
 		{"straight callout", `draw:caption-type="angled-line"`, "", "", caption("-2", "1"), ""},
 		{"callout below", `draw:caption-type="angled-line"`, "", "", caption("2", "9"), callout},
 		{"callout below, to the bottom", `draw:caption-type="angled-line" draw:caption-escape-direction="vertical"`, "", "", caption("2", "9"), ""},
@@ -127,7 +123,6 @@ func TestRead_Losses(t *testing.T) {
 				styles: `<style:style style:name="base" style:family="graphic"/>` +
 					`<style:style style:name="down" style:family="graphic"><style:paragraph-properties style:writing-mode="tb-rl"/></style:style>` +
 					`<draw:opacity draw:name="fade" draw:style="linear" draw:start="100%" draw:end="0%"/>` +
-					`<draw:opacity draw:name="full" draw:style="linear" draw:start="100%" draw:end="100%"/>` +
 					style("faint", "", `fo:color="#ff0000" loext:opacity="25%"`) + style("thin", "", `loext:opacity="25%"`),
 				auto: `<style:style style:name="s" style:family="graphic" style:parent-style-name="base"><style:graphic-properties ` + tc.graphic + `>` + tc.kids +
 					`</style:graphic-properties><style:paragraph-properties ` + tc.para + `/></style:style>` +

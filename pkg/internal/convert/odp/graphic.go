@@ -32,34 +32,6 @@ var (
 // does not honour Hairline: half a point, a device pixel at 150 dpi.
 const hairline = 0.5
 
-// opacity returns the opacity of a fill: draw:opacity, else 1 less
-// draw:transparency (ODF 1.3, Part 3, 20.152 and 20.169), 1 when
-// neither is set. A draw:opacity-name gradient is approximated by its
-// mean, with a warning; a draw:opacity that lets anything through takes its
-// place.
-//
-// # Corpus evidence
-//
-//   - probe, odg, odp: a fill of a transparency gradient and a draw:opacity
-//     of 100% prints with the gradient, one of 50% evenly at 50%.
-func (r *reader) opacity(p odf.Props) float64 {
-	g := r.draw.Opacities[p.Get("draw:opacity-name")]
-	if v, ok := odf.Percent(p.Get("draw:opacity")); ok {
-		if v < 1 || g == nil {
-			return math.Max(0, math.Min(1, v))
-		}
-	} else if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
-		return math.Max(0, math.Min(1, 1-v))
-	}
-	if g != nil {
-		if g.StartValue != g.EndValue {
-			r.warn("opacity-gradient", warn.ContentUnsupported, warn.Approximated, "a transparency gradient is drawn as its mean opacity")
-		}
-		return (g.StartValue + g.EndValue) / 2
-	}
-	return 1
-}
-
 // fill reads the fill of graphic or drawing-page properties p (ODF 1.3,
 // Part 3, 20.118 draw:fill and the properties it selects): def is the
 // draw:fill a shape takes when no style sets one, "solid" for a shape as
@@ -69,10 +41,17 @@ func (r *reader) fill(p odf.Props, def string) slides.Fill {
 	if !ok {
 		kind = def
 	}
-	if kind == "none" {
-		return slides.Fill{}
+	alpha, fade := r.draw.Opacity(p)
+	f := r.fillAt(p, kind, alpha)
+	if fade != nil && f.Kind != slides.FillNone {
+		f.Fade = r.gradient(fade.Fade(typeset.Color{A: 1}))
 	}
-	alpha := r.opacity(p)
+	return f
+}
+
+// fillAt returns the fill of kind, a draw:fill, that the properties p select,
+// alpha opaque.
+func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 	color := func(key string, d odf.Color) css.Color {
 		c, ok := odf.ParseColor(p.Get(key))
 		if !ok {
@@ -90,7 +69,7 @@ func (r *reader) fill(p odf.Props, def string) slides.Fill {
 		if g == nil {
 			return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", poolFill)}
 		}
-		return slides.Fill{Kind: slides.FillGradient, Gradient: r.gradient(g, alpha)}
+		return slides.Fill{Kind: slides.FillGradient, Gradient: r.gradient(g.Paint(alpha))}
 	case "bitmap":
 		img := r.draw.FillImages[p.Get("draw:fill-image-name")]
 		if img == nil {
@@ -149,12 +128,11 @@ func (r *reader) fill(p odf.Props, def string) slides.Fill {
 	return slides.Fill{}
 }
 
-// gradient returns the model's gradient of the draw:gradient g ([odf.Gradient.Paint]),
-// its colours alpha opaque, with a warning for one drawn as another kind.
-func (r *reader) gradient(g *odf.Gradient, alpha float64) *slides.Gradient {
-	p, near := g.Paint(alpha)
+// gradient returns the model's gradient of the paint p ([odf.Gradient.Paint],
+// [odf.Gradient.Fade]), with the warning near for one drawn as another kind.
+func (r *reader) gradient(p shape.Paint, near string) *slides.Gradient {
 	if near != "" {
-		r.warn("gradient-"+g.Style, warn.ContentUnsupported, warn.Approximated, near)
+		r.warn(near, warn.ContentUnsupported, warn.Approximated, near)
 	}
 	out := &slides.Gradient{Angle: p.Angle, Radial: p.Radial, Circle: p.Circle, Tile: p.Tile, CenterX: (1 + p.Off[0]) / 2, CenterY: (1 + p.Off[1]) / 2}
 	// Every shape of the style holds its own copy. A refusal stops the

@@ -686,7 +686,7 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	for i := range s.Text.Paragraphs {
 		s.Text.Paragraphs[i].Align = css.AlignCenter
 	}
-	if s.Fill.Kind == slides.FillSolid {
+	if s.Fill.Kind == slides.FillSolid && s.Fill.Fade == nil {
 		for i := range s.Text.Paragraphs {
 			p := &s.Text.Paragraphs[i]
 			for j := range p.Runs {

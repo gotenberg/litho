@@ -510,6 +510,9 @@ type Fill struct {
 	// background, as PowerPoint prints a PresentationML pattern; false
 	// draws the hatch Impress maps the preset to.
 	PatternTile bool
+	// Fade, when set, is a gradient that makes the fill as opaque at each
+	// point as its stops are there; nil for none.
+	Fade *Gradient
 }
 
 // TileRule is how a picture fill's tiles are laid (ECMA-376 Part 1,

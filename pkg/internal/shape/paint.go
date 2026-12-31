@@ -83,6 +83,9 @@ type Paint struct {
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
 	Pattern string
+	// Fade, when set, is a PaintGradient that makes the fill as opaque at each
+	// point as its own stops are there ([Faded]); nil for none.
+	Fade *Paint
 }
 
 // Fill returns the fragments that paint the interior of the outline ops,
@@ -112,6 +115,10 @@ type Paint struct {
 func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 	if !hasArea(ops) {
 		return nil
+	}
+	if fade := p.Fade; fade != nil {
+		p.Fade = nil
+		return Faded(ops, box, *fade, Fill(ops, box, p))
 	}
 	flat := func(c typeset.Color) *typeset.Path {
 		return &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: c, Rule: FillRule}}
@@ -161,6 +168,29 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 	case PaintNone:
 	}
 	return nil
+}
+
+// Faded returns content, which fills the outline ops fitted to box, as opaque
+// at each point as the gradient fade is there: a group under a soft mask that
+// holds the gradient in gray, white where it is opaque (ISO 32000-1, 11.5.3).
+func Faded(ops []typeset.PathOp, box typeset.Rect, fade Paint, content []typeset.Fragment) []typeset.Fragment {
+	area, ok := typeset.OpsBounds(ops)
+	if len(content) == 0 || !ok {
+		return content
+	}
+	gray := make([]typeset.ColorStop, len(fade.Stops))
+	for i, st := range fade.Stops {
+		v := st.Color.A
+		gray[i] = typeset.ColorStop{Offset: st.Offset, Color: typeset.Color{R: v, G: v, B: v, A: 1}}
+	}
+	fade.Stops = gray
+	return []typeset.Fragment{&typeset.Group{
+		Opacity: 1,
+		Transparency: &typeset.TransparencyGroup{Mask: &typeset.SoftMask{
+			Kind: typeset.MaskLuminosity, Content: Fill(typeset.RectOps(area), box, fade),
+		}},
+		Content: content,
+	}}
 }
 
 // hasArea reports whether the outline ops encloses any area: the

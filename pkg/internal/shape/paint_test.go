@@ -254,6 +254,39 @@ func TestFill_Kinds(t *testing.T) {
 	}
 }
 
+// TestFill_Fade checks that a fill under a gradient of opacities is a group
+// masked by that gradient in gray, over all the outline covers.
+func TestFill_Fade(t *testing.T) {
+	box := typeset.Rect{Width: 60, Height: 30}
+	ops := typeset.RectOps(typeset.Rect{X: -10, Width: 60, Height: 30})
+	fade := &Paint{Kind: PaintGradient, Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 0.25}}, {Offset: 1, Color: typeset.Color{}}}}
+	f := Fill(ops, box, Paint{Kind: PaintSolid, Color: typeset.Color{G: 1, A: 1}, Fade: fade})
+	if len(f) != 1 {
+		t.Fatalf("%d fragments, want the faded fill", len(f))
+	}
+	g, ok := f[0].(*typeset.Group)
+	if !ok || g.Transparency == nil || g.Transparency.Mask == nil || g.Transparency.Mask.Kind != typeset.MaskLuminosity {
+		t.Fatalf("%+v, want a group under a luminosity mask", f[0])
+	}
+	if p := g.Content[0].(*typeset.Path); p.Fill.Color != (typeset.Color{G: 1, A: 1}) {
+		t.Errorf("content %+v, want the solid fill", p.Fill)
+	}
+	m := g.Transparency.Mask.Content[0].(*typeset.Path)
+	if area, _ := typeset.OpsBounds(m.Ops); area.X != -10 || area.Width != 60 {
+		t.Errorf("the mask covers %+v, want the outline", area)
+	}
+	gray := []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 0.25, G: 0.25, B: 0.25, A: 1}}, {Offset: 1, Color: typeset.Color{A: 1}}}
+	if sh := m.Fill.Shading; !slices.Equal(sh.Stops, gray) || sh.From.X != 0 || sh.To.X != 60 {
+		t.Errorf("mask %+v, want the opacities in gray across the box", sh)
+	}
+	if fade.Stops[0].Color.R != 1 {
+		t.Error("the fade's own stops changed")
+	}
+	if f := Faded(ops, box, *fade, nil); f != nil {
+		t.Errorf("nothing faded: %v", f)
+	}
+}
+
 func TestShade(t *testing.T) {
 	c := typeset.Color{R: 0.5, G: 0.5, B: 0.5, A: 1}
 	tests := []struct {

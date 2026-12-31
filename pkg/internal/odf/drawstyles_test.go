@@ -33,7 +33,7 @@ func TestDrawStyles_Read(t *testing.T) {
 	if g == nil || g.Style != "axial" || g.CX != 0.2 || g.CY != 0.5 || g.Start != (Color{R: 128}) || g.End != (Color{B: 255}) || g.Angle != 30 || g.Border != 0.1 || len(g.Stops) != 3 {
 		t.Errorf("gradient = %+v", g)
 	}
-	if o := d.Opacities["o"]; o == nil || o.StartValue != 0.8 || o.EndValue != 0.2 {
+	if o := d.Opacities["o"]; o == nil || !slices.Equal(o.Fades, []FadeStop{{0, 0.8}, {1, 0.2}}) {
 		t.Errorf("opacity = %+v", o)
 	}
 	if h := d.Hatches["h"]; h == nil || h.Style != "triple" || h.Color != (Color{G: 255}) || math.Abs(h.Distance-72/25.4) > 1e-9 || h.Rotation != 45 {
