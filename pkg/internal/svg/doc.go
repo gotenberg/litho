@@ -120,7 +120,9 @@
 // A pattern text fill is drawn in the fallback colour, with a warning.
 // A filter holding feTurbulence, feConvolveMatrix, feDisplacementMap,
 // feDiffuseLighting, feSpecularLighting or feImage is not drawn, with a
-// warning: the content is drawn unfiltered. BackgroundImage, BackgroundAlpha, FillPaint and StrokePaint
+// warning: the content is drawn unfiltered. Of the background of the root of a
+// standalone document the color alone is drawn, an image with a warning; its
+// borders, padding and shadows are not. BackgroundImage, BackgroundAlpha, FillPaint and StrokePaint
 // read as transparent black. A mask that names no mask element is not applied.
 // A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a

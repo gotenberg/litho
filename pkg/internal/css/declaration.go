@@ -292,7 +292,7 @@ func knownProperty(name string) bool {
 // svgShared are the properties of the cascade package svg computes on its
 // own elements from their text, or warns of.
 var svgShared = map[string]bool{
-	"all": true, "color": true, "background-color": true, "opacity": true, "visibility": true, "display": true,
+	"all": true, "color": true, "background": true, "background-color": true, "background-image": true, "opacity": true, "visibility": true, "display": true,
 	"clip-path": true, "mask": true, "mask-type": true, "mix-blend-mode": true, "isolation": true, "filter": true,
 	"overflow": true, "font": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true,
 	"paint-order": true, "width": true, "height": true, "transform": true, "transform-origin": true,

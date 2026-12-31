@@ -142,7 +142,7 @@ func outermost(n *html.Node) *html.Node {
 // boxProperties are the properties of an svg element of an HTML document
 // that apply to its box: its own style, and the layout, have them.
 var boxProperties = map[string]bool{
-	"all": true, "color": true, "background-color": true, "opacity": true, "visibility": true, "display": true,
+	"all": true, "color": true, "background": true, "background-color": true, "background-image": true, "opacity": true, "visibility": true, "display": true,
 	"clip-path": true, "mask": true, "mix-blend-mode": true, "isolation": true, "filter": true, "overflow": true,
 	"font": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true,
 	"transform": true, "transform-origin": true, "transform-box": true, "translate": true, "rotate": true, "scale": true,

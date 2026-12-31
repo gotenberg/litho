@@ -102,7 +102,18 @@ type values struct {
 
 	// background is the CSS background-color of the root element, which
 	// paints its viewport (CSS Backgrounds 3, 3.2); it is not inherited.
-	background typeset.Color
+	//
+	// # Corpus evidence
+	//
+	//   - probe, html: Chromium 156 paints the whole viewport of an SVG image
+	//     in the color of the background shorthand of its root, behind its
+	//     opacity, its transform and its visibility: hidden, and none for a
+	//     background: none after a background-color. A nested svg and a g
+	//     paint none.
+	//
+	// backgroundImage reports a background-image, which is not drawn.
+	background      typeset.Color
+	backgroundImage bool
 
 	// mask is the id of the mask element the element is masked by, ""
 	// for none; maskBad reports a mask the renderer does not draw, a
@@ -243,7 +254,7 @@ func (p *values) inherit() *values {
 	st.mask, st.maskBad, st.maskAlpha, st.filter, st.filters, st.filterBad = "", false, false, "", nil, false
 	st.floodColor, st.floodAlpha = paint{kind: paintColor, color: typeset.Black}, 1
 	st.blend, st.plusLighter, st.isolate = typeset.BlendNormal, false, false
-	st.background = typeset.Color{}
+	st.background, st.backgroundImage = typeset.Color{}, false
 	st.nonScalingStroke = false
 	return &st
 }
@@ -394,6 +405,19 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		st.background = typeset.Color(c)
 		if current {
 			st.background = st.color
+		}
+		return true
+	case "background", "background-image":
+		c, current, image, ok := css.ParseBackground(d.Property, v)
+		if !ok {
+			return false
+		}
+		st.backgroundImage = image
+		if d.Property == "background" {
+			st.background = typeset.Color(c)
+			if current {
+				st.background = st.color
+			}
 		}
 		return true
 	case "stop-color":
@@ -628,8 +652,12 @@ func (st *style) copyFrom(prop string, parent *style) {
 		*st.values, st.transforms = c, parent.transforms
 	case "display":
 		st.displayed = parent.displayed
+	case "background":
+		st.background, st.backgroundImage = parent.background, parent.backgroundImage
 	case "background-color":
 		st.background = parent.background
+	case "background-image":
+		st.backgroundImage = parent.backgroundImage
 	case "filter":
 		st.filter, st.filters, st.filterBad = parent.filter, parent.filters, parent.filterBad
 	case "transform", "transform-origin", "transform-box", "translate", "rotate", "scale":

@@ -457,6 +457,9 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool,
 	d.rootStyle = d.styleOf(ctx, root)
 	if opts.Page == nil {
 		d.page.Units.RootFontSize = d.rootStyle.fontSize
+		if d.rootStyle.backgroundImage {
+			d.warn(warn.CSSUnsupported, warn.Omitted, "the background image of an SVG file is not drawn")
+		}
 	}
 	if s := d.size; image && !d.viewBox.ok && s.HasWidth && s.HasHeight && s.Width > 0 && s.Height > 0 {
 		d.viewBox = viewBox{w: s.Width / ptPerPx, h: s.Height / ptPerPx, ok: true}

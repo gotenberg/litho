@@ -26,6 +26,28 @@ func ParseColor(s string) (c Color, current, ok bool) {
 	return v.resolve(Color{A: 1}, false), false, true
 }
 
+// ParseBackground parses the value of the background shorthand, or of
+// background-image (CSS Backgrounds 3, 2.2 and 2.10): its color as [ParseColor]
+// returns it, transparent where it states none, and whether it names an image.
+func ParseBackground(property, s string) (c Color, current, image, ok bool) {
+	toks, _ := parseComponentValues(s, nil)
+	entries, ok := (&declCtx{quiet: true}).expand(property, toks)
+	if !ok {
+		return Color{}, false, false, false
+	}
+	for _, e := range entries {
+		switch v := e.v.(type) {
+		case colorValue:
+			if current = v.current; !current {
+				c = v.resolve(Color{A: 1}, false)
+			}
+		case bgImages:
+			image = slices.ContainsFunc(v, func(i imageSpec) bool { return i.url != "" || i.grad != nil })
+		}
+	}
+	return c, current, image, true
+}
+
 // ParseNumber parses a CSS <number>, a math function included (CSS Values 4,
 // 5.4 and 10), or a <percentage>, 100% being 1.
 func ParseNumber(s string) (float64, bool) {
