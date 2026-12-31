@@ -3697,36 +3697,17 @@ func isIdentityEncoding(ctx context.Context, doc *document.Document, fontDict as
 }
 
 // decodeFontStream resolves and decodes an embedded font stream by key name,
-// through the document's font program cache when it is an indirect reference:
-// reading a font takes its program several times. The cache bounds what it
-// holds at [limits.MaxFontProgCacheBytes]. A program that decodes with damage is
-// decoded on each call and not kept, since the compliance checks weigh what they
-// find there as a sound one. The bytes may be the document's cached buffer,
-// shared by every caller: don't write to them.
+// nil when there is none or it does not decode. The bytes may be ones the
+// document keeps ([document.Document.DecodeFontProgram]), shared by every
+// caller: don't write to them.
 func decodeFontStream(ctx context.Context, doc *document.Document, fdDict ast.PdfDict, key ast.PdfName) []byte {
 	obj, ok := fdDict[key]
 	if !ok {
 		return nil
 	}
-	ref, indirect := obj.(ast.PdfIndirectRef)
-	if indirect {
-		if data, ok := doc.CachedFontProgram(ref.ObjectNum); ok && data != nil {
-			return data
-		}
-	}
-	stream, err := document.ResolveStream(ctx, doc, obj)
+	data, err := doc.DecodeFontProgram(ctx, obj)
 	if err != nil {
 		return nil
-	}
-	if stream.Dict == nil {
-		return nil
-	}
-	data, report, err := doc.DecodeStreamReport(ctx, stream)
-	if err != nil {
-		return nil
-	}
-	if indirect && len(data) > 0 && report.Clean() {
-		doc.SetCachedFontProgram(ref.ObjectNum, data)
 	}
 	return data
 }

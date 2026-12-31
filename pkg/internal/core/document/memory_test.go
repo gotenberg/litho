@@ -87,6 +87,10 @@ func TestDocument_CountsWhatItKeeps(t *testing.T) {
 		doc.SetCachedFontProgram(3, make([]byte, length))
 		held("font program cached", 2*length, 2*length+1<<20)
 	}
+	for range 2 {
+		doc.keepFontProgram(4, make([]byte, length), false)
+		held("damaged font program kept", 3*length, 3*length+1<<20)
+	}
 	doc.ClearCaches()
 	held("caches cleared", 0, 1<<20)
 	doc.Resident().Close()

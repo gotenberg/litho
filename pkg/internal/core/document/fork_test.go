@@ -37,6 +37,7 @@ var forkFields = map[string]string{
 	"keptStreams":             "fresh",
 	"fontProgCache":           "fresh",
 	"fontProgBytes":           "fresh",
+	"lastFontProg":            "fresh",
 	"colorCache":              "fresh",
 	"colorCacheBytes":         "fresh",
 	"formCache":               "fresh",

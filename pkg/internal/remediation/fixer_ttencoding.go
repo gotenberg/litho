@@ -205,11 +205,7 @@ func dropSymbolicEncoding(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	if err != nil || flags&symbolicFontFlag == 0 {
 		return false
 	}
-	stream, err := document.ResolveStream(ctx, doc, descriptor["FontFile2"])
-	if err != nil {
-		return false
-	}
-	program, err := doc.DecodeStream(ctx, stream)
+	program, err := doc.DecodeFontProgram(ctx, descriptor["FontFile2"])
 	if err != nil {
 		return false
 	}

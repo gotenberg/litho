@@ -71,6 +71,7 @@ type Document struct {
 	objStmCacheBytes int                 // decoded bytes held in objStmCache, bounded by limits.MaxObjStmCacheBytes
 	fontProgCache    map[int][]byte      // decoded font programs by FontFile stream object number
 	fontProgBytes    int                 // decoded bytes held in fontProgCache, bounded by limits.MaxFontProgCacheBytes
+	lastFontProg     lastFontProgram     // the font program read last, under mu, see [Document.DecodeFontProgram]
 	colorCache       map[[2]int]any      // colour transforms by profile object number and rendering intent
 	colorCacheBytes  int                 // bytes held in colorCache, bounded by limits.MaxColorCacheBytes
 	formCache        map[[2]int]any      // parsed form XObject content by form object number and parse variant
@@ -1435,8 +1436,9 @@ func (d *Document) Authenticate(password string) error {
 	return nil
 }
 
-// resetParsedObjectCaches drops the parsed objects and object streams so the
-// next resolution re-reads them through the decryption function now in force.
+// resetParsedObjectCaches drops the parsed objects, the object streams and the
+// font programs so the next resolution re-reads them through the decryption
+// function now in force.
 //
 // Objects cached before the crypto handler existed hold ciphertext, and nothing
 // downstream can tell the difference: a resolve is a cache hit and the encrypted
@@ -1450,6 +1452,9 @@ func (d *Document) resetParsedObjectCaches() {
 	d.objectCache = objectCache{}
 	d.objStmCache = nil
 	d.objStmCacheBytes = 0
+	d.fontProgCache = nil
+	d.fontProgBytes = 0
+	d.lastFontProg = lastFontProgram{}
 	d.formatViolations = nil
 	d.formatKept = nil
 }
@@ -1578,6 +1583,7 @@ func (d *Document) ClearCaches() {
 	d.objStmCacheBytes = 0
 	d.fontProgCache = nil
 	d.fontProgBytes = 0
+	d.lastFontProg = lastFontProgram{}
 	if d.resident != nil {
 		d.keptStreams.Store(0)
 		d.countKeptLocked()
@@ -1642,6 +1648,85 @@ func (d *Document) SetCachedFontProgram(objNum int, data []byte) {
 	}
 	d.fontProgCache[objNum] = data
 	d.fontProgBytes += len(data)
+	if len(data) > 0 && d.lastFontProg.objNum == objNum {
+		d.lastFontProg = lastFontProgram{} // one copy is enough
+	}
+	if d.resident != nil {
+		d.countKeptLocked()
+	}
+}
+
+// lastFontProgram is a decoded font program and the object number of its
+// stream, 0 for none.
+type lastFontProgram struct {
+	objNum int
+	data   []byte
+}
+
+// DecodeFontProgram returns the bytes [Document.DecodeStream] gives of the font
+// program obj resolves to in d, nil for a null object. A font is read table by
+// table, each reader asking for the whole program, and pages share fonts, so a
+// program obj references is decoded once while the document keeps it:
+//
+//   - in the cache of [Document.SetCachedFontProgram], when every filter
+//     decoded it whole and sound. A damaged program stays out, since the
+//     compliance checks weigh what they find there as a sound one, and so does
+//     one for which the cache holds an empty entry, which records a program
+//     its reader refuses: it is decoded all the same.
+//   - as the last program read, when the cache does not take it, until the
+//     next such program. One larger than the bound of the cache is not kept.
+//
+// The object is read from d alone, so a caller that holds a replacement for it
+// decodes that itself.
+//
+// The bytes are shared by every caller, which must not write to them.
+func (d *Document) DecodeFontProgram(ctx context.Context, obj ast.PdfObject) ([]byte, error) {
+	ref, indirect := obj.(ast.PdfIndirectRef)
+	if indirect {
+		if data := d.keptFontProgram(ref.ObjectNum); data != nil {
+			return data, nil
+		}
+	}
+	stream, err := ResolveStream(ctx, d, obj)
+	if err != nil {
+		return nil, err
+	}
+	data, report, err := d.DecodeStreamReport(ctx, stream)
+	if err == nil && indirect && len(data) > 0 {
+		d.keepFontProgram(ref.ObjectNum, data, report.Clean())
+	}
+	return data, err
+}
+
+// keptFontProgram returns the font program d keeps for the stream objNum
+// names, nil for none.
+func (d *Document) keptFontProgram(objNum int) []byte {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if data := d.fontProgCache[objNum]; len(data) > 0 {
+		return data
+	}
+	if d.lastFontProg.objNum == objNum {
+		return d.lastFontProg.data
+	}
+	return nil
+}
+
+// keepFontProgram keeps the decoded font program of the stream objNum names, in
+// the cache when it is sound, and as the last program read otherwise.
+func (d *Document) keepFontProgram(objNum int, data []byte, sound bool) {
+	if sound {
+		d.SetCachedFontProgram(objNum, data)
+		if cached, _ := d.CachedFontProgram(objNum); len(cached) > 0 {
+			return
+		}
+	}
+	if int64(len(data)) > limits.MaxFontProgCacheBytes(d.Limits()) {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lastFontProg = lastFontProgram{objNum: objNum, data: data}
 	if d.resident != nil {
 		d.countKeptLocked()
 	}

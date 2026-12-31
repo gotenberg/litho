@@ -53,39 +53,19 @@ func embeddedProgram(ctx context.Context, doc *document.Document, desc ast.PdfDi
 	return nil, nil
 }
 
-// decodeProgram decodes the font program stream obj, through the document's
-// font program cache when obj is an indirect reference. The cache bounds what
-// it holds at [limits.MaxFontProgCacheBytes]. A nil entry, which the
-// compliance checks record for a program whose deflate data is corrupt, is
-// decoded again: a viewer draws what the filter recovers. What a failed decode
-// leaves is not kept: other readers of the cache take it for the program.
+// decodeProgram decodes the font program stream obj, or takes the bytes the
+// document keeps of it ([document.Document.DecodeFontProgram]). A viewer draws
+// what the filters recover, so a program the compliance checks refuse for its
+// corrupt deflate data is decoded all the same.
 //
 // It returns nil when obj holds no stream or decoding fails. A filter that
 // meets damaged data hands on what it decoded before the damage, with no error:
-// a program cut short still draws the glyphs it holds. The bytes may be the
-// document's cached buffer, shared by every caller: don't write to them.
+// a program cut short still draws the glyphs it holds. The bytes are shared by
+// every caller: don't write to them.
 func decodeProgram(ctx context.Context, doc *document.Document, obj ast.PdfObject) []byte {
-	ref, indirect := obj.(ast.PdfIndirectRef)
-	if indirect {
-		if data, ok := doc.CachedFontProgram(ref.ObjectNum); ok && data != nil {
-			return data
-		}
-	}
-	stream, err := document.ResolveStream(ctx, doc, obj)
-	if err != nil {
-		doc.Logger.Debug("glyph: resolving font program stream", slog.Any("err", err))
-		return nil
-	}
-	if stream.Dict == nil {
-		doc.Logger.Debug("glyph: font program stream is absent")
-		return nil
-	}
-	data, err := doc.DecodeStream(ctx, stream)
+	data, err := doc.DecodeFontProgram(ctx, obj)
 	if err != nil {
 		doc.Logger.Debug("glyph: decoding font program", slog.Any("err", err))
-	}
-	if indirect && len(data) > 0 && err == nil {
-		doc.SetCachedFontProgram(ref.ObjectNum, data)
 	}
 	return data
 }

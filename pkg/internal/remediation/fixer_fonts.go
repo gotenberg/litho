@@ -972,11 +972,7 @@ func extractFontProgram(ctx context.Context, doc *document.Document, fdDict ast.
 		if !ok {
 			continue
 		}
-		stream, err := document.ResolveStream(ctx, doc, obj)
-		if err != nil {
-			continue
-		}
-		data, err := doc.DecodeStream(ctx, stream)
+		data, err := doc.DecodeFontProgram(ctx, obj)
 		if err != nil {
 			continue
 		}

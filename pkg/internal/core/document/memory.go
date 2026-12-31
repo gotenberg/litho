@@ -77,7 +77,7 @@ func statedSize(r io.ReaderAt, offset int64) int64 {
 
 // CountIn counts d in a memory pool for what it keeps in memory: its index,
 // the objects parsed so far, the data of their streams once read, and the font
-// programs it caches. count is given what d keeps now and returns what counts
+// programs it keeps. count is given what d keeps now and returns what counts
 // it, nil for no pool. The stream data of objects parsed before the call is not
 // counted. CountIn must be called before d is used concurrently. A fork is not
 // counted (see [Document.Fork]): the operation that reads it is.
@@ -103,7 +103,8 @@ func (d *Document) Objects() int {
 // keptLocked returns what d keeps but for the data of streams. The caller
 // holds [Document.mu].
 func (d *Document) keptLocked() int64 {
-	return int64(len(d.xrefEntries))*indexEntryBytes + d.objectCache.held - d.objectCache.data + int64(d.objStmCacheBytes) + int64(d.fontProgBytes)
+	return int64(len(d.xrefEntries))*indexEntryBytes + d.objectCache.held - d.objectCache.data + int64(d.objStmCacheBytes) +
+		int64(d.fontProgBytes) + int64(len(d.lastFontProg.data))
 }
 
 // countKeptLocked tells the pool what d keeps, after the object cache or the

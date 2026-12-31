@@ -3,9 +3,13 @@ package document
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/plugins"
 )
 
 // minimalPDFForCache is the smallest document NewDocument accepts. The cache
@@ -131,5 +135,109 @@ func TestClearCachesDropsFontPrograms(t *testing.T) {
 
 	if _, ok := doc.CachedFontProgram(5); ok {
 		t.Error("ClearCaches left the font program behind")
+	}
+}
+
+// countingFilter hands on its data and counts its runs.
+type countingFilter struct{ runs int }
+
+func (*countingFilter) FilterName() string { return "CountDecode" }
+
+func (c *countingFilter) Decode(data []byte, _ map[string]any) ([]byte, error) {
+	c.runs++
+	return bytes.Clone(data), nil
+}
+
+// TestDecodeFontProgram_DecodesAProgramOnce checks which programs a second
+// reading takes without decoding: a sound one, whatever was read since, and a
+// damaged one or one past the bound of the cache until the next of them. A
+// damaged program never enters the cache, nor replaces the empty entry of one
+// its reader refuses, and nothing outlives [Document.ClearCaches].
+func TestDecodeFontProgram_DecodesAProgramOnce(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	stream := func(filters, data string) string {
+		return fmt.Sprintf("<< /Filter [/CountDecode %s] /Length %d >>\nstream\n%s\nendstream", filters, len(data), data)
+	}
+	const sound, sound2, cut, cut2, large, null = 2, 3, 4, 5, 6, 7
+	bodies := []string{
+		"<< /Type /Catalog >>",
+		stream("", "sound"),
+		stream("", "sound2"),
+		stream("/ASCIIHexDecode", "4142!"),
+		stream("/ASCIIHexDecode", "4344!"),
+		stream("", "0123456789A"),
+		"null",
+	}
+	var data bytes.Buffer
+	data.WriteString("%PDF-1.7\n")
+	for i, body := range bodies {
+		fmt.Fprintf(&data, "%d 0 obj\n%s\nendobj\n", i+1, body)
+	}
+	fmt.Fprintf(&data, "trailer\n<< /Size %d /Root 1 0 R >>\n%%%%EOF\n", len(bodies)+1)
+	doc, err := NewDocument(ctx, bytes.NewReader(data.Bytes()), int64(data.Len()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter := &countingFilter{}
+	doc.Filters = filter.NewDecoder([]plugins.FilterDecoder{counter}, doc.Limits())
+	doc.limits.MaxStreamBytes = 40 // the cache is bound to a quarter
+	read := func(num int, want string, wantDecodes int) {
+		t.Helper()
+		counter.runs = 0
+		got, err := doc.DecodeFontProgram(ctx, ast.PdfIndirectRef{ObjectNum: num})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want || counter.runs != wantDecodes {
+			t.Errorf("object %d: %d decodes giving %q, want %d giving %q", num, counter.runs, got, wantDecodes, want)
+		}
+	}
+	read(sound, "sound", 1)
+	read(cut, "AB", 1)
+	read(sound, "sound", 0)
+	read(cut, "AB", 0)
+	read(cut2, "CD", 1)
+	read(cut, "AB", 1)
+	if data, ok := doc.CachedFontProgram(cut); ok {
+		t.Errorf("the damaged program is in the cache as %q", data)
+	}
+	read(sound2, "sound2", 1) // past the bound together with the first
+	read(sound2, "sound2", 0)
+	read(sound, "sound", 1)
+	read(large, "0123456789A", 1)
+	read(large, "0123456789A", 1)
+	read(null, "", 0)
+
+	doc.ClearCaches()
+	read(sound, "sound", 1)
+	read(cut, "AB", 1)
+	doc.SetCachedFontProgram(sound2, nil) // refused by its reader
+	read(sound2, "sound2", 1)
+	read(sound2, "sound2", 0)
+	if data, ok := doc.CachedFontProgram(sound2); !ok || data != nil {
+		t.Errorf("the refused program became %q in the cache", data)
+	}
+	doc.SetCachedFontProgram(cut, []byte("AB"))
+	read(cut, "AB", 0)
+	if doc.lastFontProg.objNum == cut {
+		t.Error("the last program is one the cache holds")
+	}
+
+	fork := doc.ForkStaged(map[int]ast.PdfObject{sound: ast.NewStream(ast.PdfDict{}, []byte("other"))})
+	if got, err := fork.DecodeFontProgram(ctx, ast.PdfIndirectRef{ObjectNum: sound}); err != nil || string(got) != "other" {
+		t.Errorf("the program staged in place of a read one is %q, %v", got, err)
+	}
+
+	direct := ast.NewStream(ast.PdfDict{"Filter": ast.PdfName("CountDecode")}, []byte("direct"))
+	counter.runs = 0
+	for range 2 {
+		if got, err := doc.DecodeFontProgram(ctx, direct); err != nil || string(got) != "direct" {
+			t.Errorf("the stream without an object number decodes to %q, %v", got, err)
+		}
+	}
+	if counter.runs != 2 {
+		t.Errorf("the stream without an object number decoded %d times, want 2", counter.runs)
 	}
 }
