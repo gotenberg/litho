@@ -687,9 +687,9 @@ func ParseStreamData(ctx context.Context, data []byte, opts ...Option) ([]Operat
 
 // VisitWholeStream parses content stream bytes under [WholeStream] and opts,
 // and gives visit each operation in order rather than returning them: a reader
-// that takes each operation once holds one at a time. visit keeps neither the
-// operands' slice nor changes it, since the next operation takes its place; the
-// operands themselves are values of their own. When the parse fails, visit has
+// that takes each operation once holds one at a time. visit neither keeps nor
+// changes the operands' slice, which the next operation reuses; the operands
+// themselves are values of their own. When the parse fails, visit has
 // received the operations before the failure, and the error is the one
 // [ParseStreamData] returns.
 func VisitWholeStream(ctx context.Context, data []byte, visit func(Operation), opts ...Option) error {
