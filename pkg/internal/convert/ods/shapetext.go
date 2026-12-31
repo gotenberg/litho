@@ -1,6 +1,7 @@
 package ods
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -57,7 +58,9 @@ type shapeText struct {
 	across float64
 	// runOn never wraps the lines: a block wider than the area runs past the
 	// sides across leaves it, past the right one when the block is not narrow.
-	runOn bool
+	// The share before of what passes the area then falls before it.
+	runOn  bool
+	before float64
 	// mode turns the lines in the area ([sheet.TurnText]), pad staying on its
 	// sides of the shape; vertical and across are those of the turned area.
 	mode css.WritingMode
@@ -99,10 +102,11 @@ type shapeText struct {
 //     justify, centered under center and up to the right edge under right.
 //   - probe, ods: a shape and a text box whose own style states tb-rl print
 //     their lines downward from the right side, Chinese characters upright, a
-//     line longer than a rectangle is high running past its bottom. A
-//     textarea-horizontal-align of center and left puts the lines in the middle
-//     and against the left side, a textarea-vertical-align of middle and bottom
-//     in the middle and down to the bottom.
+//     line longer than a rectangle is high running past its bottom under a
+//     textarea-vertical-align of top, and both its ends under none or
+//     justify. A textarea-horizontal-align of center and left puts the lines
+//     in the middle and against the left side, a textarea-vertical-align of
+//     middle and bottom in the middle and down to the bottom.
 //   - probe, ods: text of no color in a shape or a text box prints in the
 //     automatic color, white on a dark fill ([odf.DrawStyles.Behind]).
 func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, fill string) *shapeText {
@@ -124,6 +128,14 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	}
 	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), narrow: custom, across: 0.5, late: r.late}
 	st.runOn = !custom && !container.Is(odf.NSDraw, "caption") && !container.Is(odf.NSDraw, "text-box") && !odf.PlainTextWraps(p)
+	align := ""
+	for _, l := range r.styles.ShapeTextLayers(odf.ScopeContent, styleName, odf.ParagraphProps) {
+		align = cmp.Or(l.Get("fo:text-align"), align)
+	}
+	for _, s := range r.styles.Chain(odf.ScopeContent, odf.FamilyParagraph, container.A(odf.NSDraw, "text-style-name")) {
+		align = cmp.Or(s.Props(odf.ParagraphProps).Get("fo:text-align"), align)
+	}
+	st.before = odf.OverflowBefore(align, odf.AbsoluteStartEnd(r.pkg))
 	switch p.Get("draw:textarea-horizontal-align") {
 	case "left":
 		st.narrow, st.across = true, 0
@@ -167,13 +179,14 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 // area, from its right side unless it says center or left, and
 // draw:textarea-vertical-align along them.
 func (st *shapeText) alignLines(p odf.Props) {
-	st.narrow, st.across = true, 0
+	st.narrow, st.across, st.before = true, 0, 0.5
 	switch p.Get("draw:textarea-vertical-align") {
+	case "top":
 	case "middle":
 		st.across = 0.5
 	case "bottom":
 		st.across = 1
-	case "justify":
+	default:
 		st.narrow = false
 	}
 	switch p.Get("draw:textarea-horizontal-align") {
@@ -319,6 +332,7 @@ func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rec
 		span = widest
 	case st.runOn:
 		span = max(avail, widest)
+		left += float64((avail - span) * st.before)
 	}
 	out := make([]typeset.Fragment, 0, len(lines))
 	y := top

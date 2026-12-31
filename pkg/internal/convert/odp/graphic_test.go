@@ -317,7 +317,7 @@ func TestRead_TextBodyProps(t *testing.T) {
 			}
 			tb := firstShape(t, f).Text
 			w := tt.want
-			if tb == nil || !nearAll(tb.Insets[:], w.Insets[:]) || tb.Anchor != w.Anchor || tb.Wrap != w.Wrap || tb.Autofit != w.Autofit ||
+			if tb == nil || !tb.AnchoredOverflow || !nearAll(tb.Insets[:], w.Insets[:]) || tb.Anchor != w.Anchor || tb.Wrap != w.Wrap || tb.Autofit != w.Autofit ||
 				tb.SizeAlong != w.SizeAlong || tb.SizeAcross != w.SizeAcross || tb.SizeDown != w.SizeDown ||
 				tb.Columns != w.Columns || !near(tb.ColumnGap, w.ColumnGap) || tb.Vertical != w.Vertical || tb.Clip != w.Clip || tb.HorizontalAnchor != w.HorizontalAnchor {
 				t.Errorf("text body = %+v, want %+v", tb, w)
@@ -401,5 +401,27 @@ func TestTiling_Pattern(t *testing.T) {
 	frags := tiny.picture(src).Vector(t.Context(), area)
 	if p, ok := frags[0].(*typeset.Path); !ok || p.Fill.Tiling == nil || p.Fill.Tiling.Width != 1.024 || p.Fill.Tiling.Height != 2.048 {
 		t.Errorf("tiles of a thousandth of a point are drawn as %#v, want two rows of 1.024 point ones repeated", frags)
+	}
+}
+
+// TestRead_OverflowBefore checks that the text style a shape names, over that
+// of its parent and not its own nor its paragraph's, says where a longer line
+// runs.
+func TestRead_OverflowBefore(t *testing.T) {
+	para := func(name, family, parent, align string) string {
+		return `<style:style style:name="` + name + `" style:family="` + family + `" style:parent-style-name="` + parent + `"><style:paragraph-properties fo:text-align="` + align + `"/></style:style>`
+	}
+	for _, tt := range []struct {
+		text string
+		want float64
+	}{{"", 0.5}, {` draw:text-style-name="T"`, 1}} {
+		s := firstShape(t, flat{
+			styles: para("named", "graphic", "", "center"),
+			auto:   para("s", "graphic", "named", "start") + para("T", "paragraph", "", "right") + para("P", "paragraph", "", "start"),
+			body:   page(`<draw:rect draw:style-name="s"` + tt.text + ` svg:width="1cm" svg:height="1cm"><text:p text:style-name="P">x</text:p></draw:rect>`),
+		})
+		if got := s.Text.OverflowBefore; got != tt.want {
+			t.Errorf("text style %q: %v, want %v", tt.text, got, tt.want)
+		}
 	}
 }

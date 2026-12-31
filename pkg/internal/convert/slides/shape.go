@@ -446,7 +446,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			x, y := sm.ApplyXY(cx, cy)
 			tm = typeset.Translate(x-cx, y-cy)
 		}
-		if (s.Text.AnchoredOverflow || s.Text.SizeAlong || s.Text.SizeAcross) && b.pastEdge(txt.frags, tm.Then(m), nil) {
+		if s.Text.AnchoredOverflow && b.pastEdge(txt.frags, tm.Then(m), nil) {
 			b.warn(warn.ContentUnsupported, warn.Omitted, "the text of a shape falls off the page")
 		}
 		ts := b.charged(b.textSolid(s, txt, box))

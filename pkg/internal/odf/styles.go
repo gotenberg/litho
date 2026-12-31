@@ -624,6 +624,34 @@ func (s *Styles) ShapeTextLayers(scope Scope, name, kind string) []Props {
 	return s.Layers(scope, FamilyGraphic, "", kind)
 }
 
+// OverflowBefore returns the share that falls before a drawing shape, 0 to 1,
+// of what a line longer than the shape passes it by, where the shape's
+// draw:textarea-horizontal-align sets none: that of its own text's
+// fo:text-align align, whatever its paragraphs' own say. absolute reads end
+// as right ([AbsoluteStartEnd]).
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, ods, odt: a line longer than a custom shape and a
+//     rectangle of a draw:textarea-horizontal-align of justify, or none,
+//     stands in the middle of the shape under a draw:text-style-name of
+//     fo:text-align center, ends at its right padding under right, and under
+//     end in a document of LibreOffice 24.8, and starts at its left padding
+//     under start, justify and end otherwise. The alignment of its paragraph
+//     moves it nowhere; that of the graphic parent style does in Impress and
+//     Calc.
+//   - libreoffice/odp: sd-data/fdo71961.odp centers a line on the custom shape
+//     whose text style centers it.
+func OverflowBefore(align string, absolute bool) float64 {
+	switch {
+	case align == "center":
+		return 0.5
+	case align == "right", align == "end" && absolute:
+		return 1
+	}
+	return 0
+}
+
 // Has reports whether the property key is set.
 func (p Props) Has(key string) bool {
 	_, ok := p.attrs[key]

@@ -492,14 +492,7 @@ func boxAnchored(tb *slides.TextBody, p odf.Props) {
 		return
 	}
 	contour := p.Get("draw:fit-to-contour") == "true"
-	tb.Wrap, tb.BoxAnchored, tb.AnchoredOverflow = contour || tb.Autofit == slides.AutofitShrink, !contour, true
-	switch tb.HorizontalAnchor {
-	case slides.HorizontalCenter:
-		tb.OverflowBefore = 0.5
-	case slides.HorizontalEnd:
-		tb.OverflowBefore = 1
-	case slides.HorizontalStart, slides.HorizontalLeft:
-	}
+	tb.Wrap, tb.BoxAnchored = contour || tb.Autofit == slides.AutofitShrink, !contour
 }
 
 // drawShape reads a drawing shape (ODF 1.3, Part 3, 10.3 and 10.6): its
@@ -645,7 +638,6 @@ func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, box typeset.
 	if tb == nil {
 		return
 	}
-	p := ss.graphic
 	vertical := tb.Vertical.Vertical()
 	narrow := box.Width <= tb.Insets[css.Left]+tb.Insets[css.Right]
 	if vertical {
@@ -657,35 +649,18 @@ func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, box typeset.
 	if tb.Autofit != slides.AutofitStretch {
 		tb.Wrap = tb.Autofit == slides.AutofitShrink
 	}
-	tb.BoxAnchored, tb.WholeInsets, tb.AnchoredOverflow = true, true, true
+	tb.BoxAnchored, tb.WholeInsets = true, true
 	if vertical {
-		switch p.Get("draw:textarea-vertical-align") {
-		case "top":
-		case "bottom":
-			tb.OverflowBefore = 1
-		default:
-			tb.OverflowBefore = 0.5
-		}
 		return
 	}
-	at := p.Get("draw:textarea-horizontal-align")
-	if at != "left" && at != "center" && at != "right" {
-		for _, l := range slices.Concat(ss.text, ss.shapeText) {
-			at = cmp.Or(l.para.Get("fo:text-align"), at)
-		}
-		switch {
-		case at == "end" && r.absoluteAlign:
-			at = "right"
-		case narrow && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool { return p.Align == css.AlignCenter }):
-			at = "center"
-		}
+	align := ""
+	for _, l := range slices.Concat(ss.text, ss.shapeText) {
+		align = cmp.Or(l.para.Get("fo:text-align"), align)
 	}
-	switch at {
-	case "center":
-		tb.OverflowBefore = 0.5
-	case "right":
-		tb.OverflowBefore = 1
+	if narrow && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool { return p.Align == css.AlignCenter }) {
+		align = "center"
 	}
+	tb.OverflowBefore = odf.OverflowBefore(align, r.absoluteAlign)
 }
 
 // measure draws the dimension line el of style ss as Impress prints it

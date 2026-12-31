@@ -1,6 +1,7 @@
 package odp
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -231,6 +232,14 @@ func (r *reader) line(p odf.Props) slides.Line {
 //   - probe, odg, odp: with vertical lines the frame grows down to one line
 //     under a draw:auto-grow-height of true and to the left under a
 //     draw:auto-grow-width of true.
+//   - probe, odg, odp, ods, odt: a line longer than a custom shape that does
+//     not grow starts at its left padding under a
+//     draw:textarea-horizontal-align of left, stands in its middle under center
+//     and ends at its right one under right, whatever its paragraph's
+//     fo:text-align; under justify or none the shape's own text style places it
+//     ([odf.OverflowBefore]). A vertical one starts at the top under a
+//     draw:textarea-vertical-align of top, stands in the middle under middle,
+//     justify and none, and ends at the bottom under bottom.
 func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textHolder) {
 	if tb == nil {
 		return
@@ -254,6 +263,14 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 		tb.HorizontalAnchor = slides.HorizontalEnd
 	}
 	tb.Wrap = p.Get("fo:wrap-option") != "no-wrap"
+	tb.AnchoredOverflow = true
+	align := ""
+	for _, l := range slices.Concat(ss.text, ss.shapeText) {
+		if !l.shapeAuto {
+			align = cmp.Or(l.para.Get("fo:text-align"), align)
+		}
+	}
+	tb.OverflowBefore = odf.OverflowBefore(align, r.absoluteAlign)
 	grows := (holder == holdsFrame || holder == holdsCustom) && p.Get("draw:auto-grow-height") != "false"
 	// A shape that grows with its text never needs to shrink it: Impress
 	// grows it and prints the text at its size.

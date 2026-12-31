@@ -718,10 +718,11 @@ type TextBody struct {
 	// its top, as Impress sets the text of an OpenDocument rectangle,
 	// ellipse, path, line or connector.
 	BoxAnchored bool
-	// AnchoredOverflow places unwrapped lines longer than the text rectangle
-	// by OverflowBefore, the share of what they pass it by that falls before
-	// it, 0 to 1. false leaves the side they run past to the alignment of the
-	// first paragraph.
+	// AnchoredOverflow lets HorizontalAnchor place a block of lines wider than
+	// the text rectangle too, as Impress does in an OpenDocument shape: under
+	// HorizontalStart the share OverflowBefore of what passes the rectangle
+	// falls before it, 0 to 1, and half of it for vertical lines. false leaves
+	// the side such a block runs past to its first paragraph's alignment.
 	AnchoredOverflow bool
 	OverflowBefore   float64
 	// Rotation turns the text clockwise by this many degrees about the

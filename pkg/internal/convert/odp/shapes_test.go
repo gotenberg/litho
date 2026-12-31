@@ -569,6 +569,24 @@ func TestRead_EmbeddedPDFFallsBack(t *testing.T) {
 	}
 }
 
+// overflowBefore returns the share of a line longer than its box that tb puts
+// before it, as [slides.TextBody] AnchoredOverflow says.
+func overflowBefore(tb *slides.TextBody) float64 {
+	switch tb.HorizontalAnchor {
+	case slides.HorizontalCenter:
+		return 0.5
+	case slides.HorizontalEnd:
+		return 1
+	case slides.HorizontalStart:
+		if tb.Vertical == css.VerticalRL {
+			return 0.5
+		}
+		return tb.OverflowBefore
+	case slides.HorizontalLeft:
+	}
+	return 0
+}
+
 // TestConnectorText checks that the text of a connector runs on unless it
 // shrinks to fit a box wider than its padding, and that the alignment of the
 // connector, not of its paragraphs, places it.
@@ -612,8 +630,8 @@ func TestConnectorText(t *testing.T) {
 			if fit := s.Text.Autofit == slides.AutofitShrink; s.Text.Wrap != tc.wrap || fit != tc.wrap {
 				t.Errorf("wraps %v, shrinks %v, want %v", s.Text.Wrap, fit, tc.wrap)
 			}
-			if !s.Text.AnchoredOverflow || !s.Text.BoxAnchored || !s.Text.WholeInsets || s.Text.OverflowBefore != tc.before {
-				t.Errorf("anchored %v, %v before its box, want %v", s.Text.AnchoredOverflow, s.Text.OverflowBefore, tc.before)
+			if got := overflowBefore(s.Text); !s.Text.AnchoredOverflow || !s.Text.BoxAnchored || !s.Text.WholeInsets || got != tc.before {
+				t.Errorf("anchored %v, %v before its box, want %v", s.Text.AnchoredOverflow, got, tc.before)
 			}
 		})
 	}
@@ -636,13 +654,13 @@ func TestConnectorText_Exceptions(t *testing.T) {
 		t.Errorf("aligned end, %v of what runs on is before the box, want all", tb.OverflowBefore)
 	}
 	for _, mode := range []string{`style:writing-mode="tb-rl"`, `loext:writing-mode="tb-rl90"`, `loext:writing-mode="bt-lr"`} {
-		if tb := read(mode+` draw:textarea-horizontal-align="center"`, ""); tb.Vertical.Vertical() || tb.Wrap || tb.OverflowBefore != 0.5 {
+		if tb := read(mode+` draw:textarea-horizontal-align="center"`, ""); tb.Vertical.Vertical() || tb.Wrap || overflowBefore(tb) != 0.5 {
 			t.Errorf("under %s the text reads %+v, want it level, in one line", mode, tb)
 		}
 	}
 	for at, before := range map[string]float64{"top": 0, "middle": 0.5, "justify": 0.5, "bottom": 1} {
 		tb := read(`loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="`+at+`"`, `style:writing-mode="tb-rl"`)
-		if tb.Vertical != css.VerticalRL || tb.Wrap || !tb.AnchoredOverflow || tb.OverflowBefore != before {
+		if tb.Vertical != css.VerticalRL || tb.Wrap || !tb.AnchoredOverflow || overflowBefore(tb) != before {
 			t.Errorf("vertical text at the %s reads %+v, want it in one vertical line, %g of what runs on before the box", at, tb, before)
 		}
 	}

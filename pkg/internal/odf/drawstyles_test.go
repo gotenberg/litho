@@ -162,3 +162,17 @@ func TestShapePadding(t *testing.T) {
 		t.Errorf("padding = %v, want 0, 2, 3 and 4", got)
 	}
 }
+
+// TestOverflowBefore checks the side a line longer than its shape runs past, by
+// the alignment of the shape's own text.
+func TestOverflowBefore(t *testing.T) {
+	for _, tt := range []struct {
+		align    string
+		absolute bool
+		want     float64
+	}{{"", true, 0}, {"start", true, 0}, {"justify", false, 0}, {"center", false, 0.5}, {"right", false, 1}, {"end", true, 1}, {"end", false, 0}} {
+		if got := OverflowBefore(tt.align, tt.absolute); got != tt.want {
+			t.Errorf("%q, absolute %v: %v, want %v", tt.align, tt.absolute, got, tt.want)
+		}
+	}
+}

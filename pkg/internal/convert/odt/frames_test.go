@@ -1174,12 +1174,15 @@ func TestShapeText_FramePadding(t *testing.T) {
 // along a line; and that a custom shape and a caption wrap it.
 func TestShapeText_RunOn(t *testing.T) {
 	t.Parallel()
-	const own, ends = `svg:x="100pt" svg:y="100pt" svg:width="20pt" svg:height="40pt"`, `svg:x1="200pt" svg:y1="100pt" svg:x2="100pt" svg:y2="100pt"`
+	const box, ends = `svg:x="100pt" svg:y="100pt" svg:width="20pt" svg:height="40pt"`, `svg:x1="200pt" svg:y1="100pt" svg:x2="100pt" svg:y2="100pt"`
+	// own is the alignment of the shape's own text style.
+	own := "start"
 	runs := func(shape, align string) (at, dir []typeset.Point) {
 		name, _, _ := strings.Cut(shape, " ")
 		pg := convertDoc(t, doc{
-			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" ` + align + `/></style:style>`,
-			body:        `<draw:` + shape + ` draw:style-name="s" text:anchor-type="page" text:anchor-page-number="1"><text:p>several words</text:p></draw:` + name + `><text:p/>`,
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" ` + align + `/></style:style>` +
+				`<style:style style:name="E" style:family="paragraph"><style:paragraph-properties fo:text-align="` + own + `"/></style:style>`,
+			body: `<draw:` + shape + ` draw:style-name="s" draw:text-style-name="E" text:anchor-type="page" text:anchor-page-number="1"><text:p>several words</text:p></draw:` + name + `><text:p/>`,
 		}.pack(t), office.Options{}).Pages[0]
 		return placedRuns(pg.Content)
 	}
@@ -1190,23 +1193,29 @@ func TestShapeText_RunOn(t *testing.T) {
 		}
 		return at[0].X
 	}
-	left, center, right := start("rect "+own, "left"), start("ellipse "+own, "center"), start("rect "+own, "right")
+	left, center, right := start("rect "+box, "left"), start("ellipse "+box, "center"), start("rect "+box, "right")
 	if math.Abs(left-100) > 0.01 || center > 95 || math.Abs(left-2*center+right) > 0.01 {
 		t.Errorf("lines start at %.2f, %.2f and %.2f, want 100 and as far left twice", left, center, right)
 	}
-	if x := start("rect "+own, "justify"); math.Abs(x-100) > 0.01 {
-		t.Errorf("a justified block starts at %.2f, want 100", x)
+	for _, tt := range []struct {
+		own  string
+		want float64
+	}{{"start", left}, {"center", center}, {"right", right}, {"end", left}} {
+		own = tt.own
+		if x := start("rect "+box, "justify"); math.Abs(x-tt.want) > 0.01 {
+			t.Errorf("a justified block of a shape aligned %s starts at %.2f, want %.2f", own, x, tt.want)
+		}
 	}
 	for _, tt := range [4][2]string{
 		{"rect ", `draw:fit-to-size="shrink-to-fit"`}, {"rect ", `draw:fit-to-size="true"`},
 		{"rect ", `style:shrink-to-fit="true"`}, {"ellipse ", `draw:fit-to-contour="true"`},
 	} {
-		if at, _ := runs(tt[0]+own, tt[1]); len(at) < 2 {
+		if at, _ := runs(tt[0]+box, tt[1]); len(at) < 2 {
 			t.Errorf("%s%s: %d lines, want it wrapped", tt[0], tt[1], len(at))
 		}
 	}
 	for _, name := range [2]string{"custom-shape ", "caption "} {
-		if at, _ := runs(name+own, ""); len(at) < 2 {
+		if at, _ := runs(name+box, ""); len(at) < 2 {
 			t.Errorf("%s: %d lines, want it wrapped", name, len(at))
 		}
 	}
@@ -1261,7 +1270,8 @@ func TestShapeText_Vertical(t *testing.T) {
 		lines int
 	}{
 		{"rect", "", down, "ab", [2]float64{85, 100}, [2]float64{0, 1}, right, 1},
-		{"rect", "", down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{0, 1}, right, 1},
+		{"rect", `draw:textarea-vertical-align="top"`, down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{0, 1}, right, 1},
+		{"rect", "", down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{-600, -200}, right, 1},
 		{"custom-shape", "", down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{0, 1}, right, 0},
 		{"rect", `draw:textarea-horizontal-align="left" draw:textarea-vertical-align="bottom"`, down, "ab", [2]float64{0, 15}, [2]float64{180, 195}, right, 1},
 		{"rect", `draw:textarea-horizontal-align="center" draw:textarea-vertical-align="middle"`, down, "ab", [2]float64{40, 60}, [2]float64{85, 99}, right, 1},

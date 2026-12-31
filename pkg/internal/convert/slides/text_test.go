@@ -1173,7 +1173,6 @@ func TestText_BoxAnchored(t *testing.T) {
 		sh.Geometry = &shape.Geometry{Preset: "ellipse"}
 		sh.Text.Wrap, sh.Text.HorizontalAnchor, sh.Text.Anchor, sh.Text.FontLineSpacing = false, h, AnchorBottom, true
 		sh.Text.BoxAnchored, sh.Text.AnchoredOverflow = boxAnchored, boxAnchored
-		sh.Text.OverflowBefore = map[HorizontalAnchor]float64{HorizontalCenter: 0.5, HorizontalEnd: 1}[h]
 		return find(t, convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0], "Wider")
 	}
 	left, middle, right := at(HorizontalStart, true), at(HorizontalCenter, true), at(HorizontalEnd, true)
@@ -1185,6 +1184,51 @@ func TestText_BoxAnchored(t *testing.T) {
 	}
 	if other := at(HorizontalStart, false); other.y <= 110 || near(other.x, 100, 0.01) {
 		t.Errorf("a text of the ellipse's own area starts at %.1f, %.1f", other.x, other.y)
+	}
+}
+
+// TestText_AnchoredOverflow checks that the anchor of an Impress shape places a
+// line longer than its text rectangle whatever the paragraph's alignment, and
+// that one of vertical lines runs past both ends without an anchor.
+func TestText_AnchoredOverflow(t *testing.T) {
+	own := 0.0
+	at := func(h HorizontalAnchor, mode css.WritingMode, anchored bool) run {
+		p := para("Wider than the shape", arial(20))
+		p.Align = css.AlignCenter
+		sh := box(100, 100, 40, 40, p)
+		sh.Text.HorizontalAnchor, sh.Text.Vertical, sh.Text.AnchoredOverflow, sh.Text.Wrap = h, mode, anchored, false
+		sh.Text.OverflowBefore = own
+		return find(t, convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0], "Wider")
+	}
+	length := at(HorizontalLeft, css.HorizontalTB, true).x - at(HorizontalEnd, css.HorizontalTB, true).x + 40
+	for _, tt := range []struct {
+		name     string
+		h        HorizontalAnchor
+		mode     css.WritingMode
+		anchored bool
+		before   float64
+	}{
+		{"none", HorizontalStart, css.HorizontalTB, true, 0},
+		{"left", HorizontalLeft, css.HorizontalTB, true, 0},
+		{"center", HorizontalCenter, css.HorizontalTB, true, 0.5},
+		{"right", HorizontalEnd, css.HorizontalTB, true, 1},
+		{"by its own text", HorizontalStart, css.HorizontalTB, true, -1},
+		{"by the paragraph", HorizontalStart, css.HorizontalTB, false, 0.5},
+		{"vertical, none", HorizontalStart, css.VerticalRL, true, 0.5},
+		{"vertical, top", HorizontalLeft, css.VerticalRL, true, 0},
+		{"vertical, bottom", HorizontalEnd, css.VerticalRL, true, 1},
+	} {
+		if own = 0; tt.before < 0 {
+			own, tt.before = 0.25, 0.25
+		}
+		r := at(tt.h, tt.mode, tt.anchored)
+		start := r.x
+		if tt.mode.Vertical() {
+			start = r.y
+		}
+		if want := 100 - (length-40)*tt.before; !near(start, want, 0.05) {
+			t.Errorf("%s: starts at %.2f, want %.2f", tt.name, start, want)
+		}
 	}
 }
 
@@ -1359,10 +1403,10 @@ func TestBuilder_GivesBackWhatItMeasures(t *testing.T) {
 	}
 }
 
-// TestText_AnchoredOverflow checks that lines longer than their text rectangle
+// TestText_OverflowsItsBox checks that lines longer than their text rectangle
 // stand around it by OverflowBefore alone, and that text anchored at the bottom
 // of a box ends there.
-func TestText_AnchoredOverflow(t *testing.T) {
+func TestText_OverflowsItsBox(t *testing.T) {
 	at := func(width, height float64, before float64, set func(*TextBody)) run {
 		p := para("Wider than the shape", arial(20))
 		p.Align = css.AlignEnd
@@ -1381,10 +1425,6 @@ func TestText_AnchoredOverflow(t *testing.T) {
 	length := 148 - right.x
 	if !near(left.x, 108, 0.05) || !near(center.x, 128-length/2, 0.05) || length < 100 {
 		t.Errorf("a line of %.2f starts at %.2f, %.2f and %.2f", length, left.x, center.x, right.x)
-	}
-	// The anchor of the block changes nothing.
-	if r := at(56, 40, 0.5, func(tb *TextBody) { tb.HorizontalAnchor = HorizontalEnd }); !near(r.x, center.x, 0.05) {
-		t.Errorf("anchored at the end, the line starts at %.2f, want %.2f", r.x, center.x)
 	}
 	// On an upright line the text stands in the middle of its insets, past it.
 	for whole, want := range map[bool]float64{true: 107 - length/2, false: 96 - length/2} {

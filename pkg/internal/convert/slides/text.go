@@ -402,7 +402,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			case centered:
 				share = 0.5
 			case body.AnchoredOverflow:
-				share = body.OverflowBefore
+				share = anchorShare(body)
 			}
 			dx = (lw - natural) * share
 			lw = natural
@@ -897,6 +897,25 @@ func (b *builder) contentWidth(body *TextBody, f fit, words bool) float64 {
 		}
 	}
 	return best
+}
+
+// anchorShare returns the share of the overflow of a body's unwrapped text
+// longer than its rectangle that falls before it, by where its anchor places
+// it along its lines ([TextBody] AnchoredOverflow).
+func anchorShare(body *TextBody) float64 {
+	switch body.HorizontalAnchor {
+	case HorizontalCenter:
+		return 0.5
+	case HorizontalEnd:
+		return 1
+	case HorizontalStart:
+		if body.Vertical == css.VerticalRL {
+			return 0.5
+		}
+		return body.OverflowBefore
+	case HorizontalLeft:
+	}
+	return 0
 }
 
 // overflowShare returns the share of the overflow of a body's unwrapped

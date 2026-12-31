@@ -133,25 +133,31 @@ func TestShapeText_RunOn(t *testing.T) {
 	const own, ends = `svg:x="2in" svg:y="1in" svg:width="0.5in" svg:height="0.5in"`, `svg:x1="3in" svg:y1="3in" svg:x2="2in" svg:y2="3in"`
 	for _, tt := range []struct {
 		shape, align string
-		lines        int
+		// text is the alignment of the shape's own text style.
+		text  string
+		lines int
 		// start is where on the sheet the first line starts, at least and at
 		// the most, across and downward.
 		start [4]float64
 	}{
-		{"rect " + own, "left", 1, [4]float64{144, 145, 72, 100}},
-		{"rect " + own, "justify", 1, [4]float64{144, 145, 72, 100}},
-		{"ellipse " + own, "center", 1, [4]float64{121, 123, 72, 100}},
-		{"rect " + own, "right", 1, [4]float64{99, 101, 72, 100}},
-		{"line " + ends, "left", 1, [4]float64{215, 217, 200, 216}},
-		{"connector " + ends, "left", 1, [4]float64{143, 145, 216, 240}},
-		{"caption " + own, "left", 3, [4]float64{144, 145, 72, 100}},
-		{"custom-shape " + own, "left", 3, [4]float64{144, 145, 72, 100}},
+		{"rect " + own, "left", "", 1, [4]float64{144, 145, 72, 100}},
+		{"rect " + own, "justify", "", 1, [4]float64{144, 145, 72, 100}},
+		{"rect " + own, "justify", "center", 1, [4]float64{121, 123, 72, 100}},
+		{"rect " + own, "justify", "right", 1, [4]float64{99, 101, 72, 100}},
+		{"rect " + own, "left", "right", 1, [4]float64{144, 145, 72, 100}},
+		{"ellipse " + own, "center", "", 1, [4]float64{121, 123, 72, 100}},
+		{"rect " + own, "right", "", 1, [4]float64{99, 101, 72, 100}},
+		{"line " + ends, "left", "", 1, [4]float64{215, 217, 200, 216}},
+		{"connector " + ends, "left", "", 1, [4]float64{143, 145, 216, 240}},
+		{"caption " + own, "left", "", 3, [4]float64{144, 145, 72, 100}},
+		{"custom-shape " + own, "left", "", 3, [4]float64{144, 145, 72, 100}},
 	} {
 		name, _, _ := strings.Cut(tt.shape, " ")
 		f := flat{
-			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties draw:textarea-horizontal-align="` + tt.align + `"/></style:style>`,
+			auto: `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties draw:textarea-horizontal-align="` + tt.align + `"/></style:style>` +
+				`<style:style style:name="T" style:family="paragraph"><style:paragraph-properties fo:text-align="` + tt.text + `"/></style:style>`,
 			styles: tenPoints,
-			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr"><text:p>aa bb cc</text:p></draw:` + name + `></table:shapes></table:table>`,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr" draw:text-style-name="T"><text:p>aa bb cc</text:p></draw:` + name + `></table:shapes></table:table>`,
 		}
 		doc, warnings, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
 		if err != nil || len(warnings) > 0 {
