@@ -122,17 +122,24 @@ func (r *renderer) measureText(n *html.Node, st *style, m typeset.Matrix) []*pie
 
 // textBBox returns the bounding box, in the coordinates m maps their user
 // space to, of the cells of the characters of pieces: their advances by the
-// ascent and descent of their fonts (SVG 2, 8.10).
+// ascent and descent of the first fonts of their elements (SVG 2, 8.10),
+// rounded as [renderer.lineMetrics] rounds them.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 takes such a box for the region of a filter
+//     on a text of 13 and 24 px, horizontal and vertical, whose characters
+//     its first font or another one draws.
 func (r *renderer) textBBox(pieces []*piece, m typeset.Matrix) bbox {
 	var b bbox
 	for _, p := range pieces {
+		_, ascent, descent := r.lineMetrics(p.st, p.unit)
 		if !p.celled() {
-			m := lineTurn(p.mode).Then(m)
-			b.addRect(m, p.x, p.y-p.ascent, p.advance(), p.ascent+p.descent)
+			b.addRect(lineTurn(p.mode).Then(m), p.x, p.y-ascent, p.advance(), ascent+descent)
 			continue
 		}
 		for _, g := range r.cells(p) {
-			b.addRect(g.m.Then(m), -g.half, -p.ascent, 2*g.half, p.ascent+p.descent)
+			b.addRect(g.m.Then(m), -g.half, -ascent, 2*g.half, ascent+descent)
 		}
 	}
 	return b
@@ -350,11 +357,8 @@ type piece struct {
 	// its distance along the path from the path's start, and y its
 	// distance off the path.
 	path *textPath
-	// ascent and descent are the largest extent of its faces above and
-	// below the baseline; link is the region of the a element it sits
-	// in, nil for none.
-	ascent, descent float64
-	link            *region
+	// link is the region of the a element it sits in, nil for none.
+	link *region
 	// rise is that of its characters, which y holds already.
 	rise float64
 	// unit is that of its [textLine], and underline the thickness its font
@@ -740,7 +744,6 @@ func (r *renderer) shapeChunk(chunk, out []*piece, rtl bool) []*piece {
 		if sp.Start < first {
 			p.lead, first = p.width, sp.Start
 		}
-		p.ascent, p.descent = max(p.ascent, sp.Ascent*p.scale), max(p.descent, sp.Descent*p.scale)
 		if p.underline == 0 {
 			p.underline = sp.UnderlineThickness * p.scale
 		}
@@ -889,16 +892,20 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 			r.emit(ts, &c)
 		}
 	}
+	var ascent, descent float64
+	if p.link != nil || len(r.opened) > 0 {
+		_, ascent, descent = r.lineMetrics(p.st, p.unit)
+	}
 	if p.celled() {
 		for _, g := range r.cells(p) {
-			r.mark(s.with(g.m), bbox{x0: -g.half, y0: -p.ascent, x1: g.half, y1: p.descent, ok: true}, p.link)
+			r.mark(s.with(g.m), bbox{x0: -g.half, y0: -ascent, x1: g.half, y1: descent, ok: true}, p.link)
 			r.decorate(p, &g, lines, css.Underline|css.Overline, s, g.m)
 			paint(*g.run, g.m)
 			r.decorate(p, &g, lines, css.LineThrough, s, g.m)
 		}
 		return true
 	}
-	r.mark(s.with(lineTurn(p.mode)), bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.advance(), y1: p.y + p.descent, ok: true}, p.link)
+	r.mark(s.with(lineTurn(p.mode)), bbox{x0: p.x, y0: p.y - ascent, x1: p.x + p.advance(), y1: p.y + descent, ok: true}, p.link)
 	m := p.fitted()
 	decorate := func(which css.TextDecoration) { r.decorate(p, nil, lines, which, s, m) }
 	if lines != nil && p.lined() {

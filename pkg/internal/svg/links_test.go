@@ -38,7 +38,7 @@ func sameRect(a, b typeset.Rect) bool {
 // TestLinks_CoverWhatTheyDraw holds that an a element links the bounding
 // box of what it draws (SVG 2, 5.4), through the transforms around it,
 // its turned corners boxed, a stroke growing it by half its width on each
-// side, text by its faces' ascent and descent; a link inside text covers
+// side, text by its font's ascent and descent in whole pixels; a link inside text covers
 // its own characters, and each use of an a element links its own place.
 func TestLinks_CoverWhatTheyDraw(t *testing.T) {
 	t.Parallel()
@@ -49,6 +49,7 @@ func TestLinks_CoverWhatTheyDraw(t *testing.T) {
 		<a href="stroke"><line x1="10" y1="150" x2="50" y2="150" stroke="black" stroke-width="4"/></a>
 		<a href="pair"><rect x="150" y="10" width="5" height="5"/><rect x="170" y="30" width="5" height="5"/></a>
 		<text x="10" y="190" font-size="10">ab<a href="inside">cd</a>ef</text>
+		<a href="rounded"><text x="10" y="100" font-size="12">a</text></a>
 		<use href="#u" x="150" y="150"/><use href="#u" x="170" y="170"/>
 		<a href=""><rect width="5" height="5"/></a>
 	</svg>`
@@ -63,6 +64,7 @@ func TestLinks_CoverWhatTheyDraw(t *testing.T) {
 		{"stroke", typeset.Rect{X: 8, Y: 148, Width: 44, Height: 4}},
 		{"pair", typeset.Rect{X: 150, Y: 10, Width: 25, Height: 25}},
 		{"inside", typeset.Rect{X: 30, Y: 182, Width: 20, Height: 10}},
+		{"rounded", typeset.Rect{X: 10, Y: 90, Width: 12, Height: 12}},
 		{"u", typeset.Rect{X: 150, Y: 150, Width: 10, Height: 10}},
 		{"u", typeset.Rect{X: 170, Y: 170, Width: 10, Height: 10}},
 	}
