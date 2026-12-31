@@ -317,3 +317,15 @@ func TestBlur_BoxesSumAsTheirKernel(t *testing.T) {
 		}
 	}
 }
+
+// TestBlurPasses counts a pass, and one for each five pixels of a radius of
+// three deviations, up to the widest kernel.
+func TestBlurPasses(t *testing.T) {
+	for d, want := range map[[2]float64]int64{
+		{0, 0}: 1, {-3, math.NaN()}: 1, {5, 5}: 7, {5, 0}: 4, {100, 100}: 121, {1e300, math.Inf(1)}: 409,
+	} {
+		if got := BlurPasses(d[0], d[1]); got != want {
+			t.Errorf("deviations %v: %d passes, want %d", d, got, want)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,6 +283,18 @@ func TestBackdropFilter_PageCap(t *testing.T) {
 	w := backdropWarnings(res)
 	if len(w) != 1 || res.Warnings[0].Code != warn.LimitReached {
 		t.Errorf("warnings %q, want one limit", w)
+	}
+}
+
+// TestBackdropFilter_CountsItsFunctions checks that a backdrop's filters take
+// the pixels of the page as an element's do, a function at a time.
+func TestBackdropFilter_CountsItsFunctions(t *testing.T) {
+	for _, tc := range []struct{ functions, limits int }{{4, 0}, {1 << 16, 1}} {
+		fs := slices.Repeat([]css.Filter{invert}, tc.functions)
+		res := run(t, doc(el(sty(bg(red)), square(40, 30, css.Color{}, backdrop(fs...)))), page(60, 60))
+		if w := backdropWarnings(res); len(w) != tc.limits {
+			t.Errorf("%d functions: warnings %q, want %d", tc.functions, w, tc.limits)
+		}
 	}
 }
 

@@ -155,6 +155,26 @@ const (
 	EdgeMirror
 )
 
+// blurTapsPerPass is how many pixels of a [GaussianKernel]'s radii take as long
+// as a pass over an RGBA surface ([Page.TakePasses]).
+//
+// # Corpus evidence
+//
+//   - probe, svg: over a million pixels a blur of deviation 5 takes 75
+//     nanoseconds a pixel, one of 20 takes 258 and one of 100 takes 1,208: 13,
+//     and 2 for each pixel of its two radii.
+const blurTapsPerPass = 5
+
+// BlurPasses returns how many passes the [Blur] of an RGBA surface by the
+// [GaussianKernel] of sx and of sy counts for.
+func BlurPasses(sx, sy float64) int64 {
+	n := int64(1)
+	for _, s := range [2]float64{sx, sy} {
+		n += min((3*quantize(s)+sigmaUnit-1)/sigmaUnit, MaxKernelRadius) / blurTapsPerPass
+	}
+	return n
+}
+
 // Blur convolves s with kx along rows, then with ky along columns, every
 // channel alone, in place. Each pass sums integer weights times the
 // pixels and divides once, rounded; the result of the row pass keeps

@@ -52,17 +52,6 @@ const maxImageChain = 4
 //   - probe, svg: 7,000 images of a rectangle take 1.3 seconds.
 const imageVisits = 32
 
-// The passes over its pixels a primitive counts for besides its first
-// ([effect.Page.TakePasses]): one for each octave of noise, for each
-// weightsPerPass weights of a kernel, for the slopes of a surface and for the
-// drawing of a picture.
-//
-// # Corpus evidence
-//
-//   - probe, svg: a blur takes 74 nanoseconds a pixel, an octave of noise 9 to
-//     19, a weight of a kernel 2, a surface 8 to 50.
-const weightsPerPass = 4
-
 // maxKernelWeights is the most weights a kernel of an feConvolveMatrix applies:
 // a larger one leaves its input as it is. Anti-DoS guard, not spec-mandated: each
 // weight is read at every pixel.
@@ -87,25 +76,6 @@ func (r *renderer) pixelated(id string) bool {
 		}
 	}
 	return false
-}
-
-// passes returns how many passes over its pixels the graph takes.
-func (g *filterGraph) passes() int64 {
-	n := int64(0)
-	for _, p := range g.prims {
-		n++
-		switch primName(p) {
-		case "feTurbulence":
-			n += int64(octavesOf(p))
-		case "feConvolveMatrix":
-			if w, h := orderOf(p); w*h <= maxKernelWeights {
-				n += int64(w * h / weightsPerPass)
-			}
-		case "feDiffuseLighting", "feSpecularLighting", "feImage":
-			n++
-		}
-	}
-	return n
 }
 
 // pixelPrimitive applies the primitive p of [pixelPrims] as
@@ -312,30 +282,41 @@ func (g *filterGraph) light(p *html.Node, pass *filterPass) (effect.Light, bool)
 		}
 		return float64((x - pass.ox) * pass.k), float64((y - pass.oy) * pass.k), float64(z * pass.k)
 	}
+	n := lightSource(p)
+	if n == nil {
+		return effect.Light{}, false
+	}
+	var l effect.Light
+	switch strings.ToLower(n.Data) {
+	case "fedistantlight":
+		l.Kind = effect.DistantLight
+		l.Azimuth, l.Elevation = attrNumber(n, "azimuth", 0), attrNumber(n, "elevation", 0)
+	case "fepointlight":
+		l.Kind = effect.PointLight
+		l.X, l.Y, l.Z = at(n, [3]string{"x", "y", "z"})
+	case "fespotlight":
+		l.Kind = effect.SpotLight
+		l.X, l.Y, l.Z = at(n, [3]string{"x", "y", "z"})
+		l.AtX, l.AtY, l.AtZ = at(n, [3]string{"pointsAtX", "pointsAtY", "pointsAtZ"})
+		l.Focus = min(max(attrNumber(n, "specularExponent", 1), 1), 128)
+		l.Cone = attrNumber(n, "limitingConeAngle", 0)
+	}
+	return l, true
+}
+
+// lightSource returns the first light source of the lighting primitive p, nil
+// for none.
+func lightSource(p *html.Node) *html.Node {
 	for n := p.FirstChild; n != nil; n = n.NextSibling {
 		if n.Type != html.ElementNode {
 			continue
 		}
-		var l effect.Light
 		switch strings.ToLower(n.Data) {
-		case "fedistantlight":
-			l.Kind = effect.DistantLight
-			l.Azimuth, l.Elevation = attrNumber(n, "azimuth", 0), attrNumber(n, "elevation", 0)
-		case "fepointlight":
-			l.Kind = effect.PointLight
-			l.X, l.Y, l.Z = at(n, [3]string{"x", "y", "z"})
-		case "fespotlight":
-			l.Kind = effect.SpotLight
-			l.X, l.Y, l.Z = at(n, [3]string{"x", "y", "z"})
-			l.AtX, l.AtY, l.AtZ = at(n, [3]string{"pointsAtX", "pointsAtY", "pointsAtZ"})
-			l.Focus = min(max(attrNumber(n, "specularExponent", 1), 1), 128)
-			l.Cone = attrNumber(n, "limitingConeAngle", 0)
-		default:
-			continue
+		case "fedistantlight", "fepointlight", "fespotlight":
+			return n
 		}
-		return l, true
 	}
-	return effect.Light{}, false
+	return nil
 }
 
 // image returns what the feImage p draws (Filter Effects 1, 9.15): a picture,

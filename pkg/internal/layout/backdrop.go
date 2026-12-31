@@ -380,7 +380,7 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 		pixels.Bind(e.ctx)
 		e.filterPixels[page] = pixels
 	}
-	if !pixels.Take(res) {
+	if !pixels.TakePasses(res, cssfilter.Passes(fs, refs, res.Scale)) {
 		return nil, cssfilter.ErrPixels
 	}
 	grid := effect.Grid{X: x0, Y: y0, Scale: res.Scale}

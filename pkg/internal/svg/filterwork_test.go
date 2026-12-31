@@ -1,0 +1,73 @@
+package svg
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/effect"
+)
+
+// workOf returns what the filter of the primitives prims costs a box of 100 by
+// 100 user units.
+func workOf(t *testing.T, prims string) filterWork {
+	t.Helper()
+	g, found := parse(t, `<svg><filter id="f">`+prims+`</filter></svg>`).graph(context.Background(), "f", 100, 100)
+	if !found {
+		t.Fatal("no filter")
+	}
+	return g.work()
+}
+
+func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
+	const spot = `<feSpotLight/>`
+	for prims, want := range map[string]int64{
+		``:                             0,
+		`<desc/><feOffset/><feFlood/>`: 2,
+		`<feMerge><feMergeNode/><desc/><feMergeNode/></feMerge>`: 3,
+		`<feBlend mode="screen"/><feBlend mode="hue"/>`:          5,
+		`<feMorphology/>`: 3,
+		`<feTurbulence/><feTurbulence numOctaves="1e9"/>`:                            3 + 19,
+		`<feConvolveMatrix/><feConvolveMatrix order="16"/>`:                          2 + 52,
+		`<feConvolveMatrix order="1000"/>`:                                           1,
+		`<feDiffuseLighting/><feDiffuseLighting>` + spot + `</feDiffuseLighting>`:    1 + 4,
+		`<feSpecularLighting/><feSpecularLighting>` + spot + `</feSpecularLighting>`: 3 + 6,
+		`<feImage/><feDisplacementMap/>`:                                             3,
+		`<feGaussianBlur/><feGaussianBlur stdDeviation="5"/>`:                        1 + 1 + 1 + 1 + 24,
+		`<feGaussianBlur stdDeviation="1e9 0"/>`:                                     1 + 1 + 204,
+		`<feDropShadow stdDeviation="5"/>`:                                           2 + 6,
+	} {
+		// Four pixels a user unit: a deviation of 5 is one of 20 pixels.
+		if got := workOf(t, prims).passes(4); got != want {
+			t.Errorf("%s: %d passes, want %d", prims, got, want)
+		}
+	}
+}
+
+// TestFilterWork_RealFiltersFit checks that a page holds the filters a document
+// lays over a whole sheet of Letter paper, at their full resolution.
+func TestFilterWork_RealFiltersFit(t *testing.T) {
+	var shadow strings.Builder
+	for _, s := range []string{"2", "4", "8"} {
+		shadow.WriteString(`<feGaussianBlur in="SourceAlpha" stdDeviation="` + s + `"/><feOffset dy="4" result="o"/><feFlood/><feComposite in2="o" operator="in" result="s` + s + `"/>`)
+	}
+	shadow.WriteString(`<feMerge><feMergeNode in="s2"/><feMergeNode in="s4"/><feMergeNode in="s8"/><feMergeNode in="SourceGraphic"/></feMerge>`)
+	for name, tc := range map[string]struct {
+		prims string
+		sheet effect.Resolution
+		k     float64
+		times int
+	}{
+		"paper":  {`<feTurbulence type="fractalNoise" numOctaves="5"/><feDiffuseLighting><feDistantLight/></feDiffuseLighting><feComposite in2="SourceGraphic"/>`, effect.Resolution{W: 2550, H: 3300}, 3.125, 3},
+		"shadow": {shadow.String(), effect.Resolution{W: 1632, H: 2112}, 2, 2},
+	} {
+		var page effect.Page
+		n := 0
+		for page.TakePasses(tc.sheet, workOf(t, tc.prims).passes(tc.k)) {
+			n++
+		}
+		if n < tc.times {
+			t.Errorf("%s: a page holds %d sheets, want %d", name, n, tc.times)
+		}
+	}
+}

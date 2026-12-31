@@ -146,10 +146,11 @@ func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func()
 			b := box()
 			g.x, g.y, g.w, g.h, g.prims = b.x0, b.y0, 0, 0, nil
 		}
+		work := g.work()
 		refs[i] = &cssfilter.Ref{
 			Region: m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
 			Sigma:  g.sigma() * m.A,
-			Passes: g.passes(),
+			Passes: func(k float64) int64 { return work.passes(k * m.A) },
 			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 				return g.run(ctx, s, s.Grid.Scale*m.A, (s.Grid.X-m.E)/m.A, (s.Grid.Y-m.F)/m.D)
 			},

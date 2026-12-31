@@ -592,7 +592,7 @@ func (b *builder) filterSource(ctx context.Context, url string, box typeset.Rect
 	return &cssfilter.Ref{
 		Region: typeset.Rect{X: box.X + float64(f.X*css.Pt), Y: box.Y + float64(f.Y*css.Pt), Width: f.W * css.Pt, Height: f.H * css.Pt},
 		Sigma:  f.Sigma * css.Pt,
-		Passes: f.Passes,
+		Passes: func(k float64) int64 { return f.Passes(k * css.Pt) },
 		Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 			k := s.Grid.Scale * css.Pt
 			return f.Apply(ctx, s, k, (s.Grid.X-box.X)/css.Pt, (s.Grid.Y-box.Y)/css.Pt)

@@ -177,9 +177,19 @@ func (p *Page) Bind(ctx context.Context) {
 func (p *Page) Take(r Resolution) bool { return p.TakePasses(r, 0) }
 
 // passesPerDrawing is how many passes over the pixels of an effect, those of
-// the primitives of a filter, count as one drawing of it. Anti-DoS guard, not
-// spec-mandated: real filters chain a handful.
-const passesPerDrawing = 64
+// the primitives of a filter, count as one drawing of it. A pass is about ten
+// nanoseconds a pixel ([BlurPasses]). Anti-DoS guard, not spec-mandated.
+//
+// # Corpus evidence
+//
+//   - probe, html: a page filled with one slow primitive up to its bound takes
+//     1.2 to 6.4 seconds: kernels of 256 weights 5.1, noise of nine octaves
+//     6.4, blurs of deviation 50 pixels 6.4, morphology 4.3 and lights under a
+//     spot 1.7. A sheet of Letter paper under five octaves of noise, a light
+//     and a composite takes a quarter of the bound, and one behind a shadow of
+//     13 primitives and three blurs, of deviations 2, 4 and 8 CSS pixels, less
+//     than half of it.
+const passesPerDrawing = 8
 
 // TakePasses is [Page.Take] for an effect that goes over the pixels of r passes
 // times: each [passesPerDrawing] of them count its pixels once more.

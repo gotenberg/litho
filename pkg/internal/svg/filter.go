@@ -415,7 +415,7 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		}
 		var union image.Rectangle
 		for c := p.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != html.ElementNode || !strings.EqualFold(c.Data, "feMergeNode") {
+			if !isMergeNode(c) {
 				continue
 			}
 			// A copy a node, held until the filter ends, so that the
@@ -513,6 +513,11 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		return g.dropShadow(ctx, p, ps, linear, k, s, rect, pass.own)
 	}
 	return s, rect, nil
+}
+
+// isMergeNode reports whether c is an input of an feMerge.
+func isMergeNode(c *html.Node) bool {
+	return c.Type == html.ElementNode && strings.EqualFold(c.Data, "feMergeNode")
 }
 
 // dropShadow applies feDropShadow (Filter Effects 1, 9.10): the input's
@@ -714,7 +719,7 @@ func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixe
 		w, h := int(math.Ceil(float64(g.w*n)-1e-9)), int(math.Ceil(float64(g.h*n)-1e-9)) // fits int: at most res.W and res.H
 		k, res.W, res.H = n, max(w, 1), max(h, 1)
 	}
-	if !pixels.TakePasses(res, g.passes()) {
+	if !pixels.TakePasses(res, g.work().passes(k)) {
 		return nil, fmt.Errorf("filters past %s", effect.Caps())
 	}
 	grid := effect.Grid{X: g.x, Y: g.y, Scale: k}

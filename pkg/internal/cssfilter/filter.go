@@ -52,9 +52,9 @@ type Ref struct {
 	// Sigma is the smallest standard deviation of the filter's blurs, in
 	// points, 0 for none: it sets the resolution of the element's image.
 	Sigma float64
-	// Passes is how many passes over the image the filter's primitives take
-	// ([effect.Page.TakePasses]).
-	Passes int64
+	// Passes returns how many passes over an image of k pixels a point the
+	// filter's primitives take ([effect.Page.TakePasses]).
+	Passes func(k float64) int64
 	// Apply filters s, the element's rendering on a grid in the content's
 	// coordinates, and returns the result: a new surface of s's size and
 	// grid, which the caller releases.
@@ -125,13 +125,7 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	res.Scale = float64(res.Scale * c.Zoom)
 	reduced = res.Reduced
 	res = Grid(res, x1-x0, y1-y0)
-	passes := int64(len(c.Filters))
-	for _, ref := range c.Refs {
-		if ref != nil {
-			passes += ref.Passes
-		}
-	}
-	if !pixels.TakePasses(res, passes) {
+	if !pixels.TakePasses(res, Passes(c.Filters, c.Refs, res.Scale)) {
 		return nil, reduced, ErrPixels
 	}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: c.Fragments, Transform: c.Transform, Grid: effect.Grid{X: x0, Y: y0, Scale: res.Scale}, W: res.W, H: res.H}})
@@ -145,6 +139,31 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	defer s.Release()
 	img, err = effect.Encode(ctx, s)
 	return img, reduced, err
+}
+
+// Passes returns how many passes over an image of k pixels a point the filter
+// list fs takes, whose url() entries refs resolves ([effect.Page.TakePasses]).
+//
+// # Corpus evidence
+//
+//   - probe, html: over a million pixels a color function takes 2 to 7
+//     nanoseconds a pixel, and three box blurs 24 to 56, a quarter of it for
+//     the shadow of drop-shadow(), of one channel.
+func Passes(fs []css.Filter, refs []*Ref, k float64) int64 {
+	n := int64(0)
+	for i, f := range fs {
+		switch {
+		case f.Kind == css.FilterBlur:
+			n += 4
+		case f.Kind == css.FilterDropShadow:
+			n += 3
+		case f.Kind != css.FilterURL:
+			n++
+		case i < len(refs) && refs[i] != nil && refs[i].Passes != nil:
+			n += refs[i].Passes(k)
+		}
+	}
+	return n
 }
 
 // Grid returns res at a whole number of pixels a CSS pixel, over

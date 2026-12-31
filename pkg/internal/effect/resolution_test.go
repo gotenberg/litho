@@ -190,13 +190,13 @@ func TestPage_BoundPagesShareTheDocumentsPixels(t *testing.T) {
 }
 
 // TestPage_TakePasses checks that the passes of a filter count its pixels once
-// more for each 64 of them, and that passes without number are refused.
+// more for each 8 of them, and that passes without number are refused.
 func TestPage_TakePasses(t *testing.T) {
 	r := Resolution{W: 1000, H: 1000}
 	for _, tc := range []struct {
 		passes int64
 		want   int64
-	}{{0, 1e6}, {63, 1e6}, {64, 2e6}, {640, 11e6}, {66 * 64, 67e6}, {67 * 64, 0}, {math.MaxInt64, 0}, {-5, 1e6}} {
+	}{{0, 1e6}, {7, 1e6}, {8, 2e6}, {80, 11e6}, {66 * 8, 67e6}, {67 * 8, 0}, {math.MaxInt64, 0}, {-5, 1e6}} {
 		var p Page
 		if ok := p.TakePasses(r, tc.passes); ok != (tc.want > 0) || p.used != tc.want {
 			t.Errorf("%d passes: %v, %d pixels taken, want %d", tc.passes, ok, p.used, tc.want)
