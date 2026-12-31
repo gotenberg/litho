@@ -86,3 +86,46 @@ func TestPictures_KeepsWhatIsDrawnAgain(t *testing.T) {
 		t.Errorf("%d bytes of pictures kept, %d held, want the charge alone", ps.recent.Held(), budget.Held())
 	}
 }
+
+// TestPictures_NotOfOneSize checks that an image, or its mask, past the pixels
+// an image may have is decoded for each size it is drawn at.
+func TestPictures_NotOfOneSize(t *testing.T) {
+	t.Parallel()
+	const small, large = "20 0 0 20 0 0 cm /Im Do", "100 0 0 100 0 0 cm /Im Do"
+	mask := grey8(2*largeSide, "/ColorSpace /DeviceGray")
+	for name, tc := range map[string]struct {
+		small, large fixture
+		lim          models.Limits
+	}{
+		"image": {pictures(small, "", mask), pictures(large, "", mask), models.Limits{MaxImagePixels: 5000}},
+		"mask": {
+			pictures(small, "", grey8(largeSide, "/ColorSpace /DeviceGray /SMask 6 0 R"), mask),
+			pictures(large, "", grey8(largeSide, "/ColorSpace /DeviceGray /SMask 6 0 R"), mask),
+			models.Limits{MaxImagePixels: largeSide * largeSide},
+		},
+	} {
+		_, budget, done := limits.WithBudget(t.Context(), tc.lim)
+		ps := NewPictures(budget)
+		draw := func(f fixture, ps *Pictures) []byte {
+			doc, pg := open(t, f.bytes(), tc.lim)
+			opts := f.options()
+			opts.Pictures = ps
+			c, _, err := Render(t.Context(), doc, pg, opts)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			return c.Image().Pix
+		}
+		for range 3 {
+			for i, f := range []fixture{tc.small, tc.large} {
+				if !bytes.Equal(draw(f, ps), draw(f, nil)) {
+					t.Errorf("%s: drawing %d takes the picture of another size", name, i)
+				}
+			}
+		}
+		if ps.recent.Held() != 0 {
+			t.Errorf("%s: %d bytes kept", name, ps.recent.Held())
+		}
+		done()
+	}
+}
