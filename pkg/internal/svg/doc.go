@@ -92,22 +92,24 @@
 //     2D transform, with a warning.
 //   - Text: text and tspan with x, y, dx, dy lists, text-anchor and the
 //     font properties, shaped with the text package (10); a stroke unlike
-//     the fill strokes the glyphs' outlines. dominant-baseline,
-//     alignment-baseline and baseline-shift (SVG 2, 11.10) move each element
-//     inside a text by the metrics of its font, rounded as Chromium rounds
-//     them. letter-spacing and word-spacing (CSS Text 3, 8) add to the
-//     advances. direction (CSS Writing Modes 4, 2.1) orders the characters of
-//     a text and swaps the ends text-anchor names. The lines of text-decoration, their style and their
-//     thickness (CSS Text Decoration 3, 2) run under, over and through the
-//     text of the element and of those inside it, filled and stroked as the
-//     element is. textLength fits the text of an element to a length, by the
-//     room between its characters or, as lengthAdjust says, by scaling them
+//     the fill strokes the glyphs' outlines, over an invisible run where
+//     the text has no fill, so that its words are found. dominant-baseline,
+//     alignment-baseline and baseline-shift (SVG 2, 11.10) move each
+//     element inside a text by the metrics of its font, rounded as Chromium
+//     rounds them. letter-spacing and word-spacing (CSS Text 3, 8) add to
+//     the advances. direction (CSS Writing Modes 4, 2.1) orders the
+//     characters of a text and swaps the ends text-anchor names. The lines
+//     of text-decoration, their style and their thickness (CSS Text
+//     Decoration 3, 2) run under, over and through the text of the element
+//     and of those inside it, filled and stroked as the element is.
+//     textLength fits the text of an element to a length, by the room
+//     between its characters or, as lengthAdjust says, by scaling them
 //     along the line, and rotate turns each character about its origin (SVG
 //     2, 11.4 and 11.5). textPath sets its glyphs along a path element, its
-//     transform applied, from startOffset, scaled by pathLength, anchored by
-//     text-anchor, each glyph's middle on the path and turned with it,
-//     those past its end left out (SVG 2, 11.8); a textPath naming
-//     anything else draws nothing.
+//     transform applied, from startOffset, scaled by pathLength, anchored
+//     by text-anchor, each glyph's middle on the path and turned with it,
+//     those past its end left out (SVG 2, 11.8); a textPath naming anything
+//     else draws nothing.
 //   - Styling: presentation attributes (SVG 2, 6.6), the style attribute and
 //     style elements, through the cascade of package css, that of HTML
 //     elements ([css.SVGStyles]): its selectors, @media, @supports, @layer,

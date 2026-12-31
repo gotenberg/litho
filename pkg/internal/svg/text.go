@@ -786,11 +786,13 @@ func parted(spans []text.Span, of []*piece) (by, more []*piece) {
 
 // drawPiece draws the glyph runs of p with its fill, then its stroke (SVG
 // 1.1, 10.10), each run stroked first under a paint-order that asks for
-// it (SVG 2, 13.8). A stroke of the fill's colour and opacity, solid, strokes
-// the glyph runs themselves, which keeps the text one object; any other
-// stroke, a gradient's included, strokes the glyphs' outlines as paths. box
-// is the bounding box of the text element, read for a paint server alone. It
-// reports whether p paints.
+// it (SVG 2, 13.8). A solid stroke of the fill's colour and opacity, or an
+// opaque one of a text without a fill, strokes the glyph runs themselves,
+// which keeps the text one object; any other stroke, a gradient's included,
+// strokes the glyphs' outlines as paths, over an invisible run where no fill
+// shows the text: its words are found and copied as Chromium's are. box is the
+// bounding box of the text element, read for a paint server alone. It reports
+// whether p paints.
 func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	st := p.st
 	if !st.visible || len(p.runs) == 0 {
@@ -812,7 +814,14 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	} else {
 		stroke = strokeAlpha(stroke, s.alpha)
 	}
-	same := ok && stroke != nil && strokeSh == nil && len(stroke.Dash) == 0 && stroke.Color == fill
+	flat := stroke != nil && strokeSh == nil && len(stroke.Dash) == 0
+	same := ok && flat && stroke.Color == fill
+	// The strokes of glyphs that overlap show through one another in a run,
+	// and not in one path.
+	hollow := !ok && flat && stroke.Color.A == 1
+	if !ok {
+		fill = typeset.Color{}
+	}
 	lines := r.decorationPaint(st, box, s.alpha)
 	if !ok && stroke == nil && lines == nil {
 		return false
@@ -821,7 +830,7 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	paint := func(c typeset.Text, m typeset.Matrix) {
 		c.Color = fill
 		stroke := stroke
-		if same {
+		if same || hollow && c.Stroke == 0 {
 			// The pen that emboldens the glyphs of a face with no bold
 			// widens that of the stroke.
 			if w := stroke.Width/p.scale + c.Stroke; w <= typeset.MaxOutlineWidth {
@@ -834,13 +843,18 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 		if p.scale != 1 {
 			ts = ts.with(scale(p.scale, p.scale))
 		}
-		if ok && !st.strokeFirst {
+		if (ok || c.Outline != nil) && !st.strokeFirst {
 			r.emit(ts, &c)
 		}
 		if stroke != nil {
-			r.strokeRun(r.scaledOutline(&c, p.scale), stroke, outline, s, m)
+			ops := r.scaledOutline(&c, p.scale)
+			if !ok {
+				c.Invisible, c.Stroke, c.Color = true, 0, typeset.Color{A: 1}
+				r.emit(ts, &c)
+			}
+			r.strokeRun(ops, stroke, outline, s, m)
 		}
-		if ok && st.strokeFirst {
+		if (ok || c.Outline != nil) && st.strokeFirst {
 			r.emit(ts, &c)
 		}
 	}

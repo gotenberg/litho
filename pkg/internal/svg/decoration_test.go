@@ -12,7 +12,8 @@ import (
 )
 
 // shownPaint returns what src paints over 200 by 100 CSS pixels, in order:
-// "text" for a glyph run, and for a path its box in pixels from (0, 50), the
+// "text" for a glyph run, "unseen text" for an invisible one and "hollow text"
+// with its pen for one stroked alone, and for a path its box in pixels from (0, 50), the
 // number of its parts past one, the thickness and the dashes of its stroke, its
 // color, and whether a group clips it inside the drawing.
 func shownPaint(t *testing.T, src string) []string {
@@ -20,8 +21,19 @@ func shownPaint(t *testing.T, src string) []string {
 	var out []string
 	num := func(v float64) string { return fmt.Sprintf("%g", math.Round(v*100)/100+0) }
 	eachShown(t, src, func(f typeset.Fragment, m typeset.Matrix, clipped bool) {
-		if _, ok := f.(*typeset.Text); ok {
-			out = append(out, "text")
+		hex := func(c typeset.Color) string {
+			return fmt.Sprintf(" #%02x%02x%02x%02x", int(c.R*255), int(c.G*255), int(c.B*255), int(c.A*255))
+		}
+		k := math.Hypot(m.A, m.B)
+		if t, ok := f.(*typeset.Text); ok {
+			switch {
+			case t.Invisible:
+				out = append(out, "unseen text")
+			case t.Outline != nil && t.Color.A == 0:
+				out = append(out, "hollow text pen "+num(t.Outline.Width*k)+hex(t.Outline.Color))
+			default:
+				out = append(out, "text")
+			}
 		}
 		p, ok := f.(*typeset.Path)
 		if !ok {
@@ -38,16 +50,12 @@ func shownPaint(t *testing.T, src string) []string {
 		if parts > 1 {
 			s += fmt.Sprintf(" x%d", parts)
 		}
-		hex := func(c typeset.Color) string {
-			return fmt.Sprintf(" #%02x%02x%02x%02x", int(c.R*255), int(c.G*255), int(c.B*255), int(c.A*255))
-		}
 		if p.Fill != nil && p.Fill.Shading != nil {
 			s += " shaded"
 		} else if p.Fill != nil {
 			s += hex(p.Fill.Color)
 		}
 		if p.Stroke != nil {
-			k := math.Hypot(m.A, m.B)
 			s += " pen " + num(p.Stroke.Width*k)
 			for _, d := range p.Stroke.Dash {
 				s += "," + num(d*k)
@@ -128,7 +136,7 @@ func TestDraw_TextDecoration(t *testing.T) {
 		{"across a tspan of none", `<text text-decoration="underline">É<tspan text-decoration="none" fill="red">É</tspan></text>`, []string{"0-10 1-2" + black, "text", "10-20 1-2" + black, "text"}},
 		{"across a tspan of another size", `<text text-decoration="underline">É<tspan font-size="30">É</tspan></text>`, []string{"0-10 1-2" + black, "text", "10-40 2-5" + black, "text"}},
 		{"across a gap", `<text text-decoration="underline">É<tspan dx="10" dy="5">É</tspan></text>`, []string{"0-10 1-2" + black, "text", "20-30 6-7" + black, "text"}},
-		{"of a stroked text", `<text text-decoration="underline" fill="none" stroke="red">É</text>`, []string{"0-10 1-2 pen 1" + red, "0-10 -8-0 pen 1" + red}},
+		{"of a stroked text", `<text text-decoration="underline" fill="none" stroke="red">É</text>`, []string{"0-10 1-2 pen 1" + red, "hollow text pen 1" + red}},
 		{"stroked first", `<text text-decoration="underline" stroke="red" paint-order="stroke">É</text>`, []string{"0-10 1-2 pen 1" + red, "0-10 1-2" + black, "0-10 -8-0 pen 1" + red, "text"}},
 		{"translucent", `<text opacity=".5" text-decoration="underline">É</text>`, []string{"0-10 1-2 #0000007f", "text"}},
 		{"hidden", `<text text-decoration="underline" visibility="hidden">É<tspan visibility="visible">É</tspan></text>`, []string{"10-20 1-2" + black, "text"}},

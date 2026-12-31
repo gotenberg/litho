@@ -140,8 +140,8 @@ func TestDraw_FittedTextParts(t *testing.T) {
 		{"a line for each character moved", `<text textLength="30" text-decoration="underline">ÉÉ</text>`, []string{"0-10 1-2 #000000ff", "20-30 1-2 #000000ff", "text"}},
 		{"one line scaled", `<text textLength="40"` + glyphs + ` text-decoration="underline">ÉÉ</text>`, []string{"0-40 1-2 #000000ff", "text"}},
 		{"a line turned", `<text rotate="90" text-decoration="underline">É</text>`, []string{"-2--1 0-10 #000000ff", "text"}},
-		{"a stroke", `<text textLength="20"` + glyphs + ` fill="none" stroke="red">É</text>`, []string{"0-20 -8-0 pen 2 #ff0000ff"}},
-		{"a gradient over the text", gradient + `<text textLength="50" fill="none" stroke="url(#g)">ÉÉ</text>`, []string{"-0.5-50.5 -8.5-0.5 x4 shaded"}},
+		{"a stroke", `<text textLength="20"` + glyphs + ` fill="none" stroke="red">É</text>`, []string{"hollow text pen 2 #ff0000ff"}},
+		{"a gradient over the text", gradient + `<text textLength="50" fill="none" stroke="url(#g)">ÉÉ</text>`, []string{"unseen text", "-0.5-50.5 -8.5-0.5 x4 shaded"}},
 	} {
 		src := ahemText(tt.text)
 		if got := shownPaint(t, src); !slices.Equal(got, tt.want) {
