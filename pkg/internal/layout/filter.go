@@ -167,7 +167,7 @@ func (e *engine) filterImage(fs []css.Filter, frags []typeset.Fragment, box type
 		At: typeset.Point{X: box.X, Y: box.Y}, Window: window, Zoom: zoom,
 	}, pixels)
 	if reduced {
-		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("a filtered element past %d pixels is drawn at a lower resolution", effect.MaxPixels), -1)
+		e.warnOnce(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a filtered element"), -1)
 	}
 	return img, err
 }

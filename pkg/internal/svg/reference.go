@@ -102,6 +102,9 @@ type Filter struct {
 	// smallest standard deviation of its blurs, 0 for none.
 	X, Y, W, H float64
 	Sigma      float64
+	// Pixelated reports a filter that holds a primitive that works on the
+	// pixels of the page.
+	Pixelated bool
 	// work is what its primitives cost.
 	work filterWork
 }
@@ -122,7 +125,7 @@ func (d *Document) Filter(ctx context.Context, id string, w, h float64) (f *Filt
 	if g.empty() {
 		return f, true
 	}
-	f.X, f.Y, f.W, f.H, f.Sigma, f.work = g.x, g.y, g.w, g.h, g.sigma(), g.work()
+	f.X, f.Y, f.W, f.H, f.Sigma, f.Pixelated, f.work = g.x, g.y, g.w, g.h, g.sigma(), g.pixelated(), g.work()
 	return f, true
 }
 

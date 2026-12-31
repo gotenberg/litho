@@ -367,9 +367,7 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 		return nil, nil
 	}
 	res.Scale = float64(res.Scale * zoom)
-	if res.Reduced {
-		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("a backdrop filter past %d pixels is drawn at a lower resolution", effect.MaxPixels), -1)
-	}
+	reduced := res.Reduced
 	res = cssfilter.Grid(res, x1-x0, y1-y0)
 	if e.filterPixels == nil {
 		e.filterPixels = map[int]*effect.Page{}
@@ -380,7 +378,11 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 		pixels.Bind(e.ctx)
 		e.filterPixels[page] = pixels
 	}
-	if !pixels.TakePasses(res, cssfilter.Passes(fs, refs, res.Scale)) {
+	res, lowered, ok := cssfilter.Take(pixels, res, x1-x0, y1-y0, zoom, cssfilter.Pixelated(refs), func(k float64) int64 { return cssfilter.Passes(fs, refs, k) })
+	if reduced || lowered {
+		e.warnOnce(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a backdrop filter"), -1)
+	}
+	if !ok {
 		return nil, cssfilter.ErrPixels
 	}
 	grid := effect.Grid{X: x0, Y: y0, Scale: res.Scale}

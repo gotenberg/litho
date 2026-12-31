@@ -194,17 +194,27 @@ const passesPerDrawing = 8
 
 // TakePasses is [Page.Take] for an effect that goes over the pixels of r passes
 // times: each [passesPerDrawing] of them count its pixels once more.
-func (p *Page) TakePasses(r Resolution, passes int64) bool {
+func (p *Page) TakePasses(r Resolution, passes int64) bool { return p.take(r, passes, 0) }
+
+// TakeCoarse is [Page.TakePasses] for an effect at the lowest scale it is
+// legible at, which would otherwise be left out: it may take half of each bound
+// past it.
+func (p *Page) TakeCoarse(r Resolution, passes int64) bool {
+	return p.take(r, passes, 1)
+}
+
+// take is [Page.TakePasses] up to extra halves of the bounds past them.
+func (p *Page) take(r Resolution, passes, extra int64) bool {
 	n := int64(r.W) * int64(r.H)
 	drawings := 1 + max(passes, 0)/passesPerDrawing
 	if n <= 0 || drawings > MaxPagePixels/n {
 		return false
 	}
 	n *= drawings // fits int64: MaxPagePixels at most
-	if p.used+n > MaxPagePixels {
+	if p.used+n > MaxPagePixels+extra*(MaxPagePixels/2) {
 		return false
 	}
-	if p.doc != nil && !p.doc.TakeEffectPixels(n, MaxDocumentPixels) {
+	if p.doc != nil && !p.doc.TakeEffectPixels(n, MaxDocumentPixels+extra*(MaxDocumentPixels/2)) {
 		return false
 	}
 	p.used += n

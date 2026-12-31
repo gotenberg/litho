@@ -203,3 +203,13 @@ func TestPage_TakePasses(t *testing.T) {
 		}
 	}
 }
+
+// TestPage_TakeCoarse checks that an effect at its lowest scale takes half of
+// the bound of a page past it, and no more.
+func TestPage_TakeCoarse(t *testing.T) {
+	p := Page{used: MaxPagePixels}
+	r := Resolution{W: 1 << 12, H: 1 << 12}
+	if p.TakePasses(r, 0) || !p.TakeCoarse(r, 0) || !p.TakeCoarse(r, 0) || p.TakeCoarse(r, 0) {
+		t.Errorf("%d pixels taken, want two of the three images past the bound", p.used)
+	}
+}

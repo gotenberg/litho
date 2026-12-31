@@ -52,6 +52,9 @@ type Ref struct {
 	// Sigma is the smallest standard deviation of the filter's blurs, in
 	// points, 0 for none: it sets the resolution of the element's image.
 	Sigma float64
+	// Pixelated reports a filter whose primitives work on the pixels of the
+	// page, noise and kernels among them.
+	Pixelated bool
 	// Passes returns how many passes over an image of k pixels a point the
 	// filter's primitives take ([effect.Page.TakePasses]).
 	Passes func(k float64) int64
@@ -83,9 +86,10 @@ type Content struct {
 }
 
 // Render draws c as an image, nil when the filter leaves nothing to see.
-// pixels counts what the filters of a page may take: past it, Render
-// returns [ErrPixels]. reduced reports an image drawn at a lower resolution
-// because it would pass [effect.MaxPixels].
+// pixels counts what the filters of a page may take: past it, Render draws
+// the image at a lower resolution, and returns [ErrPixels] where none is left
+// (see [Take]). reduced reports an image drawn at a lower resolution, because it
+// would pass that or [effect.MaxPixels].
 func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.Image, reduced bool, err error) {
 	b, ok := typeset.NewMeasurer(ctx).Bounds([]typeset.Fragment{&typeset.Group{Transform: c.Transform, Opacity: 1, Content: c.Fragments}})
 	if !ok {
@@ -125,7 +129,8 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	res.Scale = float64(res.Scale * c.Zoom)
 	reduced = res.Reduced
 	res = Grid(res, x1-x0, y1-y0)
-	if !pixels.TakePasses(res, Passes(c.Filters, c.Refs, res.Scale)) {
+	res, lowered, ok := Take(pixels, res, x1-x0, y1-y0, c.Zoom, Pixelated(c.Refs), func(k float64) int64 { return Passes(c.Filters, c.Refs, k) })
+	if reduced = reduced || lowered; !ok {
 		return nil, reduced, ErrPixels
 	}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: c.Fragments, Transform: c.Transform, Grid: effect.Grid{X: x0, Y: y0, Scale: res.Scale}, W: res.W, H: res.H}})
@@ -139,6 +144,43 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	defer s.Release()
 	img, err = effect.Encode(ctx, s)
 	return img, reduced, err
+}
+
+// Take accounts in pixels the image of w by h points at res, a grid [Grid]
+// returned, that takes passes(k) passes over its pixels at k pixels a point, and
+// returns its grid. Where the page or the document has not as many left, it
+// lowers the scale by whole pixels a CSS pixel until it has, down to the lowest
+// that text is read at, [effect.MinScale] on a page that shows the image zoom
+// times as large: a filtered element drawn coarser still shows what it
+// says, and its shadow. At that scale a filter takes from the reserve of
+// [effect.Page.TakeCoarse] too, unless it is pixelated, whose cost is the
+// largest and whose loss leaves the content sharp. lowered reports a grid at a
+// lower scale, and ok false that none fits.
+func Take(pixels *effect.Page, res effect.Resolution, w, h, zoom float64, pixelated bool, passes func(k float64) int64) (grid effect.Resolution, lowered, ok bool) {
+	if pixels.TakePasses(res, passes(res.Scale)) {
+		return res, false, true
+	}
+	n := math.Floor(float64(res.Scale * css.Pt))
+	least := max(math.Ceil(float64(effect.MinScale*zoom*css.Pt)), 1)
+	for n > least {
+		n = max(math.Floor(float64(n*3)/4), least)
+		res, lowered = Grid(effect.Resolution{Scale: n / css.Pt}, w, h), true
+		if pixels.TakePasses(res, passes(res.Scale)) {
+			return res, lowered, true
+		}
+	}
+	return res, lowered, !pixelated && pixels.TakeCoarse(res, passes(res.Scale))
+}
+
+// Pixelated reports whether a filter element of refs is [Ref.Pixelated].
+func Pixelated(refs []*Ref) bool {
+	return slices.ContainsFunc(refs, func(r *Ref) bool { return r != nil && r.Pixelated })
+}
+
+// Lowered is the warning of what, an element drawn through its filter at a lower
+// resolution.
+func Lowered(what string) string {
+	return what + " past " + effect.Caps() + " is drawn at a lower resolution"
 }
 
 // Passes returns how many passes over an image of k pixels a point the filter

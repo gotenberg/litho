@@ -87,7 +87,7 @@ func (r *renderer) filterList(n *html.Node, st *style, s sink, box func() bbox, 
 		add(content)
 		return
 	case reduced:
-		r.d.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a filtered element past %d pixels is drawn at a lower resolution", effect.MaxPixels))
+		r.d.warn(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a filtered element"))
 	}
 	if img != nil {
 		placed := s
@@ -149,7 +149,7 @@ func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func()
 		work := g.work()
 		refs[i] = &cssfilter.Ref{
 			Region: m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
-			Sigma:  g.sigma() * m.A,
+			Sigma:  g.sigma() * m.A, Pixelated: g.pixelated(),
 			Passes: func(k float64) int64 { return work.passes(k * m.A) },
 			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 				return g.run(ctx, s, s.Grid.Scale*m.A, (s.Grid.X-m.E)/m.A, (s.Grid.Y-m.F)/m.D)

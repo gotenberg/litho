@@ -129,12 +129,12 @@ func (g *filterGraph) empty() bool {
 // user units, 0 for a graph that blurs nothing: what sets its resolution. A
 // graph of a primitive that depends on the pixels counts as the sharpest.
 func (g *filterGraph) sigma() float64 {
+	if g.pixelated() {
+		return sharpest
+	}
 	s := 0.0
 	for _, p := range g.prims {
 		name := primName(p)
-		if pixelPrims[name] {
-			return sharpest
-		}
 		if name != "feGaussianBlur" && name != "feDropShadow" {
 			continue
 		}
@@ -146,6 +146,11 @@ func (g *filterGraph) sigma() float64 {
 		}
 	}
 	return s
+}
+
+// pixelated reports whether the graph holds a primitive of [pixelPrims].
+func (g *filterGraph) pixelated() bool {
+	return slices.ContainsFunc(g.prims, func(p *html.Node) bool { return pixelPrims[primName(p)] })
 }
 
 // deviation returns the stdDeviation of p in user units along x and y.
@@ -532,10 +537,13 @@ func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []t
 		return hiddenText(content)
 	}
 	r.filterPixels.Bind(r.ctx)
-	img, err := g.draw(r.ctx, content, &r.filterPixels)
+	img, reduced, err := g.draw(r.ctx, content, &r.filterPixels)
 	if err != nil {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
 		return content
+	}
+	if reduced {
+		r.d.warn(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a filtered element"))
 	}
 	if img == nil {
 		return hiddenText(content)
@@ -553,34 +561,38 @@ func hiddenText(content []typeset.Fragment) []typeset.Fragment {
 }
 
 // draw draws content through g over its region at the resolution package
-// effect plans for its smallest blur, a user unit taken as a CSS pixel.
-func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixels *effect.Page) (*typeset.Image, error) {
+// effect plans for its smallest blur, a user unit taken as a CSS pixel. reduced
+// reports an image drawn at a lower one ([cssfilter.Take]).
+func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixels *effect.Page) (img *typeset.Image, reduced bool, err error) {
 	res, ok := effect.Plan(float64(g.sigma()*ptPerPx), float64(g.w*ptPerPx), float64(g.h*ptPerPx))
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
-	k := float64(res.Scale * ptPerPx)
-	if n := math.Floor(k); n >= 1 && !res.Reduced {
+	reduced = res.Reduced
+	if n := math.Floor(float64(res.Scale * ptPerPx)); n >= 1 && !reduced {
 		// A whole number of pixels a user unit keeps the edges of shapes
 		// on whole units between pixels, and a tile of whole units a
 		// whole number of pixels, so its copies do not drift.
-		w, h := int(math.Ceil(float64(g.w*n)-1e-9)), int(math.Ceil(float64(g.h*n)-1e-9)) // fits int: at most res.W and res.H
-		k, res.W, res.H = n, max(w, 1), max(h, 1)
+		res = cssfilter.Grid(res, float64(g.w*ptPerPx), float64(g.h*ptPerPx))
 	}
-	if !pixels.TakePasses(res, g.work().passes(k)) {
-		return nil, fmt.Errorf("filters past %s", effect.Caps())
+	work := g.work()
+	res, lowered, ok := cssfilter.Take(pixels, res, float64(g.w*ptPerPx), float64(g.h*ptPerPx), 1, g.pixelated(), func(k float64) int64 { return work.passes(k * ptPerPx) })
+	if reduced = reduced || lowered; !ok {
+		return nil, reduced, cssfilter.ErrPixels
 	}
+	k := float64(res.Scale * ptPerPx)
 	grid := effect.Grid{X: g.x, Y: g.y, Scale: k}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: content, Transform: identity, Grid: grid, W: res.W, H: res.H}})
 	if err != nil {
-		return nil, err
+		return nil, reduced, err
 	}
 	src := ss[0]
 	defer src.Release()
 	out, err := g.run(ctx, src, k, g.x, g.y)
 	if err != nil {
-		return nil, err
+		return nil, reduced, err
 	}
 	defer out.Release()
-	return effect.Encode(ctx, out)
+	img, err = effect.Encode(ctx, out)
+	return img, reduced, err
 }
