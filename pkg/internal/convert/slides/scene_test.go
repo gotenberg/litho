@@ -468,12 +468,13 @@ func TestShape_SpheresTakeTheSlidesEffectPixels(t *testing.T) {
 		t.Fatalf("a sphere on an empty slide drew %+v, want a lit picture", lit)
 	}
 	b.effectPixels.Take(effect.Resolution{W: 8192, H: 8150})
+	b.doc = &Document{Drawing: true}
 	flat := b.sphere(s, box)
 	if p, ok := flat[0].(*typeset.Path); !ok || p.Fill == nil || p.Fill.Color.R != 0.5 {
 		t.Errorf("a sphere past the slide's pixels drew %+v, want a disc in its colour", flat)
 	}
-	if len(b.warnings) != 1 || b.warnings[0].Code != warn.LimitReached {
-		t.Errorf("warnings %+v, want the flat disc reported", b.warnings)
+	if len(b.warnings) != 1 || b.warnings[0].Code != warn.LimitReached || !strings.Contains(b.warnings[0].Message, "past the page's effect pixels") {
+		t.Errorf("warnings %+v, want the flat disc of a drawing's page reported", b.warnings)
 	}
 }
 

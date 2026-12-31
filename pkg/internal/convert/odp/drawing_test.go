@@ -133,6 +133,7 @@ func TestReadDrawing_Size(t *testing.T) {
 		{"no size, landscape", `fo:page-width="0cm" fo:page-height="0cm" style:print-orientation="landscape"`, letter, 612, 792},
 		{"named", `fo:page-width="10cm" fo:page-height="12cm"`, letter, cm(10), cm(12)},
 		{"20 kilometers", `fo:page-width="2000000cm" fo:page-height="12cm"`, office.Options{}, cm(2000000), cm(12)},
+		{"20 kilometers high", `fo:page-width="12cm" fo:page-height="2000000cm"`, office.Options{}, cm(12), cm(2000000)},
 	} {
 		f := flat{master: master, body: page("")}
 		if tc.size != "" {

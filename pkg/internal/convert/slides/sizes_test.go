@@ -293,25 +293,29 @@ func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		opts office.Options
-		// w is the slide's width, 900 points high, page its page's.
-		w    float64
+		// w and h are the slide's sides, 900 points for none, page its page's.
+		w, h float64
 		page [2]float64
 		warn string
 	}{
 		{name: "six meters", w: 17000, page: [2]float64{17000, 900}},
 		{name: "the longest page", w: 1 << 20, page: [2]float64{1 << 20, 900}},
 		{name: "past it", w: 1 << 21, page: [2]float64{1 << 20, 900}, warn: "a slide of 2097152 by 900 points prints on a page of 1048576 points a side at most, scaled down to fit it"},
+		{name: "past it, upright", w: 900, h: 1 << 21, page: [2]float64{900, 1 << 20}, warn: "a slide of 900 by 2097152 points prints on a page of 1048576 points a side at most, scaled down to fit it"},
 		{name: "PDF 1.4", w: 40000, opts: office.Options{FittedLimit: 32767}, page: [2]float64{32767, 900}, warn: "a slide of 40000 by 900 points prints on a page of 32767 points a side at most, scaled down to fit it"},
 		{name: "on a paper", w: 17000, opts: office.Options{PageWidth: 850, PageHeight: 600}, page: [2]float64{850, 600}},
 	} {
-		doc := deck(&Slide{Width: tc.w, Height: 900, Background: Fill{Kind: FillSolid, Color: red}})
+		if tc.h == 0 {
+			tc.h = 900
+		}
+		doc := deck(&Slide{Width: tc.w, Height: tc.h, Background: Fill{Kind: FillSolid, Color: red}})
 		out := convert(t, doc, tc.opts)
 		pg := out.Pages[0]
-		if pg.Width != tc.page[0] || pg.Height != tc.page[1] || pg.Fitted != (tc.page[0] > office.MaxPageSide) {
+		if pg.Width != tc.page[0] || pg.Height != tc.page[1] || pg.Fitted != (max(tc.page[0], tc.page[1]) > office.MaxPageSide) {
 			t.Errorf("%s: a page of %v by %v, fitted %v; want %v", tc.name, pg.Width, pg.Height, pg.Fitted, tc.page)
 		}
-		h := 900 * tc.page[0] / tc.w
-		if p, want := slidePicture(t, pg, 0), (typeset.Rect{Y: (tc.page[1] - h) / 2, Width: tc.page[0], Height: h}); !rectNear(p, want, 1e-6) {
+		k := min(tc.page[0]/tc.w, tc.page[1]/tc.h)
+		if p, want := slidePicture(t, pg, 0), (typeset.Rect{X: (tc.page[0] - k*tc.w) / 2, Y: (tc.page[1] - k*tc.h) / 2, Width: k * tc.w, Height: k * tc.h}); !rectNear(p, want, 1e-6) {
 			t.Errorf("%s: the slide paints %+v, want %+v", tc.name, p, want)
 		}
 		switch {
