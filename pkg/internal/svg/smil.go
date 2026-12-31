@@ -2,6 +2,8 @@ package svg
 
 import (
 	"cmp"
+	"container/heap"
+	"context"
 	"math"
 	"slices"
 	"sort"
@@ -42,24 +44,34 @@ import (
 //     ends after time zero; it ignores a begin it cannot parse, keyTimes that
 //     do not match the values, animate on a transform and an xlink:href, and
 //     it ends an animation without fill.
-func Animate(root *html.Node, at css.AnimationTime, mem *limits.Budget) {
+func Animate(ctx context.Context, root *html.Node, at css.AnimationTime, mem *limits.Budget) {
 	if at == css.AnimationsOff {
 		return
 	}
-	a := &animator{atEnd: at == css.AnimationsAtEnd, root: root, mem: mem}
+	a := &animator{ctx: ctx, atEnd: at == css.AnimationsAtEnd, root: root, mem: mem}
 	for n := range root.Descendants() {
 		if n.Namespace == "svg" && len(n.Attr) > 0 && animationElements[n.Data] {
 			a.list = append(a.list, &animation{n: n})
 		}
 	}
-	if len(a.list) == 0 || !mem.Take(int64(len(a.list)), animationCost, "SVG animations") {
+	if len(a.list) == 0 || !a.take(int64(len(a.list)), animationCost) {
 		return
 	}
+	a.schedule()
 	a.apply()
 	mem.Release(a.held)
 	for _, an := range a.list {
 		an.n.Attr = nil
 	}
+}
+
+// take charges what the animations hold until [Animate] returns.
+func (a *animator) take(count, cost int64) bool {
+	if a.ctx.Err() != nil || !a.mem.Take(count, cost, "SVG animations") {
+		return false
+	}
+	a.held += count * cost
+	return true
 }
 
 // animationCost is what the memory budget is charged for an animation element.
@@ -85,27 +97,47 @@ func motionOf(n *html.Node) typeset.Matrix {
 // animation is an animation element and the interval it runs in, in seconds of
 // the document's time.
 type animation struct {
-	n *html.Node
-	// begin and duration are those of its interval; never reports one that
-	// has none.
-	begin, duration float64
-	never           bool
-	state           uint8 // of its interval: unknown, being read, read
+	n     *html.Node
+	index int // its place among the others
+	// begin and end are those of its interval, infinite before they are
+	// known, and active is the longest it lasts.
+	begin, end, active float64
 	// simple is its simple duration, infinite for one that is indefinite.
 	simple float64
+	// after is the last of its static ends that time zero has passed.
+	after float64
+	// ends are those the other animations gave it, and waits how many more
+	// may; open reports an end that is not known, as that of an event.
+	ends       []float64
+	waits      int
+	open       bool
+	begun      bool
+	ended      bool
+	bounded    bool // an end it states ends it
+	restricted bool // it states an end
+	follows    bool // it waits for another animation
+	never      bool
+	followers  []follower
 }
 
-// The states of [animation.state].
-const (
-	intervalUnknown uint8 = iota
-	intervalOpen
-	intervalKnown
-)
+// follower is an animation that begins, or ends, with the begin or the end of
+// another.
+type follower struct {
+	*animation
+
+	ends, atEnd bool
+	shift       float64
+}
+
+// followerCost is what the memory budget is charged for a [follower], with the
+// moment it brings and the event that comes of it.
+const followerCost = 80
 
 // animator applies the animation elements of a tree.
 type animator struct {
+	ctx context.Context //nolint:containedctx // it lives as long as the call
 	mem *limits.Budget
-	// held is what it holds for the paths, which it gives back at its end.
+	// held is what it holds, which it gives back at its end.
 	held  int64
 	atEnd bool
 	root  *html.Node
@@ -115,6 +147,7 @@ type animator struct {
 	ids    map[string]*html.Node
 	byNode map[*html.Node]*animation
 	paths  map[*html.Node]*textPath
+	events events
 }
 
 // byID returns the first element of the tree whose id is id, nil for none.
@@ -138,9 +171,6 @@ type targetKey struct {
 
 // apply sets the attributes the animations of a change.
 func (a *animator) apply() {
-	for _, an := range a.list {
-		a.interval(an, 0)
-	}
 	// Those that begin later take precedence, then those that come later
 	// (SVG Animations 2, 2.10).
 	order := slices.Clone(a.list)
@@ -256,105 +286,228 @@ func setAttr(n *html.Node, ns, key, v string) {
 	n.Attr = list
 }
 
-// maxSyncChain bounds the animations that begin by one another in a chain:
-// the ones past it do not begin. Anti-DoS guard, not spec-mandated.
-const maxSyncChain = 1000
+// schedule finds the interval of every animation: the first that ends after
+// time zero (SVG Animations 2, 2.3). It walks their begins and their ends in
+// the order of time, so that those that begin or end by one another do in any
+// order of the document, each once.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 ends a set by the begin of another animation,
+//     at time zero too. A begin and an end of an interval that time zero has
+//     passed bring nothing. An animation whose ends are all before its begin
+//     does not run, and one that waits for an end that may never come does.
+func (a *animator) schedule() {
+	for i, an := range a.list {
+		if i%1024 == 1023 && a.ctx.Err() != nil {
+			return
+		}
+		if !a.read(an) {
+			return
+		}
+	}
+	for i, an := range a.list {
+		an.index = i
+		switch {
+		case math.IsInf(an.begin, 1):
+		case !an.follows && len(an.followers) == 0:
+			a.start(an)
+		default:
+			a.events = append(a.events, event{at: an.begin, animation: an})
+		}
+	}
+	heap.Init(&a.events)
+	for i := 0; len(a.events) > 0; i++ {
+		if i%1024 == 1023 && a.ctx.Err() != nil {
+			break
+		}
+		e := heap.Pop(&a.events).(event) //nolint:forcetypeassert,errcheck // events holds nothing else
+		an := e.animation
+		switch {
+		case e.ends && !an.ended && e.at == an.end:
+			an.ended = true
+		case !e.ends && !an.begun && e.at == an.begin && !an.never:
+			a.start(an)
+		default:
+			continue
+		}
+		for _, f := range an.followers {
+			if f.atEnd == e.ends && !an.never {
+				a.follow(f, e.at+f.shift)
+			}
+		}
+	}
+	for _, an := range a.list {
+		an.never = an.never || !an.begun || an.restricted && !an.bounded && !an.open && an.waits == 0
+	}
+	a.events = nil
+}
 
-// interval reads the interval of an: the first that ends after time zero (SVG
-// Animations 2, 2.3).
-func (a *animator) interval(an *animation, depth int) {
-	if an.state != intervalUnknown {
+// start begins the interval of an, which the first end after it closes.
+func (a *animator) start(an *animation) {
+	an.begun, an.end = true, an.begin+an.active
+	consider := func(t float64) {
+		if t >= an.begin {
+			an.bounded, an.end = true, min(an.end, t)
+		}
+	}
+	for v := range strings.SplitSeq(attrOf(an.n, "end"), ";") {
+		if t, ok := offset(v); ok {
+			consider(t)
+		}
+	}
+	for _, t := range an.ends {
+		consider(t)
+	}
+	if an.restricted && !an.bounded && !an.open && an.waits == 0 {
+		an.never = true
 		return
 	}
-	an.state, an.never = intervalOpen, true
-	defer func() { an.state = intervalKnown }()
-	an.simple = math.Inf(1)
+	if len(an.followers) > 0 && !math.IsInf(an.end, 1) {
+		heap.Push(&a.events, event{at: an.end, ends: true, animation: an})
+	}
+}
+
+// follow gives f the moment t.
+func (a *animator) follow(f follower, t float64) {
+	an := f.animation
+	switch {
+	case f.ends:
+		an.waits--
+		if !an.begun {
+			an.ends = append(an.ends, t)
+		} else if t >= an.begin {
+			if an.bounded = true; !an.ended && t < an.end {
+				an.end = t
+				heap.Push(&a.events, event{at: t, ends: true, animation: an})
+			}
+		}
+	case !an.begun && t > max(-an.active, an.after) && t < an.begin:
+		an.begin = t
+		heap.Push(&a.events, event{at: t, animation: an})
+	}
+}
+
+// read reads the timing of an, its begin the first its offsets give, and has it
+// follow the animations it names. It reports false when the budget refuses.
+func (a *animator) read(an *animation) bool {
+	an.begin, an.end, an.simple, an.after = math.Inf(1), math.Inf(1), math.Inf(1), math.Inf(-1)
 	if d, ok := clock(attrOf(an.n, "dur")); ok && d > 0 {
 		an.simple = d
 	}
-	active := an.simple
+	an.active = an.simple
 	count, counted := attrOK(an.n, "repeatCount")
 	repeat, timed := attrOK(an.n, "repeatDur")
-	if n, err := strconv.ParseFloat(strings.TrimSpace(count), 64); counted && err == nil && n > 0 {
-		active *= n
-	} else if counted && strings.TrimSpace(count) == "indefinite" {
-		active = math.Inf(1)
+	if count = strings.TrimSpace(count); count == "indefinite" {
+		an.active = math.Inf(1)
+	} else if n, ok := parseNumber(count); ok && n > 0 {
+		an.active *= n
 	}
 	if timed {
 		if d, ok := clock(repeat); ok && d > 0 {
 			if !counted {
-				active = d
+				an.active = d
 			}
-			active = min(active, d)
+			an.active = min(an.active, d)
 		} else if !counted {
-			active = math.Inf(1)
+			an.active = math.Inf(1)
 		}
 	}
 	if d, ok := clock(attrOf(an.n, "max")); ok && d > 0 {
-		active = min(active, d)
+		an.active = min(an.active, d)
 	}
-	ends := []float64(nil)
-	for v := range strings.SplitSeq(attrOf(an.n, "end"), ";") {
-		if t, ok := offset(v); ok {
-			ends = append(ends, t)
+	follow := func(v string, ends bool) (found, ok bool) {
+		base, f, found := a.syncBase(v)
+		if !found {
+			return false, true
 		}
+		if f.animation, f.ends = an, ends; !a.take(1, followerCost) {
+			return true, false
+		}
+		base.followers, an.follows = append(base.followers, f), true
+		return true, true
 	}
-	consider := func(begin float64) {
-		d := active
-		for _, e := range ends {
-			if e >= begin {
-				d = min(d, e-begin)
+	if v, ok := attrOK(an.n, "end"); ok {
+		an.restricted = true
+		for v := range strings.SplitSeq(v, ";") {
+			if t, ok := offset(v); ok {
+				if t <= 0 {
+					an.after = max(an.after, t)
+				}
+				continue
 			}
-		}
-		if begin+d > 0 && (an.never || begin < an.begin) {
-			an.never, an.begin, an.duration = false, begin, d
+			found, ok := follow(v, true)
+			if !ok {
+				return false
+			}
+			if found {
+				an.waits++
+			} else {
+				an.open = true
+			}
 		}
 	}
 	begins, ok := attrOK(an.n, "begin")
 	if !ok {
 		begins = "0"
 	}
-	var synced []string
 	for v := range strings.SplitSeq(begins, ";") {
 		if t, ok := offset(v); ok {
-			consider(t)
-		} else {
-			synced = append(synced, v)
-		}
-	}
-	if !an.never && an.begin <= 0 || depth == maxSyncChain {
-		return
-	}
-	for _, v := range synced {
-		if base, atEnd, shift, ok := a.syncBase(v); ok {
-			if a.interval(base, depth+1); base.state == intervalKnown && !base.never {
-				if atEnd {
-					shift += base.duration
-				}
-				if t := base.begin + shift; !math.IsInf(t, 0) {
-					consider(t)
-				}
+			if t > max(-an.active, an.after) {
+				an.begin = min(an.begin, t)
 			}
+		} else if _, ok := follow(v, false); !ok {
+			return false
 		}
 	}
+	return true
 }
 
-// syncBase parses a begin that names another animation, id.begin or id.end,
+// event is a moment an animation begins or ends at.
+type event struct {
+	at   float64
+	ends bool
+	*animation
+}
+
+// events are a heap of the events to come, the first in time and then in the
+// document at its top.
+type events []event
+
+func (e events) Len() int { return len(e) }
+
+func (e events) Less(i, j int) bool {
+	return cmp.Or(cmp.Compare(e[i].at, e[j].at), cmp.Compare(e[i].index, e[j].index)) < 0
+}
+
+func (e events) Swap(i, j int) { e[i], e[j] = e[j], e[i] }
+
+// Push and Pop are those of [heap.Interface].
+func (e *events) Push(x any) { *e = append(*e, x.(event)) } //nolint:forcetypeassert,errcheck // events holds nothing else
+
+func (e *events) Pop() any {
+	last := len(*e) - 1
+	x := (*e)[last]
+	(*e)[last] = event{}
+	*e = (*e)[:last]
+	return x
+}
+
+// syncBase parses a moment that names another animation, id.begin or id.end,
 // with an offset (SVG Animations 2, 2.4.4).
-func (a *animator) syncBase(v string) (base *animation, atEnd bool, shift float64, ok bool) {
+func (a *animator) syncBase(v string) (base *animation, f follower, ok bool) {
 	v = strings.TrimSpace(v)
 	i := strings.LastIndex(v, ".begin")
 	if j := strings.LastIndex(v, ".end"); j > i {
-		i, atEnd = j, true
+		i, f.atEnd = j, true
 	}
 	if i <= 0 {
-		return nil, false, 0, false
+		return nil, f, false
 	}
-	n := a.byID(v[:i])
 	rest := strings.TrimPrefix(strings.TrimPrefix(v[i:], ".begin"), ".end")
 	if rest = strings.TrimSpace(rest); rest != "" {
-		if shift, ok = offset(rest); !ok || rest[0] != '+' && rest[0] != '-' {
-			return nil, false, 0, false
+		if f.shift, ok = offset(rest); !ok || rest[0] != '+' && rest[0] != '-' {
+			return nil, f, false
 		}
 	}
 	if a.byNode == nil {
@@ -363,8 +516,8 @@ func (a *animator) syncBase(v string) (base *animation, atEnd bool, shift float6
 			a.byNode[an.n] = an
 		}
 	}
-	base = a.byNode[n]
-	return base, atEnd, shift, base != nil
+	base = a.byNode[a.byID(v[:i])]
+	return base, f, base != nil
 }
 
 // progress returns the progress of an in its simple duration and the
@@ -372,29 +525,36 @@ func (a *animator) syncBase(v string) (base *animation, atEnd bool, shift float6
 // and 2.7).
 func (a *animator) progress(an *animation) (p, iteration float64, ok bool) {
 	t := -an.begin
-	switch {
-	case an.never || t < 0 && !a.atEnd:
+	if an.never || t < 0 && !a.atEnd {
 		return 0, 0, false
-	case a.atEnd && math.IsInf(an.duration, 1):
+	}
+	duration := an.end - an.begin
+	if duration <= 0 {
+		return 0, 0, false
+	}
+	ended := a.atEnd || t >= duration
+	switch {
+	case !ended:
+	case math.IsInf(duration, 1):
 		if t = 0; !math.IsInf(an.simple, 1) {
 			return 1, 0, true
 		}
-	case a.atEnd:
+	default:
 		if attrOf(an.n, "fill") != "freeze" {
 			return 0, 0, false
 		}
-		t = an.duration
+		t = duration
 	}
 	if math.IsInf(an.simple, 1) {
 		return 0, 0, true
 	}
 	p = t / an.simple
-	if whole := math.Round(p); a.atEnd && math.Abs(p-whole) < 1e-9 {
+	if whole := math.Round(p); ended && math.Abs(p-whole) < 1e-9 {
 		p = whole
 	}
 	iteration = math.Floor(p)
 	p -= iteration
-	if p == 0 && a.atEnd && iteration > 0 {
+	if p == 0 && ended && iteration > 0 {
 		p, iteration = 1, iteration-1
 	}
 	return p, iteration, true
@@ -778,8 +938,8 @@ func clock(s string) (float64, bool) {
 			break
 		}
 	}
-	v, err := strconv.ParseFloat(s, 64)
-	return v * unit, err == nil && !math.IsNaN(v) && !math.IsInf(v, 0)
+	v, ok := parseNumber(s)
+	return v * unit, ok && !isWSP(s[len(s)-1]) && numeric.Finite(v)
 }
 
 // offset parses a signed clock value.

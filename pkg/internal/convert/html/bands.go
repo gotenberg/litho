@@ -330,7 +330,7 @@ func (s *bandState) build(ctx context.Context, env bandEnv, base *css.Stylesheet
 		sc.lang = env.scan.lang
 	}
 	if sc.svg {
-		animate(doc, nil, env.res.animation, limits.BudgetFrom(ctx))
+		animate(ctx, doc, nil, env.res.animation, limits.BudgetFrom(ctx))
 	}
 	sheets := []css.Sheet{{Sheet: css.HTMLUserAgent(), Origin: css.UserAgent}}
 	if !b.Isolated {

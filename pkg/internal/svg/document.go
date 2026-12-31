@@ -248,7 +248,7 @@ func parseFile(ctx context.Context, data []byte, opts Options, by *Page) (*Docum
 	if root == nil {
 		return nil, ErrNotSVG
 	}
-	Animate(doc, opts.Animation, mem)
+	Animate(ctx, doc, opts.Animation, mem)
 	d, err := newDocument(ctx, root, opts, true, by)
 	if err != nil {
 		return nil, err

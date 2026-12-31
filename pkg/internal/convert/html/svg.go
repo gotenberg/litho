@@ -369,10 +369,10 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 
 // animate applies the animation elements of the drawings of a document, and of
 // its shadow trees, whose references stay inside each ([svg.Animate]).
-func animate(doc *dom.Node, shadows *css.Shadows, at css.AnimationTime, mem *limits.Budget) {
-	svg.Animate(doc, at, mem)
+func animate(ctx context.Context, doc *dom.Node, shadows *css.Shadows, at css.AnimationTime, mem *limits.Budget) {
+	svg.Animate(ctx, doc, at, mem)
 	for root := range shadows.Roots() {
-		svg.Animate(root, at, mem)
+		svg.Animate(ctx, root, at, mem)
 	}
 }
 

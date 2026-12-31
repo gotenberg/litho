@@ -24,8 +24,8 @@ func animatedAttrs(t *testing.T, src string, at css.AnimationTime) string {
 		t.Fatal(err)
 	}
 	// Once more changes nothing.
-	Animate(doc, at, nil)
-	Animate(doc, at, nil)
+	Animate(t.Context(), doc, at, nil)
+	Animate(t.Context(), doc, at, nil)
 	var out []string
 	for n := range doc.Descendants() {
 		if attrOf(n, "id") != "t" {
@@ -94,6 +94,17 @@ func TestAnimate(t *testing.T) {
 		{"another that never begins", `<set attributeName="x" to="60" begin="other.end"/><animate id="other" attributeName="y" to="0" begin="click" dur="2s"/>`, "10", "10"},
 		{"a loop", `<animate id="a" attributeName="x" from="30" to="40" begin="0s;b.end" dur="1s" fill="freeze"/><animate id="b" attributeName="x" from="50" to="60" begin="a.end" dur="1s" fill="freeze"/>`, "30", "60"},
 		{"a loop that nothing starts", `<set id="a" attributeName="x" to="40" begin="b.begin"/><set id="b" attributeName="x" to="50" begin="a.begin"/>`, "10", "10"},
+		{"a loop, the other way", `<animate id="b" attributeName="x" from="50" to="60" begin="a.begin" dur="1s" fill="freeze"/><set id="a" attributeName="x" to="40" begin="b.end;5s" dur="1s"/>`, "10", "60"},
+		{"a loop from its middle", `<set id="a" attributeName="x" to="40" begin="b.end;5s" dur="1s"/><animate id="b" attributeName="x" from="50" to="60" begin="a.begin" dur="1s" fill="freeze"/>`, "10", "60"},
+		{"ended by another", `<set attributeName="x" to="60" end="other.begin"/><animate id="other" attributeName="y" to="0" dur="2s"/>`, "10", "10"},
+		{"ended by another, later", `<animate attributeName="x" from="40" to="80" dur="4s" fill="freeze" end="other.end"/><animate id="other" attributeName="y" to="0" dur="2s"/>`, "40", "60"},
+		{"ended by one that begins later", `<set attributeName="x" to="60" end="other.begin"/><animate id="other" attributeName="y" to="0" dur="9s" begin="third.begin+2s"/><animate id="third" attributeName="y" to="0" dur="9s"/>`, "60", "10"},
+		{"ended by one that never begins", `<set attributeName="x" to="60" end="other.begin"/><set id="other" attributeName="y" to="0" begin="click"/>`, "60", "60"},
+		{"ended as it begins, frozen", `<set attributeName="x" to="60" end="0s" fill="freeze"/>`, "10", "10"},
+		{"ended before it begins", `<set attributeName="x" to="60" end="-5s"/>`, "10", "10"},
+		{"ended before it begins, or on an event", `<set attributeName="x" to="60" end="-5s;click"/>`, "60", "60"},
+		{"ended before it begins, by another", `<set attributeName="x" to="60" begin="-5s" end="other.begin-9s"/><animate id="other" attributeName="y" to="0" dur="9s"/>`, "10", "10"},
+
 		{"the identity of an element", `<set attributeName="id" to="u"/>`, "10", "10"},
 		{"a name of its own", `<set attributeName="onclick" to="u"/><set attributeName="style" to="u"/><set attributeName="xlink:href" to="u"/>`, "10", "10"},
 		{"an element elsewhere", `<set href="#none" attributeName="x" to="60"/>`, "10", "10"},
@@ -188,6 +199,7 @@ func TestAnimate_Ends(t *testing.T) {
 		"a chain":            `<rect>` + repeat(`<set id="s%d" attributeName="x" begin="s%n.begin" to="1"/>`) + `</rect>`,
 		"a loop":             `<rect>` + repeat(`<set id="s%d" attributeName="x" begin="s%d.end;s%n.end;s0.begin" to="1"/>`) + `</rect>`,
 		"one path":           `<path id="p" d="M0 0` + strings.Repeat("h9v9", n) + `"/><rect>` + repeat(`<animateMotion dur="%ds"><mpath href="#p"/></animateMotion>`) + `</rect>`,
+		"begins and ends":    `<rect><set attributeName="x" to="1" begin="` + strings.Repeat("0;1;2;3;4;5;6;7;8;", n) + `0" end="` + strings.Repeat("0;1;2;3;4;5;6;7;8;", n) + `0"/></rect>`,
 		"values":             `<rect><animate attributeName="x" values="` + list + `" dur="9s" begin="-1s"/></rect>`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -198,7 +210,7 @@ func TestAnimate_Ends(t *testing.T) {
 				t.Fatal(err)
 			}
 			start := time.Now()
-			Animate(doc, css.AnimationsAtStart, mem)
+			Animate(ctx, doc, css.AnimationsAtStart, mem)
 			if d := time.Since(start); d > 3*time.Second {
 				t.Errorf("%v", d)
 			}
@@ -214,7 +226,7 @@ func TestAnimate_Ends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if Animate(doc, css.AnimationsAtStart, mem); ctx.Err() == nil {
+	if Animate(ctx, doc, css.AnimationsAtStart, mem); ctx.Err() == nil {
 		t.Error("a path of 40,000 segments fits in 1 MiB")
 	}
 }

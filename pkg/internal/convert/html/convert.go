@@ -458,7 +458,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		res.animation = css.AnimationsAtEnd
 	}
 	if scan.svg {
-		animate(doc, o.shadows, res.animation, limits.BudgetFrom(ctx))
+		animate(ctx, doc, o.shadows, res.animation, limits.BudgetFrom(ctx))
 	}
 	res.client = o.HTTPClient
 	if o.inset != nil {
