@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -1933,7 +1934,7 @@ func (b *builder) shape(c *odf.Element, g frameGeom, depth int) *layout.Node {
 		if n.Role, n.Alt = "Figure", alt; alt == "" {
 			n.Role, n.Decorative = "", true
 		}
-		return b.withText(n, text, g)
+		return b.withText(c, n, text, g)
 	}
 	if n != nil && n.Role == "Figure" {
 		n.Alt = alt
@@ -2007,12 +2008,16 @@ func loextTable(el *odf.Element, depth int) *odf.Element {
 	return &out
 }
 
-// withText lays a shape's text over its drawing n: a box of the shape's
-// size, its padding the text area's insets (fo:padding), the drawing
+// withText lays the text of the shape c over its drawing n: a box of the
+// shape's size, its padding the text area's insets (fo:padding), the drawing
 // behind at its corner and the text placed in the text area as
 // draw:textarea-vertical-align says (20.137), at the top when absent, and
 // across it as draw:textarea-horizontal-align says (20.136): a block as wide as
 // its longest line under left, center and right, as the area otherwise.
+//
+// The lines of a shape that is neither a custom shape nor a caption run on past
+// its sides, whatever fo:wrap-option says, but where [odf.PlainTextWraps], and
+// those of a line run along it.
 //
 // # Corpus evidence
 //
@@ -2022,7 +2027,17 @@ func loextTable(el *odf.Element, depth int) *odf.Element {
 //   - probe, odt: two centered lines stand centered on each other at the left
 //     of a rectangle and of a custom shape under a textarea-horizontal-align of
 //     left.
-func (b *builder) withText(n, text *layout.Node, g frameGeom) *layout.Node {
+//   - probe, odt: a rectangle, an ellipse and a polygon print a line longer
+//     than they are wide in one line, under a fo:wrap-option of wrap too,
+//     from the left edge under a textarea-horizontal-align of left or
+//     justify, centered under center and up to the right edge under right.
+//   - probe, odt: the text of a draw:line runs along it from its start to its
+//     end, upside down where it goes left, under it, across it or over it as
+//     draw:textarea-vertical-align says. Under a fo:padding-top of 0.5 cm and
+//     no padding at the bottom it stands under the line where it does without
+//     padding, and 0.5 cm lower over it; a fo:padding-bottom of 0.5 cm alone
+//     moves it 0.5 cm up under the line and not over it.
+func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *layout.Node {
 	st := baseStyle()
 	st.Display = css.InlineBlock
 	st.Position = css.Relative
@@ -2055,14 +2070,51 @@ func (b *builder) withText(n, text *layout.Node, g frameGeom) *layout.Node {
 	case "right":
 		area.AlignItems = css.BoxFlexEnd
 	}
+	if !c.Is(odf.NSDraw, "custom-shape") && !c.Is(odf.NSDraw, "caption") && !odf.PlainTextWraps(g.props) {
+		text.Style.Width = css.Dimension{Kind: css.MaxContent}
+		if area.AlignItems == css.BoxNormal {
+			text.Style.MinWidth = css.Dimension{Kind: css.Percent, Value: 1}
+		}
+	}
 	pic := *n.Style
 	pic.Position = css.Absolute
 	pic.Display = blockified(pic.Display)
 	pic.Left, pic.Top = css.Pts(0), css.Pts(0)
 	pic.Right, pic.Bottom = css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}
 	n.Style = &pic
+	if c.Is(odf.NSDraw, "line") {
+		b.alongLine(c, g, area, pad)
+	}
 	inner := b.node(&layout.Node{Kind: layout.Element, Style: area, Children: []*layout.Node{text}})
 	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Div", Children: []*layout.Node{n, inner}})
+}
+
+// alongLine places area, the area of the text of the draw:line c with the
+// insets pad, along it: as long as the line and without a height, from its
+// first point to its second.
+func (b *builder) alongLine(c *odf.Element, g frameGeom, area *css.Style, pad [4]float64) {
+	at := func(name string) float64 {
+		v, _ := odf.Length(c.A(odf.NSSVG, name))
+		return v
+	}
+	x1, y1, x2, y2 := at("x1"), at("y1"), at("x2"), at("y2")
+	box := b.lineOf(c, g).box
+	area.Position = css.Absolute
+	area.Left, area.Top = css.Pts(x1-box.X), css.Pts(y1-box.Y)
+	area.Width, area.Height = css.Pts(max(detmath.Hypot(x2-x1, y2-y1)-pad[css.Left]-pad[css.Right], 0)), css.Pts(0)
+	// Without a height, the text area is what the padding spans.
+	down := -pad[css.Bottom]
+	switch g.props.Get("draw:textarea-vertical-align") {
+	case "middle":
+		down = (pad[css.Top] - pad[css.Bottom]) / 2
+	case "bottom":
+		down = pad[css.Top]
+	}
+	area.Transform = []css.TransformFunc{
+		{Kind: css.TransformRotate, V: [6]float64{detmath.Atan2(y2-y1, x2-x1)}},
+		{Kind: css.TransformTranslate, X: css.Pts(pad[css.Left]), Y: css.Pts(down)},
+	}
+	area.TransformOrigin = [2]css.Dimension{css.Pts(0), css.Pts(0)}
 }
 
 // customGeometry returns the enhanced geometry of a draw:custom-shape (ODF

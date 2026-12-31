@@ -1115,3 +1115,67 @@ func TestShapeText_Left(t *testing.T) {
 		}
 	}
 }
+
+// TestShapeText_RunOn checks where a line of text longer than its shape is wide
+// starts: at the left, the middle or the right of a shape that runs it on, and
+// along a line; and that a custom shape and a caption wrap it.
+func TestShapeText_RunOn(t *testing.T) {
+	t.Parallel()
+	const own, ends = `svg:x="100pt" svg:y="100pt" svg:width="20pt" svg:height="40pt"`, `svg:x1="200pt" svg:y1="100pt" svg:x2="100pt" svg:y2="100pt"`
+	runs := func(shape, align string) (at, dir []typeset.Point) {
+		name, _, _ := strings.Cut(shape, " ")
+		pg := convertDoc(t, doc{
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" ` + align + `/></style:style>`,
+			body:        `<draw:` + shape + ` draw:style-name="s" text:anchor-type="page" text:anchor-page-number="1"><text:p>several words</text:p></draw:` + name + `><text:p/>`,
+		}.pack(t), office.Options{}).Pages[0]
+		return placedRuns(pg.Content)
+	}
+	start := func(shape, align string) float64 {
+		at, dir := runs(shape, `draw:textarea-horizontal-align="`+align+`"`)
+		if len(at) != 1 || dir[0] != (typeset.Point{X: 1}) {
+			t.Fatalf("%s %s: runs at %v along %v", shape, align, at, dir)
+		}
+		return at[0].X
+	}
+	left, center, right := start("rect "+own, "left"), start("ellipse "+own, "center"), start("rect "+own, "right")
+	if math.Abs(left-100) > 0.01 || center > 95 || math.Abs(left-2*center+right) > 0.01 {
+		t.Errorf("lines start at %.2f, %.2f and %.2f, want 100 and as far left twice", left, center, right)
+	}
+	if x := start("rect "+own, "justify"); math.Abs(x-100) > 0.01 {
+		t.Errorf("a justified block starts at %.2f, want 100", x)
+	}
+	for _, tt := range [4][2]string{
+		{"rect ", `draw:fit-to-size="shrink-to-fit"`}, {"rect ", `draw:fit-to-size="true"`},
+		{"rect ", `style:shrink-to-fit="true"`}, {"ellipse ", `draw:fit-to-contour="true"`},
+	} {
+		if at, _ := runs(tt[0]+own, tt[1]); len(at) < 2 {
+			t.Errorf("%s%s: %d lines, want it wrapped", tt[0], tt[1], len(at))
+		}
+	}
+	for _, name := range [2]string{"custom-shape ", "caption "} {
+		if at, _ := runs(name+own, ""); len(at) < 2 {
+			t.Errorf("%s: %d lines, want it wrapped", name, len(at))
+		}
+	}
+	const along = `draw:textarea-horizontal-align="left" fo:padding-left="5pt" draw:textarea-vertical-align=`
+	at, dir := runs("line "+ends, along+`"top"`)
+	if len(at) != 1 || math.Abs(dir[0].X+1) > 1e-6 || math.Abs(at[0].X-195) > 0.01 || at[0].Y > 97 || at[0].Y < 80 {
+		t.Fatalf("the text of a line drawn leftward runs from %v along %v", at, dir)
+	}
+	// The area runs from the bottom padding over the line to the top one under
+	// it, and up is down along a line drawn leftward.
+	over, _ := runs("line "+ends, along+`"bottom"`)
+	for _, tt := range []struct {
+		align, padding string
+		from, want     float64
+	}{
+		{`"top" `, `fo:padding-top="9pt"`, at[0].Y, 0},
+		{`"top" `, `fo:padding-bottom="7pt"`, at[0].Y, 7},
+		{`"bottom" `, `fo:padding-top="9pt"`, over[0].Y, -9},
+		{`"bottom" `, `fo:padding-bottom="7pt"`, over[0].Y, 0},
+	} {
+		if got, _ := runs("line "+ends, along+tt.align+tt.padding); math.Abs(got[0].Y-tt.from-tt.want) > 0.01 {
+			t.Errorf("%s%s: moved by %.2f, want %.2f", tt.align, tt.padding, got[0].Y-tt.from, tt.want)
+		}
+	}
+}
