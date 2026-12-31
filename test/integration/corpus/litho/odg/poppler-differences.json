@@ -1,0 +1,10 @@
+{
+  "differences": [
+    {
+      "fixture": "bitmaps",
+      "page": 1,
+      "pixels": 3089,
+      "reason": "A picture of two by two samples tiled and stretched over areas whose sizes are no whole number of device pixels at 72 dpi (ISO 32000-1, 8.9.4: the image's unit square maps to the CTM). poppler places the edges between samples up to a pixel off; macOS Quick Look puts them where litho does and matches it under the render rule, and PDF.js, which draws its tiles smoothed, draws nearer litho than poppler."
+    }
+  ]
+}

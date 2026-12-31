@@ -1,0 +1,40 @@
+{
+  "differences": [
+    {
+      "fixture": "sd-data/tdf123841.odg",
+      "page": 1,
+      "pixels": 248,
+      "reason": "A slanted straight line stroked at width 0, the thinnest line the device draws (ISO 32000-1, 8.4.3.2). poppler draws it one whole device pixel wide without anti-aliasing, in steps; litho, PDF.js and macOS Quick Look draw it anti-aliased at its place and match under the render rule."
+    },
+    {
+      "fixture": "sd-data/tdf98839_ShearVFlipH.odg",
+      "page": 1,
+      "pixels": 454,
+      "reason": "The outline of a sheared rectangle stroked at width 0, the thinnest line the device draws (ISO 32000-1, 8.4.3.2). poppler draws it one whole device pixel wide without anti-aliasing, in steps; litho, PDF.js and macOS Quick Look draw it anti-aliased at its place and match under the render rule."
+    },
+    {
+      "fixture": "svx/tdf129532_MatrixFlipV.odg",
+      "page": 1,
+      "pixels": 274,
+      "reason": "The outlines of curved custom shapes stroked at width 0, the thinnest line the device draws (ISO 32000-1, 8.4.3.2). poppler draws it one whole device pixel wide without anti-aliasing, in steps; litho, PDF.js and macOS Quick Look draw it anti-aliased at its place and match under the render rule."
+    },
+    {
+      "fixture": "svx/tdf98584_ShearVertical.odg",
+      "page": 1,
+      "pixels": 486,
+      "reason": "The outline of a sheared custom shape stroked at width 0, the thinnest line the device draws (ISO 32000-1, 8.4.3.2). poppler draws it one whole device pixel wide without anti-aliasing, in steps; litho, PDF.js and macOS Quick Look draw it anti-aliased at its place and match under the render rule."
+    },
+    {
+      "fixture": "svx/tdf98584_ShearVertical.odg",
+      "page": 2,
+      "pixels": 486,
+      "reason": "As on page 1: an outline of width 0 (ISO 32000-1, 8.4.3.2), which poppler draws one whole device pixel wide without anti-aliasing, where litho, PDF.js and macOS Quick Look draw it anti-aliased and match under the render rule."
+    },
+    {
+      "fixture": "svx/tdf98584_ShearVertical.odg",
+      "page": 3,
+      "pixels": 406,
+      "reason": "As on page 1: an outline of width 0 (ISO 32000-1, 8.4.3.2), which poppler draws one whole device pixel wide without anti-aliasing, where litho, PDF.js and macOS Quick Look draw it anti-aliased and match under the render rule."
+    }
+  ]
+}

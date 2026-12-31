@@ -11,5 +11,8 @@
   },
   "goldens": {
     "diff": "goldens/diff"
+  },
+  "golden_overrides": {
+    "targets": "poppler-differences.json"
   }
 }
