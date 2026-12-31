@@ -67,7 +67,7 @@
 //     at the resolution package effect plans for the smallest blur, a
 //     user unit taken as a CSS pixel. linearRGB is held in eight bits a
 //     channel: a round trip from sRGB moves a colour by up to 6 levels.
-//     An element whose filter names no filter element is not drawn.
+//     An element whose filter names no filter element is drawn without it.
 //     A list of filter functions and references (Filter Effects 1, 6)
 //     draws as package cssfilter does it for a box, its lengths in the
 //     user space of the element.

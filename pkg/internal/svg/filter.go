@@ -659,19 +659,23 @@ func convertSpace(ctx context.Context, s *effect.Surface, from, to bool) error {
 // image in n's user space, an artifact: the source graphic drawn by
 // effect.Paint over the filter region at the resolution of package
 // effect, the graph run on it, even over no content. It returns the
-// content itself, with a warning, for a filter holding a primitive the
-// engine has not, and nothing for an id that names no filter element and
-// for a filter region without area.
+// content itself for an id that names no filter element and, with a warning,
+// for a filter holding a primitive the engine has not, and nothing for a
+// filter region without area.
 //
 // # Corpus evidence
 //
-//   - resvg filters/filter/invalid-FuncIRI: resvg draws nothing of an
-//     element whose filter names no element, as SVG 1.1 has it;
-//     on-an-empty-group-1: it floods the region of a filter on an empty
-//     group.
+//   - probe, html: Chromium 156 draws an element whose filter names no
+//     element, or one that is no filter, as if it had none (Filter Effects
+//     1, 6), and nothing of one whose filter has no area or no primitive.
+//   - resvg filters/filter/on-an-empty-group-1: resvg floods the region of a
+//     filter on an empty group.
 func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []typeset.Fragment {
 	g, found := r.filterGraph(id, box)
-	if !found || g.empty() {
+	if !found {
+		return content
+	}
+	if g.empty() {
 		return nil
 	}
 	if err := g.check(); err != nil {

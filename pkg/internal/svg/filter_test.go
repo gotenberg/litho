@@ -54,10 +54,12 @@ func TestFilter_BlurDrawsAnImageOverTheRegion(t *testing.T) {
 	}
 }
 
-func TestFilter_NamingNothingHidesTheElement(t *testing.T) {
-	img := draw(t, `<svg width="20" height="20"><rect width="20" height="20" fill="red" filter="url(#none)"/></svg>`, 20, 20)
-	if c := at(img, 10, 10); c != [3]uint8{255, 255, 255} {
-		t.Errorf("element of a missing filter %v, want nothing drawn", c)
+func TestFilter_NamingNoFilterDrawsTheElement(t *testing.T) {
+	for _, id := range []string{"none", "g"} {
+		img := draw(t, `<svg width="20" height="20"><g id="g"/><rect width="20" height="20" fill="red" filter="url(#`+id+`)"/></svg>`, 20, 20)
+		if c := at(img, 10, 10); c != red {
+			t.Errorf("element of the filter %s %v, want it as without a filter", id, c)
+		}
 	}
 }
 
