@@ -249,10 +249,9 @@ func Parse(ctx context.Context, data []byte, understood []string) (*Element, err
 	return root, err
 }
 
-// elementsPerCharge is how many elements the parser reads between two
-// charges of the memory budget, and how many tokens between two checks of
+// tokensPerCheck is how many tokens the parser reads between two checks of
 // the context.
-const elementsPerCharge = 4096
+const tokensPerCheck = 4096
 
 // errDocType reports a document type declaration, which no OOXML part
 // carries and which could name external entities.
@@ -267,7 +266,7 @@ const openTextStep = 1 << 20
 // comes, comments or processing instructions between them, gathered in
 // more until the element ends, so a text split into many tokens is copied
 // once, not once a token. counted is how much of it the parse's
-// [office.TextCharge] has counted.
+// [TreeCharge] has counted.
 type parseFrame struct {
 	el      *Element
 	ns      *scope
@@ -316,14 +315,11 @@ func (f *parseFrame) blank() bool {
 // parse is [Parse] over in, with the package's element count. It returns
 // what the tree holds of the memory budget.
 func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int) (*Element, office.TreeHold, error) {
-	var charged int64
 	tokens := 0
 	dec := xml.NewDecoder(in)
 	dec.Strict = true
 	dec.CharsetReader = charsetReader
-	mem := limits.BudgetFrom(ctx)
-	maxDepth := mem.Limits().MaxConvertDepth
-	strs := office.NewTextCharge(mem)
+	tree := NewTreeCharge(limits.BudgetFrom(ctx), count)
 	// The first frame stands for the document, which holds the root.
 	stack := []parseFrame{{ns: &scope{uris: map[string]string{"xml": "http://www.w3.org/XML/1998/namespace"}}}}
 	// kids holds the children of the open elements, those of each after
@@ -342,25 +338,15 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			return nil, office.TreeHold{}, fmt.Errorf("%w: %w", office.ErrMalformed, err)
 		}
 		in.Mark()
-		if tokens++; tokens%elementsPerCharge == 0 {
+		if tokens++; tokens%tokensPerCheck == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, office.TreeHold{}, err
 			}
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			*count++
-			strs.Element()
-			if *count%elementsPerCharge == 0 {
-				if err := mem.ChargeUnits(elementsPerCharge, limits.XMLElementCost, "XML trees"); err != nil {
-					return nil, office.TreeHold{}, err
-				}
-				charged += elementsPerCharge * limits.XMLElementCost
-			}
-			if len(stack) > maxDepth {
-				// Refused rather than returned alone: a reader that goes on
-				// without a part it cannot read would leave its content out.
-				return nil, office.TreeHold{}, mem.Refuse(limits.TooDeep(maxDepth))
+			if err := tree.Element(len(stack)); err != nil {
+				return nil, office.TreeHold{}, err
 			}
 			parent := &stack[len(stack)-1]
 			ns := parent.ns
@@ -389,7 +375,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				}
 				a.Name.Space = resolvePrefix(ns, a.Name.Space, false)
 				el.Attrs = append(el.Attrs, a)
-				if err := strs.Add(len(a.Value)); err != nil {
+				if err := tree.Text(len(a.Value)); err != nil {
 					return nil, office.TreeHold{}, err
 				}
 			}
@@ -415,7 +401,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				return nil, office.TreeHold{}, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, warn.Shown(t.Name.Space), warn.Shown(t.Name.Local), warn.Shown(top.raw.Space), warn.Shown(top.raw.Local))
 			}
 			el := top.el
-			if err := strs.Add(top.size() - top.counted); err != nil {
+			if err := tree.Text(top.size() - top.counted); err != nil {
 				return nil, office.TreeHold{}, err
 			}
 			el.Text = top.text
@@ -446,7 +432,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				cur.text, cur.split = "", true
 			}
 			if n := cur.size() - cur.counted; n >= openTextStep {
-				if err := strs.Add(n); err != nil {
+				if err := tree.Text(n); err != nil {
 					return nil, office.TreeHold{}, err
 				}
 				cur.counted = cur.size()
@@ -460,11 +446,12 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 	if len(stack) != 1 {
 		return nil, office.TreeHold{}, fmt.Errorf("%w: unclosed element", office.ErrMalformed)
 	}
-	if err := strs.Settle(); err != nil {
+	hold, err := tree.Hold()
+	if err != nil {
 		return nil, office.TreeHold{}, err
 	}
 	if len(kids) > 0 {
-		return kids[0], strs.Hold(charged + strs.Charged()), nil
+		return kids[0], hold, nil
 	}
 	return nil, office.TreeHold{}, fmt.Errorf("%w: no root element", office.ErrMalformed)
 }
