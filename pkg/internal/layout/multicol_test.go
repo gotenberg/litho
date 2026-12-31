@@ -1,11 +1,13 @@
 package layout
 
 import (
+	"errors"
 	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // columns returns a multi-column container style of n columns and a gap of
@@ -62,6 +64,30 @@ func TestMulticol_Balances(t *testing.T) {
 		BB_KK
 		_____
 		_____`)
+}
+
+// TestMulticol_BalancesOnTheLastPage checks that columns balance on the last
+// page [Options.MaxPages] allows, over heights too low for their content, and
+// that content past that page still fails.
+func TestMulticol_BalancesOnTheLastPage(t *testing.T) {
+	t.Parallel()
+	block := func(c css.Color) *Node {
+		return el(sty(height(2), bg(c), func(s *css.Style) { s.BreakInside = css.InsideAvoid }))
+	}
+	opts := Options{Page: page(5, 5), MaxPages: 1}
+	res, err := Layout(t.Context(), doc(el(sty(columns(2, 1)), block(red), block(blue), block(lime))), ahem(t), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPixels(t, res, 1, `
+		RR_GG
+		RR_GG
+		BB___
+		BB___
+		_____`)
+	if _, err := Layout(t.Context(), doc(el(sty(columns(2, 1)), block(red), block(blue), block(lime), block(red), block(blue))), ahem(t), opts); !errors.Is(err, limits.ErrTooManyPages) {
+		t.Errorf("columns past the last page: %v", err)
+	}
 }
 
 func TestMulticol_Rule(t *testing.T) {

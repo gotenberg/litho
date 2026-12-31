@@ -454,13 +454,18 @@ func (c *colCtx) overflow(y, bottom float64) {
 }
 
 // reach records that the content reached column flow position y: the
-// outer context reaches the same place of the column's row.
+// outer context reaches the same place of the column's row. A row after the
+// balanced one is a trial height's, too low for the content, and reaches
+// nothing: the content stays in the balanced row.
 func (c *colCtx) reach(y float64) {
 	i := c.of(y)
 	if i >= len(c.frags) || len(c.frags) == 0 {
 		return
 	}
 	f := c.frags[i]
+	if c.balanceRow >= 0 && f.row > c.balanceRow {
+		return
+	}
 	oy := c.rows[f.row].top + f.lead + min(max(y-f.vtop, 0), f.room())
 	c.outer(func() { c.e.reach(oy) })
 }
