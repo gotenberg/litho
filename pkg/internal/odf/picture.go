@@ -176,7 +176,7 @@ func (r *PictureDecoder) Decode(ctx context.Context, data []byte, href string) (
 		return nil, nil
 	}
 	if imagefile.Sniff(data) == imagefile.SVG {
-		doc, err := svg.Parse(ctx, data, svg.Options{Fonts: r.Fonts})
+		doc, err := svg.Parse(ctx, data, svg.Options{Fonts: r.Fonts, Animation: css.AnimationsOff})
 		if err != nil {
 			if r.Stop(err) {
 				return nil, nil

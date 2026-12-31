@@ -952,14 +952,15 @@ func WithCanvasBackground(print bool) WebOption {
 }
 
 // WithFinishedAnimations sets the moment the CSS animations of a web
-// source (see [WebOption]) print at. false, the default, prints each at time zero,
-// its first keyframe or its fill before a delay, as a browser prints a
+// source (see [WebOption]), and the animation elements of its SVG drawings,
+// print at. false, the default, prints each at time zero, its first keyframe or its fill before a delay, as a browser prints a
 // page that has just loaded; true prints each as it stands once finished:
 // its last keyframe by direction and iteration count where its fill mode
 // keeps it, the element's own style where it does not, and the end of the
 // first iteration of an animation that repeats forever. A paused
-// animation, and one on a scroll or a view timeline or on none, prints the
-// same either way. No transition runs either way.
+// animation, one on a scroll or a view timeline or on none, and an animation
+// element that waits for an event print the same either way. No transition
+// runs either way.
 func WithFinishedAnimations(finished bool) WebOption {
 	return webOption(func(c *convertConfig) { c.finishedAnimations = finished })
 }

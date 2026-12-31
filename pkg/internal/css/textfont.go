@@ -107,7 +107,7 @@ func textFontProps() map[propID]propDef {
 		pFontKerning: enumProp("font-kerning", true, func(s *Style) *FontKerning { return &s.FontKerning }, map[string]FontKerning{
 			"auto": KerningAuto, "normal": KerningNormal, "none": KerningNone,
 		}),
-		pWritingMode: enumProp("writing-mode", true, func(s *Style) *WritingMode { return &s.WritingMode }, writingModes),
+		pWritingMode:     enumProp("writing-mode", true, func(s *Style) *WritingMode { return &s.WritingMode }, writingModes),
 		pTextOrientation: enumProp("text-orientation", true, func(s *Style) *TextOrientation { return &s.TextOrientation }, textOrientations),
 		// text-combine-upright (CSS Writing Modes 4, 9.1). The digits
 		// value is refused, as Chromium refuses it.

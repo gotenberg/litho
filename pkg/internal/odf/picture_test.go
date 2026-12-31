@@ -44,3 +44,14 @@ func TestPictureDecoder_ReportsWhatItCannotRead(t *testing.T) {
 		}
 	}
 }
+
+// TestPictureDecoder_AnimatedSVG checks that a drawing in a document stands as
+// it does without its animations, which office applications do not play.
+func TestPictureDecoder_AnimatedSVG(t *testing.T) {
+	t.Parallel()
+	d := &PictureDecoder{}
+	pic, err := d.Decode(t.Context(), []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><set attributeName="width" to="80"/></svg>`), "a.svg")
+	if err != nil || pic == nil || pic.Width != 30 {
+		t.Errorf("picture %+v, %v, want it 30 wide", pic, err)
+	}
+}

@@ -19,7 +19,14 @@ import (
 // drawSVGPage draws the first page of src, w by h pixels.
 func drawSVGPage(t *testing.T, src string, w, h float64) image.Image {
 	t.Helper()
-	doc := conv(t, src, Options{PageWidth: w * 0.75, PageHeight: h * 0.75})
+	return drawSVGPageWith(t, src, w, h, Options{})
+}
+
+// drawSVGPageWith is [drawSVGPage] with the options o but for the page's size.
+func drawSVGPageWith(t *testing.T, src string, w, h float64, o Options) image.Image {
+	t.Helper()
+	o.PageWidth, o.PageHeight = w*0.75, h*0.75
+	doc := conv(t, src, o)
 	var b bytes.Buffer
 	if err := typeset.Write(context.Background(), doc, &b, typeset.Options{}); err != nil {
 		t.Fatal(err)

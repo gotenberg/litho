@@ -1,0 +1,220 @@
+package svg
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/html"
+
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
+)
+
+// animatedAttrs returns the attributes of the element t of an svg element that
+// holds src, its id left out, once its animations are applied.
+func animatedAttrs(t *testing.T, src string, at css.AnimationTime) string {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader("<svg>" + src + "</svg>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Once more changes nothing.
+	Animate(doc, at, nil)
+	Animate(doc, at, nil)
+	var out []string
+	for n := range doc.Descendants() {
+		if attrOf(n, "id") != "t" {
+			continue
+		}
+		for _, a := range n.Attr {
+			if a.Key != "id" {
+				out = append(out, a.Key+"="+a.Val)
+			}
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
+}
+
+// TestAnimate holds the values animation elements give at time zero and once
+// finished (SVG Animations 2, 2), those Chromium 156 prints at once and after
+// a waitDelay that lets them end.
+func TestAnimate(t *testing.T) {
+	t.Parallel()
+	// Each animates the x of a tspan, no property, that is 10.
+	for _, tt := range []struct{ name, animation, start, end string }{
+		{"from to", `<animate attributeName="x" from="40" to="80" dur="1s"/>`, "40", "10"},
+		{"freeze", `<animate attributeName="x" from="40" to="80" dur="1s" fill="freeze"/>`, "40", "80"},
+		{"forever", `<animate attributeName="x" from="40" to="80" dur="1s" repeatCount="indefinite"/>`, "40", "80"},
+		{"repeatDur forever", `<animate attributeName="x" from="40" to="80" dur="1s" repeatDur="indefinite"/>`, "40", "80"},
+		{"no duration", `<animate attributeName="x" from="40" to="80"/>`, "40", "40"},
+		{"a duration of zero", `<animate attributeName="x" from="40" to="80" dur="0s"/>`, "40", "40"},
+		{"later", `<animate attributeName="x" from="40" to="80" begin="1s" dur="1s" fill="freeze"/>`, "10", "80"},
+		{"on an event", `<animate attributeName="x" from="40" to="80" begin="click" dur="1s" fill="freeze"/>`, "10", "10"},
+		{"never", `<animate attributeName="x" from="40" to="80" begin="indefinite" dur="1s" fill="freeze"/>`, "10", "10"},
+		{"a begin of minutes", `<animate attributeName="x" from="40" to="80" begin="-0.5min" dur="1min"/>`, "60", "10"},
+		{"a begin of milliseconds", `<animate attributeName="x" from="40" to="80" begin="-500ms" dur="00:01"/>`, "60", "10"},
+		{"over before time zero", `<animate attributeName="x" from="40" to="80" begin="-2s" dur="1s" fill="freeze"/>`, "10", "10"},
+		{"the first interval past time zero", `<animate attributeName="x" from="40" to="80" begin="-8s;-2s;-20s" dur="10s"/>`, "72", "10"},
+		{"an end", `<animate attributeName="x" from="40" to="80" begin="-5s" end="-1s" dur="10s"/>`, "10", "10"},
+		{"an end while it runs", `<animate attributeName="x" from="40" to="80" end="5s" dur="10s" fill="freeze"/>`, "40", "60"},
+		{"max", `<animate attributeName="x" from="40" to="80" max="5s" dur="10s" fill="freeze"/>`, "40", "60"},
+		{"repeats", `<animate attributeName="x" from="0" to="20" begin="-1.5s" dur="1s" repeatCount="3" accumulate="sum" fill="freeze"/>`, "30", "60"},
+		{"repeats of a tenth", `<animate attributeName="x" from="0" to="20" dur="0.1s" repeatCount="3" fill="freeze"/>`, "0", "20"},
+		{"a part of a repeat", `<animate attributeName="x" from="0" to="80" dur="0.4s" repeatCount="1.5" fill="freeze"/>`, "0", "40"},
+		{"repeatDur", `<animate attributeName="x" from="0" to="80" dur="4s" repeatDur="10s" fill="freeze"/>`, "0", "40"},
+
+		{"values", `<animate attributeName="x" from="1" values=" 50; 20 ;" dur="1s" fill="freeze"/>`, "50", "20"},
+		{"no values", `<animate attributeName="x" from="40" to="80" values="" dur="1s"/>`, "10", "10"},
+		{"nothing", `<animate attributeName="x" from="40" dur="1s"/>`, "10", "10"},
+		{"to", `<animate attributeName="x" to="80" dur="1s" fill="freeze"/>`, "10", "80"},
+		{"to, on its way", `<animate attributeName="x" to="80" begin="-.5s" dur="1s"/>`, "45", "10"},
+		{"by", `<animate attributeName="x" by="30" dur="1s" fill="freeze"/>`, "10", "40"},
+		{"from by", `<animate attributeName="x" from="20" by="30" dur="1s" fill="freeze"/>`, "20", "50"},
+		{"additive", `<animate attributeName="x" from="20" to="50" additive="sum" dur="1s" fill="freeze"/>`, "30", "60"},
+		{"keyTimes", `<animate attributeName="x" values="10;20;90" keyTimes="0;.8;1" begin="-4s" dur="10s"/>`, "15", "10"},
+		{"keyTimes not valid", `<animate attributeName="x" values="10;20;90" keyTimes="0;.8" begin="-4s" dur="10s"/>`, "10", "10"},
+		{"discrete", `<animate attributeName="x" values="20;50;90" calcMode="discrete" begin="-5s" dur="10s" fill="freeze"/>`, "50", "90"},
+		{"discrete with keyTimes", `<animate attributeName="x" values="20;50;90" keyTimes="0;.1;.4" calcMode="discrete" begin="-3s" dur="10s"/>`, "50", "10"},
+		{"spline", `<animate attributeName="x" values="0;100" calcMode="spline" keySplines="0 0 1 1" begin="-5s" dur="10s"/>`, "50", "10"},
+		{"a spline out of range", `<animate attributeName="x" values="0;100" calcMode="spline" keySplines="0 0 2 1" begin="-5s" dur="10s"/>`, "10", "10"},
+
+		{"the last one wins", `<animate attributeName="x" from="40" to="50" dur="1s"/><animate attributeName="x" from="60" to="70" dur="1s"/>`, "60", "10"},
+		{"the one that begins last wins", `<set attributeName="x" to="80" begin="1s"/><set attributeName="x" to="60" begin="0.5s"/>`, "10", "80"},
+		{"one on the other", `<set attributeName="x" to="60"/><animate attributeName="x" by="10" dur="1s" fill="freeze"/>`, "60", "70"},
+		{"set", `<set attributeName="x" to="60"/>`, "60", "60"},
+		{"another's begin", `<set attributeName="x" to="60" begin="other.begin"/><animate id="other" attributeName="y" to="0" dur="2s"/>`, "60", "60"},
+		{"another's end", `<set attributeName="x" to="60" begin="other.end - 2s"/><animate id="other" attributeName="y" to="0" dur="2s"/>`, "60", "60"},
+		{"another's end, later", `<set attributeName="x" to="60" begin="other.end"/><animate id="other" attributeName="y" to="0" dur="2s"/>`, "10", "60"},
+		{"another that never begins", `<set attributeName="x" to="60" begin="other.end"/><animate id="other" attributeName="y" to="0" begin="click" dur="2s"/>`, "10", "10"},
+		{"a loop", `<animate id="a" attributeName="x" from="30" to="40" begin="0s;b.end" dur="1s" fill="freeze"/><animate id="b" attributeName="x" from="50" to="60" begin="a.end" dur="1s" fill="freeze"/>`, "30", "60"},
+		{"a loop that nothing starts", `<set id="a" attributeName="x" to="40" begin="b.begin"/><set id="b" attributeName="x" to="50" begin="a.begin"/>`, "10", "10"},
+		{"the identity of an element", `<set attributeName="id" to="u"/>`, "10", "10"},
+		{"a name of its own", `<set attributeName="onclick" to="u"/><set attributeName="style" to="u"/><set attributeName="xlink:href" to="u"/>`, "10", "10"},
+		{"an element elsewhere", `<set href="#none" attributeName="x" to="60"/>`, "10", "10"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src := `<text><tspan id="t" x="10">` + tt.animation + `</tspan></text>`
+			for at, want := range map[css.AnimationTime]string{css.AnimationsAtStart: tt.start, css.AnimationsAtEnd: tt.end, css.AnimationsOff: "10"} {
+				if got := animatedAttrs(t, src, at); got != "x="+want {
+					t.Errorf("at %d: %q, want x=%s", at, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestAnimate_Attributes holds where the value of an animation goes: over the
+// style attribute for a property, under it for a transform, and nowhere for
+// what an animation does not set.
+func TestAnimate_Attributes(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, src, want string }{
+		{"a property", `<rect id="t" fill="red" style="fill:blue"><set attributeName="fill" to="lime"/></rect>`, "fill=red style=fill:blue;fill:lime"},
+		{"two properties", `<rect id="t"><set attributeName="fill" to="lime"/><set attributeName="opacity" to=".5"/></rect>`, "style=;fill:lime;opacity:.5"},
+		{"a geometry property", `<rect id="t" x="1"><set attributeName="x" to="5"/></rect>`, "style=;x:5px x=1"},
+		{"a font size", `<text id="t"><set attributeName="font-size" to="5"/></text>`, "style=;font-size:5px"},
+		{"a value that closes the declaration", `<rect id="t"><set attributeName="fill" to="lime;stroke:red"/></rect>`, ""},
+		{"path data", `<path id="t" d="M0 0"><set attributeName="d" to="M0 0H5"/></path>`, "d=M0 0H5"},
+		{"a view box", `<svg id="t"><set attributeName="viewBox" to="0 0 5 5"/></svg>`, "viewBox=0 0 5 5"},
+		{"colors", `<rect id="t"><animate attributeName="fill" from="#f00" to="blue" begin="-1s" dur="4s"/></rect>`, "style=;fill:rgb(75% 0% 25% / 100% )"},
+		{"an opacity from the initial one", `<rect id="t"><animate attributeName="opacity" to="0" begin="-1s" dur="4s"/></rect>`, "style=;opacity:0.75"},
+		{"set on a transform", `<rect id="t"><set attributeName="transform" to="scale(2)"/></rect>`, ""},
+		{"animateTransform on another attribute", `<tspan id="t"><animateTransform attributeName="x" from="1" to="2" dur="1s"/></tspan>`, ""},
+		{"a transform", `<rect id="t" transform="scale(2)"><animateTransform attributeName="transform" type="translate" from="20" to="40 10" begin="-1s" dur="2s"/></rect>`, "transform=translate(30 5)"},
+		{"a scale", `<rect id="t"><animateTransform attributeName="transform" type="scale" from="1" to="3 1" begin="-1s" dur="2s"/></rect>`, "transform=scale(2 1)"},
+		{"a rotation to", `<rect id="t" transform="rotate(20)"><animateTransform attributeName="transform" type="rotate" to="40 10 10" begin="-1s" dur="2s"/></rect>`, "transform=rotate(30 5 5)"},
+		{"a transform added", `<rect id="t" transform="scale(2)"><animateTransform attributeName="transform" type="translate" from="20" to="40" additive="sum" dur="2s"/><animateTransform attributeName="transform" type="skewX" by="9" begin="-1s" dur="2s"/></rect>`, "transform=scale(2) skewX(4.5) translate(20 0)"},
+		{"no transform", `<rect id="t"><animateTransform attributeName="transform" type="matrix" from="20" to="40" dur="2s"/></rect>`, ""},
+		{"by its id", `<rect id="t"/><set href=" #t" attributeName="fill" to="lime"/>`, "style=;fill:lime"},
+		{"by its xlink id", `<rect id="t"/><set xlink:href="#t" attributeName="fill" to="lime"/>`, "style=;fill:lime"},
+		{"path", `<g id="t"><animateMotion path="M10 0H50V50" begin="-1s" dur="2s"/></g>`, "motion=matrix(1 0 0 1 50 5)"},
+		{"path, turned", `<g id="t"><animateMotion path="M10 0V50" rotate="auto" dur="2s"/></g>`, "motion=matrix(6.123233995736757e-17 1 -1 6.123233995736757e-17 10 0)"},
+		{"path, by keyPoints", `<g id="t"><animateMotion path="M0 0H100" keyPoints="0;.2;1" keyTimes="0;.5;1" calcMode="linear" begin="-3s" dur="4s"/></g>`, "motion=matrix(1 0 0 1 60 0)"},
+		{"path of one point", `<g id="t"><animateMotion path="M10 20" dur="2s"/></g>`, "motion=matrix(1 0 0 1 10 20)"},
+		{"motion through values", `<g id="t"><animateMotion values="0,0;20,0;20,80" begin="-1s" dur="2s"/></g>`, "motion=matrix(1 0 0 1 20 30)"},
+		{"motion through values, linear", `<g id="t"><animateMotion values="0,0;20,0;20,80" calcMode="linear" begin="-1s" dur="2s"/></g>`, "motion=matrix(1 0 0 1 20 0)"},
+		{"motion to", `<g id="t"><animateMotion to="50,50" begin="-1s" dur="2s"/></g>`, "motion=matrix(1 0 0 1 25 25)"},
+		{"motion through nothing", `<g id="t"><animateMotion values="1;2" dur="2s"/></g>`, ""},
+		{"mpath", `<path id="p" d="M10 20H50"/><g id="t"><animateMotion path="M0 0" dur="2s"><mpath href="#p"/></animateMotion></g>`, "motion=matrix(1 0 0 1 10 20)"},
+		{"mpath of a circle", `<circle id="p" r="5"/><g id="t"><animateMotion dur="2s"><mpath href="#p"/></animateMotion></g>`, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := animatedAttrs(t, tt.src, css.AnimationsAtStart); got != tt.want {
+				t.Errorf("attributes %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestDraw_Animated checks that a drawing shows its animations: a motion
+// outside of the element's transform, over the shapes of its box, and the
+// style sheet's.
+func TestDraw_Animated(t *testing.T) {
+	t.Parallel()
+	img := draw(t, `<svg width="80" height="20"><style>
+			@keyframes in{from{fill:blue}to{fill:red}} .k{animation:in 5s}
+			@keyframes by{to{transform:translateX(40px)}} .m{animation:by 2s linear -1s}</style>
+		<rect width="10" height="10" fill="lime" style="transform:scale(2)"><animateMotion path="M20 0H50" dur="3s"/></rect>
+		<rect x="40" width="20" height="20" class="k" fill="red"><set attributeName="fill" to="red"/></rect>
+		<g class="m"><rect x="40" width="20" height="20" fill="lime"/></g></svg>`, 80, 20)
+	checkProbes(t, img, 2, []probe{{10, 10, white}, {30, 10, lime}, {50, 10, blue}, {70, 10, lime}})
+}
+
+// TestAnimate_Ends checks that animations of hostile numbers end: many on one
+// element, a chain and a loop of begins, one path for many motions, and long
+// lists of values, each time in proportion to the source.
+func TestAnimate_Ends(t *testing.T) {
+	const n = 20000
+	repeat := func(f string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(strings.NewReplacer("%d", strconv.Itoa(i), "%n", strconv.Itoa(i+1)).Replace(f))
+		}
+		return b.String()
+	}
+	list := strings.Repeat("1 2 3;", 10*n)
+	for name, src := range map[string]string{
+		"one element":        `<rect>` + repeat(`<animateTransform attributeName="transform" type="rotate" from="%d" to="9" additive="sum" dur="1s"/>`) + `</rect>`,
+		"sums on a long one": `<polygon points="` + list + `">` + repeat(`<animate attributeName="points" from="%d" to="9" additive="sum" dur="1s"/>`) + `</polygon>`,
+		"to from a long one": `<polygon points="` + list + `">` + repeat(`<animate attributeName="points" to="%d" begin="-1s" dur="9s"/>`) + `</polygon>`,
+		"a chain":            `<rect>` + repeat(`<set id="s%d" attributeName="x" begin="s%n.begin" to="1"/>`) + `</rect>`,
+		"a loop":             `<rect>` + repeat(`<set id="s%d" attributeName="x" begin="s%d.end;s%n.end;s0.begin" to="1"/>`) + `</rect>`,
+		"one path":           `<path id="p" d="M0 0` + strings.Repeat("h9v9", n) + `"/><rect>` + repeat(`<animateMotion dur="%ds"><mpath href="#p"/></animateMotion>`) + `</rect>`,
+		"values":             `<rect><animate attributeName="x" values="` + list + `" dur="9s" begin="-1s"/></rect>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+			defer done()
+			doc, err := html.Parse(strings.NewReader("<svg>" + src + "</svg>"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			Animate(doc, css.AnimationsAtStart, mem)
+			if d := time.Since(start); d > 3*time.Second {
+				t.Errorf("%v", d)
+			}
+			if ctx.Err() != nil {
+				t.Errorf("refused: %v", context.Cause(ctx))
+			}
+		})
+	}
+	// A path past the memory a conversion may take ends it.
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+	defer done()
+	doc, err := html.Parse(strings.NewReader(`<svg><g><animateMotion dur="1s" path="M0 0` + strings.Repeat("h9v9", n) + `"/></g></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Animate(doc, css.AnimationsAtStart, mem); ctx.Err() == nil {
+		t.Error("a path of 40,000 segments fits in 1 MiB")
+	}
+}

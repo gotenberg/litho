@@ -84,6 +84,9 @@ type Context struct {
 type Options struct {
 	// Fonts shapes the text elements; nil leaves text out with a warning.
 	Fonts *text.Fonts
+	// Animation is the moment the animations of the drawing are taken at, those
+	// of an inline drawing aside: [Animate] and the styles of its page take them.
+	Animation css.AnimationTime
 	// Fallback is the font fallback rule the text follows, fontconfig's
 	// by default. Under [text.FallbackChromium] a generic family also
 	// resolves in the language of the text ([text.BrowserFamilies]), as
@@ -245,6 +248,7 @@ func parseFile(ctx context.Context, data []byte, opts Options, by *Page) (*Docum
 	if root == nil {
 		return nil, ErrNotSVG
 	}
+	Animate(doc, opts.Animation, mem)
 	d, err := newDocument(ctx, root, opts, true, by)
 	if err != nil {
 		return nil, err

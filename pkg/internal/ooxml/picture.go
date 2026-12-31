@@ -121,7 +121,7 @@ func (p *Package) Picture(ctx context.Context, seen map[string]*layout.Picture, 
 func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (pic *layout.Picture, note string, err error) {
 	switch f := PictureFormat(data); f {
 	case "svg":
-		doc, err := svg.Parse(ctx, data, svg.Options{Fonts: fonts})
+		doc, err := svg.Parse(ctx, data, svg.Options{Fonts: fonts, Animation: css.AnimationsOff})
 		if err != nil {
 			return nil, "", err
 		}

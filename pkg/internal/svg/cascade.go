@@ -79,7 +79,7 @@ func (d *Document) stylesOn(m css.Media, sheets []css.Sheet) *css.SVGStyles {
 	if len(r.FontFaces()) > 0 {
 		d.warn(warn.ContentUnsupported, warn.Approximated, "an @font-face rule of an SVG drawing was left out: the font it names is not loaded")
 	}
-	return r.SVGStyles(d.mem, css.ComputeOptions{}, nil)
+	return r.SVGStyles(d.mem, css.ComputeOptions{AnimationTime: d.opts.Animation}, nil)
 }
 
 // sheetText is the text of a style element and its media attribute.

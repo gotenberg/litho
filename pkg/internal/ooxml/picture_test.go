@@ -57,6 +57,10 @@ func TestDecodePicture(t *testing.T) {
 	if err != nil || svgPic.Vector == nil || svgPic.Width != 30 {
 		t.Errorf("SVG = %+v, %v", svgPic, err)
 	}
+	still, _, err := DecodePicture(context.Background(), []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><set attributeName="width" to="80"/></svg>`), nil, "p")
+	if err != nil || still.Width != 30 {
+		t.Errorf("an animated SVG = %+v, %v, want it 30 wide, as it stands without its animation", still, err)
+	}
 }
 
 func TestCropped(t *testing.T) {

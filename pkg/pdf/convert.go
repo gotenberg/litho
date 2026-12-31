@@ -418,8 +418,9 @@ func FromText(src io.Reader, opts ...TextOption) *Conversion {
 //     top or the bottom margin of the pages it selects in the place of
 //     that margin's page-margin boxes, with the page's numbers, named
 //     strings and cross-references (see [models.PageBand]).
-//   - CSS animations print at time zero, or finished with
-//     [WithFinishedAnimations]. No transition runs.
+//   - CSS animations and the animation elements of SVG drawings print at
+//     time zero, or finished with [WithFinishedAnimations]. No transition
+//     runs.
 //   - Stylesheets, images and fonts are read from [WithResources], or
 //     fetched through [WithHTTPClient] for http and https URLs. PNG, JPEG,
 //     GIF, WebP, BMP, TIFF, ICO (its largest image, as Chromium draws an

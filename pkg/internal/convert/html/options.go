@@ -197,9 +197,9 @@ type Options struct {
 	// 4.8.4.4.11), an svg element's desc (SVG 2, 5.9). false, the
 	// default, leaves such an image without one.
 	DerivedAltText bool
-	// AnimationsAtEnd prints each CSS animation at the end of its active
-	// interval, as the page shows once its animations have run: an
-	// animation's last keyframe where its fill mode keeps it, the
+	// AnimationsAtEnd prints each CSS animation, and each animation element
+	// of an SVG drawing, at the end of its active interval, as the page
+	// shows once its animations have run: an animation's last keyframe where its fill mode keeps it, the
 	// element's own style where it does not, the end of the first
 	// iteration for one that repeats forever. Off, the default, prints
 	// every animation at time zero, the moment a browser prints a page

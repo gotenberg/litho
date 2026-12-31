@@ -310,7 +310,7 @@ func (r *renderer) transformOf(n *html.Node, st *style) typeset.Matrix {
 	if n.Data == "use" {
 		m = typeset.Translate(r.length(n, "x", st, axisX, 0), r.length(n, "y", st, axisY, 0)).Then(m)
 	}
-	return m
+	return m.Then(motionOf(n))
 }
 
 // statedTransform returns the transform the properties of n state.

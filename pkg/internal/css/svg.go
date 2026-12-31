@@ -32,6 +32,12 @@ type SVGStyles struct {
 	// that no [Computed] holds the document: what its style attributes warn
 	// of is told here alone.
 	resets, file bool
+	// moves reports an @keyframes rule that sets a property package svg
+	// reads, and movesHosts one that sets a property of SVG alone.
+	moves, movesHosts bool
+	// frames holds the keyframes of each rule that moved an element
+	// ([SVGStyles.drawnKeyframes]).
+	frames map[*keyframesRule][]drawnKeyframes
 	// path holds the ancestors, the outermost first, whose features the
 	// ancestor filter counts.
 	path []*html.Node
@@ -242,6 +248,10 @@ func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *
 		cs.out = computed.styles
 	}
 	s.cs = cs
+	s.moves, s.movesHosts = r.animateDrawings()
+	if opts.AnimationTime == AnimationsOff {
+		s.moves, s.movesHosts = false, false
+	}
 	for _, reg := range r.registered {
 		s.resets = s.resets || !reg.inherits
 	}
@@ -249,8 +259,8 @@ func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *
 	for i := range r.rules {
 		decls := r.rules[i].rule.decls
 		for k := range decls {
-			own[i] = own[i] || svgDeclares(&decls[k])
-			hosts[i] = hosts[i] || decls[k].foreign
+			own[i] = own[i] || svgDeclares(&decls[k]) || s.moves && animates(&decls[k])
+			hosts[i] = hosts[i] || decls[k].foreign || s.movesHosts && animates(&decls[k])
 			custom[i] = custom[i] || decls[k].isCustom
 		}
 	}
@@ -566,7 +576,14 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 	if !drawn && !s.mayDeclare(n, x) {
 		return svgDecls{}
 	}
-	cands := s.cands(at, x, func(d *Declaration) bool { return d.foreign || drawn && svgDeclares(d) })
+	moves := s.movesHosts || drawn && s.moves
+	cands := s.cands(at, x, func(d *Declaration) bool {
+		return d.foreign || drawn && svgDeclares(d) || moves && animates(d)
+	})
+	moved := cands
+	if moves {
+		cands = slices.DeleteFunc(slices.Clone(cands), func(c cand) bool { return animates(c.d) })
+	}
 	var below map[string]svgFloor
 	var all svgFloor
 	out := svgDecls{list: slices.Grow(buf, len(cands))}
@@ -618,6 +635,9 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 			turned[len(out.list)-1-i] = v
 		}
 		out.pending = turned
+	}
+	if len(moved) > len(cands) {
+		s.animate(at, moved, &out)
 	}
 	return out
 }

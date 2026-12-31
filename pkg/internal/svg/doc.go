@@ -124,6 +124,10 @@
 //     drawn at ([Options.ViewportAsDrawn]). The geometry
 //     properties cx, cy, r, rx, ry, x, y, width, height and d apply over the
 //     attributes of the same name (SVG 2, 6.7).
+//   - Animation: animate, set, animateTransform and animateMotion with mpath
+//     (SVG Animations 2), and the animations of the style sheets (CSS
+//     Animations 1), draw at one moment, time zero or their end
+//     ([Options.Animation], [Animate]).
 //   - References: an inline drawing reaches the elements of the other
 //     drawings of its document. What a use element draws matches the rules
 //     as a tree of its own, without what is around it in the document, and
@@ -144,7 +148,7 @@
 // mask that names no mask element is not applied. A gradient spreadMethod
 // of reflect or repeat is drawn as pad, and a gradient text fill in the
 // gradient's middle colour, each with a warning. The method, spacing, side
-// and path of textPath, animation, scripting and external style sheets are
+// and path of textPath, scripting and external style sheets are
 // not supported, nor is a writing-mode on part of a text. The media queries of
 // the content of a foreignObject do not see the size a standalone drawing
 // is drawn at. Neither is foreignObject supported when the caller gives no

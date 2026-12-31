@@ -125,6 +125,8 @@ type resources struct {
 	// pdf14 writes pictures for PDF 1.4, which reads no ICC profile of a
 	// major version past 2 (ISO 32000-1, Table 67).
 	pdf14 bool
+	// animation is the moment the animations of the drawings are taken at.
+	animation css.AnimationTime
 	// sealed, when set, makes these the resources of an SVG image's own
 	// content, which loads data: URLs alone ([resources.sealedOut]); it is
 	// called on each load refused.
@@ -167,7 +169,7 @@ func newResourceAccount() *resourceAccount {
 // forFrame returns the resources of the document of a frame of r's
 // document: the same files, client and stop, and the same account, with SVG pictures and formulas of their own.
 func (r *resources) forFrame() *resources {
-	return &resources{fsys: r.fsys, client: r.client, page: r.page, fileOf: r.fileOf, metafiles: r.metafiles, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14, sealed: r.sealed}
+	return &resources{fsys: r.fsys, client: r.client, page: r.page, fileOf: r.fileOf, metafiles: r.metafiles, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14, animation: r.animation, sealed: r.sealed}
 }
 
 // errSealed refuses a load an SVG image's own content asks for: an SVG

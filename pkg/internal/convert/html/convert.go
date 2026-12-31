@@ -454,6 +454,12 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		}
 		return p.b.foreign
 	}
+	if o.AnimationsAtEnd {
+		res.animation = css.AnimationsAtEnd
+	}
+	if scan.svg {
+		animate(doc, o.shadows, res.animation, limits.BudgetFrom(ctx))
+	}
 	res.client = o.HTTPClient
 	if o.inset != nil {
 		res.fileOf, res.metafiles = o.inset.File, o.inset.Metafiles
@@ -500,10 +506,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 
 	media := css.Media{Type: o.Media, Features: o.MediaFeatures}
 	media.Width, media.Height = paperArea(o)
-	computeOpts := css.ComputeOptions{Hints: frameHints(rootHints(scan), scan, o.frame), Lang: scan.lang, BaseURL: scan.resourceBase, ContainerSize: setup.containers.size, PositionOption: setup.options.option, Mode: o.mode, Shadows: o.shadows}
-	if o.AnimationsAtEnd {
-		computeOpts.AnimationTime = css.AnimationsAtEnd
-	}
+	computeOpts := css.ComputeOptions{Hints: frameHints(rootHints(scan), scan, o.frame), Lang: scan.lang, BaseURL: scan.resourceBase, ContainerSize: setup.containers.size, PositionOption: setup.options.option, Mode: o.mode, Shadows: o.shadows, AnimationTime: res.animation}
 	// The @page rules read the custom properties of the root element, which
 	// the media rules may set: each resolver computes them.
 	newResolver := func() (*css.Resolver, error) {

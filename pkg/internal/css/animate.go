@@ -27,6 +27,9 @@ const (
 	// by a scroll or view timeline or by none, stays where time zero puts
 	// it: waiting moves none of them.
 	AnimationsAtEnd
+	// AnimationsOff leaves every animation of a drawing out ([SVGStyles]):
+	// the picture of an office document does not move.
+	AnimationsOff
 )
 
 // animatedValue is a cascaded value the cascade interpolated: the

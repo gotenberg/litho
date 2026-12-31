@@ -21,7 +21,8 @@
 //     Variables 1) and computes every longhand into points, as [Style]
 //     promises. It applies the @keyframes animations at one moment of the
 //     document timeline, time zero unless [ComputeOptions.AnimationTime]
-//     asks for their end (CSS Animations 1 and 2, Web Animations 1).
+//     asks for their end (CSS Animations 1 and 2, Web Animations 1), those
+//     of the elements of a drawing in [SVGStyles].
 //     Transitions parse and never run: a converted document's style
 //     changes once, when it loads. A rule under @container applies when
 //     its query is true against the container it selects (CSS

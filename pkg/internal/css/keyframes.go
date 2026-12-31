@@ -196,28 +196,29 @@ type keyframe struct {
 // and the 0% and 100% keyframes the rule leaves out take the underlying
 // value.
 func (r *keyframesRule) propertyKeyframes(id propID, name string) []keyframe {
+	return r.keyframesOf(func(x *Declaration) bool {
+		switch {
+		case name != "":
+			return x.isCustom && x.Property == name
+		case x.isCustom:
+			return false
+		case len(x.pending) > 0:
+			return slices.Contains(longhandsOf(x.Property), id)
+		}
+		return slices.ContainsFunc(x.entries, func(e entry) bool { return e.id == id })
+	})
+}
+
+// keyframesOf is [keyframesRule.propertyKeyframes] for the property the
+// declarations sets reports give.
+func (r *keyframesRule) keyframesOf(sets func(*Declaration) bool) []keyframe {
 	var out []keyframe
 	for bi := range r.blocks {
 		b := &r.blocks[bi]
 		var d *Declaration
 		for di := range b.decls {
-			x := &b.decls[di]
-			switch {
-			case name != "":
-				if x.isCustom && x.Property == name {
-					d = x
-				}
-			case x.isCustom:
-			case len(x.pending) > 0:
-				if slices.Contains(longhandsOf(x.Property), id) {
-					d = x
-				}
-			default:
-				for _, e := range x.entries {
-					if e.id == id {
-						d = x
-					}
-				}
+			if x := &b.decls[di]; sets(x) {
+				d = x
 			}
 		}
 		if d == nil {

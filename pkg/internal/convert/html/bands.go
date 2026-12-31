@@ -329,6 +329,9 @@ func (s *bandState) build(ctx context.Context, env bandEnv, base *css.Stylesheet
 	if sc.lang == "" {
 		sc.lang = env.scan.lang
 	}
+	if sc.svg {
+		animate(doc, nil, env.res.animation, limits.BudgetFrom(ctx))
+	}
 	sheets := []css.Sheet{{Sheet: css.HTMLUserAgent(), Origin: css.UserAgent}}
 	if !b.Isolated {
 		sheets = slices.Clone(env.sheets)

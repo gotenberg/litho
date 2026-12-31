@@ -72,6 +72,7 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 	ctx = context.WithValue(ctx, svgCtxKey{}, depth+1)
 	opts := svg.Options{
 		Fonts:           r.svg.fonts,
+		Animation:       r.animation,
 		Fallback:        text.FallbackChromium,
 		ViewportAsDrawn: true,
 		Image: func(ctx context.Context, href string) (*svg.Picture, error) {
@@ -150,7 +151,7 @@ func (r *resources) readUsed(ctx context.Context, u string, page *svg.Page) (*sv
 		return nil, fmt.Errorf("%s is not an SVG file", shownURL(u))
 	}
 	opts := svg.Options{
-		Fonts: r.svg.fonts, Fallback: text.FallbackChromium,
+		Fonts: r.svg.fonts, Fallback: text.FallbackChromium, Animation: r.animation,
 		Foreign: func(context.Context, *dom.Node, float64, float64) ([]typeset.Fragment, []typeset.Link) {
 			return nil, nil
 		},
@@ -363,6 +364,15 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 			}
 			return false
 		},
+	}
+}
+
+// animate applies the animation elements of the drawings of a document, and of
+// its shadow trees, whose references stay inside each ([svg.Animate]).
+func animate(doc *dom.Node, shadows *css.Shadows, at css.AnimationTime, mem *limits.Budget) {
+	svg.Animate(doc, at, mem)
+	for root := range shadows.Roots() {
+		svg.Animate(root, at, mem)
 	}
 }
 
