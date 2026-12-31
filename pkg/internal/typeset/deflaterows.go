@@ -6,22 +6,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
-
-// zlibWriters keeps the zlib writers of the pictures [EncodeImage]
-// compresses, its samples and its alpha at once, for the next picture: a
-// writer's state weighs [writer.DeflaterState]. Pictures are encoded on the
-// goroutines of the conversions that hold them, several at a time in one
-// process, which the pool serves alike; it keeps at most a writer for each
-// picture being encoded at once, and the collector frees those it keeps
-// past two collections. A writer reset is in the state a new one starts
-// in, so it writes the same bytes. The streams of a document being written
-// go through its [docWriter]'s own [writer.Deflater] instead.
-var zlibWriters = sync.Pool{New: func() any { return zlib.NewWriter(io.Discard) }}
 
 // packed is the zlib stream of a picture's samples or of its alpha: data,
 // or, for a stream longer than the [PictureStore] keeps in memory, blob in
@@ -47,6 +36,7 @@ type rowDeflater struct {
 	mem     *limits.Budget
 	store   *PictureStore
 	z       *zlib.Writer
+	release func()
 	buf     bytes.Buffer
 	charged int64
 	file    *writer.Spool
@@ -60,8 +50,7 @@ func newRowDeflater(ctx context.Context) (*rowDeflater, error) {
 	if err := d.mem.ChargeUnits(1, writer.DeflaterState, "the picture compressor"); err != nil {
 		return nil, err
 	}
-	d.z = zlibWriters.Get().(*zlib.Writer) // the pool holds *zlib.Writer alone
-	d.z.Reset((*rowSink)(d))
+	d.z, d.release = filter.FlateWriter((*rowSink)(d))
 	return d, nil
 }
 
@@ -117,11 +106,9 @@ func (d *rowDeflater) flush() error {
 	return nil
 }
 
-// close gives back what d was charged, its compressor to the pool, pointed
-// away from d so that the pool keeps no buffer alive, and removes its file.
+// close gives back what d was charged and its compressor, and removes its file.
 func (d *rowDeflater) close() {
-	d.z.Reset(io.Discard)
-	zlibWriters.Put(d.z)
+	d.release()
 	d.mem.Release(writer.DeflaterState + d.charged)
 	if d.file != nil {
 		_ = d.file.Close() // a temp file left behind changes no output

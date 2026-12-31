@@ -28,7 +28,7 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-// flateWriters keeps the zlib writers this package compresses with for the
+// flateWriters keeps the zlib writers [FlateWriter] hands out for the
 // next stream: a new writer allocates over a megabyte before its first output,
 // far more than most streams hold. Streams are compressed on several goroutines
 // at once, which the pool serves alike, and the collector frees the writers it
@@ -36,11 +36,12 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // in (compress/flate, Writer.Reset), so it writes the same bytes.
 var flateWriters = sync.Pool{New: func() any { return zlib.NewWriter(io.Discard) }}
 
-// flateWriter returns a zlib writer at the default level, and the function
-// that gives it back, pointed away from its last output so that the pool keeps
-// no buffer alive.
-func flateWriter() (*zlib.Writer, func()) {
+// FlateWriter returns a zlib writer at the default level that writes to dst,
+// and the function that gives it back once, pointed away from dst so that the
+// pool keeps no buffer alive.
+func FlateWriter(dst io.Writer) (*zlib.Writer, func()) {
 	w := flateWriters.Get().(*zlib.Writer) // the pool holds *zlib.Writer alone
+	w.Reset(dst)
 	return w, func() {
 		w.Reset(io.Discard)
 		flateWriters.Put(w)
@@ -63,16 +64,9 @@ func CompressFlate(data []byte, limit int) ([]byte, bool, error) {
 // not on how write splits them: the compressor buffers its input into
 // blocks of its own.
 func CompressFlateFrom(write func(io.Writer) error, limit int) ([]byte, bool, error) {
-	w, release := flateWriter()
-	defer release()
-	return compressFlateWith(w, write, limit)
-}
-
-// compressFlateWith is [CompressFlateFrom] through w, which it resets first.
-// The bytes are those of a new writer (see [flateWriters]).
-func compressFlateWith(w *zlib.Writer, write func(io.Writer) error, limit int) ([]byte, bool, error) {
 	out := &limitedBuffer{limit: limit}
-	w.Reset(out)
+	w, release := FlateWriter(out)
+	defer release()
 	err := write(w)
 	if err == nil {
 		err = w.Close()
@@ -125,12 +119,8 @@ func EncodeFlateSamples(samples []byte, width, comps, bpc, limit, parmsCost int,
 // the bytes alone, and a [PNGPredictorWriter] predicts as
 // [WritePNGPredictor] does.
 func EncodeFlateSamplesFrom(write, predict func(io.Writer) error, width, comps, bpc, limit, parmsCost int, predictFirst bool) ([]byte, ast.PdfDict, bool, error) {
-	// Both encodings go through one writer: what a writer allocates to
-	// compress dwarfs most images.
-	w, release := flateWriter()
-	defer release()
 	plainOf := func(limit int) ([]byte, bool, error) {
-		plain, fits, err := compressFlateWith(w, write, limit)
+		plain, fits, err := CompressFlateFrom(write, limit)
 		if err != nil {
 			return nil, false, fmt.Errorf("compressing the samples: %w", err)
 		}
@@ -139,7 +129,7 @@ func EncodeFlateSamplesFrom(write, predict func(io.Writer) error, width, comps, 
 	// The rows are predicted as the compressor takes them, so a compression
 	// that stops at its limit stops the prediction with it.
 	packedOf := func(limit int) ([]byte, bool, error) {
-		packed, fits, err := compressFlateWith(w, predict, limit)
+		packed, fits, err := CompressFlateFrom(predict, limit)
 		if err != nil {
 			return nil, false, fmt.Errorf("compressing the predicted samples: %w", err)
 		}

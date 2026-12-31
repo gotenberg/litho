@@ -5,6 +5,8 @@ import (
 	"compress/zlib"
 	"fmt"
 	"io"
+
+	"github.com/gotenberg/litho/pkg/internal/filter"
 )
 
 // DeflaterState is what the compressor of a [Deflater] holds once it has
@@ -14,17 +16,17 @@ import (
 // fails when the compressor of the Go release outgrows it.
 const DeflaterState = 1088 << 10
 
-// Deflater compresses streams one after another with one zlib writer at
-// the default level and one output buffer, both reset between streams. A
-// new zlib writer allocates [DeflaterState] bytes before its first output:
-// a writer that compresses one stream a page builds that state once, not
-// once a page.
+// Deflater compresses streams one after another at zlib's default level into
+// one output buffer, reset between streams. A new zlib writer allocates
+// [DeflaterState] bytes before its first output, so each stream takes one of
+// [filter.FlateWriter]: a document of a few hundred bytes, as those a filtered
+// picture is drawn through, builds none.
 //
 // A Deflater is used by one goroutine. Its zero value is ready to use, and
 // it holds nothing beyond its value once dropped.
 type Deflater struct {
-	z   *zlib.Writer
-	buf bytes.Buffer
+	used bool
+	buf  bytes.Buffer
 }
 
 // Deflate returns data zlib-compressed, the format the FlateDecode filter
@@ -41,13 +43,14 @@ func (d *Deflater) Deflate(data []byte) ([]byte, error) {
 // a block once its window is full, so where the writes are cut moves no byte.
 func (d *Deflater) deflateParts(head, tail []byte) ([]byte, error) {
 	d.buf.Reset()
-	d.reset(&d.buf)
+	z, release := d.writer(&d.buf)
+	defer release()
 	for _, part := range [...][]byte{head, tail} {
-		if _, err := d.z.Write(part); err != nil {
+		if _, err := z.Write(part); err != nil {
 			return nil, fmt.Errorf("compressing: %w", err)
 		}
 	}
-	if err := d.z.Close(); err != nil {
+	if err := z.Close(); err != nil {
 		return nil, fmt.Errorf("compressing: %w", err)
 	}
 	out := make([]byte, d.buf.Len())
@@ -58,30 +61,29 @@ func (d *Deflater) deflateParts(head, tail []byte) ([]byte, error) {
 // DeflateTo writes to dst the bytes [Deflater.Deflate] returns for those of
 // src, as it reads them.
 func (d *Deflater) DeflateTo(dst io.Writer, src io.Reader) error {
-	d.reset(dst)
-	if _, err := io.Copy(d.z, src); err != nil {
+	z, release := d.writer(dst)
+	defer release()
+	if _, err := io.Copy(z, src); err != nil {
 		return fmt.Errorf("compressing: %w", err)
 	}
-	if err := d.z.Close(); err != nil {
+	if err := z.Close(); err != nil {
 		return fmt.Errorf("compressing: %w", err)
 	}
 	return nil
 }
 
-// reset makes the compressor write a new stream to dst.
-func (d *Deflater) reset(dst io.Writer) {
-	if d.z == nil {
-		d.z = zlib.NewWriter(dst)
-	} else {
-		d.z.Reset(dst)
-	}
+// writer returns a compressor of a new stream to dst, and the function that
+// gives it back.
+func (d *Deflater) writer(dst io.Writer) (*zlib.Writer, func()) {
+	d.used = true
+	return filter.FlateWriter(dst)
 }
 
-// Held returns the bytes d keeps between streams: [DeflaterState] once it
-// has compressed one, and the capacity of its output buffer, which grows
-// to the largest stream it has compressed.
+// Held returns the bytes to count for d between streams: [DeflaterState] once
+// it has compressed one, for the compressor it keeps in use, and the capacity
+// of its output buffer, which grows to the largest stream it has compressed.
 func (d *Deflater) Held() int64 {
-	if d.z == nil {
+	if !d.used {
 		return 0
 	}
 	return DeflaterState + int64(d.buf.Cap())
