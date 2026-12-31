@@ -119,6 +119,9 @@ type reader struct {
 	formulas odf.Formulas
 	// adjusted remembers the pictures their graphic styles redrew.
 	adjusted odf.Adjusted
+	// pictureColors gives the colors its picture fills count as behind text of
+	// the automatic color.
+	pictureColors odf.PictureColors
 	// locale is office.Options.Locale, and docLang the language the
 	// presentation states, "" for none: a date or time field formats in
 	// the language of its text, else in the locale ([office.TextLocale]).
@@ -165,6 +168,7 @@ func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts, app *ap
 		footers: map[string]string{}, headers: map[string]string{}, dates: map[string]*odf.Element{},
 	}
 	r.layers, r.backgrounds = readLayers(pkg, app)
+	r.pictureColors = odf.PictureColors{Picture: r.picture, Warn: r.warn}
 	r.fieldBreakLine = !ignoresFieldBreak(pkg.Settings)
 	return r
 }
@@ -588,17 +592,19 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 		mdp = r.styles.Resolve(odf.ScopeStyles, odf.FamilyDrawingPage, mp.El.A(odf.NSDraw, "style-name"), odf.DrawingPageProps)
 	}
 	s.Hidden = r.hidden(dp)
+	var behind odf.Behind
 	if r.backgrounds && (!r.app.slideShow || dp.Get("presentation:background-visible") != "false") {
 		// A page's own fill replaces the master's background; none, or no
 		// fill at all, shows the master's (20.232).
+		bp := mdp
 		if f := dp.Get("draw:fill"); f != "" && f != "none" {
-			s.Background = r.fill(dp, "none")
-		} else {
-			s.Background = r.fill(mdp, "none")
+			bp = dp
 		}
+		s.Background = r.fill(bp, "none")
+		behind = r.draw.Behind(bp, "none")
 		s.BackgroundMargins = r.backgroundMargins(mp, mdp)
 	}
-	pc := &pageCtx{scope: odf.ScopeContent, mp: mp, background: s.Background, number: n, wholeMaster: !r.app.slideShow}
+	pc := &pageCtx{scope: odf.ScopeContent, mp: mp, behind: behind, number: n, wholeMaster: !r.app.slideShow}
 	if r.app.slideShow {
 		pc.decls(r, pg, dp)
 	}
@@ -626,13 +632,12 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 }
 
 // masterKey names the shapes of a master page as a slide shows them: the page
-// and what its shapes take of the slide, the color an automatic text color
-// is chosen against ([oneColor]), its declarations and its display flags but
-// the header's, which no slide shows.
+// and what its shapes take of the slide, the background an automatic text
+// color is chosen against, its declarations and its display flags but the
+// header's, which no slide shows.
 type masterKey struct {
 	mp                               *odf.MasterPage
-	behind                           css.Color
-	colored                          bool
+	behind                           odf.Behind
 	footer, header                   string
 	showFooter, showDate, showNumber bool
 	date                             *odf.Element
@@ -643,10 +648,9 @@ type masterKey struct {
 // them: no reader writes to them afterwards.
 func (r *reader) masterShapes(pc *pageCtx) []*slides.Shape {
 	key := masterKey{
-		mp: pc.mp, footer: pc.footer, header: pc.header, date: pc.date,
+		mp: pc.mp, behind: pc.behind, footer: pc.footer, header: pc.header, date: pc.date,
 		showFooter: pc.showFooter, showDate: pc.showDate, showNumber: pc.showNumber,
 	}
-	key.behind, key.colored = oneColor(pc.background)
 	if shapes, ok := r.masters[key]; ok {
 		return shapes
 	}

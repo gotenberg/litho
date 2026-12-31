@@ -1,21 +1,20 @@
 package odp
 
 import (
-	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
 // pageCtx is the page a shape is read for: the document its automatic
 // styles resolve in, whether it is a master page's shape shown on the
-// slide, the slide's background, which an automatic text colour reads,
+// slide, the slide's background, which an automatic text color reads,
 // and what the slide's header, footer and date-time fields show.
 type pageCtx struct {
 	scope  odf.Scope
 	master bool
 	// mp is the slide's master page, nil for none.
-	mp         *odf.MasterPage
-	background slides.Fill
-	number     int
+	mp     *odf.MasterPage
+	behind odf.Behind
+	number int
 	// footer and header are the texts of the slide's footer and header
 	// declarations; showFooter, showHeader, showDate and showNumber its
 	// drawing-page style's display flags.

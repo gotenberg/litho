@@ -73,6 +73,7 @@ func TestRead_AutomaticColour(t *testing.T) {
 		{"dark fill", `draw:fill="solid" draw:fill-color="#18a303"`, css.Color{R: 1, G: 1, B: 1, A: 1}},
 		{"light fill", `draw:fill="solid" draw:fill-color="#ffff00"`, css.Color{A: 1}},
 		{"default blue", `draw:fill="solid" draw:fill-color="#729fcf"`, css.Color{A: 1}},
+		{"faint dark fill", `draw:fill="solid" draw:fill-color="#000000" draw:opacity="10%"`, css.Color{A: 1}},
 		{"no fill on white", `draw:fill="none"`, css.Color{A: 1}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -81,6 +82,12 @@ func TestRead_AutomaticColour(t *testing.T) {
 			f.body = page(`<draw:custom-shape draw:style-name="t" svg:width="1cm" svg:height="1cm"><text:p>x</text:p><draw:enhanced-geometry draw:type="rectangle"/></draw:custom-shape>`)
 			if got := firstShape(t, f).Text.Paragraphs[0].Runs[0].Style.Color; got != tt.want {
 				t.Errorf("colour = %v, want %v", got, tt.want)
+			}
+			// No style colors it.
+			f.auto = strings.ReplaceAll(f.auto, `<style:text-properties style:use-window-font-color="true"/>`, "")
+			f.styles += `<style:default-style style:family="graphic"><style:text-properties fo:font-size="18pt"/></style:default-style>`
+			if got := firstShape(t, f).Text.Paragraphs[0].Runs[0].Style.Color; got != tt.want {
+				t.Errorf("without a color: %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -534,7 +541,7 @@ func TestRead_SpansAlikeMergedOnce(t *testing.T) {
 // [runState.final]).
 func TestFinal_SubstituteBeforeAsian(t *testing.T) {
 	rs := runState{latin: "Arial Black", asian: "DejaVu Sans", complex: "Lohit Devanagari"}
-	got := rs.final(css.Color{}).Families
+	got := rs.final(func() bool { return false }).Families
 	if len(got) < 3 || got[0] != "Arial Black" || got[1] == "DejaVu Sans" || got[len(got)-2] != "DejaVu Sans" {
 		t.Errorf("families = %q, want Arial Black, its substitute, then DejaVu Sans and Lohit Devanagari", got)
 	}

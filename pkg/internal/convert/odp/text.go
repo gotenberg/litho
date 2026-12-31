@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -19,11 +20,11 @@ import (
 const defaultFontSize = 18
 
 // textCtx is what the text of one shape reads: its styles, its page,
-// and the colour behind it, which an automatic text colour contrasts with.
+// and whether its automatic color is white ([reader.white]).
 type textCtx struct {
-	ss *shapeStyle
-	pc *pageCtx
-	bg css.Color
+	ss    *shapeStyle
+	pc    *pageCtx
+	white func() bool
 }
 
 // textBody reads the paragraphs and lists of container, a draw:text-box
@@ -42,7 +43,7 @@ func (r *reader) textBody(container *odf.Element, ss *shapeStyle, pc *pageCtx) *
 	if container == nil {
 		return tb
 	}
-	tc := &textCtx{ss: ss, pc: pc, bg: r.backdrop(ss, pc)}
+	tc := &textCtx{ss: ss, pc: pc, white: r.white(ss, pc)}
 	r.blocks(container, tc, listCtx{}, &tb.Paragraphs, 0)
 	// Impress spaces an OpenDocument text by its faces' metrics unless the
 	// style asks for font-independent lines (ODF 1.3, Part 3, 20.330), and
@@ -60,35 +61,17 @@ func (r *reader) textBody(container *odf.Element, ss *shapeStyle, pc *pageCtx) *
 	return tb
 }
 
-// backdrop returns the colour an automatic text colour is chosen against:
-// the shape's fill, else the slide's background, else white; a gradient
-// stands for its first stop.
-func (r *reader) backdrop(ss *shapeStyle, pc *pageCtx) css.Color {
-	if c, ok := oneColor(r.fill(ss.graphic, "solid")); ok {
-		return c
-	}
-	if c, ok := oneColor(pc.background); ok {
-		return c
-	}
-	return css.Color{R: 1, G: 1, B: 1, A: 1}
-}
-
-// oneColor returns the color that stands for the fill f behind a text: a
-// solid fill's, a gradient's first stop, a pattern's background; false for a
-// picture, a transparent color or none.
-func oneColor(f slides.Fill) (css.Color, bool) {
-	switch f.Kind {
-	case slides.FillSolid:
-		return f.Color, f.Color.A > 0
-	case slides.FillGradient:
-		if f.Gradient != nil && len(f.Gradient.Stops) > 0 {
-			return f.Gradient.Stops[0].Color, true
+// white returns whether text of the automatic color prints white in a shape of
+// the styles ss on the page pc, and not black: on the shape's fill, or on the
+// page's background where it has none.
+func (r *reader) white(ss *shapeStyle, pc *pageCtx) func() bool {
+	return sync.OnceValue(func() bool {
+		b := r.draw.Behind(ss.graphic, "solid")
+		if !b.Paints() {
+			b = pc.behind
 		}
-	case slides.FillPattern:
-		return f.Background, f.Background.A > 0
-	case slides.FillNone, slides.FillPicture:
-	}
-	return css.Color{}, false
+		return office.LibreOfficeDark(b.Color(r.ctx, &r.pictureColors))
+	})
 }
 
 // listCtx is where a paragraph sits in lists: the list style in force,
@@ -546,19 +529,17 @@ func textPosition(v string) (slides.Script, float64, float64) {
 //     opacity; that of 0% and the automatic color prints opaque.
 func (rs runState) faded() bool { return rs.fade > 0 && (!rs.auto || rs.fade < 1) }
 
-// final returns the run style rs resolves to against the backdrop bg: the
-// families, the Latin face and the face LibreOffice substitutes for it
-// ahead of the Asian and complex faces, a size where no style sets one,
-// the language as a BCP 47 tag, and an automatic colour black on a light
-// backdrop and white on a dark one, as Impress chooses it
-// ([office.LibreOfficeDark]).
+// final returns the run style rs resolves to, its automatic color white where
+// white says so and black elsewhere: the families, the Latin face and the
+// face LibreOffice substitutes for it ahead of the Asian and complex faces, a
+// size where no style sets one, and the language as a BCP 47 tag.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odp: sd-data/bnc822347_EmptyBullet.odp sets its title in
 //     Arial Black, which the image lacks, under DejaVu Sans as the Asian
 //     face; Impress prints it in Noto Sans.
-func (rs runState) final(bg css.Color) slides.RunStyle {
+func (rs runState) final(white func() bool) slides.RunStyle {
 	st := rs.style
 	st.Families = make([]string, 0, 4)
 	sub := ""
@@ -586,7 +567,7 @@ func (rs runState) final(bg css.Color) slides.RunStyle {
 	}
 	if rs.auto {
 		st.Color = css.Color{A: 1}
-		if office.LibreOfficeDark(bg) {
+		if white() {
 			st.Color = css.Color{R: 1, G: 1, B: 1, A: 1}
 		}
 	}
@@ -599,12 +580,12 @@ func (rs runState) final(bg css.Color) slides.RunStyle {
 	return st
 }
 
-// finalScript returns the run style of text of the script sc rs resolves
-// to against bg: the script's face listed first, its size, weight,
-// posture and language (ODF 1.3, Part 3, 20.270 to 20.281).
-func (rs runState) finalScript(bg css.Color, sc odf.Script) slides.RunStyle {
+// finalScript returns the run style of text of the script sc rs resolves to:
+// the script's face listed first, its size, weight, posture and language (ODF
+// 1.3, Part 3, 20.270 to 20.281).
+func (rs runState) finalScript(white func() bool, sc odf.Script) slides.RunStyle {
 	if sc == odf.Western {
-		return rs.final(bg)
+		return rs.final(white)
 	}
 	s := rs.scripts[sc-1]
 	lead := rs.asian
@@ -614,7 +595,7 @@ func (rs runState) finalScript(bg css.Color, sc odf.Script) slides.RunStyle {
 	rs.style.Size = s.size
 	rs.style.Bold, rs.style.Italic = s.bold, s.italic
 	rs.lang, rs.country = s.lang, s.country
-	st := rs.final(bg)
+	st := rs.final(white)
 	if lead != "" {
 		st.Families = append([]string{lead}, slices.DeleteFunc(st.Families, func(f string) bool { return f == lead })...)
 	}
@@ -675,7 +656,7 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 	for i := range out.Runs {
 		out.Runs[i].Href, out.Runs[i].Jump = r.linkTarget(out.Runs[i].Href)
 	}
-	out.Style = rs.final(tc.bg)
+	out.Style = rs.final(tc.white)
 	if len(out.Runs) == 0 && w.blank != nil {
 		out.Style = *w.blank
 	}
@@ -702,7 +683,8 @@ func (r *reader) paraLayers(ss *shapeStyle, lv int, name string) (paraState, run
 	layers := append(slices.Clip(ss.levelLayers(lv)), own...)
 	var ps paraState
 	ps.spacing = 1
-	var rs runState
+	// A text no style colors has the automatic color.
+	rs := runState{auto: true}
 	for i, l := range layers {
 		r.applyPara(&ps, l.para, !l.shapeAuto)
 		r.applyText(&rs, l.text)
@@ -924,9 +906,9 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 	if depth > odf.MaxDepth {
 		return
 	}
-	st := rs.final(tc.bg)
+	st := rs.final(tc.white)
 	outer := w.cur
-	w.cur = [2]slides.RunStyle{rs.finalScript(tc.bg, odf.Asian), rs.finalScript(tc.bg, odf.Complex)}
+	w.cur = [2]slides.RunStyle{rs.finalScript(tc.white, odf.Asian), rs.finalScript(tc.white, odf.Complex)}
 	defer func() { w.cur = outer }()
 	faded := rs.faded() && !r.inFontwork
 	for _, k := range el.Children {
@@ -965,7 +947,7 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 			n, blanks := len(w.runs), w.blanks
 			r.inline(k, tc, sub, href, w, depth+1)
 			if len(w.runs) == n && w.blanks == blanks {
-				s := sub.final(tc.bg)
+				s := sub.final(tc.white)
 				w.blank = &s
 				w.blanks++
 			}
