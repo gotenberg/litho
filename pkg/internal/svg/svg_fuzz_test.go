@@ -4,10 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -102,6 +109,78 @@ func FuzzParseOutlineFont(f *testing.F) {
 		// target asks only that reading it neither panics nor hangs.
 		for gid := range 4 {
 			_, _, _ = font.glyph(context.Background(), gid)
+		}
+	})
+}
+
+// FuzzAnimate animates a drawing of random animation elements, whose timing
+// refers to one another, at both moments, and draws it: whatever the seed, it
+// ends, soon.
+func FuzzAnimate(f *testing.F) {
+	for seed := range uint64(200) {
+		f.Add(seed)
+	}
+	words := func(s string) []string { return strings.Split(s, "|") }
+	elements := words("animate|animate|set|animateTransform|animateMotion")
+	values := map[string][]string{
+		"attributeName": words("x|y|width|r|d|points|fill|opacity|font-size|stroke-dasharray|transform|viewBox|display|class|stroke-width|href|rotate|gradientUnits||bad"),
+		"type":          words("translate|scale|rotate|skewX|bad"), "calcMode": words("linear|discrete|paced|spline|bad"),
+		"additive": words("sum|replace"), "accumulate": words("sum|none"), "fill": words("freeze|remove"), "rotate": words("auto|auto-reverse|30"),
+		"keyTimes": words("0;1|0;.5;1|;|0;0;0|1;0|0;.5;|bad"), "keyPoints": words("0;1|;|1;0;1||1e999|-1;2|.5"),
+		"keySplines": words("0 0 1 1|0 0 1 1;1 0 0 1|;|2 0 0 1"), "systemLanguage": words("en|xx"), "path": words("M0 0H9V9|M1 1|bad|M0 0L1e308 1e308L-1e308 0"),
+	}
+	texts := words("0|1|10|-5|1e308|-1e308|5em|50%|red|currentColor|inherit|none|bad||0 0|0 0 9 9|1,2|M0 0H9|M0 0a5 5 0 0 1 9 9|url(#e1)|calc(1px + 2%)|var(--x)|30 5 5|#f008|0 0 9 9 9")
+	times := words("0|1s|-5s|2.5s|1e300s|-1e300s|indefinite|click|e0.begin|e1.end|e2.begin-3s|e3.end+1s|e4.begin|bad||00:01|-0")
+	f.Fuzz(func(t *testing.T, seed uint64) {
+		rng := rand.New(rand.NewPCG(seed, 1)) //nolint:gosec // a repeatable test
+		pick := func(list []string) string { return list[rng.IntN(len(list))] }
+		join := func(list []string) string {
+			out := pick(list)
+			for rng.IntN(2) == 0 {
+				out += ";" + pick(list)
+			}
+			return out
+		}
+		var b strings.Builder
+		b.WriteString(`<svg width="50" height="50"><style>@keyframes k{to{opacity:0;width:9px;fill:red}} rect{animation:k 9s -3s}</style>`)
+		for i, shape := range words(`rect width="9" height="9"|path d="M0 0H9"|polygon points="0 0 9 9"|text style="font-size:9px"|g`) {
+			fmt.Fprintf(&b, `<%s id="s%d">`, shape, i)
+			for range 1 + rng.IntN(4) {
+				el := pick(elements)
+				fmt.Fprintf(&b, `<%s id="e%d" attributeName="%s"`, el, rng.IntN(6), pick(values["attributeName"]))
+				for i, name := range words("values|from|to|by|repeatCount|begin|end|dur|repeatDur|max") {
+					if rng.IntN(3) == 0 {
+						list := texts
+						if i > 4 {
+							list = times
+						}
+						fmt.Fprintf(&b, ` %s="%s"`, name, join(list))
+					}
+				}
+				for _, name := range slices.Sorted(maps.Keys(values)) {
+					if list := values[name]; name != "attributeName" && rng.IntN(4) == 0 {
+						fmt.Fprintf(&b, ` %s="%s"`, name, pick(list))
+					}
+				}
+				if rng.IntN(3) == 0 {
+					fmt.Fprintf(&b, ` href="#s%d"`, rng.IntN(5))
+				}
+				b.WriteString("/>")
+			}
+			name, _, _ := strings.Cut(shape, " ")
+			fmt.Fprintf(&b, "</%s>", name)
+		}
+		b.WriteString("</svg>")
+		start := time.Now()
+		for _, at := range [...]css.AnimationTime{css.AnimationsAtStart, css.AnimationsAtEnd} {
+			d, err := Parse(t.Context(), []byte(b.String()), Options{Animation: at})
+			if err != nil {
+				t.Fatalf("%v: %s", err, b.String())
+			}
+			d.Draw(t.Context(), typeset.Rect{Width: 50, Height: 50})
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%v: %s", d, b.String())
 		}
 	})
 }
