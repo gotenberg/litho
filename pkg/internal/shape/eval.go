@@ -355,30 +355,36 @@ func (pb *pathBuilder) cmd(c *Cmd) {
 // arcTo draws the DrawingML arc of radii wR and hR from the current point,
 // which sits at angle st on the ellipse, sweeping sw (ECMA-376 Part 1,
 // 20.1.9.3 arcTo). The angles are those of the visible ellipse, clockwise
-// from the positive x axis in the y-down space; they are turned into the
-// ellipse's parametric angles as LibreOffice's custom shape engine does,
-// t = atan2(wR·sin a, hR·cos a), the sweep keeping its sign and a sweep
-// of a full turn or more drawing the whole ellipse once.
+// from the positive x axis in the y-down space ([parametric]).
 func (pb *pathBuilder) arcTo(wR, hR, st, sw float64) {
 	pb.ensure()
 	if wR == 0 || hR == 0 || sw == 0 {
 		return
 	}
-	t0 := detmath.Atan2(wR*detmath.Sin(st), hR*detmath.Cos(st))
-	var dt float64
-	if math.Abs(sw) >= 2*math.Pi {
-		dt = math.Copysign(2*math.Pi, sw)
-	} else {
-		t1 := detmath.Atan2(wR*detmath.Sin(st+sw), hR*detmath.Cos(st+sw))
-		dt = t1 - t0
-		if sw > 0 && dt <= 0 {
-			dt += 2 * math.Pi
-		} else if sw < 0 && dt >= 0 {
-			dt -= 2 * math.Pi
-		}
-	}
+	t0, dt := parametric(wR, hR, st, sw)
 	cx, cy := pb.cx-float64(wR*detmath.Cos(t0)), pb.cy-float64(hR*detmath.Sin(t0))
 	pb.ellipse(cx, cy, wR, hR, t0, dt)
+}
+
+// parametric returns the parametric angle of the point of the ellipse of
+// radii rx and ry on the ray at the angle st from its center, and the
+// parametric sweep to the ray sw further on, as LibreOffice's custom shape
+// engine turns the angles of the visible ellipse into those: t = atan2(rx·sin
+// a, ry·cos a), the sweep keeping its sign and a sweep of a full turn or more
+// that of the whole ellipse once.
+func parametric(rx, ry, st, sw float64) (t0, dt float64) {
+	t0 = detmath.Atan2(rx*detmath.Sin(st), ry*detmath.Cos(st))
+	if math.Abs(sw) >= 2*math.Pi {
+		return t0, math.Copysign(2*math.Pi, sw)
+	}
+	t1 := detmath.Atan2(rx*detmath.Sin(st+sw), ry*detmath.Cos(st+sw))
+	dt = t1 - t0
+	if sw > 0 && dt <= 0 {
+		dt += 2 * math.Pi
+	} else if sw < 0 && dt >= 0 {
+		dt -= 2 * math.Pi
+	}
+	return t0, dt
 }
 
 // ellipse draws the arc of the ellipse of centre (cx, cy) and radii rx,
@@ -402,10 +408,26 @@ func (pb *pathBuilder) ellipse(cx, cy, rx, ry, t0, dt float64) {
 }
 
 // angleEllipse draws the ODF angle-ellipse of centre (x, y) and radii (w,
-// h) from t0 to t1 degrees, counter-clockwise on the page (ODF 1.3 Part 3,
-// 19.145, T and U), from a line to its start or a new subpath; with no
-// subpath open a T starts one, as LibreOffice draws it, rather than a
-// line from the origin.
+// h) from t0 to t1 degrees (ODF 1.3 Part 3, 19.145, T and U), from a line to
+// its start or a new subpath; with no subpath open a T starts one, as
+// LibreOffice draws it, rather than a line from the origin. The angles grow
+// clockwise on the page, as those of G do and as the y axis of an enhanced
+// path, which points down, has them, and are those of the visible ellipse
+// ([parametric]). Angles full turns apart draw the whole ellipse, two equal
+// ones nothing.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: "U 50 50 40 40 0 90" draws the lower right
+//     quarter of its ellipse, "90 0" the three others, "0 450" that of "0
+//     90". "U 50 50 40 20 45 135" starts and ends on the rays at 45 and 135
+//     degrees from the center.
+//   - probe, odg: "0 360", "360 0", "10 370" and "0 -360" draw the whole
+//     ellipse.
+//   - libreoffice/odp: sd/preset-shapes-export.odp draws the bubbles of its
+//     cloud-callout from 0 to 23592960, 65,536 turns, and prints them whole. A
+//     shape that is no preset prints nothing for angles several turns apart
+//     (probe, odg), which are drawn whole all the same.
 func (pb *pathBuilder) angleEllipse(x, y, w, h, t0, t1 float64, move bool) {
 	if t1 == t0 {
 		return
@@ -414,15 +436,14 @@ func (pb *pathBuilder) angleEllipse(x, y, w, h, t0, t1 float64, move bool) {
 	if sweep <= 0 {
 		sweep += 360
 	}
-	// Counter-clockwise on the y-down page is a falling parametric angle.
-	a0 := -t0 * math.Pi / 180
+	a0, turn := parametric(w, h, t0*math.Pi/180, sweep*math.Pi/180)
 	sx, sy := x+float64(w*detmath.Cos(a0)), y+float64(h*detmath.Sin(a0))
 	if move || !pb.open {
 		pb.moveTo(sx, sy)
 	} else {
 		pb.lineTo(sx, sy)
 	}
-	pb.ellipse(x, y, w, h, a0, -sweep*math.Pi/180)
+	pb.ellipse(x, y, w, h, a0, turn)
 }
 
 // swingEllipse draws the arc of the ellipse of centre (x, y) and radii

@@ -73,8 +73,8 @@ func TestParseGeometry_Enhanced(t *testing.T) {
 		{
 			name: "a full angle ellipse",
 			xml:  geometryXML(`draw:type="ellipse" draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"`, ""),
-			// From angle 0 counter-clockwise: right, top, left, bottom.
-			want:   [][]typeset.Point{{{X: 100, Y: 25}, {X: 50, Y: 0}, {X: 0, Y: 25}, {X: 50, Y: 50}, {X: 100, Y: 25}}},
+			// From angle 0 clockwise: right, bottom, left, top.
+			want:   [][]typeset.Point{{{X: 100, Y: 25}, {X: 50, Y: 50}, {X: 0, Y: 25}, {X: 50, Y: 0}, {X: 100, Y: 25}}},
 			preset: "ellipse",
 		},
 		{

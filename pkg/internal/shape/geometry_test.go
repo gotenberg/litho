@@ -2,6 +2,7 @@ package shape
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -185,6 +186,55 @@ func TestPaths_CustomGuidesAndArc(t *testing.T) {
 	c1 := ops[1].P[0]
 	if !near(c1, typeset.Point{X: 0, Y: 50 - 50*typeset.Kappa}) {
 		t.Errorf("first control point %v", c1)
+	}
+}
+
+// TestPaths_AngleEllipse checks where the arc of an ODF angle-ellipse starts
+// and ends and which way it runs, in a circle of radius 1 about (1, 1).
+func TestPaths_AngleEllipse(t *testing.T) {
+	right, below, left, above := typeset.Point{X: 2, Y: 1}, typeset.Point{X: 1, Y: 2}, typeset.Point{X: 0, Y: 1}, typeset.Point{X: 1, Y: 0}
+	for _, tc := range []struct {
+		from, to float64
+		want     []typeset.Point
+	}{
+		{0, 90, []typeset.Point{right, below}},
+		{0, 450, []typeset.Point{right, below}},
+		{90, 0, []typeset.Point{below, left, above, right}},
+		{0, -90, []typeset.Point{right, below, left, above}},
+		{0, 360, []typeset.Point{right, below, left, above, right}},
+		{360, 0, []typeset.Point{right, below, left, above, right}},
+		{90, -270, []typeset.Point{below, left, above, right, below}},
+		{0, 23592960, []typeset.Point{right, below, left, above, right}},
+		{45, 45, nil},
+	} {
+		var args []Arg
+		for _, v := range []float64{1, 1, 1, 1, tc.from, tc.to} {
+			args = append(args, Arg{Value: v})
+		}
+		c := &Custom{View: &typeset.Rect{Width: 2, Height: 2}, Paths: []PathDef{{Stroke: true, Cmds: []Cmd{{Kind: CmdAngleEllipse, Args: args}}}}}
+		var got []typeset.Point
+		for _, p := range Paths(&Geometry{Custom: c}, typeset.Rect{Width: 2, Height: 2}) {
+			got = append(got, pts(p.Ops)...)
+		}
+		if !slices.EqualFunc(got, tc.want, near) {
+			t.Errorf("from %g to %g degrees: %v, want %v", tc.from, tc.to, got, tc.want)
+		}
+	}
+}
+
+// TestPaths_AngleEllipseRays checks that the angles of an angle-ellipse are
+// those of rays from its center, wider than high here.
+func TestPaths_AngleEllipseRays(t *testing.T) {
+	var args []Arg
+	for _, v := range []float64{0, 0, 4, 2, 45, 135} {
+		args = append(args, Arg{Value: v})
+	}
+	c := &Custom{View: &typeset.Rect{Width: 1, Height: 1}, Paths: []PathDef{{Stroke: true, Cmds: []Cmd{{Kind: CmdAngleEllipse, Args: args}}}}}
+	got := pts(Paths(&Geometry{Custom: c}, typeset.Rect{Width: 1, Height: 1})[0].Ops)
+	// x = y on the ellipse x²/16 + y²/4 = 1.
+	x := math.Sqrt(16.0 / 5)
+	if first, last := got[0], got[len(got)-1]; !near(first, typeset.Point{X: x, Y: x}) || !near(last, typeset.Point{X: -x, Y: x}) {
+		t.Errorf("from %v to %v, want the rays at 45 and 135 degrees to meet it at %.3f", first, last, x)
 	}
 }
 

@@ -867,13 +867,17 @@ func (r *reader) connectorRoute(el *odf.Element) (typeset.Rect, *shape.Geometry)
 // draw:kind (19.188) of section, cut or arc the part between
 // draw:start-angle and draw:end-angle, counterclockwise from three
 // o'clock: a section closed through the centre, a cut closed by its
-// chord, an arc open and unfilled, as Impress draws them. The ellipse is
-// drawn in a 2 by 2 space fitted to the box.
+// chord, an arc open and unfilled, as Impress draws them. The line runs
+// clockwise, from the end angle to the start angle: an arc's
+// draw:marker-start lies at its end angle. The ellipse is drawn in a 2 by 2
+// space fitted to the box.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odp: sd/tdf99497_CircleKind.odp's arc prints its curve
 //     alone.
+//   - probe, odg, odp, odt, ods: an arc from 30 to 270 degrees prints its
+//     draw:marker-start at 270 degrees and its draw:marker-end at 30.
 func ellipseGeometry(el *odf.Element) *shape.Geometry {
 	kind := el.A(odf.NSDraw, "kind")
 	if kind != "section" && kind != "cut" && kind != "arc" {
@@ -894,11 +898,11 @@ func ellipseGeometry(el *odf.Element) *shape.Geometry {
 	var cmds []shape.Cmd
 	switch kind {
 	case "section":
-		cmds = []shape.Cmd{{Kind: shape.CmdMove, Args: lit(1, 1)}, {Kind: shape.CmdAngleEllipseTo, Args: lit(1, 1, 1, 1, start, end)}, {Kind: shape.CmdClose}}
+		cmds = []shape.Cmd{{Kind: shape.CmdMove, Args: lit(1, 1)}, {Kind: shape.CmdAngleEllipseTo, Args: lit(1, 1, 1, 1, -end, -start)}, {Kind: shape.CmdClose}}
 	case "cut":
-		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, start, end)}, {Kind: shape.CmdClose}}
+		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, -end, -start)}, {Kind: shape.CmdClose}}
 	default:
-		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, start, end)}}
+		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, -end, -start)}}
 	}
 	pd := shape.PathDef{Stroke: true, Cmds: cmds}
 	if kind == "arc" {

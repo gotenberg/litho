@@ -145,7 +145,7 @@ const (
 	CmdClose
 	// CmdAngleEllipseTo draws a line to, then the arc of, the ellipse of
 	// centre (x, y) and radii (w, h) from angle t0 to t1 degrees,
-	// counter-clockwise (ODF T: x y w h t0 t1).
+	// clockwise from three o'clock (ODF T: x y w h t0 t1).
 	CmdAngleEllipseTo
 	// CmdAngleEllipse is CmdAngleEllipseTo starting a new subpath (ODF
 	// U).

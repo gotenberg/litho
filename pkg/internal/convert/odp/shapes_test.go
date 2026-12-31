@@ -384,16 +384,16 @@ func TestRead_OpenFreeformFilled(t *testing.T) {
 }
 
 func TestRead_EllipseKinds(t *testing.T) {
-	// A quarter from three o'clock to twelve, in a 2 cm square.
+	// A quarter from twelve o'clock to three, in a 2 cm square.
 	tests := []struct {
 		kind  string
 		fill  bool
 		first [2]float64
 		last  [2]float64
 	}{
-		{"section", true, [2]float64{1, 1}, [2]float64{1, 0}},
-		{"cut", true, [2]float64{2, 1}, [2]float64{1, 0}},
-		{"arc", false, [2]float64{2, 1}, [2]float64{1, 0}},
+		{"section", true, [2]float64{1, 1}, [2]float64{2, 1}},
+		{"cut", true, [2]float64{1, 0}, [2]float64{2, 1}},
+		{"arc", false, [2]float64{1, 0}, [2]float64{2, 1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind, func(t *testing.T) {
