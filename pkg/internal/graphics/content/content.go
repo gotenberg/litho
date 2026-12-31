@@ -55,6 +55,9 @@ func parseOperations(ctx context.Context, p *parser.Parser, o readOptions, data 
 	}
 	stops := o.readsAsVeraPDF()
 	ops := newOperationList(len(data))
+	if o.visit != nil {
+		ops = newVisitedList(o.visit)
+	}
 	tokenCount := 0
 	var prevEnd int64
 	// images reads the data of inline images, made on the first one the
@@ -338,6 +341,9 @@ type readOptions struct {
 	// samples collects the span of the data of each inline image a repair's
 	// reading reads. See [InlineImageSamples].
 	samples *[]ByteRange
+	// visit receives each operation in place of the caller. See
+	// [VisitWholeStream].
+	visit func(Operation)
 }
 
 // readsAsVeraPDF reports whether a parse under o reads the stream as veraPDF
@@ -677,6 +683,21 @@ func ParseStreamData(ctx context.Context, data []byte, opts ...Option) ([]Operat
 	o := optionsOf(ctx, opts)
 	p := newParser(data, o, interns(data))
 	return parseOperations(ctx, p, o, data, nil, nil)
+}
+
+// VisitWholeStream parses content stream bytes under [WholeStream] and opts,
+// and gives visit each operation in order rather than returning them: a reader
+// that takes each operation once holds one at a time. visit keeps neither the
+// operands' slice nor changes it, since the next operation takes its place; the
+// operands themselves are values of their own. When the parse fails, visit has
+// received the operations before the failure, and the error is the one
+// [ParseStreamData] returns.
+func VisitWholeStream(ctx context.Context, data []byte, visit func(Operation), opts ...Option) error {
+	o := optionsOf(ctx, opts)
+	o.whole, o.visit = true, visit
+	p := newParser(data, o, interns(data))
+	_, err := parseOperations(ctx, p, o, data, nil, nil)
+	return err
 }
 
 // ParseStreamDataWithOffsets parses content stream bytes and also returns the

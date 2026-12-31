@@ -100,6 +100,9 @@ type operationList struct {
 	next int
 	// size is the length of the stream in bytes.
 	size int64
+	// visit, when not nil, receives each operation, and the list keeps the
+	// last one alone ([VisitWholeStream]).
+	visit func(Operation)
 }
 
 // newOperationList returns a list sized for the operations and the operands
@@ -113,6 +116,12 @@ func newOperationList(n int) operationList {
 	}
 }
 
+// newVisitedList returns a list that gives each operation to visit and keeps
+// none for its caller.
+func newVisitedList(visit func(Operation)) operationList {
+	return operationList{ops: make([]Operation, 0, 1), next: minOperandBlock, visit: visit}
+}
+
 // reserve makes room for one more operation, once the parse has read the
 // first read bytes of the stream. A list that is full grows by the operations
 // the rest of the stream holds when it is as dense as those bytes, by a
@@ -121,7 +130,7 @@ func newOperationList(n int) operationList {
 // and a stream dense at its start alone reserves no more than it has shown.
 func (l *operationList) reserve(read int64) {
 	n := int64(len(l.ops))
-	if n < int64(cap(l.ops)) {
+	if n < int64(cap(l.ops)) || l.visit != nil {
 		return
 	}
 	rest := (l.size - read) / max(read/max(n, 1), 1)
@@ -164,6 +173,13 @@ func (l *operationList) add(operator string) *Operation {
 		operands = l.block[l.start:end:end]
 		l.start = end
 	}
+	if l.visit != nil {
+		// The next operation takes the room of this one.
+		l.ops = append(l.ops[:0], Operation{Operator: operator, Operands: operands})
+		l.visit(l.ops[0])
+		l.block, l.start = l.block[:0], 0
+		return &l.ops[0]
+	}
 	l.ops = append(l.ops, Operation{Operator: operator, Operands: operands})
 	return &l.ops[len(l.ops)-1]
 }
@@ -173,8 +189,11 @@ func (l *operationList) add(operator string) *Operation {
 // [minReservedOperations] operations or [minOperandBlock] operands, is given
 // back: the operations are copied to their number, and the operands of the
 // last block to theirs, so that a caller keeps little room the stream did not
-// fill.
+// fill. A list whose operations were visited returns none.
 func (l *operationList) finish() []Operation {
+	if l.visit != nil {
+		return nil
+	}
 	l.dropOperands()
 	if used := len(l.block); cap(l.block)-used > used/4+minOperandBlock {
 		block := make([]ast.PdfObject, used)
