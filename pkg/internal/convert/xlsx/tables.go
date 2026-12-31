@@ -9,10 +9,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// relTable is the relationship type of a table part (ECMA-376 Part 1,
-// 12.3.21).
-const relTable = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
-
 // tableColumnCost is what the name of a table's column costs the conversion's
 // budget beside its text: its string and its entry in the map it is found by.
 const tableColumnCost = 64
@@ -37,7 +33,7 @@ func (w *sheetReader) tables(parts *ooxml.Element) error {
 			continue
 		}
 		id, _ := tp.AttrNS(ooxml.NSR, "id")
-		part := r.partOf(w.part, id, relTable, fmt.Sprintf("a table of sheet %q whose part is missing is left out: its cells print without its style", warn.Shown(w.sh.Name)))
+		part := r.partOf(w.part, id, ooxml.RelTable, fmt.Sprintf("a table of sheet %q whose part is missing is left out: its cells print without its style", warn.Shown(w.sh.Name)))
 		if part == "" || read[part] {
 			continue
 		}

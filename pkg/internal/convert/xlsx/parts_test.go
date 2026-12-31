@@ -33,7 +33,7 @@ func partFiles(t *testing.T) map[string]string {
 			`<pageSetup cellComments="atEnd"/><headerFooter><oddHeader>&amp;L&amp;G</oddHeader></headerFooter>` +
 			`<drawing r:id="rIdD"/><legacyDrawing r:id="rIdV"/><legacyDrawingHF r:id="rIdH"/><tableParts count="1"><tablePart r:id="rIdT"/></tableParts>`,
 		rels: rel("rIdD", relDrawing, "../drawings/drawing1.xml") + rel("rIdV", relVMLDrawing, "../drawings/vml1.vml") +
-			rel("rIdH", relVMLDrawing, "../drawings/vml2.vml") + rel("rIdT", relTable, "../tables/table1.xml") +
+			rel("rIdH", relVMLDrawing, "../drawings/vml2.vml") + rel("rIdT", ooxml.RelTable, "../tables/table1.xml") +
 			rel("rIdC", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments", "../comments1.xml") +
 			rel("rIdP", relPivotTable, "../pivotTables/pivotTable1.xml"),
 	}}, minimalStyles, "", `<pivotCaches><pivotCache cacheId="7" r:id="rIdPC"/></pivotCaches>`, map[string]string{

@@ -74,7 +74,7 @@ type part struct {
 
 // read reads the part in into the tree of its XML form, as
 // [ooxml.BinaryReader] says.
-func (w *Workbook) read(ctx context.Context, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
+func (w *Workbook) read(ctx context.Context, _ string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
 	recs := &records{ctx: ctx, in: in}
 	typ, _, err := recs.next()
 	if err != nil {

@@ -107,7 +107,7 @@ func TestRecords_LongRecordCharged(t *testing.T) {
 	src := io.MultiReader(bytes.NewReader(record(brtBeginSheet)), bytes.NewReader(header(brtCellSt, size)), &repeater{b: make([]byte, 4096), n: size / 4096})
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := NewWorkbook().read(ctx, office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
+	_, err := NewWorkbook().read(ctx, "", office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
 	runtime.ReadMemStats(&after)
 	if !errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("a record of 64 MiB in 32: %v", err)
@@ -141,7 +141,7 @@ func TestRead_ManyRecords(t *testing.T) {
 			var before, after runtime.MemStats
 			runtime.GC()
 			runtime.ReadMemStats(&before)
-			root, err := NewWorkbook().read(ctx, office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
+			root, err := NewWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +155,7 @@ func TestRead_ManyRecords(t *testing.T) {
 				t.Errorf("a tree of %d bytes is charged %d", live, charged)
 			}
 			ctx, mem = budget(t, 8<<20)
-			_, err = NewWorkbook().read(ctx, office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
+			_, err = NewWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if !errors.Is(err, limits.ErrMemoryBudget) {
 				t.Errorf("records without end in 8 MiB: %v", err)
 			}
@@ -168,7 +168,7 @@ func TestRead_Cancelled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	src := &cancelling{r: repeated(record(brtBeginSheet), record(3000), nil, 1<<30), after: 1 << 20, cancel: cancel}
-	_, err := NewWorkbook().read(ctx, office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+	_, err := NewWorkbook().read(ctx, "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled read: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestRead_NestedBegins(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []recordType{brtBeginSheetData, brtBeginMergeCells, brtFRTBegin, brtACBegin, brtBeginSheet} {
 		src := repeated(record(brtBeginSheet), record(typ), record(brtEndSheet), 100_000)
-		_, err := NewWorkbook().read(context.Background(), office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+		_, err := NewWorkbook().read(context.Background(), "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
 		if err != nil && !errors.Is(err, office.ErrMalformed) {
 			t.Errorf("record %d again and again: %v", typ, err)
 		}

@@ -17,7 +17,7 @@ import (
 func binaryParts(reads *int) BinaryReader {
 	return BinaryReader{
 		Begins: func(head []byte) bool { return bytes.Equal(head, []byte{0x83, 0x01}) },
-		Read: func(_ context.Context, in *office.TokenReader, charge *TreeCharge) (*Element, error) {
+		Read: func(_ context.Context, _ string, in *office.TokenReader, charge *TreeCharge) (*Element, error) {
 			*reads++
 			b, err := io.ReadAll(in)
 			if err != nil {
@@ -131,7 +131,7 @@ func TestExcel2007Book_Binary(t *testing.T) {
 		}
 		p.ReadBinary(BinaryReader{
 			Begins: func(head []byte) bool { return head[0] == 0x83 },
-			Read: func(context.Context, *office.TokenReader, *TreeCharge) (*Element, error) {
+			Read: func(context.Context, string, *office.TokenReader, *TreeCharge) (*Element, error) {
 				version := &Element{Local: "fileVersion", Attrs: []xml.Attr{{Name: xml.Name{Local: "lastEdited"}, Value: last}}}
 				return &Element{Local: "workbook", Children: []*Element{version}}, nil
 			},

@@ -251,7 +251,7 @@ func (p *Package) parsePart(ctx context.Context, name string, in *office.TokenRe
 		return nil, office.TreeHold{}, err
 	}
 	charge := NewTreeCharge(limits.BudgetFrom(ctx), p.elements)
-	root, err := p.binary.Read(ctx, in, charge)
+	root, err := p.binary.Read(ctx, name, in, charge)
 	if err != nil {
 		return nil, office.TreeHold{}, err
 	}

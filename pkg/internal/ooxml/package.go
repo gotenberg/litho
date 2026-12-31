@@ -39,7 +39,9 @@ const (
 	RelEndnotes       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
 	RelImage          = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 	RelHyperlink      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
-	RelComments       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+	// RelTable is that of a table part (ECMA-376 Part 1, 12.3.21).
+	RelTable    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	RelComments = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
 	// RelCommentsExtended names Word's part of the threads and resolution
 	// of a document's comments ([MS-DOCX] 2.3.3).
 	RelCommentsExtended = "http://schemas.microsoft.com/office/2011/relationships/commentsExtended"
@@ -100,10 +102,10 @@ type BinaryReader struct {
 	// Begins reports whether head, the first [BinaryHead] bytes of a part,
 	// begins one that Read reads.
 	Begins func(head []byte) bool
-	// Read reads such a part into the element tree of its XML form,
-	// counting the tree in charge. It fails with office.ErrMalformed for
-	// records that do not hold together.
-	Read func(ctx context.Context, in *office.TokenReader, charge *TreeCharge) (*Element, error)
+	// Read reads such a part, of that name, into the element tree of its XML
+	// form, counting the tree in charge. It fails with office.ErrMalformed
+	// for records that do not hold together.
+	Read func(ctx context.Context, name string, in *office.TokenReader, charge *TreeCharge) (*Element, error)
 }
 
 // BinaryHead is how many bytes tell a binary part from XML: the longest type
