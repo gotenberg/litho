@@ -58,7 +58,8 @@ func TestMixValues(t *testing.T) {
 }
 
 // TestSVGStyles_Animations holds what the animations of a style sheet give an
-// element of a drawing, by the moment they are taken at.
+// element of a drawing, by the moment they are taken at: with a * and a +, the
+// weight of a value and that of the one under it.
 func TestSVGStyles_Animations(t *testing.T) {
 	t.Parallel()
 	const frames = `@keyframes k{from{fill:red;opacity:0;x:0}50%{fill:lime}to{fill:blue;x:40px}} @keyframes spin{to{transform:rotate(360deg)}}
@@ -72,10 +73,10 @@ func TestSVGStyles_Animations(t *testing.T) {
 		{"in the style attribute", ``, `animation:k 1s forwards`, "fill:red opacity:0 x:0", "fill:blue x:40px", ""},
 		{"delayed", `rect{animation:k 1s 1s;fill:black}`, "", "fill:black", "fill:black", "fill:black"},
 		{"delayed and filled", `rect{animation:k 1s 1s both;fill:black}`, "", "fill:red opacity:0 x:0", "fill:blue x:40px", "fill:black"},
-		{"on its way", `rect{animation:k 1s linear -.75s;fill:black}`, "", "fill:rgb(0% 50% 50% / 100% ) opacity:0.75 x:30px", "fill:black", "fill:black"},
-		{"on its way from nothing", `rect{animation:spin 1s linear -.25s}`, "", "transform:rotate(90deg)", "", ""},
+		{"on its way", `rect{animation:k 1s linear -.75s;fill:black}`, "", "fill:rgb(0% 50% 50% / 100% ) opacity:0*0.25+0.75 x:30px", "fill:black", "fill:black"},
+		{"on its way from nothing", `rect{animation:spin 1s linear -.25s}`, "", "transform:rotate(360deg)*0.25+0.75", "", ""},
 		{"important", `rect{animation:k 1s;fill:black!important}`, "", "fill:black opacity:0 x:0", "fill:black", "fill:black"},
-		{"var() in the timing", `rect{--i:3;animation:spin 1s linear calc(var(--i)*-.25s)}`, "", "transform:rotate(270deg)", "", ""},
+		{"var() in the timing", `rect{--i:3;animation:spin 1s linear calc(var(--i)*-.25s)}`, "", "transform:rotate(360deg)*0.75+0.25", "", ""},
 		{"var() in a keyframe", `rect{--c:lime;animation:v 1s}`, "", "stroke:lime", "", ""},
 		{"two", `rect{animation:k 1s,w 1s}`, "", "fill:red opacity:0 x:0 width:0", "", ""},
 		{"no keyframes", `rect{animation:none 1s;fill:black}`, "", "fill:black", "fill:black", "fill:black"},
@@ -102,7 +103,9 @@ func TestSVGStyles_Animations(t *testing.T) {
 						if last[d.Property] == "" {
 							order = append(order, d.Property)
 						}
-						last[d.Property] = d.Value
+						if last[d.Property] = d.Value; d.Under != 0 {
+							last[d.Property] += fmt.Sprintf("*%g+%g", d.Weight, d.Under)
+						}
 					}
 				}
 				var got []string

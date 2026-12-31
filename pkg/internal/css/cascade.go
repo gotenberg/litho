@@ -1309,6 +1309,8 @@ func (cs *computeState) cascade(cands []cand, parentStyle *Style, parentVars map
 		reuse = own.shared && cs.repeats(cands, only)
 	}
 	cs.perNode = false
+	drawing := cs.animatedDrawing(only)
+	reuse = reuse && drawing == nil
 	var key reuseKey
 	if reuse {
 		key = cs.reuseKeyOf(cands, parentStyle, isRoot, read)
@@ -1469,6 +1471,9 @@ func (cs *computeState) cascade(cands []cand, parentStyle *Style, parentVars map
 	}
 	cs.pend = pend[:0]
 	cs.nameScope = nameScope
+	if drawing != nil {
+		cs.moveBox(drawing, &winners, &imp, parentStyle, isRoot)
+	}
 	if only == nil && cs.animates(winners[pAnimationName], parentStyle) {
 		vars = cs.animate(&winners, &imp, pend, cands, parentStyle, own.base, vars, isRoot)
 	}
@@ -1600,7 +1605,7 @@ func (cs *computeState) match(n *html.Node, r *selIndex) []cand {
 	if id, ok := attr(n, "id"); ok {
 		test(r.byID[lower(id)])
 	}
-	if cl, ok := attr(n, "class"); ok {
+	if cl, ok := classOf(n); ok {
 		// The classes seen are scanned while they are few and kept in a
 		// map past linearClasses, so a long class list costs linear time.
 		seen := cs.classes[:0]

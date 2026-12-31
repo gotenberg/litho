@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gotenberg/litho/pkg/internal/warn"
+	"golang.org/x/net/html"
 )
 
 // animates reports a declaration of an animation property.
@@ -30,7 +30,8 @@ func (r *Resolver) animateDrawings() (own, alone bool) {
 // the element at in ascending precedence, name give the properties package svg
 // reads, at the moment an HTML element takes them ([computeState.timing]). An
 // important declaration of a property hides them (CSS Cascade 5, 6.1). Between
-// two keyframes the text of their values is mixed ([MixValues]).
+// two keyframes the text of their values is mixed ([MixValues]) where it can be,
+// and their computed values elsewhere ([SVGStep]).
 //
 // # Corpus evidence
 //
@@ -50,16 +51,10 @@ func (s *SVGStyles) animate(at svgNode, cands []cand, out *svgDecls) {
 	cs.node = at.n
 	defer func() { cs.node, cs.nameScope = node, scope }()
 	var winners [numProps]any
-	important := map[string]bool{}
+	important := importantOf(cands)
 	for i := range cands {
 		d := cands[i].d
 		if !animates(d) {
-			if d.Important {
-				important[d.Property] = true
-				for _, name := range svgLonghands[d.Property] {
-					important[name] = true
-				}
-			}
 			continue
 		}
 		entries := d.entries
@@ -106,7 +101,7 @@ func (s *SVGStyles) animate(at svgNode, cands []cand, out *svgDecls) {
 				return
 			}
 			ka, kb, e := keyframeSegment(k.frames, p, before, &easing)
-			out.move(at, k.prop, ka.decl, kb.decl, e, cs)
+			out.move(at, k.prop, ka.decl, kb.decl, e)
 		}
 	}
 }
@@ -177,53 +172,277 @@ func svgPartOf(d *Declaration, prop string) int {
 	return slices.Index(svgLonghands[d.Property], prop)
 }
 
-// move appends to out the value of prop at the eased progress e from the
-// keyframe a to b, nil for the value the element has without the animation.
-func (out *svgDecls) move(at svgNode, prop string, a, b *Declaration, e float64, cs *computeState) {
-	add := func(d *Declaration, text string) {
-		dc := SVGDeclaration{Property: prop, Value: text, Geometry: at.n.Namespace == "svg" && SVGGeometry(at.n.Data, prop)}
-		if len(d.pending) > 0 {
-			if out.pending == nil {
-				out.pending = map[int]svgPending{}
-			}
-			out.pending[len(out.list)] = svgPending{v: d.pending, declared: d.Property, part: svgPartOf(d, prop)}
+// importantOf returns the properties package svg reads that an important
+// declaration of cands sets, over any animation (CSS Cascade 5, 6.1).
+func importantOf(cands []cand) map[string]bool {
+	var out map[string]bool
+	for i := range cands {
+		d := cands[i].d
+		if !d.Important || animates(d) {
+			continue
 		}
-		out.geometry = out.geometry || dc.Geometry
-		out.list = append(out.list, dc)
-	}
-	text := func(d *Declaration) (string, bool) {
-		if d != nil {
-			return svgPart(d.text, svgPartOf(d, prop)), len(d.pending) == 0
+		if out == nil {
+			out = map[string]bool{}
 		}
-		for i, dc := range slices.Backward(out.list) {
-			if _, waits := out.pending[i]; dc.Property == prop {
-				return dc.Value, !waits
-			}
-		}
-		return SVGInitial(prop), true
-	}
-	near := a
-	if e >= 0.5 {
-		near = b
-	}
-	if e != 0 && e != 1 {
-		ta, known := text(a)
-		tb, too := text(b)
-		if known && too {
-			if v, ok := MixValues(ta, tb, 1-e, e); ok {
-				add(&Declaration{Property: prop}, v)
-				return
-			}
-			if !steps[prop] {
-				cs.warns.add(Warning{Code: warn.CSSUnsupported, Effect: warn.Approximated, Message: "\"" + prop + "\" is animated in discrete steps: litho does not interpolate its values"})
-			}
+		out[d.Property] = true
+		for _, name := range svgLonghands[d.Property] {
+			out[name] = true
 		}
 	}
-	if near != nil {
-		v, _ := text(near)
-		add(near, v)
+	return out
+}
+
+// The namespaces of the attributes an animation element adds to the element it
+// animates, no name of XML: in SVGAnimatedSpace the value of an attribute, over
+// the one of the document, and in SVGStepSpace the steps of a property, in
+// order ([SVGStep.String]).
+const (
+	SVGAnimatedSpace = " animated"
+	SVGStepSpace     = " step"
+)
+
+// SVGStep is a step an animation takes to the value of a property: the sum of
+// the value before it times Under and of Value times Weight, both computed. An
+// animation from a to b takes two, a alone and then the one toward b; one that
+// adds has an Under of 1; and one without a value at one end starts from the
+// value the cascade gives (SVG Animations 2, 2.8; Web Animations 1, 5.3).
+type SVGStep struct {
+	Value         string
+	Under, Weight float64
+}
+
+// String returns the text an attribute of [SVGStepSpace] holds.
+func (s SVGStep) String() string {
+	return strconv.FormatFloat(s.Under, 'g', -1, 64) + " " + strconv.FormatFloat(s.Weight, 'g', -1, 64) + " " + s.Value
+}
+
+// parseSVGStep parses the text of [SVGStep.String].
+func parseSVGStep(v string) (s SVGStep) {
+	under, v, _ := strings.Cut(v, " ")
+	weight, v, _ := strings.Cut(v, " ")
+	s.Under, _ = strconv.ParseFloat(under, 64)
+	s.Weight, _ = strconv.ParseFloat(weight, 64)
+	s.Value = v
+	return s
+}
+
+// Over returns the value of the step over the text base, in discrete steps
+// where the two do not mix ([MixValues]).
+func (s SVGStep) Over(base string) string {
+	if s.Under == 0 && s.Weight == 1 {
+		return s.Value
+	}
+	if v, ok := MixValues(base, s.Value, s.Under, s.Weight); ok {
+		return v
+	}
+	if s.Takes() {
+		return s.Value
+	}
+	return base
+}
+
+// Takes reports that a step whose values do not mix takes its own.
+func (s SVGStep) Takes() bool { return s.Weight >= 0.5 }
+
+// AddSVGStep appends s to the steps of a property, or makes one step of it and
+// the last where the text of their values mixes. A step that takes nothing of
+// the value before it hides the ones before.
+func AddSVGStep(list []SVGStep, s SVGStep) []SVGStep {
+	switch {
+	case s.Under == 0 && s.Weight == 1:
+		return append(list[:0], s)
+	case s.Weight == 0:
+		return list
+	}
+	if n := len(list); n > 0 {
+		last := &list[n-1]
+		if v, ok := MixValues(last.Value, s.Value, float64(last.Weight*s.Under), s.Weight); ok {
+			*last = SVGStep{Value: v, Under: float64(last.Under * s.Under), Weight: 1}
+			return list
+		}
+	}
+	return append(list, s)
+}
+
+// SVGAnimated reports whether an animation element changes the property name of
+// the element el over its declarations, those of the geometry included. The
+// style sheets win over the transform and the path data it gives (SVG 2, 8.5
+// and 9.3).
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 animates the width, the r and the cx an element
+//     has as attributes, and draws the result over those of its style
+//     attribute, but for an important one; the d of its style attribute hides
+//     an animated d.
+func SVGAnimated(el, name string) bool {
+	return name != "transform" && name != "d" && (svgAttributes[name] || SVGGeometry(el, name))
+}
+
+// addSteps appends to out the steps of the animation elements of n, whose
+// declarations are cands.
+func (out *svgDecls) addSteps(n *html.Node, cands []cand) {
+	if !slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace }) {
+		return
+	}
+	important := importantOf(cands)
+	for _, a := range n.Attr {
+		if a.Namespace != SVGStepSpace || important[a.Key] || important["all"] {
+			continue
+		}
+		s := parseSVGStep(a.Val)
+		var v []token
+		parts := svgLonghands[a.Key]
+		if parts != nil || mayCall(s.Value) {
+			v, _ = parseComponentValues(s.Value, nil)
+		}
+		waits := containsVar(v) || containsSubstitution(v)
+		if parts == nil {
+			parts = []string{a.Key}
+		} else if !waits {
+			s.Value = svgText(a.Key, v)
+		}
+		text := s.Value
+		for i, part := range parts {
+			if waits {
+				out.wait(svgPending{v: v, declared: a.Key, part: i})
+			}
+			s.Value = svgPart(text, i)
+			out.step(n, part, s, true)
+		}
 	}
 }
+
+// animatedDrawing returns the element being cascaded where animation elements
+// change the box of its drawing, an svg element of an HTML document, nil for any
+// other. only is that of [computeState.cascade].
+func (cs *computeState) animatedDrawing(only *[numProps]bool) *html.Node {
+	n := cs.node
+	if only != nil || cs.inPseudo || n == nil || n.Namespace != "svg" || n.Data != "svg" ||
+		!slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace }) {
+		return nil
+	}
+	return n
+}
+
+// moveBox gives the cascaded values winners of the svg element n of an HTML
+// document the steps its animation elements take to its opacity, its size and
+// the other properties of its box, but for the important ones imp tells.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 fades, hides and sizes the box of an inline svg
+//     by the set and the animate elements it holds, over its style attribute.
+func (cs *computeState) moveBox(n *html.Node, winners *[numProps]any, imp *[numProps]bool, parent *Style, isRoot bool) {
+	expand := func(prop, v string) []entry {
+		if _, err := strconv.ParseFloat(v, 64); err == nil && (prop == "font-size" || prop == "width" || prop == "height") {
+			v += "px"
+		}
+		toks, _ := parseComponentValues(v, nil)
+		list, _ := (&declCtx{quiet: true}).expand(prop, toks)
+		return list
+	}
+	// text returns the text of the computed value of prop, and puts there the
+	// value v first where it is not empty.
+	text := func(prop, v string) string {
+		if !cs.m.charge(int(numProps)) {
+			return ""
+		}
+		w := *winners
+		for _, e := range expand(prop, v) {
+			w[e.id] = e.v
+		}
+		var st Style
+		cs.computeInto(&st, &w, parent, isRoot)
+		switch prop {
+		case "opacity":
+			return strconv.FormatFloat(st.Opacity, 'g', 12, 64)
+		case "font-size":
+			return strconv.FormatFloat(st.FontSize, 'g', 12, 64) + "pt"
+		case "color":
+			c := st.Color
+			return "rgb(" + strconv.FormatFloat(c.R*100, 'g', 12, 64) + "% " + strconv.FormatFloat(c.G*100, 'g', 12, 64) + "% " +
+				strconv.FormatFloat(c.B*100, 'g', 12, 64) + "% / " + strconv.FormatFloat(c.A*100, 'g', 12, 64) + "%)"
+		}
+		return v
+	}
+	for _, a := range n.Attr {
+		if a.Namespace != SVGStepSpace {
+			continue
+		}
+		s := parseSVGStep(a.Val)
+		if s.Under != 0 || s.Weight != 1 {
+			base := ""
+			if v, ok := attr(n, a.Key); ok {
+				if ids := longhandsOf(a.Key); len(ids) > 0 && winners[ids[0]] == nil {
+					base = v
+				}
+			}
+			s = SVGStep{Value: SVGStep{Value: text(a.Key, s.Value), Under: s.Under, Weight: s.Weight}.Over(text(a.Key, base))}
+		}
+		for _, e := range expand(a.Key, s.Value) {
+			if !imp[e.id] {
+				winners[e.id] = e.v
+			}
+		}
+	}
+}
+
+// wait has the declaration that comes next take the value p.
+func (out *svgDecls) wait(p svgPending) {
+	if out.pending == nil {
+		out.pending = map[int]svgPending{}
+	}
+	out.pending[len(out.list)] = p
+}
+
+// step appends the step s of the property prop of n, attribute telling that an
+// animation element gives it.
+func (out *svgDecls) step(n *html.Node, prop string, s SVGStep, attribute bool) {
+	dc := SVGDeclaration{
+		Property: prop, Value: s.Value, Under: s.Under, Weight: s.Weight, Attribute: attribute,
+		Geometry: n.Namespace == "svg" && SVGGeometry(n.Data, prop),
+	}
+	out.geometry = out.geometry || dc.Geometry
+	out.list = append(out.list, dc)
+}
+
+// move appends to out the steps of prop at the eased progress e from the
+// keyframe a to b, nil for the value the element has without the animation.
+func (out *svgDecls) move(at svgNode, prop string, a, b *Declaration, e float64) {
+	text := func(d *Declaration) string { return svgPart(d.text, svgPartOf(d, prop)) }
+	add := func(d *Declaration, under, weight float64) {
+		if len(d.pending) > 0 {
+			out.wait(svgPending{v: d.pending, declared: d.Property, part: svgPartOf(d, prop)})
+		}
+		out.step(at.n, prop, SVGStep{Value: text(d), Under: under, Weight: weight}, false)
+	}
+	switch e {
+	case 0:
+		b = nil
+	case 1:
+		a = nil
+	}
+	switch {
+	case a != nil && b != nil:
+		if len(a.pending)+len(b.pending) == 0 {
+			if v, ok := MixValues(text(a), text(b), 1-e, e); ok {
+				out.step(at.n, prop, SVGStep{Value: v, Weight: 1}, false)
+				return
+			}
+		}
+		add(a, 0, 1)
+		add(b, 1-e, e)
+	case a != nil:
+		add(a, e, 1-e)
+	case b != nil:
+		add(b, 1-e, e)
+	}
+}
+
+// SVGStepped reports whether the property name of a drawing animates in discrete
+// steps, as its definition says (Web Animations 1, 5.2).
+func SVGStepped(name string) bool { return steps[name] }
 
 // steps are the properties of a drawing that animate in discrete steps, as
 // their definitions say (Web Animations 1, 5.2).
@@ -233,18 +452,6 @@ var steps = map[string]bool{
 	"text-anchor": true, "mask-type": true, "color-interpolation-filters": true, "paint-order": true, "vector-effect": true,
 	"shape-rendering": true, "mix-blend-mode": true, "isolation": true, "transform-box": true, "text-decoration-line": true,
 	"text-decoration-style": true, "dominant-baseline": true, "alignment-baseline": true, "mask": true, "background-image": true,
-}
-
-// SVGInitial returns the initial value of a property of a drawing whose value
-// is a number (SVG 2, 13; CSS Color 4, 3), and "" for any other.
-func SVGInitial(prop string) string {
-	switch prop {
-	case "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "flood-opacity", "stroke-width":
-		return "1"
-	case "stroke-dashoffset":
-		return "0"
-	}
-	return ""
 }
 
 // SVGAttribute reports whether name is a presentation attribute package svg
@@ -271,13 +478,18 @@ func MixValues(a, b string, wa, wb float64) (string, bool) {
 	case wa == 0 && wb == 1:
 		return b, true
 	}
+	if short := min(len(a), len(b)); max(len(a), len(b)) > 64*(short+8) {
+		// They cannot hold as many numbers.
+		return "", false
+	}
 	ca, currentA, okA := ParseColor(a)
 	cb, currentB, okB := ParseColor(b)
 	if okA && okB {
 		if currentA || currentB {
 			return "", false
 		}
-		c := Color{R: min(ca.R+cb.R, 1), G: min(ca.G+cb.G, 1), B: min(ca.B+cb.B, 1), A: max(ca.A, cb.A)}
+		mix := func(x, y float64) float64 { return min(max(float64(x*wa)+float64(y*wb), 0), 1) }
+		c := Color{R: mix(ca.R, cb.R), G: mix(ca.G, cb.G), B: mix(ca.B, cb.B), A: mix(ca.A, cb.A)}
 		if math.Abs(wa+wb-1) < 1e-9 {
 			c = lerpColor(ca, cb, wb)
 		}
@@ -289,10 +501,6 @@ func MixValues(a, b string, wa, wb float64) (string, bool) {
 			out = append(strconv.AppendFloat(out, v*100, 'g', 12, 64), "% "...)
 		}
 		return string(append(out, ')')), true
-	}
-	if short := min(len(a), len(b)); max(len(a), len(b)) > 64*(short+8) {
-		// They cannot hold as many numbers.
-		return "", false
 	}
 	pa, okA := valueParts(a)
 	pb, okB := valueParts(b)

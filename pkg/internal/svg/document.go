@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -716,10 +717,11 @@ func attrOf(n *html.Node, key string) string {
 }
 
 // attrOK returns the value of n's attribute key with no namespace and
-// whether it is present.
+// whether it is present: the one an animation gives it, which comes after its
+// own ([Animate]), if any.
 func attrOK(n *html.Node, key string) (string, bool) {
-	for _, a := range n.Attr {
-		if a.Namespace == "" && a.Key == key {
+	for i := range slices.Backward(n.Attr) {
+		if a := &n.Attr[i]; a.Key == key && (a.Namespace == "" || a.Namespace == css.SVGAnimatedSpace) {
 			return a.Val, true
 		}
 	}

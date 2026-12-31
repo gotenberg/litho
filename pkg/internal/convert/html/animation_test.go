@@ -67,3 +67,30 @@ func TestDraw_AnimatedSVG(t *testing.T) {
 		}
 	}
 }
+
+// TestDraw_AnimatedSVGBox checks that animation elements reach the box of an
+// inline drawing, over the style its page gives it, and leave another drawing
+// of the same style alone.
+func TestDraw_AnimatedSVGBox(t *testing.T) {
+	t.Parallel()
+	const page = `<!DOCTYPE html><style>body{margin:0} svg{display:block;height:20px;color:red}</style>`
+	const rect = `<rect width="100%" height="20" fill="currentColor"/>`
+	for name, tt := range map[string]struct {
+		attr, child string
+		want        [3]string // at 10 and at 30 of the first drawing, at 10 of the second
+	}{
+		"plain":           {`width="20"`, ``, [3]string{"red", "white", "red"}},
+		"color":           {`width="20"`, `<set attributeName="color" to="lime"/>`, [3]string{"lime", "white", "red"}},
+		"width":           {`width="20"`, `<set attributeName="width" to="40"/>`, [3]string{"red", "red", "red"}},
+		"width not valid": {`width="20"`, `<set attributeName="width" to="bad"/>`, [3]string{"red", "white", "red"}},
+		"opacity":         {`width="20"`, `<set attributeName="opacity" to="0"/>`, [3]string{"white", "white", "red"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			img := drawSVGPageWith(t, page+`<svg `+tt.attr+`>`+tt.child+rect+`</svg><svg width="20">`+rect+`</svg>`, 60, 40, Options{})
+			if got := [3]string{paintedAt(img, 10, 10), paintedAt(img, 30, 10), paintedAt(img, 10, 30)}; got != tt.want {
+				t.Errorf("%v, want %v", got, tt.want)
+			}
+		})
+	}
+}

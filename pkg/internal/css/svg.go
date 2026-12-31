@@ -79,6 +79,9 @@ type SVGDeclaration struct {
 	Substituted bool
 	// Geometry reports a geometry property of the element ([SVGGeometry]).
 	Geometry bool
+	// Under and Weight are those of the step of an animation ([SVGStep]).
+	// The steps come after the declarations, whose Weight is 0.
+	Under, Weight float64
 }
 
 // SVGDeclared is what [SVGStyles.Declarations] returns.
@@ -324,7 +327,7 @@ func svgHints(n *html.Node, out []Declaration) []Declaration {
 		return out
 	}
 	for _, a := range n.Attr {
-		if a.Namespace != "" || !svgAttributes[a.Key] && !SVGGeometry(n.Data, a.Key) {
+		if a.Namespace != "" && a.Namespace != SVGAnimatedSpace || !svgAttributes[a.Key] && !SVGGeometry(n.Data, a.Key) {
 			continue
 		}
 		d := Declaration{Property: a.Key, text: a.Val}
@@ -344,6 +347,10 @@ func svgHints(n *html.Node, out []Declaration) []Declaration {
 	}
 	return out
 }
+
+// SVGSubstitutes reports whether the value v of an attribute can hold a
+// function that takes its value from the element, as var().
+func SVGSubstitutes(v string) bool { return mayCall(v) }
 
 // mayCall reports whether v can hold a function that takes its value from the
 // element, which few attributes do: only those are read as tokens.
@@ -449,10 +456,12 @@ func (s *SVGStyles) attributesAlone(n *html.Node, buf []SVGDeclaration) ([]SVGDe
 	}
 	for i := range n.Attr {
 		a := &n.Attr[i]
-		if a.Namespace != "" {
+		switch {
+		case a.Namespace == SVGStepSpace:
+			return nil, false
+		case a.Namespace != "" && a.Namespace != SVGAnimatedSpace:
 			continue
-		}
-		if a.Key == "style" {
+		case a.Key == "style":
 			return nil, false
 		}
 		drawn := svgAttributes[a.Key]
@@ -481,7 +490,7 @@ func (x *selIndex) names(n *html.Node) bool {
 		}
 	}
 	if len(x.byClass) > 0 {
-		if cl, ok := attr(n, "class"); ok {
+		if cl, ok := classOf(n); ok {
 			for c := range asciiFields(cl) {
 				if len(x.byClass[lower(c)]) > 0 {
 					return true
@@ -635,6 +644,9 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 			turned[len(out.list)-1-i] = v
 		}
 		out.pending = turned
+	}
+	if drawn {
+		out.addSteps(n, moved)
 	}
 	if len(moved) > len(cands) {
 		s.animate(at, moved, &out)

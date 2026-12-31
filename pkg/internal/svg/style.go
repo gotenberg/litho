@@ -250,12 +250,15 @@ func (st *style) lc(vw, vh float64) lengthCtx {
 	return lengthCtx{fontSize: st.fontSize, vw: vw, vh: vh, units: st.units}
 }
 
-// settle sizes the font of st for its families ([css.FontSizing.Resize]), and
-// computes the lengths st inherits by, but for their percentages: they are
-// absolute, of the font size of the element that declares them (CSS Values 4,
-// 6.1.1).
-func (st *style) settle() {
+// sizeFont sizes the font of st for its families ([css.FontSizing.Resize]).
+func (st *style) sizeFont() {
 	st.fontSize, st.sizedFor = st.fontSizing.Resize(st.fontSize, st.sizedFor, st.families), st.families
+}
+
+// settle computes the lengths st inherits by, but for their percentages: they
+// are absolute, of the font size of the element that declares them (CSS Values
+// 4, 6.1.1).
+func (st *style) settle() {
 	lc := st.lc(0, 0)
 	relative := func(l length) bool {
 		return l.u == unitEm || l.u == unitEx || l.u == unitRem || l.u == unitCSS && !l.percent()

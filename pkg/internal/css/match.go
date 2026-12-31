@@ -206,6 +206,25 @@ func attr(n *html.Node, name string) (string, bool) {
 	return "", false
 }
 
+// classOf returns the classes of n: those an animation element gives it, if
+// any, which the attribute selectors do not see (SVG 2, 6.6).
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 styles a rect whose class a set element changes
+//     by the rules of the new class, and a polygon whose points one changes by
+//     a rule that names the points of its attribute.
+func classOf(n *html.Node) (string, bool) {
+	if n.Namespace == "svg" {
+		for i := range n.Attr {
+			if a := &n.Attr[i]; a.Namespace == SVGAnimatedSpace && a.Key == "class" {
+				return a.Val, true
+			}
+		}
+	}
+	return attr(n, "class")
+}
+
 // opsAttr returns the value of n's attribute name of EPUB's namespace.
 func opsAttr(n *html.Node, name string) (string, bool) {
 	for _, a := range n.Attr {
@@ -560,7 +579,7 @@ func (m *matcher) compound(c *compound, n *html.Node) bool {
 		}
 	}
 	if len(c.classes) > 0 {
-		v, ok := attr(n, "class")
+		v, ok := classOf(n)
 		if !ok {
 			return false
 		}
@@ -1111,7 +1130,7 @@ func appendFeatures(out []uint64, n *html.Node) []uint64 {
 	if id, ok := attr(n, "id"); ok {
 		out = append(out, featureHash('#', id))
 	}
-	if cl, ok := attr(n, "class"); ok {
+	if cl, ok := classOf(n); ok {
 		for c := range asciiFields(cl) {
 			out = append(out, featureHash('.', c))
 		}

@@ -199,9 +199,9 @@ type Options struct {
 	DerivedAltText bool
 	// AnimationsAtEnd prints each CSS animation, and each animation element
 	// of an SVG drawing, at the end of its active interval, as the page
-	// shows once its animations have run: an animation's last keyframe where its fill mode keeps it, the
-	// element's own style where it does not, the end of the first
-	// iteration for one that repeats forever. Off, the default, prints
+	// shows once its animations have run: an animation's last keyframe
+	// where its fill mode keeps it, the element's own style where it does
+	// not, the end of the first iteration for one that repeats forever. Off, the default, prints
 	// every animation at time zero, the moment a browser prints a page
 	// that has just loaded. A paused animation, and one on a scroll or a
 	// view timeline, prints the same either way. No transition runs

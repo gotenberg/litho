@@ -152,12 +152,12 @@ var boxProperties = map[string]bool{
 }
 
 // ownDeclarations returns the declarations an svg element of an HTML document
-// applies inside its drawing: those of its box are left out, with the
-// presentation attributes they override.
+// applies inside its drawing: those of its box are left out, animated or not,
+// with the presentation attributes they override.
 func ownDeclarations(list []css.SVGDeclaration) []css.SVGDeclaration {
 	set := map[string]bool{}
 	for _, dc := range list {
-		if boxProperties[dc.Property] && !dc.Attribute {
+		if boxProperties[dc.Property] && (!dc.Attribute || dc.Weight != 0) {
 			set[dc.Property] = true
 		}
 	}
@@ -228,10 +228,16 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 		list = ownDeclarations(list)
 	}
 	st := &style{node: n, top: top, vars: vars}
+	first := len(list)
+	for first > 0 && list[first-1].Weight != 0 {
+		first--
+	}
+	all := list
+	list, steps := all[:first], all[first:]
 	if res.Geometry {
 		st.geometry = slices.DeleteFunc(slices.Clone(list), func(dc css.SVGDeclaration) bool { return !dc.Geometry && dc.Property != "all" })
 	}
-	key := d.page.shared(n, parent.values, list)
+	key := d.page.shared(n, parent.values, all)
 	st.values = key.values
 	shared, plain := st.values != nil, true
 	if !shared {
@@ -264,10 +270,17 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 		d.warn(w.Code, w.Effect, w.Message)
 	}
 	if !shared {
+		st.sizeFont()
+		if len(steps) > 0 {
+			d.move(st, parent, list, steps, false)
+		}
 		st.settle()
 		if plain {
-			d.page.share(key, st.values, list)
+			d.page.share(key, st.values, all)
 		}
+	}
+	if len(steps) > 0 {
+		d.move(st, parent, list, steps, true)
 	}
 	return st, res.Held
 }
