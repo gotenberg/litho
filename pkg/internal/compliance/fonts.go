@@ -35,7 +35,7 @@ type shownFrom struct {
 	at    glyphContext
 }
 
-// record adds a string shown at at to the strings of u.
+// record adds s, shown in the context at, to the strings of u.
 func (u *fontUsageInfo) record(s ast.PdfString, at glyphContext) {
 	for _, b := range []byte(s) {
 		u.charCodes[b] = true
