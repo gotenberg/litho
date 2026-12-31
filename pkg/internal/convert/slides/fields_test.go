@@ -303,6 +303,35 @@ func TestText_StretchVertical(t *testing.T) {
 	}
 }
 
+// TestText_StretchLongLine checks that a line longer than a page, and one
+// longer than any box drawn, fills its rectangle whole.
+func TestText_StretchLongLine(t *testing.T) {
+	for _, words := range []int{12, 120} {
+		long := para(strings.Repeat("test ", words)+"end", arial(999))
+		sh := box(0, 0, 300, 12, long)
+		sh.Text.Autofit = AutofitStretch
+		doc := deck(&Slide{Shapes: []*Shape{sh}})
+		doc.Fallback = text.FallbackLibreOffice
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		var size float64
+		var walk func(frags []typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					size = v.Size
+				}
+			}
+		}
+		walk(pg.Content)
+		if wide := groupScaleX(pg) * widthOf(t, long.Runs[0].Text, arial(size)); !near(wide, 300, 1) {
+			t.Errorf("a line of %d words prints %.1f points wide, want 300", words, wide)
+		}
+	}
+}
+
 // groupScaleX returns the horizontal scale of the first group of pg.
 func groupScaleX(pg *typeset.Page) float64 {
 	for _, f := range pg.Content {

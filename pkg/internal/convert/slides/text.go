@@ -794,11 +794,19 @@ func (b *builder) widestLine(frags []typeset.Fragment) float64 {
 //   - libreoffice/odp: sd-data/fit-to-size.fodp's frames 2 (true) and 3 (all), 357 by
 //     144 and 357 by 127 points, print "foo" 8 times its width and 2 and
 //     1.78 times its height, the two lines filling the frame.
+//   - libreoffice/odg: sd/FitToFrameText.odg fits a line of 999 points, longer
+//     than the longest page, into the 10 cm of its frame.
 func (b *builder) stretchText(body *TextBody, inner typeset.Rect, res *textResult) *textResult {
 	nb := *body
 	nb.Wrap, nb.Autofit = false, AutofitNone
-	w := b.naturalWidth(&nb, noFit) + blockSlack
-	lay := b.layoutBody(&nb, w, inner.Height, noFit)
+	f := noFit
+	if w := b.contentWidth(&nb, f, false); w > b.farthest() {
+		// A line longer than any box drawn is laid out smaller: its size
+		// changes nothing of a text that fills the rectangle.
+		f.font = b.farthest() / w
+	}
+	w := b.naturalWidth(&nb, f) + blockSlack
+	lay := b.layoutBody(&nb, w, inner.Height, f)
 	if lay == nil || w <= blockSlack || !numeric.Positive(lay.height) {
 		lay.drop()
 		return res
@@ -841,9 +849,10 @@ func keepLines(frags []typeset.Fragment, m typeset.Matrix, top, bottom float64) 
 }
 
 // naturalWidth returns the width of the body's longest line laid out
-// without wrapping at the scaling f, its paragraph's margins included.
+// without wrapping at the scaling f, its paragraph's margins included, up to
+// the widest box drawn ([builder.farthest]).
 func (b *builder) naturalWidth(body *TextBody, f fit) float64 {
-	return b.contentWidth(body, f, false)
+	return min(b.contentWidth(body, f, false), b.farthest())
 }
 
 // contentWidth returns the body's widest paragraph at the scaling f, its
@@ -887,7 +896,7 @@ func (b *builder) contentWidth(body *TextBody, f fit, words bool) float64 {
 			best = w
 		}
 	}
-	return min(best, b.farthest())
+	return best
 }
 
 // overflowShare returns the share of the overflow of a body's unwrapped
