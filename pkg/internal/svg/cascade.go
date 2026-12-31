@@ -348,7 +348,8 @@ func (d *Document) styleOf(ctx context.Context, n *html.Node) *style {
 		values := *st.values
 		around := style{values: &values, transforms: st.transforms, node: st.node, vars: st.vars}
 		if inline {
-			around.fontSize = p.Context(n).FontSize
+			c := p.Context(n)
+			around.fontSize, around.fontSizing = c.FontSize, c.FontSizing
 		}
 		st, held = d.styled(ctx, n, nil, &around, nil, false)
 	}

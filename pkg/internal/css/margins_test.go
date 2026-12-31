@@ -104,7 +104,7 @@ func TestPageIn_InheritsFromRoot(t *testing.T) {
 	// A root element font-size: 30px sets: an absolute length, not the
 	// medium keyword the initial style carries, which fixMonospaceSize
 	// would size the page context from again.
-	root.FontSize, root.fontSizeKeyword, root.fontSizeAbsolute = 30, 0, true
+	root.FontSize, root.FontSizing = 30, FontSizing{Absolute: true}
 	ps := resolverOf(t, `@page { @top-center { content: "x" } }`).pageInOf(t, PageSelector{}, &root)
 	if got := ps.MarginBoxes[MarginTopCenter].FontSize; got != 30 {
 		t.Errorf("font size %v, want 30 from the root element", got)

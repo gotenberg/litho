@@ -338,13 +338,14 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 		Context: func(n *dom.Node) svg.Context {
 			st := styleOf(n)
 			return svg.Context{
-				Color:    typeset.Color{R: st.Color.R, G: st.Color.G, B: st.Color.B, A: st.Color.A},
-				Families: st.FontFamilies,
-				FontSize: st.FontSize / css.Pt,
-				Weight:   st.FontWeight,
-				Italic:   st.FontStyle != css.FontNormal,
-				Lang:     b.langOf(n),
-				Hidden:   st.Visibility != css.Visible,
+				Color:      typeset.Color{R: st.Color.R, G: st.Color.G, B: st.Color.B, A: st.Color.A},
+				Families:   st.FontFamilies,
+				FontSize:   st.FontSize / css.Pt,
+				FontSizing: st.FontSizing,
+				Weight:     st.FontWeight,
+				Italic:     st.FontStyle != css.FontNormal,
+				Lang:       b.langOf(n),
+				Hidden:     st.Visibility != css.Visible,
 
 				LetterSpacing: st.LetterSpacing,
 				WordSpacing:   st.WordSpacing,

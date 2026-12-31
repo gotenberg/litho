@@ -47,7 +47,7 @@ func TestStylesKeepUnequalValuesApart(t *testing.T) {
 		"shadow current":      func(s *Style) { s.BoxShadow = []Shadow{{current: true}} },
 		"shadow not current":  func(s *Style) { s.BoxShadow = []Shadow{{}} },
 		"office":              func(s *Style) { s.ExactHeight = true },
-		"monospace keyword":   func(s *Style) { s.fontSizeKeyword = 3 },
+		"monospace keyword":   func(s *Style) { s.FontSizing.Keyword = 3 },
 		"quotes":              func(s *Style) { s.Quotes.Pairs = [][2]string{{"«", "»"}} },
 		"grid areas absent":   func(s *Style) { s.GridTemplateAreas = nil },
 		"transform rotate":    func(s *Style) { s.Transform = []TransformFunc{{Kind: TransformRotate}} },

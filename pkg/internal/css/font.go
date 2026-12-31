@@ -108,7 +108,7 @@ func computeFontSize(s *styler, st *Style, v any) {
 	// 4): a keyword size takes the element's effective zoom.
 	parent := float64(s.parent.FontSize * (st.UsedZoom() / s.parent.UsedZoom()))
 	var size float64
-	st.fontSizeKeyword, st.fontSizeAbsolute = 0, s.parent.fontSizeAbsolute
+	st.FontSizing = FontSizing{Absolute: s.parent.FontSizing.Absolute}
 	switch {
 	case f.math:
 		// The inherited size scaled from the inherited math-depth to the
@@ -119,21 +119,21 @@ func computeFontSize(s *styler, st *Style, v any) {
 		lc := s.lc
 		lc.fontSize = parent
 		size = f.l.resolve(lc, parent)
-		st.fontSizeAbsolute = st.fontSizeAbsolute || !f.relative
+		st.FontSizing.Absolute = st.FontSizing.Absolute || !f.relative
 	case f.step > 0:
 		size = parent * fontSizeScale
 	case f.step < 0:
 		size = parent / fontSizeScale
 	default:
 		size = float64(keywordSize(f.keyword, false) * st.UsedZoom())
-		st.fontSizeKeyword, st.fontSizeAbsolute = f.keyword, false
+		st.FontSizing = FontSizing{Keyword: f.keyword}
 	}
 	st.FontSize = math.Max(0, math.Min(size, maxFontSize))
 }
 
 // copyFontSize copies the font size and what it was derived from.
 func copyFontSize(dst, src *Style) {
-	dst.FontSize, dst.fontSizeKeyword, dst.fontSizeAbsolute = src.FontSize, src.fontSizeKeyword, src.fontSizeAbsolute
+	dst.FontSize, dst.FontSizing = src.FontSize, src.FontSizing
 }
 
 // isMonospace reports whether families is the generic monospace family
@@ -143,30 +143,50 @@ func isMonospace(families []string) bool {
 	return len(families) == 1 && families[0] == "monospace"
 }
 
-// fixMonospaceSize applies the monospace size rule browsers follow and no
-// specification states: the generic monospace family alone is sized against
-// a medium of 13px rather than 16px. An absolute-size keyword takes the size
-// of its row of [keywordSizes] for the element's family. A size no
-// absolute length set (a keyword, a percentage or an em length up the
-// chain) is scaled by [fixedFontScale] where the element turns to that
-// family from another, and back where it turns away from it. A size an
-// absolute length set (px, pt, rem, a viewport unit or calc()) stays. This
-// is Chromium's FontBuilder::CheckForGenericFamilyChange and
-// UpdateSpecifiedSize (third_party/blink/renderer/core/css/resolver
-// /font_builder.cc), with StyleBuilderConverterBase::ConvertFontSize
-// deciding what is absolute.
-func fixMonospaceSize(st, parent *Style) {
-	mono := isMonospace(st.FontFamilies)
+// FontSizing is what a font size was derived from, for the monospace size rule
+// ([FontSizing.Resize]): the number of the absolute-size keyword it comes from,
+// 1 for xx-small to 8 for xxx-large, 0 for none, and whether a length other
+// than a font-relative one set it.
+type FontSizing struct {
+	Keyword  int8
+	Absolute bool
+}
+
+// Resize applies the monospace size rule browsers follow and no specification
+// states to size, derived from z for the families from, and returns that for
+// the families to: the generic monospace family alone is sized against a
+// medium of 13px rather than 16px. An absolute-size keyword takes the size of
+// its row of [keywordSizes]. A size no absolute length set (a percentage or an
+// em length up the chain) is scaled by [fixedFontScale] where the element turns
+// to that family from another, and back where it turns away from it. A size an
+// absolute length set (px, pt, rem, a viewport unit or calc()) stays. This is
+// Chromium's FontBuilder::CheckForGenericFamilyChange and UpdateSpecifiedSize
+// (third_party/blink/renderer/core/css/resolver/font_builder.cc), with
+// StyleBuilderConverterBase::ConvertFontSize deciding what is absolute.
+func (z FontSizing) Resize(size float64, from, to []string) float64 {
+	was, mono := isMonospace(from), isMonospace(to)
 	switch {
-	case st.fontSizeKeyword > 0:
-		st.FontSize = float64(keywordSize(st.fontSizeKeyword, mono) * st.UsedZoom())
-	case st.fontSizeAbsolute || mono == isMonospace(parent.FontFamilies):
-		// An absolute size, or no change of generic family: the size
-		// stays.
+	case was == mono:
+		// No change of generic family: the size stays.
+		return size
+	case z.Keyword > 0:
+		return size / keywordSize(z.Keyword, was) * keywordSize(z.Keyword, mono)
+	case z.Absolute:
+		return size
 	case mono:
-		st.FontSize *= fixedFontScale
-	default:
-		st.FontSize /= fixedFontScale
+		return size * fixedFontScale
+	}
+	return size / fixedFontScale
+}
+
+// fixMonospaceSize applies the monospace size rule to the computed font size of
+// st ([FontSizing.Resize]). A keyword takes its size from the table, whatever
+// the zoom of parent.
+func fixMonospaceSize(st, parent *Style) {
+	if k := st.FontSizing.Keyword; k > 0 {
+		st.FontSize = float64(keywordSize(k, isMonospace(st.FontFamilies)) * st.UsedZoom())
+	} else {
+		st.FontSize = st.FontSizing.Resize(st.FontSize, parent.FontFamilies, st.FontFamilies)
 	}
 	st.FontSize = math.Max(0, math.Min(st.FontSize, maxFontSize))
 }

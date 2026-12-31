@@ -111,6 +111,16 @@ func ParseFontFamily(s string) ([]string, bool) {
 	return names, ok
 }
 
+// ParseFontSizeKeyword parses an absolute-size keyword of font-size (CSS Fonts
+// 4, 2.5) and returns its size in points for the families.
+func ParseFontSizeKeyword(s string, families []string) (float64, FontSizing, bool) {
+	k, ok := fontSizeKeywords[lower(strings.TrimSpace(s))]
+	if !ok {
+		return 0, FontSizing{}, false
+	}
+	return keywordSize(k, isMonospace(families)), FontSizing{Keyword: k}, true
+}
+
 // ParseDecorationLine parses the value of text-decoration-line.
 func ParseDecorationLine(s string) (TextDecoration, bool) {
 	toks, _ := parseComponentValues(s, nil)

@@ -59,8 +59,10 @@ type Context struct {
 	Color typeset.Color
 	// Families is the font-family list, empty for the default sans-serif.
 	Families []string
-	// FontSize is the font size in CSS pixels, 16 when zero.
-	FontSize float64
+	// FontSize is the font size in CSS pixels, 16 when zero, and FontSizing
+	// what it was derived from.
+	FontSize   float64
+	FontSizing css.FontSizing
 	// Weight is the font weight, 400 when zero.
 	Weight int
 	// Italic asks for an italic face.

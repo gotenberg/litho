@@ -350,10 +350,7 @@ func equalStyle(a, b *Style) bool {
 	if math.Float64bits(a.FontSize) != math.Float64bits(b.FontSize) {
 		return false
 	}
-	if a.fontSizeKeyword != b.fontSizeKeyword {
-		return false
-	}
-	if a.fontSizeAbsolute != b.fontSizeAbsolute {
+	if !equalFontSizing(&a.FontSizing, &b.FontSizing) {
 		return false
 	}
 	if a.FontWeight != b.FontWeight {
@@ -1025,8 +1022,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 		h = mixString(h, x.FontFamilies[i1])
 	}
 	h = mix(h, math.Float64bits(x.FontSize))
-	h = mix(h, uint64(x.fontSizeKeyword))
-	h = mixBool(h, x.fontSizeAbsolute)
+	h = hashFontSizing(h, &x.FontSizing)
 	h = mix(h, uint64(x.FontWeight))
 	h = mix(h, uint64(x.FontStyle))
 	h = mix(h, uint64(x.FontVariant))
@@ -1753,6 +1749,24 @@ func hashShadow(h uint64, x *Shadow) uint64 {
 	h = mixBool(h, x.Inset)
 	h = mixBool(h, x.Painted)
 	h = mixBool(h, x.current)
+	return h
+}
+
+// equalFontSizing reports whether a and b hold equal values, field by field.
+func equalFontSizing(a, b *FontSizing) bool {
+	if a.Keyword != b.Keyword {
+		return false
+	}
+	if a.Absolute != b.Absolute {
+		return false
+	}
+	return true
+}
+
+// hashFontSizing folds every field of x into h.
+func hashFontSizing(h uint64, x *FontSizing) uint64 {
+	h = mix(h, uint64(x.Keyword))
+	h = mixBool(h, x.Absolute)
 	return h
 }
 

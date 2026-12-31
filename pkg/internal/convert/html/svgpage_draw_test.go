@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -251,5 +252,30 @@ func TestConvert_IconsUnderALargeStyleSheet(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if got := after.TotalAlloc - before.TotalAlloc; got > 96<<20 {
 		t.Errorf("%d MiB allocated", got>>20)
+	}
+}
+
+// TestConvert_InlineSVGMonospaceSize checks that the text of an inline SVG
+// that turns to or from the generic monospace family resizes the font of the
+// document around it, as an HTML element does.
+func TestConvert_InlineSVGMonospaceSize(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		body, text string
+		want       float64
+	}{
+		{"", "monospace", 13},
+		{"font-family:monospace", "monospace", 13},
+		{"font-family:monospace", "serif", 16},
+		{"font-family:monospace;font-size:1.5em", "serif", 24},
+		{"font-family:monospace;font-size:13px", "serif", 13},
+	} {
+		got := texts(conv(t, `<body style="`+tt.body+`"><svg width="100" height="40"><text y="20" font-family="`+tt.text+`">H</text></svg>`, Options{}))
+		if len(got) != 1 || math.Abs(got[0].Size-tt.want) > 1e-9 {
+			t.Errorf("%q, then %s: %d texts, want one of %v px", tt.body, tt.text, len(got), tt.want)
+			for _, r := range got {
+				t.Errorf("size %v", r.Size)
+			}
+		}
 	}
 }

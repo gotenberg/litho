@@ -96,10 +96,14 @@ type values struct {
 
 	families []string
 	fontSize float64
-	weight   int
-	italic   bool
-	anchor   anchor
-	lang     string
+	// fontSizing is what fontSize was derived from, and sizedFor the
+	// families it was derived for, inherited with it.
+	fontSizing css.FontSizing
+	sizedFor   []string
+	weight     int
+	italic     bool
+	anchor     anchor
+	lang       string
 	// dominant is the dominant-baseline, inherited; alignment and shift,
 	// the alignment-baseline and the baseline-shift, are not.
 	dominant, alignment baseline
@@ -202,13 +206,15 @@ func initialStyle(ctx Context) *style {
 		families:      ctx.Families,
 		lang:          ctx.Lang,
 		fontSize:      16,
+		fontSizing:    mediumSizing,
+		sizedFor:      ctx.Families,
 		weight:        400,
 	}}
 	if ctx.Color != (typeset.Color{}) {
 		st.color = ctx.Color
 	}
 	if ctx.FontSize > 0 {
-		st.fontSize = ctx.FontSize
+		st.fontSize, st.fontSizing = ctx.FontSize, ctx.FontSizing
 	}
 	if ctx.Weight > 0 {
 		st.weight = ctx.Weight
@@ -222,7 +228,8 @@ func initialStyle(ctx Context) *style {
 // document, what the svg element inherits from its own style.
 func (st *values) embed(ctx Context) {
 	c := initialStyle(ctx)
-	st.color, st.families, st.fontSize, st.weight = c.color, c.families, c.fontSize, c.weight
+	st.color, st.families, st.weight = c.color, c.families, c.weight
+	st.fontSize, st.fontSizing, st.sizedFor = c.fontSize, c.fontSizing, c.sizedFor
 	st.italic, st.visible, st.lang = c.italic, c.visible, c.lang
 	st.letterSpacing, st.wordSpacing = c.letterSpacing, c.wordSpacing
 	// The lines of an HTML element do not cross into a drawing.
@@ -235,10 +242,12 @@ func (st *style) lc(vw, vh float64) lengthCtx {
 	return lengthCtx{fontSize: st.fontSize, vw: vw, vh: vh, units: st.units}
 }
 
-// settle computes the lengths st inherits by, but for their percentages: they
-// are absolute, of the font size of the element that declares them (CSS
-// Values 4, 6.1.1).
+// settle sizes the font of st for its families ([css.FontSizing.Resize]), and
+// computes the lengths st inherits by, but for their percentages: they are
+// absolute, of the font size of the element that declares them (CSS Values 4,
+// 6.1.1).
 func (st *style) settle() {
+	st.fontSize, st.sizedFor = st.fontSizing.Resize(st.fontSize, st.sizedFor, st.families), st.families
 	lc := st.lc(0, 0)
 	relative := func(l length) bool {
 		return l.u == unitEm || l.u == unitEx || l.u == unitRem || l.u == unitCSS && !l.percent()
@@ -620,11 +629,7 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		}
 		return ok
 	case "font-size":
-		sz, ok := parseFontSize(v, parent, st.units)
-		if ok {
-			st.fontSize = sz
-		}
-		return ok
+		return st.applyFontSize(v, parent)
 	case "font-weight":
 		w, ok := parseWeight(v, parent)
 		if ok {
@@ -754,7 +759,7 @@ func (st *style) copyFrom(prop string, parent *style) {
 	case "font-family":
 		st.families = parent.families
 	case "font-size":
-		st.fontSize = parent.fontSize
+		st.fontSize, st.fontSizing, st.sizedFor = parent.fontSize, parent.fontSizing, parent.sizedFor
 	case "font-weight":
 		st.weight = parent.weight
 	case "font-style":
@@ -929,37 +934,40 @@ func parseAlpha(v string) (float64, bool) {
 	return min(max(n, 0), 1), true
 }
 
-// absoluteSizes maps the absolute-size keywords to pixels (CSS Fonts 4,
-// 2.5, with the medium of 16 pixels).
-var absoluteSizes = map[string]float64{
-	"xx-small": 9, "x-small": 10, "small": 13, "medium": 16, "large": 18, "x-large": 24,
-	"xx-large": 32, "xxx-large": 48,
-}
+// mediumSizing is what the initial font size is derived from.
+var _, mediumSizing, _ = css.ParseFontSizeKeyword("medium", nil)
 
-// parseFontSize parses a font-size (CSS Fonts 4, 2.5): an absolute or
-// relative keyword, a length, or a percentage of the parent's size, in
-// user units.
-func parseFontSize(v string, parent *style, units *css.Units) (float64, bool) {
-	ref := 16.0
-	if parent != nil {
-		ref = parent.fontSize
+// applyFontSize sets font-size to v (CSS Fonts 4, 2.5), and reports whether v
+// is valid: an absolute or relative keyword, a length, or a percentage of the
+// size of parent, in user units.
+func (st *style) applyFontSize(v string, parent *style) bool {
+	if parent == nil {
+		parent = initialStyle(Context{})
 	}
-	lv := strings.ToLower(strings.TrimSpace(v))
-	if px, ok := absoluteSizes[lv]; ok {
-		return px, true
+	v = strings.ToLower(strings.TrimSpace(v))
+	ref, from := parent.fontSize, css.FontSizing{Absolute: parent.fontSizing.Absolute}
+	var size float64
+	switch pt, key, ok := css.ParseFontSizeKeyword(v, parent.families); {
+	case ok:
+		size, from = pt/css.Pt, key
+	case v == "larger":
+		size = ref * 1.2
+	case v == "smaller":
+		size = ref / 1.2
+	default:
+		l, ok := parseCSSLength(v)
+		if !ok || l.v < 0 {
+			return false
+		}
+		ch := l.u == unitCSS && strings.HasSuffix(v, "ch") && !strings.HasSuffix(v, "rch")
+		if l.u != unitPercent && l.u != unitEm && l.u != unitEx && !ch {
+			from.Absolute = true
+		}
+		// A percentage is of the parent's size.
+		size = max(l.resolve(lengthCtx{fontSize: ref, vw: ref, units: st.units}, axisX), 0)
 	}
-	switch lv {
-	case "larger":
-		return ref * 1.2, true
-	case "smaller":
-		return ref / 1.2, true
-	}
-	l, ok := parseCSSLength(lv)
-	if !ok || l.v < 0 {
-		return 0, false
-	}
-	// A percentage is of the parent's size.
-	return max(l.resolve(lengthCtx{fontSize: ref, vw: ref, units: units}, axisX), 0), true
+	st.fontSize, st.fontSizing, st.sizedFor = size, from, parent.families
+	return true
 }
 
 // parseWeight parses a font-weight (CSS Fonts 4, 2.2).
