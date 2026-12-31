@@ -349,6 +349,9 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		txt = b.shapeText(s.Text, nil, level)
 	case s.Text != nil && len(s.Text.Paragraphs) > 0:
 		txt = b.shapeText(s.Text, s.Geometry, box)
+		if txt.box != box {
+			txt.move(sizedTurn(s, txt.box))
+		}
 		box = txt.box
 	}
 	if !shape.Known(s.Geometry) {
@@ -443,7 +446,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			x, y := sm.ApplyXY(cx, cy)
 			tm = typeset.Translate(x-cx, y-cy)
 		}
-		if s.Text.AnchoredOverflow && b.pastEdge(txt.frags, tm.Then(m), nil) {
+		if (s.Text.AnchoredOverflow || s.Text.SizeAlong || s.Text.SizeAcross) && b.pastEdge(txt.frags, tm.Then(m), nil) {
 			b.warn(warn.ContentUnsupported, warn.Omitted, "the text of a shape falls off the page")
 		}
 		ts := b.charged(b.textSolid(s, txt, box))
@@ -555,6 +558,21 @@ func (b *builder) glyphInk(ops []typeset.PathOp, t *typeset.Text, i int) []types
 		X: t.Origin.X + float64(g.X*cmp.Or(t.HScale, 1)), Y: t.Origin.Y + t.GlyphY(i) - float64(float64(ext.Ascender)*k),
 		Width: b.outlines.Advance(t, i), Height: float64(float64(ext.Ascender-ext.Descender) * k),
 	})...)
+}
+
+// sizedTurn returns how far the box of the turned shape s that its text sized,
+// drawn turned about its own center, stands from where it goes: the text sizes
+// the box in the shape's own axes, before its turn about the center it had.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp: custom shapes and text frames 3 by 1 cm turned by 0.5
+//     radian grow under their three lines from their top left corner, which
+//     stays, and to both ends of a line that does not wrap, along it.
+func sizedTurn(s *Shape, box typeset.Rect) (dx, dy float64) {
+	x, y := box.X+float64(box.Width/2), box.Y+float64(box.Height/2)
+	tx, ty := skewedAboutCentre(s.Box, s.Rotation, s.SkewX, false, false).ApplyXY(x, y)
+	return tx - x, ty - y
 }
 
 // wireLine returns the line the edges of s's solid are stroked with: its

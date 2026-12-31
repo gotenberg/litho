@@ -447,7 +447,7 @@ func TestText_Autofit(t *testing.T) {
 		{AnchorMiddle, typeset.Rect{X: 28.35, Y: 28.35 - 23, Width: 150, Height: 96}},
 	} {
 		grow := box(28.35, 28.35, 150, 50, four...)
-		grow.Text.Autofit, grow.Text.Anchor = AutofitGrow, tc.anchor
+		grow.Text.SizeAcross, grow.Text.Anchor = true, tc.anchor
 		grow.Line = Line{Width: 1, Color: red}
 		pg := convert(t, deck(&Slide{Shapes: []*Shape{grow}}), office.Options{}).Pages[0]
 		var ps []placedPath

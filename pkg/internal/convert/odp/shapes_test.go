@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 func TestRead_Placement(t *testing.T) {
@@ -715,6 +716,23 @@ func TestDrawShape_MirroredText(t *testing.T) {
 					t.Errorf("%s, %s %s: its text is mapped by %+v, want it upright", kind, tc.name, tc.attrs, m)
 				}
 			}
+		}
+	}
+}
+
+// TestDrawShape_GrownOffThePage checks that a shape whose growth carries its
+// text off the page says so, and one that grows on it does not.
+func TestDrawShape_GrownOffThePage(t *testing.T) {
+	fonts := pinnedFonts(t)
+	for area, want := range map[string]bool{"40 40 60 41": true, "0 0 100 100": false} {
+		doc, _ := read(t, flat{body: page(`<draw:custom-shape svg:x="2cm" svg:y="2cm" svg:width="8cm" svg:height="1cm"><text:p>one</text:p><text:p>two</text:p><text:p>three</text:p>` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 100 100" draw:enhanced-path="M 0 0 L 100 0 100 100 0 100 Z N" draw:text-areas="` + area + `"/></draw:custom-shape>`)}.bytes())
+		out, err := slides.Convert(t.Context(), doc, fonts, office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hasWarningAbout(out.Warnings, warn.ContentUnsupported, "falls off the page"); got != want {
+			t.Errorf("a text area of %s: warned %v, want %v", area, got, want)
 		}
 	}
 }

@@ -705,8 +705,14 @@ type TextBody struct {
 	Anchor           Anchor
 	HorizontalAnchor HorizontalAnchor
 	// Wrap wraps the lines at the text rectangle's width; false lets them
-	// run on, the box growing as Autofit says.
+	// run on.
 	Wrap bool
+	// SizeAlong and SizeAcross grow the shape's box to the text along its
+	// lines, which then do not wrap, and across them, away from the edge or
+	// the middle the anchors name ([office.SizeBox]); SizeDown makes the box
+	// smaller to the text too, as Impress does for a custom shape. Text of the
+	// sideways writing modes grows no box.
+	SizeAlong, SizeAcross, SizeDown bool
 	// BoxAnchored places the text in the shape's whole box, whatever text
 	// rectangle its geometry has, and lets text anchored at the bottom pass
 	// its top, as Impress sets the text of an OpenDocument rectangle,
@@ -844,8 +850,8 @@ const (
 )
 
 // Autofit is what a text body does with text that does not fit (ECMA-376
-// Part 1, 21.1.2.1.2 normAutofit, 21.1.2.1.3 noAutofit, 21.1.2.1.4
-// spAutoFit; ODF draw:fit-to-size and draw:auto-grow-height).
+// Part 1, 21.1.2.1.2 normAutofit, 21.1.2.1.3 noAutofit; ODF
+// draw:fit-to-size).
 type Autofit uint8
 
 // The autofit kinds.
@@ -855,8 +861,6 @@ const (
 	// AutofitShrink shrinks the text until it fits, as Impress scales the
 	// font size and the spacing down.
 	AutofitShrink
-	// AutofitGrow grows the box's height to the text.
-	AutofitGrow
 	// AutofitStretch scales the text to fill the box in both directions,
 	// the font size to the height and the glyphs' width to the width, as
 	// Impress draws an OpenDocument frame with draw:fit-to-size true

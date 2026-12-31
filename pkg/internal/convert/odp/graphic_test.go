@@ -261,35 +261,48 @@ func TestRead_TextBodyProps(t *testing.T) {
 		shape       string
 		want        slides.TextBody
 	}{
-		{"frame defaults", ``, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
+		{"frame defaults", ``, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
 		{
 			"frame", `fo:padding="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" fo:column-count="2" fo:column-gap="0.5cm" style:writing-mode="tb-rl"`, "frame",
 			slides.TextBody{Insets: [4]float64{cm(0.2), cm(0.1), cm(0.1), cm(0.1)}, HorizontalAnchor: slides.HorizontalEnd, Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5), Vertical: css.VerticalRL},
 		},
 		{
 			"vertical text area", `fo:padding-top="0.1cm" fo:padding-right="0.2cm" fo:padding-bottom="0.3cm" fo:padding-left="0.4cm" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="middle" style:writing-mode="tb-rl"`, "frame",
-			slides.TextBody{Insets: [4]float64{cm(0.4), cm(0.1), cm(0.2), cm(0.3)}, Anchor: slides.AnchorBottom, HorizontalAnchor: slides.HorizontalCenter, Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.VerticalRL},
+			slides.TextBody{Insets: [4]float64{cm(0.4), cm(0.1), cm(0.2), cm(0.3)}, Anchor: slides.AnchorBottom, HorizontalAnchor: slides.HorizontalCenter, SizeAlong: true, Vertical: css.VerticalRL},
 		},
-		{"left", `draw:textarea-horizontal-align="left"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, HorizontalAnchor: slides.HorizontalLeft}},
-		{"justify", `draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
-		{"vertical, top", `draw:textarea-vertical-align="top" style:writing-mode="tb-rl"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, HorizontalAnchor: slides.HorizontalLeft, Vertical: css.VerticalRL}},
-		{"vertical, justify", `draw:textarea-vertical-align="justify" style:writing-mode="tb-rl"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.VerticalRL}},
-		{"bottom to top", `style:writing-mode="bt-lr"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.SidewaysLR}},
-		{"LibreOffice's writing mode over the style's", `style:writing-mode="lr-tb" loext:writing-mode="tb-rl90"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.SidewaysRL}},
-		{"shape no wrap", `fo:wrap-option="no-wrap" draw:textarea-vertical-align="middle"`, "shape", slides.TextBody{Anchor: slides.AnchorMiddle}},
-		{"shape grows", `draw:auto-grow-height="true" fo:wrap-option="wrap"`, "shape", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
-		{"clip", `loext:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Clip: true}},
+		{"left", `draw:textarea-horizontal-align="left"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, HorizontalAnchor: slides.HorizontalLeft}},
+		{"justify", `draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
+		{"vertical, top", `draw:textarea-vertical-align="top" style:writing-mode="tb-rl"`, "frame", slides.TextBody{SizeAlong: true, HorizontalAnchor: slides.HorizontalLeft, Vertical: css.VerticalRL}},
+		{"vertical, justify", `draw:textarea-vertical-align="justify" style:writing-mode="tb-rl"`, "frame", slides.TextBody{SizeAlong: true, Vertical: css.VerticalRL}},
+		{"bottom to top", `style:writing-mode="bt-lr"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Vertical: css.SidewaysLR}},
+		{"LibreOffice's writing mode over the style's", `style:writing-mode="lr-tb" loext:writing-mode="tb-rl90"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Vertical: css.SidewaysRL}},
+		{"shape no wrap", `fo:wrap-option="no-wrap" draw:textarea-vertical-align="middle"`, "shape", slides.TextBody{Anchor: slides.AnchorMiddle, SizeAlong: true, SizeAcross: true, SizeDown: true}},
+		{"shape grows", `draw:auto-grow-height="true" fo:wrap-option="wrap"`, "shape", slides.TextBody{Wrap: true, SizeAcross: true, SizeDown: true}},
+		{"clip", `loext:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Clip: true}},
 		{"stretched", `draw:fit-to-size="true" draw:textarea-horizontal-align="center"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitStretch, HorizontalAnchor: slides.HorizontalCenter}},
-		{"stretched in both directions", `draw:fit-to-size="all" draw:textarea-horizontal-align="right"`, "shape", slides.TextBody{Autofit: slides.AutofitStretch, HorizontalAnchor: slides.HorizontalEnd}},
+		{"stretched in both directions", `draw:fit-to-size="all" draw:textarea-horizontal-align="right"`, "shape", slides.TextBody{Autofit: slides.AutofitStretch, HorizontalAnchor: slides.HorizontalEnd, SizeDown: true}},
 		{"shrinking wins", `draw:auto-grow-height="false" draw:fit-to-size="true" style:shrink-to-fit="true" draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitShrink}},
-		{"growing frame never shrinks", `style:shrink-to-fit="true"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
-		{"growing shape never shrinks", `draw:auto-grow-height="true" draw:fit-to-size="shrink-to-fit"`, "shape", slides.TextBody{Autofit: slides.AutofitGrow}},
-		{"clip in the style namespace", `style:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Clip: true}},
+		{"growing frame never shrinks", `style:shrink-to-fit="true"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
+		{"growing shape never shrinks", `draw:auto-grow-height="true" draw:fit-to-size="shrink-to-fit"`, "shape", slides.TextBody{SizeAlong: true, SizeAcross: true, SizeDown: true}},
+		{"shape of its size", `draw:auto-grow-height="false" draw:auto-grow-width="true" fo:wrap-option="no-wrap"`, "shape", slides.TextBody{SizeDown: true}},
+		{"empty shape", `draw:auto-grow-height="true"`, "empty", slides.TextBody{}},
+		{"frame grows along", `draw:auto-grow-width="true" fo:wrap-option="wrap"`, "frame", slides.TextBody{SizeAlong: true, SizeAcross: true}},
+		{"frame of its size", `draw:auto-grow-height="false" fo:wrap-option="no-wrap"`, "frame", slides.TextBody{Wrap: true}},
+		{"stretched frame grows nowhere", `draw:fit-to-size="true" draw:auto-grow-width="true" draw:auto-grow-height="true"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitStretch}},
+		{"vertical frame grows left", `draw:auto-grow-width="true" draw:auto-grow-height="false" style:writing-mode="tb-rl"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Vertical: css.VerticalRL}},
+		{"caption", ``, "caption", slides.TextBody{Wrap: true, SizeAcross: true}},
+		{"rectangle", `draw:auto-grow-height="true" draw:auto-grow-width="true"`, "rect", slides.TextBody{}},
+		{"clip in the style namespace", `style:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Clip: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := `<draw:frame draw:style-name="s" svg:width="5cm" svg:height="2cm"><draw:text-box><text:p>x</text:p></draw:text-box></draw:frame>`
-			if tt.shape == "shape" {
+			switch tt.shape {
+			case "caption", "rect":
+				body = `<draw:` + tt.shape + ` draw:style-name="s" svg:width="5cm" svg:height="2cm"><text:p>x</text:p></draw:` + tt.shape + `>`
+			case "empty":
+				body = `<draw:custom-shape draw:style-name="s" svg:width="5cm" svg:height="2cm"><text:p/><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape>`
+			case "shape":
 				body = `<draw:custom-shape draw:style-name="s" svg:width="5cm" svg:height="2cm"><text:p>x</text:p><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape>`
 			}
 			// An automatic style with a parent of its own takes no
@@ -302,6 +315,7 @@ func TestRead_TextBodyProps(t *testing.T) {
 			tb := firstShape(t, f).Text
 			w := tt.want
 			if tb == nil || !nearAll(tb.Insets[:], w.Insets[:]) || tb.Anchor != w.Anchor || tb.Wrap != w.Wrap || tb.Autofit != w.Autofit ||
+				tb.SizeAlong != w.SizeAlong || tb.SizeAcross != w.SizeAcross || tb.SizeDown != w.SizeDown ||
 				tb.Columns != w.Columns || !near(tb.ColumnGap, w.ColumnGap) || tb.Vertical != w.Vertical || tb.Clip != w.Clip || tb.HorizontalAnchor != w.HorizontalAnchor {
 				t.Errorf("text body = %+v, want %+v", tb, w)
 			}

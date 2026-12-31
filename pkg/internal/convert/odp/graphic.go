@@ -3,6 +3,7 @@ package odp
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -190,15 +191,20 @@ func (r *reader) line(p odf.Props) slides.Line {
 // textBodyProps reads how a shape's text sits in it from the graphic
 // properties of its style ss (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
 // draw:textarea-vertical-align, 20.230 fo:wrap-option, 20.98
-// draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360 style:shrink-to-fit,
-// 19.232 fo:column-count, 20.404 style:writing-mode, LibreOffice's
-// loext:writing-mode first, and a tb-rl of the shape's own style before
-// either, [odf.OwnWritingMode]). A text frame wraps at its width unless it
-// grows with its text (draw:auto-grow-width), whatever fo:wrap-option says,
-// as Impress lays a text frame out; a shape's text wraps unless
-// fo:wrap-option is no-wrap. A text frame grows with its text unless
-// draw:auto-grow-height is false, Impress's default for a frame; text that
-// shrinks to fit shrinks only in a shape that does not grow.
+// draw:auto-grow-height, 20.99 draw:auto-grow-width, 20.130
+// draw:fit-to-size, 20.360 style:shrink-to-fit, 19.232 fo:column-count,
+// 20.404 style:writing-mode, LibreOffice's loext:writing-mode first, and a
+// tb-rl of the shape's own style before either, [odf.OwnWritingMode]).
+//
+// The text sizes the shape that holds it as Impress sizes it. A text frame
+// or a caption grows in height unless draw:auto-grow-height is false, in width
+// where draw:auto-grow-width is true, and its text wraps where the frame does
+// not grow along the lines, whatever fo:wrap-option says. A custom shape
+// takes the size of its text, a smaller one too, unless
+// draw:auto-grow-height is false: across the lines, and along them where
+// fo:wrap-option is no-wrap; its draw:auto-grow-width changes nothing. An
+// empty text sizes no custom shape. Text that shrinks to fit shrinks only in
+// a shape it does not size.
 //
 // # Corpus evidence
 //
@@ -215,6 +221,16 @@ func (r *reader) line(p odf.Props) slides.Line {
 //     textarea-horizontal-align of left stand centered on each other at the
 //     left of a rectangle, a custom shape, a frame and a line, and in the
 //     middle of them under justify, whether the lines wrap or not.
+//   - probe, odg, odp: a custom shape and a text frame 3 by 1.5 cm hold a line
+//     of 4 cm. The frame prints 4 cm wide under a draw:auto-grow-width of
+//     true, whatever its fo:wrap-option, and wraps without; the custom
+//     shape prints 4 cm wide and one line high under a fo:wrap-option of
+//     no-wrap, whatever its draw:auto-grow-width, and two lines high under
+//     wrap; both print at their size under a draw:auto-grow-height and a
+//     draw:auto-grow-width of false.
+//   - probe, odg, odp: with vertical lines the frame grows down to one line
+//     under a draw:auto-grow-height of true and to the left under a
+//     draw:auto-grow-width of true.
 func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textHolder) {
 	if tb == nil {
 		return
@@ -244,16 +260,8 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 	case "right":
 		tb.HorizontalAnchor = slides.HorizontalEnd
 	}
-	if holder == holdsFrame {
-		tb.Wrap = p.Get("draw:auto-grow-width") != "true"
-	} else {
-		tb.Wrap = p.Get("fo:wrap-option") != "no-wrap"
-	}
-	grow := p.Get("draw:auto-grow-height")
-	grows := grow == "true" || holder == holdsFrame && grow == ""
-	if grows {
-		tb.Autofit = slides.AutofitGrow
-	}
+	tb.Wrap = p.Get("fo:wrap-option") != "no-wrap"
+	grows := (holder == holdsFrame || holder == holdsCustom) && p.Get("draw:auto-grow-height") != "false"
 	// A shape that grows with its text never needs to shrink it: Impress
 	// grows it and prints the text at its size.
 	switch fit := p.Get("draw:fit-to-size"); {
@@ -263,6 +271,7 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 		}
 	case fit == "true", fit == "all":
 		tb.Autofit = slides.AutofitStretch
+		grows = false
 	}
 	// LibreOffice's extension overflow-behavior clip, which it writes in
 	// the loext namespace and reads in the style one too, cuts the text
@@ -301,15 +310,30 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 	case "rl-tb", "rl":
 		tb.RightToLeft = true
 	}
+	switch {
+	case holder == holdsFrame:
+		wide := p.Get("draw:auto-grow-width") == "true" && tb.Autofit != slides.AutofitStretch
+		tb.SizeAlong, tb.SizeAcross = wide, grows
+		if tb.Vertical == css.VerticalRL {
+			tb.SizeAlong, tb.SizeAcross = grows, wide
+		}
+		tb.Wrap = !tb.SizeAlong
+	case holder == holdsCustom && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool { return len(p.Runs) > 0 }):
+		tb.SizeAlong, tb.SizeAcross, tb.SizeDown = grows && !tb.Wrap, grows, true
+	}
 }
 
-// textHolder is what holds a text, which decides how the text sits in it.
+// textHolder is what holds a text, which decides how its box takes one of
+// another size and which writing modes turn it.
 type textHolder uint8
 
 const (
+	// holdsOther is a shape no text sizes.
 	holdsOther textHolder = iota
-	// holdsFrame is a text frame, holdsConnector a connector.
+	// holdsFrame is a text frame or a caption, holdsCustom a custom shape.
 	holdsFrame
+	holdsCustom
+	// holdsConnector is a connector, which no text sizes either.
 	holdsConnector
 )
 
@@ -318,7 +342,7 @@ const (
 // before the lines and the top one before the first of them. The alignments
 // stay those of the page: draw:textarea-horizontal-align places the lines
 // across the area, from its right edge unless it says center or left, and
-// draw:textarea-vertical-align along them.
+// draw:textarea-vertical-align along them, where none is the block of justify.
 //
 // # Corpus evidence
 //
@@ -327,6 +351,9 @@ const (
 //     from the right one with a fo:padding-top of 1 cm, in the middle with a
 //     textarea-horizontal-align of center, against the left edge and down to
 //     the bottom one with left and a textarea-vertical-align of bottom.
+//   - probe, odg, odp: a custom shape sized to its vertical line grows down
+//     under a textarea-vertical-align of top, up under bottom, and both ways
+//     under middle, justify and none.
 func turnTextArea(tb *slides.TextBody, p odf.Props) {
 	in := tb.Insets
 	tb.Insets = [4]float64{in[3], in[0], in[1], in[2]}
@@ -336,9 +363,9 @@ func turnTextArea(tb *slides.TextBody, p odf.Props) {
 	case slides.AnchorBottom:
 		tb.HorizontalAnchor = slides.HorizontalEnd
 	case slides.AnchorTop:
-		tb.HorizontalAnchor = slides.HorizontalLeft
-		if p.Get("draw:textarea-vertical-align") == "justify" {
-			tb.HorizontalAnchor = slides.HorizontalStart
+		tb.HorizontalAnchor = slides.HorizontalStart
+		if p.Get("draw:textarea-vertical-align") == "top" {
+			tb.HorizontalAnchor = slides.HorizontalLeft
 		}
 	}
 	switch p.Get("draw:textarea-horizontal-align") {

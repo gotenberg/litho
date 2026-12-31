@@ -179,6 +179,19 @@ type textResult struct {
 	structure []*typeset.StructElem
 }
 
+// move moves the text and its box by dx and dy.
+func (t *textResult) move(dx, dy float64) {
+	if dx == 0 && dy == 0 {
+		return
+	}
+	m := typeset.Translate(dx, dy)
+	t.box, t.block = m.Bounds(t.box), m.Bounds(t.block)
+	t.frags = group(m, t.frags)
+	for i := range t.links {
+		t.links[i].Rect = m.Bounds(t.links[i].Rect)
+	}
+}
+
 // laidBody is a text body laid out at the origin: its fragments, links
 // and structure, and its height.
 type laidBody struct {
@@ -323,6 +336,15 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	if vertical {
 		lw, lh = lh, lw
 	}
+	size := func(along, across float64) (float64, float64) {
+		box = sizeBox(body, g, box, along, across)
+		res.box = box
+		inner = b.textArea(body, g, box)
+		if vertical {
+			return inner.Height, inner.Width
+		}
+		return inner.Width, inner.Height
+	}
 	if body.Autofit == AutofitStretch {
 		if !vertical {
 			b.warnCappedSize(body, noFit.font)
@@ -347,6 +369,9 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	natural := 0.0
 	if anchored || !body.Wrap {
 		natural = b.naturalWidth(body, f)
+	}
+	if body.SizeAlong && natural > 0 {
+		lw, lh = size(natural+blockSlack, 0)
 	}
 	if anchored {
 		// A block of lines anchored at the left, the center or the end is as
@@ -399,22 +424,8 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		}
 	}
 	h := lay.height
-	if body.Autofit == AutofitGrow && h > lh && !vertical {
-		// Impress grows a frame's height to its text from the anchor:
-		// down from the top, up from the bottom, both ways from the
-		// middle (SdrTextObj::AdjustTextFrameWidthAndHeight).
-		grow := h - lh
-		switch body.Anchor {
-		case AnchorBottom:
-			box.Y -= grow
-		case AnchorMiddle:
-			box.Y -= float64(grow / 2)
-		case AnchorTop:
-		}
-		box.Height += grow
-		res.box = box
-		inner = b.insetRect(shape.TextRect(g, box), body.Insets)
-		lh = inner.Height
+	if body.SizeAcross {
+		_, lh = size(0, h)
 	}
 	dy := 0.0
 	if body.Columns <= 1 {
@@ -501,6 +512,57 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	}
 	res.structure = lay.structure
 	return res
+}
+
+// sizeBox returns box, the box of a shape of the geometry g, sized to its text:
+// along and across are the lengths the text of body takes along its lines and
+// across them, without its insets, 0 for one that sizes nothing.
+func sizeBox(body *TextBody, g *shape.Geometry, box typeset.Rect, along, across float64) typeset.Rect {
+	if body.Vertical != css.HorizontalTB && body.Vertical != css.VerticalRL {
+		return box
+	}
+	var x, y office.TextSide
+	if along > 0 {
+		x = office.TextSide{Need: along, Before: 0.5}
+		switch body.HorizontalAnchor {
+		case HorizontalLeft:
+			x.Before = 0
+		case HorizontalEnd:
+			x.Before = 1
+		case HorizontalStart, HorizontalCenter:
+		}
+	}
+	if across > 0 {
+		y = office.TextSide{Need: across}
+		switch body.Anchor {
+		case AnchorMiddle:
+			y.Before = 0.5
+		case AnchorBottom:
+			y.Before = 1
+		case AnchorTop:
+		}
+	}
+	if body.Vertical == css.VerticalRL {
+		// The first line stands at the right.
+		y.Before = 1 - y.Before
+		x, y = y, x
+	}
+	if x.Need > 0 {
+		x.Need += body.Insets[css.Left] + body.Insets[css.Right]
+	}
+	if y.Need > 0 {
+		y.Need += body.Insets[css.Top] + body.Insets[css.Bottom]
+	}
+	area := shape.TextRect(g, box)
+	if !body.SizeDown {
+		if x.Need <= area.Width {
+			x.Need = 0
+		}
+		if y.Need <= area.Height {
+			y.Need = 0
+		}
+	}
+	return office.SizeBox(box, area, x, y)
 }
 
 // warpText returns the laid-out text frags of body, mapped by m, warped

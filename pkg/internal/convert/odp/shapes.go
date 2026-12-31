@@ -494,9 +494,6 @@ func boxAnchored(tb *slides.TextBody, p odf.Props) {
 		tb.OverflowBefore = 1
 	case slides.HorizontalStart, slides.HorizontalLeft:
 	}
-	if tb.Autofit == slides.AutofitGrow {
-		tb.Autofit = slides.AutofitNone
-	}
 }
 
 // drawShape reads a drawing shape (ODF 1.3, Part 3, 10.3 and 10.6): its
@@ -570,7 +567,12 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.Text = r.textBody(el, ss, pc)
 		r.inFontwork = false
 		holder := holdsOther
-		if el.Name.Local == "connector" {
+		switch el.Name.Local {
+		case "custom-shape":
+			holder = holdsCustom
+		case "caption":
+			holder = holdsFrame
+		case "connector":
 			holder = holdsConnector
 		}
 		r.textBodyProps(s.Text, ss, holder)
