@@ -82,6 +82,9 @@ type contentRewriter struct {
 	dry bool
 	// converted holds the colour [contentRewriter.write] is spelling.
 	converted []float64
+	// shown is the font the last text-showing operation judged showed
+	// ([contentRewriter.type3Font]).
+	shown shownFont
 	// id names the stream in the session's overprint judgements, "" for a
 	// stream whose overprinting is judged where it is painted, a form's or a
 	// Type 3 glyph's. depth is the form nesting a judgement reads.

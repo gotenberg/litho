@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 )
 
 // opm returns the /OPM of the graphics state dictionary obj, -1 without one.
@@ -159,6 +160,50 @@ func TestOverprintType3GlyphJudgedAtTheShow(t *testing.T) {
 	}
 	if m := opm(t, r.object(5)); m != 0 {
 		t.Errorf("/OPM %d, want 0", m)
+	}
+}
+
+// TestType3Font_ReadOnceUntilTheFontChanges pins that text shown in one font
+// reads its resource once, and that no font answers for another: each text of
+// a page that goes from font to font, through Tf and through Q, is judged by
+// its own.
+func TestType3Font_ReadOnceUntilTheFontChanges(t *testing.T) {
+	const other = "0 0 0 1 k /Other 1 Tf (a) Tj "
+	for _, show := range []string{
+		"/T3 1 Tf (a) Tj " + other,
+		other + "/T3 1 Tf (a) Tj",
+		"/T3 1 Tf q " + other + "Q (a) Tj",
+	} {
+		r := recolor(t, type3Page(show), cmyk, naive(Options{}))
+		// Glyph a's red keeps the state at /OPM 0, the other text's black
+		// needs it at 1.
+		if got := r.report.Overprint; got.Preserved != 0 || got.Changed == 0 {
+			t.Errorf("%s: overprint report %+v", show, got)
+		}
+	}
+
+	doc, pages := open(t, type3Page("").bytes())
+	ti, err := cmyk.info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newSession(doc, writer.NewObjAllocator(doc.HighestObjectNumber(t.Context())), ti, Options{Engine: naiveEngine{}}, &Report{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr := s.newContentRewriter(t.Context(), pages[0].DrawResources)
+	first, ok := cr.type3Font(t.Context(), "T3")
+	if !ok || len(first.procs) != 2 {
+		t.Fatalf("font /T3: %+v, %t", first, ok)
+	}
+	if n := testing.AllocsPerRun(10, func() { cr.type3Font(t.Context(), "T3") }); n != 0 {
+		t.Errorf("%v allocations to show the same font again, want none", n)
+	}
+	if other, ok := cr.type3Font(t.Context(), "Other"); ok || other != nil {
+		t.Errorf("font /Other: %+v, %t, want no Type 3 font", other, ok)
+	}
+	if again, ok := cr.type3Font(t.Context(), "T3"); !ok || len(again.procs) != 2 {
+		t.Errorf("font /T3 again: %+v, %t", again, ok)
 	}
 }
 

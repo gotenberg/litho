@@ -466,12 +466,32 @@ type type3Glyphs struct {
 	res   ast.PdfDict
 }
 
-// type3Font returns the glyphs of the font resource name of cr's resources
+// shownFont is a font resource read, known once it is, and its glyphs when it
+// is a Type 3 font.
+type shownFont struct {
+	name   ast.PdfName
+	known  bool
+	glyphs *type3Glyphs
+}
+
+// type3Font returns the glyphs of the font resource name of cr's resources,
+// nil when it is no Type 3 font ([contentRewriter.readType3]), and keeps
+// them: the operations that follow show the same font until a Tf or a Q
+// changes it, and the resources of cr stay the source's.
+func (cr *contentRewriter) type3Font(ctx context.Context, name ast.PdfName) (*type3Glyphs, bool) {
+	if !cr.shown.known || cr.shown.name != name {
+		glyphs, _ := cr.readType3(ctx, name)
+		cr.shown = shownFont{name: name, known: true, glyphs: glyphs}
+	}
+	return cr.shown.glyphs, cr.shown.glyphs != nil
+}
+
+// readType3 returns the glyphs of the font resource name of cr's resources
 // when it is a Type 3 font (ISO 32000-1, 9.6.5), false otherwise. A Type 3
 // font's /Encoding is a dictionary whose /Differences gives the complete
 // encoding (Table 112): a code it leaves out names no glyph, and paints
 // nothing.
-func (cr *contentRewriter) type3Font(ctx context.Context, name ast.PdfName) (*type3Glyphs, bool) {
+func (cr *contentRewriter) readType3(ctx context.Context, name ast.PdfName) (*type3Glyphs, bool) {
 	s := cr.s
 	fonts, _ := s.resolveDict(ctx, cr.res["Font"])
 	font, _ := s.resolveDict(ctx, fonts[name])
