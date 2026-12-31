@@ -1,9 +1,10 @@
 package svg
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -68,12 +69,11 @@ type textCtx struct {
 
 // text draws a text element styled st (SVG 1.1, 10): its characters and
 // those of its tspan and a descendants, white space handled as xml:space
-// asks (10.15), positioned by the x, y, dx and dy lists of the elements
-// they sit in (10.5), shaped run by run with the text package, and
-// anchored chunk by chunk by text-anchor (10.9.1), or set along the path
-// of a textPath (SVG 2, 11.8). A textLength fits the text of its element
-// ([renderer.fitPieces]), and a rotate turns its characters
-// ([renderer.cells]).
+// asks (10.15), shaped chunk by chunk with the text package, positioned and
+// anchored by the x, y, dx and dy lists of the elements they sit in (10.5)
+// and by text-anchor (10.9.1), or set along the path of a textPath (SVG 2,
+// 11.8). A textLength fits the text of its element ([renderer.fitPieces]),
+// and a rotate turns its characters ([renderer.cells]).
 func (r *renderer) text(n *html.Node, st *style, s sink) {
 	if r.d.opts.Fonts == nil {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
@@ -317,19 +317,28 @@ func collapseSpaces(chars []textChar) {
 	}
 }
 
-// piece is a run of characters drawn together: one style, positioned at
-// its first character.
+// piece is a run of characters drawn together: of one style, and next to one
+// another on their line.
 type piece struct {
 	text []rune
 	st   *style
+	// x is the left edge of its glyphs, and y their baseline.
 	x, y float64
 	// runs are its glyph runs, in user units divided by scale, which is
 	// above 1 for a font size past [maxFontSize] alone.
-	runs   []*typeset.Text
-	scale  float64
-	width  float64
-	chunk  int
-	anchor anchor
+	runs  []*typeset.Text
+	scale float64
+	width float64
+	// chunk numbers the text chunk it sits in (SVG 2, 11.5): the text a place
+	// of its own, an x or a y, or a path starts, shaped as one line.
+	chunk int
+	// off is the distance of its glyphs from the start of the line all the
+	// chunks make, one after another, as their fonts set them, and line that
+	// from there once every dx and textLength has moved them.
+	off, line float64
+	// start is the place of its first character in the text of its chunk,
+	// and from that of the first character angles holds.
+	start, from int
 	// path is the path the piece is set along, nil for none: x is then
 	// its distance along the path from the path's start, and y its
 	// distance off the path.
@@ -345,15 +354,13 @@ type piece struct {
 	// gives an underline, 0 for none.
 	unit, underline float64
 	// setX and setY report that its first character has an x and a y of its
-	// own, those of at; dx and dy move it from there, or from the end of the
-	// piece before.
+	// own, those of at; dx and dy move it, and all that follows, from there.
 	setX, setY bool
 	at         typeset.Point
 	dx, dy     float64
-	// fit is that of its characters, and lead the room it adds before the
-	// piece. fittedBy is the last fit it went through ([renderer.fitPieces]).
+	// fit is that of its characters, and fittedBy the last one it went
+	// through ([renderer.fitPieces]).
 	fit, fittedBy *textFit
-	lead          float64
 	// stretch scales it along its line, 1 for none.
 	stretch float64
 	// angles are those of its characters, for a piece one of whose is turned.
@@ -388,15 +395,6 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 	var cur *piece
 	chunk := 0
 	var path *textPath
-	flush := func() {
-		if cur == nil {
-			return
-		}
-		r.shapePiece(cur)
-		pieces = append(pieces, cur)
-		cur = nil
-	}
-	first := true
 	for i := range chars {
 		c := &chars[i]
 		if !c.keep {
@@ -406,10 +404,8 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 			break
 		}
 		if c.path != path {
-			flush()
-			if path = c.path; path != nil {
-				chunk++
-			}
+			path, cur = c.path, nil
+			chunk++
 		}
 		var v [4]float64
 		var has [4]bool
@@ -436,27 +432,16 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 			// meaning (SVG 2, 11.8.3).
 			has[1] = false
 		}
+		if has[0] || has[1] {
+			chunk++
+		}
 		moved := has[0] || has[1] || has[2] || has[3]
 		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link || cur.rise != c.rise || cur.fit != c.fit {
-			flush()
-		}
-		if (has[0] || has[1]) && path == nil {
-			if !first {
-				chunk++
-			}
-		}
-		first = false
-		if cur == nil {
 			cur = &piece{
-				st: c.st, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise, unit: tc.line.unit,
+				st: c.st, chunk: chunk, path: path, link: c.link, rise: c.rise, unit: tc.line.unit,
 				setX: has[0], setY: has[1], at: typeset.Point{X: v[0], Y: v[1]}, dx: v[2], dy: v[3], fit: c.fit, stretch: 1,
 			}
-			for f := c.fit; f != nil && r.tick(1); f = f.up {
-				if f.last < 0 {
-					f.first = len(pieces)
-				}
-				f.last = len(pieces)
-			}
+			pieces = append(pieces, cur)
 		}
 		if angle != 0 && cur.angles == nil {
 			cur.angles = make([]float64, len(cur.text))
@@ -466,60 +451,88 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		}
 		cur.text = append(cur.text, c.r)
 	}
-	flush()
+	pieces = r.shapeChunks(pieces)
 	if len(tc.fits) > 0 {
 		r.fitPieces(pieces, tc.fits)
 	}
 	place(pieces)
-	r.anchor(pieces)
 	return pieces
 }
 
-// place puts each piece at its x and y, or where the one before it ends, moved
-// by its dx and dy (SVG 1.1, 10.5), and anchors each path's run.
-func place(pieces []*piece) {
-	x, y := 0.0, 0.0
-	var path *textPath
-	// leave ends the run on path: the run is anchored at its start, and
-	// what follows continues where its text ends, the path's end at most.
-	leave := func() {
-		if path == nil {
-			return
+// eachChunk calls do with the pieces of each chunk of pieces, in order.
+func eachChunk(pieces []*piece, do func(chunk []*piece)) {
+	for i := 0; i < len(pieces); {
+		j := i + 1
+		for j < len(pieces) && pieces[j].chunk == pieces[i].chunk {
+			j++
 		}
-		switch path.anchor {
-		case anchorMiddle:
-			path.shift = -x / 2
-		case anchorEnd:
-			path.shift = -x
-		case anchorStart:
-		}
-		d := min(max(path.start+path.shift+x, 0), path.length)
-		if pt, _, ok := path.at(d); ok {
-			x, y = pt.X, pt.Y
-		}
-		path = nil
+		do(pieces[i:j])
+		i = j
 	}
-	for _, p := range pieces {
-		lead := p.lead
-		if p.path != path {
-			leave()
-			if p.path != nil {
-				path, x, y, lead = p.path, 0, 0, 0
+}
+
+// place moves the chunks of pieces from the line they make to their places:
+// the first character of each goes to its x and y (SVG 1.1, 10.5), or stays
+// where the text before it leaves it, and anchors the chunk there: by the
+// text-anchor of that character, for the room from the leftmost character of
+// the chunk to the rightmost, whatever moved them (SVG 2, 11.5).
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws "AB" of an x of 95 and a dx of "0 -50"
+//     with the left edge of the B at 95, and anchors each chunk that an x
+//     starts along a textPath on its own.
+func place(pieces []*piece) {
+	// origin is what the line moves by after the last chunk, whose baseline
+	// is y, and end where its text ends.
+	origin, y, end := 0.0, 0.0, 0.0
+	var path *textPath
+	eachChunk(pieces, func(chunk []*piece) {
+		first := chunk[0]
+		x := origin + first.line
+		if first.path != path {
+			if path != nil {
+				// What follows a path continues where its text ends, the
+				// path's end at most.
+				if pt, _, ok := path.at(min(max(path.start+end, 0), path.length)); ok {
+					x, y = pt.X+first.dx, pt.Y
+				}
+			}
+			if path = first.path; path != nil {
+				x, y = first.dx, 0
 			}
 		}
-		if p.setX {
-			x, lead = p.at.X, 0
+		if first.setX {
+			x = first.at.X + first.dx
 		}
-		if p.setY {
-			y = p.at.Y
+		if first.setY {
+			y = first.at.Y
 		}
-		x += p.dx
-		x += lead
-		y += p.dy
-		p.x, p.y = x, y+p.rise
-		x += p.advance()
-	}
-	leave()
+		origin = x - first.line
+		left, right := math.Inf(1), math.Inf(-1)
+		for _, p := range chunk {
+			y += p.dy
+			p.x, p.y = x+(p.line-first.line), y+p.rise
+			if len(p.runs) > 0 {
+				left, right = min(left, p.x), max(right, p.x+p.advance())
+			}
+		}
+		if left > right {
+			left, right = x, x
+		}
+		move := x - left
+		switch first.st.anchor {
+		case anchorStart:
+		case anchorMiddle:
+			move -= float64((right - left) / 2)
+		case anchorEnd:
+			move -= right - left
+		}
+		for _, p := range chunk {
+			p.x += move
+		}
+		end = right + move
+	})
 }
 
 // sameText reports whether two styles draw text alike, so that their
@@ -542,34 +555,6 @@ func samePaint(a, b paint) bool {
 		return false
 	}
 	return a.fallback == nil || *a.fallback == *b.fallback
-}
-
-// anchor shifts each text chunk by its text-anchor (SVG 1.1, 10.9.1): the
-// anchor of a chunk's first character decides, and the chunk's advance is
-// from its first piece's start to its last piece's end.
-func (r *renderer) anchor(pieces []*piece) {
-	for i := 0; i < len(pieces); {
-		if pieces[i].path != nil {
-			// A path anchors its own run.
-			i++
-			continue
-		}
-		j := i
-		for j < len(pieces) && pieces[j].chunk == pieces[i].chunk && pieces[j].path == nil {
-			j++
-		}
-		a := pieces[i].anchor
-		if a != anchorStart {
-			w := pieces[j-1].x + pieces[j-1].advance() - pieces[i].x
-			if a == anchorMiddle {
-				w /= 2
-			}
-			for _, p := range pieces[i:j] {
-				p.x -= w
-			}
-		}
-		i = j
-	}
 }
 
 // textStyle returns the text package style of an element styled st,
@@ -614,53 +599,157 @@ func (p *piece) placed(t *typeset.Text) typeset.Text {
 	return c
 }
 
-// shapePiece shapes p with the text package and records its glyph runs
-// and advance.
-func (r *renderer) shapePiece(p *piece) {
-	p.scale = max(p.st.fontSize/maxFontSize, 1)
-	if !numeric.Positive(p.st.fontSize) || len(p.text) == 0 {
-		return
+// shapeChunks shapes the text of pieces and puts them on the line their chunks
+// make. It returns them in the order of their characters, one whose characters
+// do not lie next to one another there as one for each part of it.
+func (r *renderer) shapeChunks(pieces []*piece) []*piece {
+	out := make([]*piece, 0, len(pieces))
+	pen := 0.0
+	eachChunk(pieces, func(chunk []*piece) {
+		n := len(out)
+		out = r.shapeChunk(chunk, out)
+		width := 0.0
+		for _, p := range out[n:] {
+			p.off += pen
+			width += p.width
+		}
+		pen += width
+	})
+	moved := 0.0
+	for _, p := range out {
+		moved += p.dx
+		p.line = p.off + moved
 	}
-	str := string(p.text)
-	if !utf8.ValidString(str) {
-		str = strings.ToValidUTF8(str, "�")
+	return out
+}
+
+// shapeChunk shapes the pieces of chunk as one paragraph with the text package,
+// so that a dx, a color or a link between two letters parts neither a ligature
+// nor a kerned pair, records the glyph runs, the advance and the place on the
+// line of each, and appends them to out.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws "AVAVA" in Liberation Sans at 20px, with
+//     a dx of "0 0 0 5" and with its last letters in a tspan of another color,
+//     with the kerning of the word; a dx on the second letter of "file" moves
+//     what follows its ligature. An x between two letters parts them.
+func (r *renderer) shapeChunk(chunk, out []*piece) []*piece {
+	placed := len(out)
+	out = append(out, chunk...)
+	runs, of := make([]text.ParagraphRun, 0, len(chunk)), make([]*piece, 0, len(chunk))
+	n := 0
+	for _, p := range chunk {
+		p.start, p.from = n, n
+		p.scale = max(p.st.fontSize/maxFontSize, 1)
+		if !numeric.Positive(p.st.fontSize) {
+			continue
+		}
+		var ts text.Style
+		if k := len(of); k > 0 && of[k-1].st == p.st {
+			ts = runs[k-1].Style
+		} else {
+			ts = textStyle(p.st, r.d.opts.Fonts, r.d.opts.Fallback)
+		}
+		runs, of = append(runs, text.ParagraphRun{Text: string(p.text), Style: ts}), append(of, p)
+		n += len(p.text)
 	}
-	para, _, err := r.d.opts.Fonts.Shape(r.ctx, []text.ParagraphRun{{Text: str, Style: textStyle(p.st, r.d.opts.Fonts, r.d.opts.Fallback)}}, text.ParagraphOptions{})
+	if len(runs) == 0 {
+		return out
+	}
+	para, _, err := r.d.opts.Fonts.Shape(r.ctx, runs, text.ParagraphOptions{Direction: text.LeftToRight})
 	if limits.Stops(err) {
 		r.fail(err)
-		return
+		return out
 	}
 	if err != nil {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, fmt.Sprintf("text was left out: %v", err))
-		return
+		return out
 	}
 	// The paragraph is dropped once its line is read: its items' charge
 	// goes back, the line's glyph runs keeping theirs.
 	defer para.Release()
 	line := para.Line(0, para.Len(), false)
-	clusters := p.celled() || p.fit.spaces()
+	by, more := parted(line.Spans, of)
+	if len(more) > 0 {
+		out = append(out, more...)
+		slices.SortStableFunc(out[placed:], func(a, b *piece) int { return cmp.Compare(a.start, b.start) })
+	}
+	x, base := 0.0, 0.0
 	for i := range line.Spans {
-		sp := &line.Spans[i]
+		sp, p := &line.Spans[i], by[i]
+		if i == 0 || by[i-1] != p {
+			p.off, base = x, sp.X
+		}
 		p.ascent, p.descent = max(p.ascent, sp.Ascent*p.scale), max(p.descent, sp.Descent*p.scale)
 		if p.underline == 0 {
 			p.underline = sp.UnderlineThickness * p.scale
 		}
 		if sp.Text != nil {
 			t := *sp.Text
+			t.Origin.X -= base
 			p.runs = append(p.runs, &t)
-			if clusters {
+			if p.celled() || p.fit.spaces() {
 				r.addClusters(p, para, sp)
 			}
 		}
+		w := float64(sp.Width * p.scale)
+		p.width += w
+		x += w
 	}
-	p.width = line.Width * p.scale
-	for k := range p.clusters {
-		end := p.width
-		if k+1 < len(p.clusters) {
-			end = p.clusters[k+1].x
+	for i, p := range out[placed:] {
+		if i > 0 && !numeric.Positive(p.st.fontSize) {
+			before := out[placed+i-1]
+			p.off = before.off + before.width
 		}
-		p.clusters[k].adv = end - p.clusters[k].x
+		for k := range p.clusters {
+			end := p.width
+			if k+1 < len(p.clusters) {
+				end = p.clusters[k+1].x
+			}
+			p.clusters[k].adv = end - p.clusters[k].x
+		}
 	}
+	return out
+}
+
+// parted returns the piece each of spans, those of a line in visual order,
+// belongs to, of being that of each run: a run whose spans do not follow one
+// another gives a piece for each part of it, all but the one of its first
+// characters in more.
+func parted(spans []text.Span, of []*piece) (by, more []*piece) {
+	type part struct{ run, start int }
+	parts, at := make([]part, 0, len(of)), make([]int, len(spans))
+	for i := range spans {
+		sp := &spans[i]
+		if i == 0 || spans[i-1].Run != sp.Run {
+			parts = append(parts, part{sp.Run, sp.Start})
+		}
+		at[i] = len(parts) - 1
+		parts[at[i]].start = min(parts[at[i]].start, sp.Start)
+	}
+	first := make([]int, len(of))
+	for k, q := range parts {
+		if f := first[q.run]; parts[f].run != q.run || q.start < parts[f].start {
+			first[q.run] = k
+		}
+	}
+	pieces := make([]*piece, len(parts))
+	for k, q := range parts {
+		pieces[k] = of[q.run]
+		if first[q.run] != k {
+			c := *of[q.run]
+			// The characters of the run are counted once, on its first part.
+			c.start, c.text, c.dx, c.dy, c.setX, c.setY = q.start, nil, 0, 0, false, false
+			pieces[k] = &c
+			more = append(more, &c)
+		}
+	}
+	by = make([]*piece, len(spans))
+	for i, k := range at {
+		by[i] = pieces[k]
+	}
+	return by, more
 }
 
 // drawPiece draws the glyph runs of p with its fill, then its stroke (SVG

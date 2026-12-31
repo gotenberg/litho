@@ -1,6 +1,7 @@
 package svg
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -92,8 +93,8 @@ func (r *renderer) addClusters(p *piece, para *text.Paragraph, sp *text.Span) {
 			for g++; g < len(run.Glyphs) && !run.Glyphs[g].HasText(); g++ {
 			}
 			tc.j = g
-			if c < len(p.angles) {
-				tc.angle = p.angles[c]
+			if k := c - p.from; k < len(p.angles) {
+				tc.angle = p.angles[k]
 			}
 			p.clusters = append(p.clusters, tc)
 		}
@@ -112,8 +113,8 @@ func (p *piece) fitted() typeset.Matrix {
 
 // fitPieces fits the pieces of the elements of fits, an element after those
 // inside it, to their textLength, by the algorithm of SVG 2, 11.5: it sets
-// their stretch, moves their clusters apart, and leaves the place of each piece
-// after the one before in its lead.
+// their stretch, moves their clusters apart, and moves each piece along the
+// line.
 //
 // The text is fitted before its x attributes place it, as if it had none, and
 // what an inner element with a textLength holds counts as one character of the
@@ -136,10 +137,14 @@ func (r *renderer) fitPieces(pieces []*piece, fits []*textFit) {
 		return
 	}
 	steps, places := make([]float64, len(pieces)), make([]float64, len(pieces))
+	last := 0.0
 	for i, p := range pieces {
-		steps[i] = p.dx
-		if i > 0 {
-			steps[i] += pieces[i-1].advance()
+		steps[i], last = p.line-last, p.line
+		for f := p.fit; f != nil && r.tick(1); f = f.up {
+			if f.last < 0 {
+				f.first = i
+			}
+			f.last = i
 		}
 	}
 	for _, f := range fits {
@@ -151,14 +156,18 @@ func (r *renderer) fitPieces(pieces []*piece, fits []*textFit) {
 			return
 		}
 		start, end, x := 0.0, 0.0, 0.0
-		n := 0
-		var inner *textFit
 		for i, p := range in {
 			if i > 0 {
 				x += steps[f.first+i]
 			}
 			at[i] = x
 			start, end = min(start, x), max(end, x+p.advance())
+		}
+		order := visual(in)
+		n := 0
+		var inner *textFit
+		for _, i := range order {
+			p := in[i]
 			switch {
 			case p.fittedBy == nil:
 				n += len(p.clusters)
@@ -188,7 +197,8 @@ func (r *renderer) fitPieces(pieces []*piece, fits []*textFit) {
 				room = (f.length - (end - start)) / float64(n-1)
 			}
 			inner = nil
-			for i, p := range in {
+			for _, i := range order {
+				p := in[i]
 				at[i] += moved
 				if p.fittedBy == nil {
 					r.moveClusters(p, func(k int, x float64) float64 { return x + float64(float64(k)*room) })
@@ -218,12 +228,23 @@ func (r *renderer) fitPieces(pieces []*piece, fits []*textFit) {
 			steps[f.last+1] += moved - (at[len(in)-1] - x)
 		}
 	}
+	last = 0
 	for i, p := range pieces {
-		if i > 0 {
-			p.lead = steps[i] - pieces[i-1].advance() - p.dx
-		}
+		last += steps[i]
+		p.line = last
 		r.spread(p)
 	}
+}
+
+// visual returns the indexes of pieces in the order they lie in along their
+// line.
+func visual(pieces []*piece) []int {
+	out := make([]int, len(pieces))
+	for i := range out {
+		out[i] = i
+	}
+	slices.SortStableFunc(out, func(a, b int) int { return cmp.Compare(pieces[a].off, pieces[b].off) })
+	return out
 }
 
 // maxStretch bounds how much a textLength widens glyphs. Anti-DoS guard, not
@@ -304,7 +325,7 @@ func (r *renderer) cells(p *piece) []textCell {
 		if p.path == nil {
 			m = typeset.Translate(half, 0).Then(turn).Then(typeset.Matrix{A: p.stretch, D: 1, E: p.x + float64(x*p.stretch), F: p.y})
 		} else {
-			pt, angle, ok := p.path.at(p.path.start + p.path.shift + p.x + float64(x*p.stretch) + float64(half*p.stretch))
+			pt, angle, ok := p.path.at(p.path.start + p.x + float64(x*p.stretch) + float64(half*p.stretch))
 			if !ok {
 				continue
 			}

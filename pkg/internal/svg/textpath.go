@@ -15,16 +15,11 @@ import (
 
 // textPath is the path a run of characters is set along (SVG 2, 11.8):
 // the path flattened into segments, in the user space of the text
-// element, the distance along it the run starts at and the anchor that
-// places the run there.
+// element, and the distance along it the run starts at.
 type textPath struct {
 	segs   []pathSegment
 	length float64
 	start  float64
-	anchor anchor
-	// shift is the distance the anchor moves the run by along the path,
-	// set once the run is shaped.
-	shift float64
 }
 
 // pathSegment is one straight piece of a flattened path, from a to b,
@@ -54,7 +49,7 @@ func (r *renderer) resolveTextPath(n *html.Node, st *style) *textPath {
 	if m := r.transformOf(el, es); !isIdentity(m) {
 		ops = typeset.MapOps(ops, m)
 	}
-	tp := &textPath{anchor: st.anchor}
+	tp := &textPath{}
 	tp.flatten(ops, func(n int) bool { return r.pass(n, segmentCost) })
 	if !numeric.PositiveFinite(tp.length) {
 		return nil

@@ -67,6 +67,11 @@ func shownPaint(t *testing.T, src string) []string {
 // the drawing.
 func eachShown(t *testing.T, src string, show func(f typeset.Fragment, m typeset.Matrix, clipped bool)) {
 	t.Helper()
+	eachShownIn(parse(t, src), show)
+}
+
+// eachShownIn is [eachShown] for the drawing d.
+func eachShownIn(d *Document, show func(f typeset.Fragment, m typeset.Matrix, clipped bool)) {
 	var walk func(fs []typeset.Fragment, m typeset.Matrix, clipped bool)
 	walk = func(fs []typeset.Fragment, m typeset.Matrix, clipped bool) {
 		for _, f := range fs {
@@ -78,7 +83,7 @@ func eachShown(t *testing.T, src string, show func(f typeset.Fragment, m typeset
 		}
 	}
 	k := 1 / ptPerPx
-	for _, f := range parse(t, src).Draw(context.Background(), typeset.Rect{Width: 200 * ptPerPx, Height: 100 * ptPerPx}) {
+	for _, f := range d.Draw(context.Background(), typeset.Rect{Width: 200 * ptPerPx, Height: 100 * ptPerPx}) {
 		g := f.(*typeset.Group) //nolint:forcetypeassert,errcheck // the drawing's own, which clips it to its viewport
 		walk(g.Content, g.Transform.OrIdentity().Then(typeset.Matrix{A: k, D: k}), false)
 	}
