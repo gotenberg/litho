@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clip shapes in SVG</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 128px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Clip shapes in SVG</h1>
+<h2>On a rectangle</h2>
+<div class="cells">
+  <div>circle()
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: circle()"/></svg></div>
+  <div>circle(15px at 20px 10px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: circle(15px at 20px 10px)"/></svg></div>
+  <div>ellipse(50% 25%)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: ellipse(50% 25%)"/></svg></div>
+  <div>inset(5px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: inset(5px)"/></svg></div>
+  <div>inset(5px 10px round 6px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: inset(5px 10px round 6px)"/></svg></div>
+  <div>polygon(50% 0, 100% 100%, 0 100%)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: polygon(50% 0, 100% 100%, 0 100%)"/></svg></div>
+  <div>polygon(evenodd, 50% 0, 80% 100%, 0 40%, 100% 40%, 20% 100%)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: polygon(evenodd, 50% 0, 80% 100%, 0 40%, 100% 40%, 20% 100%)"/></svg></div>
+  <div>path('M0 0H40V30Z')
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: path('M0 0H40V30Z')"/></svg></div>
+  <div>rect(5px 40px 30px 5px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: rect(5px 40px 30px 5px)"/></svg></div>
+  <div>xywh(5px 5px 30px 20px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: xywh(5px 5px 30px 20px)"/></svg></div>
+</div>
+<h2>The box it is measured on</h2>
+<div class="cells">
+  <div>fill-box
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: circle(40%) fill-box"/></svg></div>
+  <div>stroke-box
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: circle(40%) stroke-box"/></svg></div>
+  <div>view-box
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: circle(40%) view-box"/></svg></div>
+  <div>stroke-box alone
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: stroke-box"/></svg></div>
+  <div>fill-box alone
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: fill-box"/></svg></div>
+</div>
+<h2>On other elements</h2>
+<div class="cells">
+  <div>a group
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g style="clip-path: circle(20px)"><rect x="10" y="5" width="40" height="40" fill="orange"/><circle cx="60" cy="25" r="18" fill="teal"/></g></svg></div>
+  <div>a turned group
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g transform="rotate(20 45 25)" style="clip-path: inset(6px)"><rect x="20" y="8" width="50" height="34" fill="orange"/></g></svg></div>
+  <div>an image
+    <svg aria-hidden="true" viewBox="0 0 90 50"><image x="20" y="5" width="50" height="40" style="clip-path: circle(45%)" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='40'%3E%3Crect width='25' height='40' fill='teal'/%3E%3Crect x='25' width='25' height='40' fill='orange'/%3E%3C/svg%3E"/></svg></div>
+  <div>not a shape
+    <svg aria-hidden="true" viewBox="0 0 90 50"><rect x="20" y="8" width="50" height="34" fill="orange" stroke="navy" stroke-width="6" style="clip-path: star(5)"/></svg></div>
+</div>
+</body>
+</html>

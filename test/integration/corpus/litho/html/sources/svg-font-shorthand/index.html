@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The font shorthand in SVG</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 158px; }
+  .cells > div > svg { display: block; width: 150px; height: 40px; outline: 1px solid #ccc; }
+  .label { font: 700 15px 'Liberation Sans', sans-serif; }
+  :root { --label: italic 16px 'Liberation Serif', serif; }
+</style>
+</head>
+<body>
+<h1>The font shorthand in SVG</h1>
+<h2>The shorthand on SVG text</h2>
+<div class="cells">
+  <div>style, weight, size
+    <svg viewBox="0 0 150 40"><title>A</title><text x="5" y="26" style="font: italic bold 16px 'Liberation Serif', serif">Italic bold</text></svg></div>
+  <div>with a line height
+    <svg viewBox="0 0 150 40"><title>B</title><text x="5" y="26" style="font: 16px/2 'Liberation Sans', sans-serif">Line height</text></svg></div>
+  <div>from a class
+    <svg viewBox="0 0 150 40"><title>C</title><text x="5" y="26" class="label">From a class</text></svg></div>
+  <div>em of the parent
+    <svg viewBox="0 0 150 40"><title>D</title><g font-size="10"><text x="5" y="26" style="font: 1.6em 'Liberation Mono', monospace">Of the parent</text></g></svg></div>
+  <div>a longhand after it
+    <svg viewBox="0 0 150 40"><title>E</title><text x="5" y="26" style="font: bold 10px 'Liberation Sans'; font-size: 18px">Larger</text></svg></div>
+  <div>a longhand before it
+    <svg viewBox="0 0 150 40"><title>F</title><text x="5" y="26" style="font-weight: bold; font: 16px 'Liberation Sans'">Reset weight</text></svg></div>
+  <div>by a variable
+    <svg viewBox="0 0 150 40"><title>G</title><text x="5" y="26" style="font: var(--label)">Variable</text></svg></div>
+  <div>over the attribute
+    <svg viewBox="0 0 150 40"><title>H</title><text x="5" y="26" font-size="6" font-weight="bold" style="font: 16px 'Liberation Sans'">Over it</text></svg></div>
+  <div>inherited by a tspan
+    <svg viewBox="0 0 150 40"><title>I</title><text x="5" y="26" style="font: bold 14px 'Liberation Sans'">Bold <tspan style="font: inherit" fill="teal">same</tspan></text></svg></div>
+  <div>not valid, left out
+    <svg viewBox="0 0 150 40"><title>J</title><text x="5" y="26" class="label" style="font: large nothing 3">Left out</text></svg></div>
+</div>
+</body>
+</html>

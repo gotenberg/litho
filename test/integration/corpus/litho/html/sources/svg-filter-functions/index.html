@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSS filter functions in SVG</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 128px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+  .node { filter: drop-shadow(2px 3px 2px rgb(185 185 185)); }
+</style>
+</head>
+<body>
+<h1>CSS filter functions in SVG</h1>
+<h2>One function</h2>
+<div class="cells">
+  <div>drop-shadow(3px 3px 2px rgb(0 0 0 / .5))
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: drop-shadow(3px 3px 2px rgb(0 0 0 / .5))"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>drop-shadow(3px 3px crimson)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: drop-shadow(3px 3px crimson)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>drop-shadow(0 0 4px blue)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: drop-shadow(0 0 4px blue)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>drop-shadow(0 4px 2px currentColor)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: drop-shadow(0 4px 2px currentColor)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>blur(2px)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: blur(2px)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>grayscale(1)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: grayscale(1)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>sepia(.8)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: sepia(.8)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>hue-rotate(90deg)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: hue-rotate(90deg)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>invert(1)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: invert(1)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>opacity(.4)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: opacity(.4)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>brightness(1.5)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: brightness(1.5)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>contrast(.5)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: contrast(.5)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>saturate(3)
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: saturate(3)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+</div>
+<h2>Lists and places</h2>
+<div class="cells">
+  <div>brightness() contrast()
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: brightness(1.5) contrast(.7)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>two shadows
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: drop-shadow(3px 3px crimson) drop-shadow(3px 3px navy)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>url() and blur()
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="move"><feOffset dx="6" dy="4"/></filter><g color="teal" style="filter: url(#move) blur(1px)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>on a scaled group
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g transform="translate(-10 -5) scale(1.25)"><g style="filter: drop-shadow(3px 3px 1px crimson)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></g></svg></div>
+  <div>under a view box
+    <svg aria-hidden="true" viewBox="0 0 900 500"><rect x="200" y="120" width="500" height="260" fill="orange" style="filter: drop-shadow(30px 30px 10px crimson)"/></svg></div>
+  <div>from a class
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g class="node"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>with opacity
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g opacity=".5" style="filter: drop-shadow(4px 4px crimson)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>none
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: none"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>not a filter
+    <svg aria-hidden="true" viewBox="0 0 90 50"><g color="teal" style="filter: shadow(3px)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></g></svg></div>
+  <div>on the drawing
+    <svg aria-hidden="true" viewBox="0 0 90 50" style="filter: drop-shadow(3px 3px 2px crimson)"><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2"/></svg></div>
+</div>
+</body>
+</html>

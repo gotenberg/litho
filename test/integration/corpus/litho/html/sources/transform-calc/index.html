@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transforms by calc()</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 158px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+  .cells { gap: 14px; }
+  .spot { width: 60px; height: 30px; margin: 26px 0 22px 20px; outline: 1px solid #bbb; }
+  .box { width: 60px; height: 30px; box-sizing: border-box; background: rgb(0 128 128 / .5); border: 2px solid navy; }
+</style>
+</head>
+<body>
+<h1>Transforms by calc()</h1>
+<p>A gray outline shows where each box is without its transform.</p>
+<h2>calc() of a percentage and a length</h2>
+<div class="cells">
+  <div>translate(calc(50% + 10px), 0)
+    <div class="spot"><div class="box" style="transform: translate(calc(50% + 10px), 0)"></div></div></div>
+  <div>translateX(calc(100% - 20px))
+    <div class="spot"><div class="box" style="transform: translateX(calc(100% - 20px))"></div></div></div>
+  <div>translateY(calc(50% - 4px))
+    <div class="spot"><div class="box" style="transform: translateY(calc(50% - 4px))"></div></div></div>
+  <div>translate(calc(-50% + 5px), calc(50% - 5px))
+    <div class="spot"><div class="box" style="transform: translate(calc(-50% + 5px), calc(50% - 5px))"></div></div></div>
+  <div>translateY(calc(1em + 25%)) rotate(20deg)
+    <div class="spot"><div class="box" style="transform: translateY(calc(1em + 25%)) rotate(20deg)"></div></div></div>
+  <div>rotate(10deg) translateX(calc(50% - 1rem))
+    <div class="spot"><div class="box" style="transform: rotate(10deg) translateX(calc(50% - 1rem))"></div></div></div>
+  <div>translate3d(calc(25% + 1px), 0, 0)
+    <div class="spot"><div class="box" style="transform: translate3d(calc(25% + 1px), 0, 0)"></div></div></div>
+  <div>translateX(calc(-1 * (10% + 2px)))
+    <div class="spot"><div class="box" style="transform: translateX(calc(-1 * (10% + 2px)))"></div></div></div>
+  <div>translateX(min(50%, 10px))
+    <div class="spot"><div class="box" style="transform: translateX(min(50%, 10px))"></div></div></div>
+  <div>translate: calc(50% + 10px) calc(10% + 3px)
+    <div class="spot"><div class="box" style="translate: calc(50% + 10px) calc(10% + 3px)"></div></div></div>
+  <div>transform-origin: calc(100% - 5px) calc(0% + 5px)
+    <div class="spot"><div class="box" style="transform: rotate(30deg); transform-origin: calc(100% - 5px) calc(0% + 5px)"></div></div></div>
+</div>
+</body>
+</html>

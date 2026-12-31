@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fitted and rotated SVG text</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 158px; }
+  .cells > div > svg { display: block; width: 150px; height: 40px; outline: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Fitted and rotated SVG text</h1>
+<h2>textLength</h2>
+<div class="cells">
+  <div>wider by spacing
+    <svg viewBox="0 0 150 40"><title>A</title><text x="5" y="26" font-size="13" textLength="130">Wider</text></svg></div>
+  <div>wider by glyphs
+    <svg viewBox="0 0 150 40"><title>B</title><text x="5" y="26" font-size="13" textLength="130" lengthAdjust="spacingAndGlyphs">Wider</text></svg></div>
+  <div>narrower by spacing
+    <svg viewBox="0 0 150 40"><title>C</title><text x="5" y="26" font-size="13" textLength="80">Narrower text</text></svg></div>
+  <div>narrower by glyphs
+    <svg viewBox="0 0 150 40"><title>D</title><text x="5" y="26" font-size="13" textLength="60" lengthAdjust="spacingAndGlyphs">Narrower text</text></svg></div>
+  <div>a percentage
+    <svg viewBox="0 0 150 40"><title>E</title><text x="5" y="26" font-size="13" textLength="50%">Half</text></svg></div>
+  <div>anchored in the middle
+    <svg viewBox="0 0 150 40"><title>F</title><path d="M75 0v40" stroke="crimson" stroke-width=".5"/><text x="75" y="26" font-size="13" text-anchor="middle" textLength="120">Middle</text></svg></div>
+  <div>of a tspan
+    <svg viewBox="0 0 150 40"><title>G</title><text x="5" y="26" font-size="13">a <tspan textLength="80" fill="teal">fitted</tspan> b</text></svg></div>
+  <div>zero
+    <svg viewBox="0 0 150 40"><title>H</title><text x="5" y="26" font-size="13" textLength="0">Zero</text></svg></div>
+</div>
+<h2>rotate</h2>
+<div class="cells">
+  <div>one angle for all
+    <svg viewBox="0 0 150 40"><title>I</title><text x="5" y="26" font-size="18" rotate="20">Angle</text></svg></div>
+  <div>one angle a letter
+    <svg viewBox="0 0 150 40"><title>J</title><text x="5" y="26" font-size="18" rotate="0 15 30 -15 -30">Letters</text></svg></div>
+  <div>a tspan alone
+    <svg viewBox="0 0 150 40"><title>K</title><text x="5" y="26" font-size="18">ab<tspan rotate="45" fill="teal">cd</tspan>ef</text></svg></div>
+  <div>with x positions
+    <svg viewBox="0 0 150 40"><title>L</title><text x="10 40 70 100" y="26" font-size="18" rotate="0 90 180 270">FGRP</text></svg></div>
+</div>
+</body>
+</html>

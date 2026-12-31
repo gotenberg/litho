@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Media queries of an SVG file</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 108px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  figure { margin: 0; }
+  img { display: block; }
+  .bg { background: url(chart.svg) 0 0 / 100% 100%; }
+</style>
+</head>
+<body>
+<h1>Media queries of an SVG file</h1>
+<p>The drawing is green, orange up to 250 pixels wide and crimson up to 120; it has a disc up to 60 pixels high and a border when taller than wide.</p>
+<div class="row">
+  <figure><img src="chart.svg" alt="Drawn at 400 by 200" style="width: 400px; height: 200px"><figcaption>400 by 200</figcaption></figure>
+  <figure><img src="chart.svg" alt="Drawn at 240 by 120" style="width: 240px; height: 120px"><figcaption>240 by 120</figcaption></figure>
+  <figure><img src="chart.svg" alt="Drawn at 100 by 80" style="width: 100px; height: 80px"><figcaption>100 by 80</figcaption></figure>
+  <figure><img src="chart.svg" alt="Drawn at 200 by 50" style="width: 200px; height: 50px"><figcaption>200 by 50</figcaption></figure>
+  <figure><img src="chart.svg" alt="Drawn at 80 by 160" style="width: 80px; height: 160px"><figcaption>80 by 160</figcaption></figure>
+  <figure><div class="bg" style="width: 200px; height: 100px"></div><figcaption>background, 200 by 100</figcaption></figure>
+  <figure><div class="bg" style="width: 100px; height: 50px"></div><figcaption>background, 100 by 50</figcaption></figure>
+</div>
+</body>
+</html>

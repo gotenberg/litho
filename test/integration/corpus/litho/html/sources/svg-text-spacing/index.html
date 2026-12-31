@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spacing and decoration of SVG text</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 158px; }
+  .cells > div > svg { display: block; width: 150px; height: 40px; outline: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Spacing and decoration of SVG text</h1>
+<h2>letter-spacing and word-spacing</h2>
+<div class="cells">
+  <div>letters, attribute
+    <svg viewBox="0 0 150 40"><title>A</title><text x="5" y="26" font-size="13" letter-spacing="4">Letters</text></svg></div>
+  <div>letters in em
+    <svg viewBox="0 0 150 40"><title>B</title><text x="5" y="26" font-size="13" style="letter-spacing: .3em">Letters</text></svg></div>
+  <div>closer letters
+    <svg viewBox="0 0 150 40"><title>C</title><text x="5" y="26" font-size="13" style="letter-spacing: -1px">Closer letters</text></svg></div>
+  <div>words
+    <svg viewBox="0 0 150 40"><title>D</title><text x="5" y="26" font-size="13" style="word-spacing: 10px">one two three</text></svg></div>
+  <div>a tspan without it
+    <svg viewBox="0 0 150 40"><title>E</title><text x="5" y="26" font-size="13" letter-spacing="4">ab <tspan letter-spacing="0">close</tspan> cd</text></svg></div>
+  <div>anchored in the middle
+    <svg viewBox="0 0 150 40"><title>F</title><path d="M75 0v40" stroke="crimson" stroke-width=".5"/><text x="75" y="26" font-size="13" text-anchor="middle" letter-spacing="4">Middle</text></svg></div>
+  <div>anchored at the end
+    <svg viewBox="0 0 150 40"><title>G</title><text x="145" y="26" font-size="13" text-anchor="end" letter-spacing="4">End</text></svg></div>
+  <div>no ligature
+    <svg viewBox="0 0 150 40"><title>H</title><text x="5" y="26" font-size="13" style="letter-spacing: 1px; font-family: 'DejaVu Serif'">office</text></svg></div>
+</div>
+<h2>text-decoration</h2>
+<div class="cells">
+  <div>underline
+    <svg viewBox="0 0 150 40"><title>Deco 0</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: underline">Typography</text></svg></div>
+  <div>line-through
+    <svg viewBox="0 0 150 40"><title>Deco 1</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: line-through">Typography</text></svg></div>
+  <div>overline
+    <svg viewBox="0 0 150 40"><title>Deco 2</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: overline">Typography</text></svg></div>
+  <div>underline overline
+    <svg viewBox="0 0 150 40"><title>Deco 3</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: underline overline">Typography</text></svg></div>
+  <div>underline dotted crimson
+    <svg viewBox="0 0 150 40"><title>Deco 4</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: underline dotted crimson">Typography</text></svg></div>
+  <div>underline wavy
+    <svg viewBox="0 0 150 40"><title>Deco 5</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: underline wavy">Typography</text></svg></div>
+  <div>underline 3px
+    <svg viewBox="0 0 150 40"><title>Deco 6</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: underline 3px">Typography</text></svg></div>
+  <div>none
+    <svg viewBox="0 0 150 40"><title>Deco 7</title><text x="5" y="26" font-size="15" fill="teal" style="text-decoration: none">Typography</text></svg></div>
+  <div>attribute on a group
+    <svg viewBox="0 0 150 40"><title>Group</title><g text-decoration="underline"><text x="5" y="26" font-size="15" fill="teal">Group</text></g></svg></div>
+  <div>across a tspan
+    <svg viewBox="0 0 150 40"><title>Across</title><text x="5" y="26" font-size="15" fill="teal" text-decoration="underline">Large <tspan font-size="9" fill="crimson">small</tspan></text></svg></div>
+  <div>on a tspan alone
+    <svg viewBox="0 0 150 40"><title>Tspan</title><text x="5" y="26" font-size="15" fill="teal">Not <tspan text-decoration="underline">this</tspan></text></svg></div>
+  <div>of a stroked text
+    <svg viewBox="0 0 150 40"><title>Stroke</title><text x="5" y="28" font-size="22" fill="none" stroke="crimson" stroke-width=".7" text-decoration="underline">Outline</text></svg></div>
+</div>
+</body>
+</html>

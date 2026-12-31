@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 200 100" preserveAspectRatio="none">
+  <style>
+    rect { fill: green; }
+    circle { display: none; }
+    @media (max-width: 250px) { rect { fill: orange; } }
+    @media (max-width: 120px) { rect { fill: crimson; } }
+    @media (max-height: 60px) { circle { display: inline; } }
+    @media (orientation: portrait) { rect { stroke: navy; stroke-width: 20; } }
+  </style>
+  <rect width="200" height="100"/>
+  <circle cx="100" cy="50" r="30" fill="white"/>
+</svg>

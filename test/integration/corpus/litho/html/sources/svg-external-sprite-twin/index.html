@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icons of an SVG file</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 108px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Icons of an SVG file</h1>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky"><stop stop-color="crimson"/><stop offset="1" stop-color="navy"/></linearGradient>
+  </defs>
+  <style>.leaf { fill: green; }</style>
+  <symbol id="square" viewBox="0 0 10 10"><rect width="10" height="10" fill="url(#sky)"/></symbol>
+  <symbol id="disc" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></symbol>
+  <symbol id="nested" viewBox="0 0 10 10"><use href="#disc" width="5" height="5"/><use href="#disc" x="5" y="5" width="5" height="5"/></symbol>
+  <g id="pair"><rect class="leaf" x="5" y="10" width="30" height="30"/><rect x="45" y="10" width="30" height="30" fill="currentColor"/></g>
+</svg>
+<h2>Icons of another file</h2>
+<div class="cells">
+  <div>a symbol and its gradient
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#square" x="20" y="5" width="40" height="40"/></svg></div>
+  <div>fill of the use
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#disc" x="20" y="5" width="40" height="40" fill="purple"/></svg></div>
+  <div>rules of its file
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#pair" color="teal"/></svg></div>
+  <div>a symbol of symbols
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#nested" x="20" y="5" width="40" height="40" fill="teal"/></svg></div>
+  <div>xlink:href
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use xlink:href="#disc" x="20" y="5" width="40" height="40"/></svg></div>
+  <div>the same one twice
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#disc" width="30" height="30"/><use href="#disc" x="40" y="15" width="30" height="30" fill="orange"/></svg></div>
+  <div>no such icon
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#none" width="40" height="40"/></svg></div>
+  <div>no such file
+    <svg aria-hidden="true" viewBox="0 0 90 50"><use href="#none" width="40" height="40"/></svg></div>
+</div>
+</body>
+</html>

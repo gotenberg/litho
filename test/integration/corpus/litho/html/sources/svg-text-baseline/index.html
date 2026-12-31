@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Baselines of SVG text</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 158px; }
+  .cells > div > svg { display: block; width: 150px; height: 40px; outline: 1px solid #ccc; }
+  .mid { dominant-baseline: middle; }
+</style>
+</head>
+<body>
+<h1>Baselines of SVG text</h1>
+<h2>dominant-baseline, on the red line</h2>
+<div class="cells">
+  <div>auto
+    <svg viewBox="0 0 150 40"><title>auto</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="auto">Hxgp label</text></svg></div>
+  <div>alphabetic
+    <svg viewBox="0 0 150 40"><title>alphabetic</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="alphabetic">Hxgp label</text></svg></div>
+  <div>middle
+    <svg viewBox="0 0 150 40"><title>middle</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="middle">Hxgp label</text></svg></div>
+  <div>central
+    <svg viewBox="0 0 150 40"><title>central</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="central">Hxgp label</text></svg></div>
+  <div>hanging
+    <svg viewBox="0 0 150 40"><title>hanging</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="hanging">Hxgp label</text></svg></div>
+  <div>mathematical
+    <svg viewBox="0 0 150 40"><title>mathematical</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="mathematical">Hxgp label</text></svg></div>
+  <div>ideographic
+    <svg viewBox="0 0 150 40"><title>ideographic</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="ideographic">Hxgp label</text></svg></div>
+  <div>text-before-edge
+    <svg viewBox="0 0 150 40"><title>text-before-edge</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="text-before-edge">Hxgp label</text></svg></div>
+  <div>text-after-edge
+    <svg viewBox="0 0 150 40"><title>text-after-edge</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="text-after-edge">Hxgp label</text></svg></div>
+  <div>text-top
+    <svg viewBox="0 0 150 40"><title>text-top</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="text-top">Hxgp label</text></svg></div>
+  <div>text-bottom
+    <svg viewBox="0 0 150 40"><title>text-bottom</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14" dominant-baseline="text-bottom">Hxgp label</text></svg></div>
+</div>
+<h2>alignment-baseline of a tspan</h2>
+<div class="cells">
+  <div>alphabetic
+    <svg viewBox="0 0 150 40"><title>alphabetic</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="alphabetic">Hxgp</tspan> two</text></svg></div>
+  <div>middle
+    <svg viewBox="0 0 150 40"><title>middle</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="middle">Hxgp</tspan> two</text></svg></div>
+  <div>central
+    <svg viewBox="0 0 150 40"><title>central</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="central">Hxgp</tspan> two</text></svg></div>
+  <div>hanging
+    <svg viewBox="0 0 150 40"><title>hanging</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="hanging">Hxgp</tspan> two</text></svg></div>
+  <div>mathematical
+    <svg viewBox="0 0 150 40"><title>mathematical</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="mathematical">Hxgp</tspan> two</text></svg></div>
+  <div>ideographic
+    <svg viewBox="0 0 150 40"><title>ideographic</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="ideographic">Hxgp</tspan> two</text></svg></div>
+  <div>text-before-edge
+    <svg viewBox="0 0 150 40"><title>text-before-edge</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="text-before-edge">Hxgp</tspan> two</text></svg></div>
+  <div>text-after-edge
+    <svg viewBox="0 0 150 40"><title>text-after-edge</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">one <tspan alignment-baseline="text-after-edge">Hxgp</tspan> two</text></svg></div>
+</div>
+<h2>baseline-shift</h2>
+<div class="cells">
+  <div>sub
+    <svg viewBox="0 0 150 40"><title>sub</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="sub" font-size="9">shift</tspan> end</text></svg></div>
+  <div>super
+    <svg viewBox="0 0 150 40"><title>super</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="super" font-size="9">shift</tspan> end</text></svg></div>
+  <div>5
+    <svg viewBox="0 0 150 40"><title>5</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="5" font-size="9">shift</tspan> end</text></svg></div>
+  <div>-5
+    <svg viewBox="0 0 150 40"><title>-5</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="-5" font-size="9">shift</tspan> end</text></svg></div>
+  <div>50%
+    <svg viewBox="0 0 150 40"><title>50%</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="50%" font-size="9">shift</tspan> end</text></svg></div>
+  <div>baseline
+    <svg viewBox="0 0 150 40"><title>baseline</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="14">base <tspan baseline-shift="baseline" font-size="9">shift</tspan> end</text></svg></div>
+</div>
+<h2>Where charts set it</h2>
+<div class="cells">
+  <div>inherited from a group
+    <svg viewBox="0 0 150 40"><title>Inherited</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><g dominant-baseline="central"><text x="5" y="20" font-size="14">Axis label</text></g></svg></div>
+  <div>from a class
+    <svg viewBox="0 0 150 40"><title>From a class</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text class="mid" x="75" y="20" font-size="14" text-anchor="middle">Centered</text></svg></div>
+  <div>two sizes in one text
+    <svg viewBox="0 0 150 40"><title>Two sizes</title><path d="M0 20h150" stroke="crimson" stroke-width=".5"/><text x="5" y="20" font-size="18" dominant-baseline="middle">Big <tspan font-size="9">small</tspan></text></svg></div>
+  <div>turned
+    <svg viewBox="0 0 150 40"><title>Turned</title><path d="M75 0v40" stroke="crimson" stroke-width=".5"/><text x="75" y="20" font-size="10" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 75 20)">Turned</text></svg></div>
+</div>
+</body>
+</html>
