@@ -215,7 +215,8 @@ func (c *clip) wholePixels() *clip {
 // through that test (Splash::fillGlyph2), so a glyph keeps its whole
 // coverage at each pixel it passes. ISO 32000-1, 8.5.4 leaves the
 // rasterisation of the clipping path to the renderer; this is poppler's
-// convention, not a spec rule.
+// convention, not a spec rule. It returns nil when every pixel of box passes,
+// as for a glyph inside a rectangular clip.
 //
 // # Corpus evidence
 //
@@ -225,7 +226,11 @@ func (c *clip) wholePixels() *clip {
 //     govdocs thread_000_000583 and pdfjs issue17069 move by 5 and 3
 //     pixels, no closer to either.
 func (c *clip) binaryIn(ctx context.Context, box image.Rectangle, width, height int) ([]float32, error) {
-	out := rectIn(pixelRect(c.rect), nil, box, width, height)
+	rect := pixelRect(c.rect)
+	if c.node == nil && holdsBox(rect, box) {
+		return nil, nil
+	}
+	out := rectIn(rect, nil, box, width, height)
 	if c.node == nil {
 		return out, nil
 	}
@@ -640,6 +645,12 @@ func overlap(p, lo, hi float64) float32 {
 	return float32(max(0, min(p+1, hi)-max(p, lo)))
 }
 
+// holdsBox reports whether rect holds every pixel of box whole.
+func holdsBox(rect geom.Rect, box image.Rectangle) bool {
+	return float64(box.Min.X) >= rect.Min.X && float64(box.Max.X) <= rect.Max.X &&
+		float64(box.Min.Y) >= rect.Min.Y && float64(box.Max.Y) <= rect.Max.Y
+}
+
 // applyRect scales cov by the share of each pixel the rectangle covers. A
 // shape and a rectangle that both cover part of an edge pixel are taken to
 // overlap in proportion, which is exact where either covers the pixel whole.
@@ -649,8 +660,7 @@ func (c *clip) applyRect(cov *raster.Coverage) {
 	}
 	// A coverage inside the rectangle, the usual one, keeps its values: each
 	// of its pixels has a share of exactly 1.
-	if float64(cov.X) >= c.rect.Min.X && float64(cov.X+cov.Width) <= c.rect.Max.X &&
-		float64(cov.Y) >= c.rect.Min.Y && float64(cov.Y+cov.Height) <= c.rect.Max.Y {
+	if holdsBox(c.rect, image.Rect(cov.X, cov.Y, cov.X+cov.Width, cov.Y+cov.Height)) {
 		return
 	}
 	for y := range cov.Height {

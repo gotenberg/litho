@@ -126,9 +126,15 @@ func (p *Path) Empty() bool {
 // map sends a Bézier's control points to the control points of its image, so
 // mapping the points maps the curve.
 func (p Path) Transform(m Matrix) Path {
-	out := Path{Ops: append([]Op(nil), p.Ops...), Pts: make([]Point, len(p.Pts))}
-	for i, pt := range p.Pts {
-		out.Pts[i] = m.Apply(pt)
+	return p.TransformInto(m, Path{Pts: make([]Point, 0, len(p.Pts))})
+}
+
+// TransformInto is [Path.Transform] writing over the slices of buf, which
+// grow when p does not fit in them. buf shares no memory with p.
+func (p Path) TransformInto(m Matrix, buf Path) Path {
+	out := Path{Ops: append(buf.Ops[:0], p.Ops...), Pts: buf.Pts[:0]}
+	for _, pt := range p.Pts {
+		out.Pts = append(out.Pts, m.Apply(pt))
 	}
 	return out
 }

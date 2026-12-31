@@ -121,6 +121,11 @@ type renderer struct {
 	// has one.
 	forms *formCache
 
+	// outline is the memory of the device outline of the glyph being shown,
+	// written over by the next one. A renderer made to paint within a glyph
+	// ([renderer.sub]) has its own.
+	outline geom.Path
+
 	// colorCache keeps the colour converters of the render's page. It is a
 	// pointer so the renderers a tiling pattern's cells run in share it, and
 	// copying a renderer copies no lock.

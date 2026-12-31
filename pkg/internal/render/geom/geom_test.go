@@ -2,6 +2,7 @@ package geom
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -62,5 +63,23 @@ func TestPathTransformAndBounds(t *testing.T) {
 	}
 	if _, ok := (Path{}).Bounds(); ok {
 		t.Error("an empty path reported bounds")
+	}
+}
+
+// TestTransformInto is not parallel: it counts allocations.
+func TestTransformInto(t *testing.T) {
+	var long, short Path
+	for i := range 20 {
+		long.LineTo(Point{X: float64(i), Y: 1})
+	}
+	short.MoveTo(Point{X: 1, Y: 2})
+	m := Matrix{2, 0, 0, 3, 5, 7}
+	buf := long.TransformInto(m, Path{})
+	if allocs := testing.AllocsPerRun(10, func() { buf = long.TransformInto(m, buf) }); allocs != 0 {
+		t.Errorf("%g allocations with a buffer that fits, want none", allocs)
+	}
+	got, want := short.TransformInto(m, buf), short.Transform(m)
+	if !slices.Equal(got.Ops, want.Ops) || !slices.Equal(got.Pts, want.Pts) {
+		t.Errorf("%+v over a longer path, want %+v", got, want)
 	}
 }

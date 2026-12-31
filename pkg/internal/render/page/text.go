@@ -332,7 +332,8 @@ func (r *renderer) paintGlyph(s *scope, st *graphics.State, key glyphKey, g glyp
 		return nil
 	}
 	toDevice := r.toDevice()
-	device := g.Outline.Transform(glyphToUser.Mul(toDevice))
+	device := g.Outline.TransformInto(glyphToUser.Mul(toDevice), r.outline)
+	r.outline = device
 	var ink geom.Rect
 	inked := false
 	if fill {
