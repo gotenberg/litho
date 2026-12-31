@@ -313,30 +313,36 @@ func (out *svgDecls) addSteps(n *html.Node, cands []cand) {
 	}
 }
 
-// animatedDrawing returns the element being cascaded where animation elements
-// change the box of its drawing, an svg element of an HTML document, nil for any
+// animatedDrawing returns the element being cascaded where it is one of a drawing
+// of an HTML document whose properties animation elements change, nil for any
 // other. only is that of [computeState.cascade].
 func (cs *computeState) animatedDrawing(only *[numProps]bool) *html.Node {
 	n := cs.node
-	if only != nil || cs.inPseudo || n == nil || n.Namespace != "svg" || n.Data != "svg" ||
+	if only != nil || cs.inPseudo || n == nil || n.Namespace != "svg" ||
 		!slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace }) {
 		return nil
 	}
 	return n
 }
 
-// moveBox gives the cascaded values winners of the svg element n of an HTML
-// document the steps its animation elements take to its opacity, its size and
-// the other properties of its box, but for the important ones imp tells.
+// moveBox gives the cascaded values winners of the element n of a drawing of an
+// HTML document the steps its animation elements take, but for the important
+// ones imp tells: the box of an svg element takes them, and the HTML of a
+// foreignObject inherits them.
 //
 // # Corpus evidence
 //
 //   - probe, html: Chromium 156 fades, hides and sizes the box of an inline svg
 //     by the set and the animate elements it holds, over its style attribute.
+//     The HTML in a foreignObject inherits the color, the font and the spacing
+//     an animate or a set element gives a g around it, at the moment they are.
 func (cs *computeState) moveBox(n *html.Node, winners *[numProps]any, imp *[numProps]bool, parent *Style, isRoot bool) {
 	expand := func(prop, v string) []entry {
-		if _, err := strconv.ParseFloat(v, 64); err == nil && (prop == "font-size" || prop == "width" || prop == "height") {
-			v += "px"
+		if _, err := strconv.ParseFloat(v, 64); err == nil {
+			switch prop {
+			case "font-size", "letter-spacing", "word-spacing", "width", "height":
+				v += "px"
+			}
 		}
 		toks, _ := parseComponentValues(v, nil)
 		list, _ := (&declCtx{quiet: true}).expand(prop, toks)
@@ -354,7 +360,22 @@ func (cs *computeState) moveBox(n *html.Node, winners *[numProps]any, imp *[numP
 		}
 		var st Style
 		cs.computeInto(&st, &w, parent, isRoot)
+		spacing := func(d Dimension) string {
+			switch d.Kind { //nolint:exhaustive // the others keep their text
+			case Normal:
+				return "0pt"
+			case Points:
+				return strconv.FormatFloat(d.Value, 'g', 12, 64) + "pt"
+			}
+			return v
+		}
 		switch prop {
+		case "letter-spacing":
+			return spacing(st.LetterSpacing)
+		case "word-spacing":
+			return spacing(st.WordSpacing)
+		case "font-weight":
+			return strconv.Itoa(st.FontWeight)
 		case "opacity":
 			return strconv.FormatFloat(st.Opacity, 'g', 12, 64)
 		case "font-size":
