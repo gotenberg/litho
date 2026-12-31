@@ -387,7 +387,7 @@ func (b *ink) path(p *typeset.Path, t typeset.Matrix) {
 				q[i][0], q[i][1] = t.ApplyXY(pt.X, pt.Y)
 			}
 			for axis := range 2 {
-				at, n := cubicExtremes(q[0][axis], q[1][axis], q[2][axis], q[3][axis])
+				at, n := typeset.CubicExtremes(q[0][axis], q[1][axis], q[2][axis], q[3][axis])
 				for _, s := range at[:n] {
 					x := cubicAt(q[0][0], q[1][0], q[2][0], q[3][0], s)
 					y := cubicAt(q[0][1], q[1][1], q[2][1], q[3][1], s)
@@ -398,37 +398,6 @@ func (b *ink) path(p *typeset.Path, t typeset.Matrix) {
 		case typeset.ClosePath:
 		}
 	}
-}
-
-// cubicExtremes returns the parameters in (0, 1) where the cubic Bézier
-// of the values v0 to v3 turns: the first n of at, a quadratic's two
-// roots at most.
-func cubicExtremes(v0, v1, v2, v3 float64) (at [2]float64, n int) {
-	// The derivative over 3 is a t² + b t + c.
-	a := float64(-v0+float64(3*v1)) - float64(3*v2) + v3
-	bb := float64(2 * (v0 - float64(2*v1) + v2))
-	c := v1 - v0
-	add := func(s float64) {
-		if s > 0 && s < 1 {
-			at[n] = s
-			n++
-		}
-	}
-	const eps = 1e-12
-	if math.Abs(a) < eps {
-		if math.Abs(bb) >= eps {
-			add(-c / bb)
-		}
-		return at, n
-	}
-	disc := float64(bb*bb) - float64(4*float64(a*c))
-	if disc < 0 {
-		return at, n
-	}
-	r := math.Sqrt(disc)
-	add((-bb + r) / float64(2*a))
-	add((-bb - r) / float64(2*a))
-	return at, n
 }
 
 // cubicAt returns the cubic Bézier of the values v0 to v3 at s.

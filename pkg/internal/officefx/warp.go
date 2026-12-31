@@ -728,12 +728,12 @@ func (wp *warper) mapEnvelope(ctx context.Context, out, ops []typeset.PathOp, m 
 		}
 		n := numeric.ClampInt(math.Ceil((hi-lo)/warpStep), 1, maxWarpPieces)
 		for i := range n {
-			_, b, c, d := cubicPiece(p0, p1, p2, p3, float64(i)/float64(n), float64(i+1)/float64(n))
+			_, b, c, d := typeset.CubicPiece(p0, p1, p2, p3, float64(i)/float64(n), float64(i+1)/float64(n))
 			out = append(out, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{move(b), move(c), move(d)}})
 		}
 	}
 	line := func(a, b typeset.Point) {
-		curve(a, lerp(a, b, 1.0/3), lerp(a, b, 2.0/3), b)
+		curve(a, typeset.Lerp(a, b, 1.0/3), typeset.Lerp(a, b, 2.0/3), b)
 	}
 	for _, op := range ops {
 		var p [3]typeset.Point
@@ -765,31 +765,6 @@ func (wp *warper) mapEnvelope(ctx context.Context, out, ops []typeset.PathOp, m 
 		}
 	}
 	return out, wp.hold(ctx, typeset.PathOpsCost(len(out)-charged))
-}
-
-// cubicPiece returns the part of the cubic Bézier p0..p3 from parameter
-// t0 to t1, by de Casteljau's construction.
-func cubicPiece(p0, p1, p2, p3 typeset.Point, t0, t1 float64) (typeset.Point, typeset.Point, typeset.Point, typeset.Point) {
-	// Cut at t1, keep the head; cut the head at t0/t1, keep the tail.
-	split := func(a, b, c, d typeset.Point, t float64) (typeset.Point, typeset.Point, typeset.Point, typeset.Point, typeset.Point, typeset.Point, typeset.Point) {
-		ab, bc, cd := lerp(a, b, t), lerp(b, c, t), lerp(c, d, t)
-		abc, bcd := lerp(ab, bc, t), lerp(bc, cd, t)
-		abcd := lerp(abc, bcd, t)
-		return a, ab, abc, abcd, bcd, cd, d
-	}
-	a, b, c, d := p0, p1, p2, p3
-	if t1 < 1 {
-		a, b, c, d, _, _, _ = split(p0, p1, p2, p3, t1)
-	}
-	if t0 > 0 && t1 > 0 {
-		_, _, _, a, b, c, d = split(a, b, c, d, t0/t1)
-	}
-	return a, b, c, d
-}
-
-// lerp returns the point t of the way from a to b.
-func lerp(a, b typeset.Point, t float64) typeset.Point {
-	return typeset.Point{X: a.X + float64((b.X-a.X)*t), Y: a.Y + float64((b.Y-a.Y)*t)}
 }
 
 // opsCentre returns the middle of the box of the points of ops mapped by

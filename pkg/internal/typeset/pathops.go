@@ -1,6 +1,9 @@
 package typeset
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // Kappa is where a cubic Bézier curve that draws a quarter of a circle has
 // its control points: at this share of the radius from its ends, along the
@@ -127,4 +130,87 @@ func CubicAt(p0, p1, p2, p3 Point, t float64) Point {
 		X: float64(a*p0.X) + float64(b*p1.X) + float64(c*p2.X) + float64(d*p3.X),
 		Y: float64(a*p0.Y) + float64(b*p1.Y) + float64(c*p2.Y) + float64(d*p3.Y),
 	}
+}
+
+// CubicPiece returns the part of the cubic Bézier p0..p3 from parameter
+// t0 to t1, by de Casteljau's construction.
+func CubicPiece(p0, p1, p2, p3 Point, t0, t1 float64) (Point, Point, Point, Point) {
+	// Cut at t1, keep the head; cut the head at t0/t1, keep the tail.
+	split := func(a, b, c, d Point, t float64) (Point, Point, Point, Point, Point, Point, Point) {
+		ab, bc, cd := Lerp(a, b, t), Lerp(b, c, t), Lerp(c, d, t)
+		abc, bcd := Lerp(ab, bc, t), Lerp(bc, cd, t)
+		abcd := Lerp(abc, bcd, t)
+		return a, ab, abc, abcd, bcd, cd, d
+	}
+	a, b, c, d := p0, p1, p2, p3
+	if t1 < 1 {
+		a, b, c, d, _, _, _ = split(p0, p1, p2, p3, t1)
+	}
+	if t0 > 0 && t1 > 0 {
+		_, _, _, a, b, c, d = split(a, b, c, d, t0/t1)
+	}
+	return a, b, c, d
+}
+
+// Lerp returns the point t of the way from a to b.
+func Lerp(a, b Point, t float64) Point {
+	return Point{X: a.X + float64((b.X-a.X)*t), Y: a.Y + float64((b.Y-a.Y)*t)}
+}
+
+// CubicExtremes returns the parameters in (0, 1) where the cubic Bézier
+// of the values v0 to v3 turns: the first n of at, a quadratic's two
+// roots at most.
+func CubicExtremes(v0, v1, v2, v3 float64) (at [2]float64, n int) {
+	// The derivative over 3 is a t² + b t + c.
+	a := float64(-v0+float64(3*v1)) - float64(3*v2) + v3
+	bb := float64(2 * (v0 - float64(2*v1) + v2))
+	c := v1 - v0
+	add := func(s float64) {
+		if s > 0 && s < 1 {
+			at[n] = s
+			n++
+		}
+	}
+	const eps = 1e-12
+	if math.Abs(a) < eps {
+		if math.Abs(bb) >= eps {
+			add(-c / bb)
+		}
+		return at, n
+	}
+	disc := float64(bb*bb) - float64(4*float64(a*c))
+	if disc < 0 {
+		return at, n
+	}
+	r := math.Sqrt(disc)
+	add((-bb + r) / float64(2*a))
+	add((-bb - r) / float64(2*a))
+	return at, n
+}
+
+// OpsBounds returns the box of the outline ops, a curve's own extent
+// rather than its control points', and false for one of no finite point.
+func OpsBounds(ops []PathOp) (Rect, bool) {
+	b := newBounds()
+	var cur Point
+	for _, op := range ops {
+		switch op.Kind {
+		case MoveTo, LineTo:
+			cur = op.P[0]
+			b.point(Identity, cur.X, cur.Y)
+		case CurveTo:
+			p0, p1, p2, p3 := cur, op.P[0], op.P[1], op.P[2]
+			cur = p3
+			b.point(Identity, p3.X, p3.Y)
+			for _, v := range [2][4]float64{{p0.X, p1.X, p2.X, p3.X}, {p0.Y, p1.Y, p2.Y, p3.Y}} {
+				at, n := CubicExtremes(v[0], v[1], v[2], v[3])
+				for _, t := range at[:n] {
+					q := CubicAt(p0, p1, p2, p3, t)
+					b.point(Identity, q.X, q.Y)
+				}
+			}
+		case ClosePath:
+		}
+	}
+	return Rect{X: b.x0, Y: b.y0, Width: b.x1 - b.x0, Height: b.y1 - b.y0}, b.x1 >= b.x0 && b.y1 >= b.y0
 }
