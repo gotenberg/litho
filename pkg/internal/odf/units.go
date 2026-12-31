@@ -1,11 +1,13 @@
 package odf
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
 // maxLength bounds a length in points: 1,000,000, some 350 metres.
@@ -31,6 +33,31 @@ var unitPoints = map[string]float64{
 //     fo:margin-bottom="0" on a paragraph whose default style sets 0.3 cm;
 //     LibreOffice sets the table under it with no space between, as zero.
 func Length(s string) (float64, bool) {
+	v, ok := parseLength(s)
+	if !ok || math.Abs(v) > maxLength {
+		return 0, false
+	}
+	return v, true
+}
+
+// maxFarLength bounds a length [FarLength] reads, in points: 2^31 hundredths
+// of a millimetre, the farthest LibreOffice's 32-bit coordinates reach, some
+// 21 kilometres. Anti-DoS guard, not spec-mandated.
+const maxFarLength = (1 << 31) * 72 / 2540.0
+
+// FarLength parses an ODF length as [Length] does, but reads one past
+// [maxFarLength] either way as that bound rather than refusing it. It is for
+// the size of a page and the place of a shape: what is too large or too far
+// stays so, and is scaled down or left out with a warning, where a refused
+// length would put a default size or the corner of the page in its place.
+func FarLength(s string) (float64, bool) {
+	v, ok := parseLength(s)
+	return max(-maxFarLength, min(v, maxFarLength)), ok
+}
+
+// parseLength parses an ODF length into points, an infinity for a number past
+// the range of a float64, and reports whether it is one.
+func parseLength(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	if v, err := strconv.ParseFloat(s, 64); err == nil && v == 0 {
 		return 0, true
@@ -44,14 +71,13 @@ func Length(s string) (float64, bool) {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(s[:i], 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+	if errors.Is(err, strconv.ErrRange) {
+		return v, true
+	}
+	if err != nil || !numeric.Finite(v) {
 		return 0, false
 	}
-	v *= f
-	if math.Abs(v) > maxLength {
-		return 0, false
-	}
-	return v, true
+	return v * f, true
 }
 
 // maxPercent bounds a percentage read: 1,000,000. Anti-DoS guard, not

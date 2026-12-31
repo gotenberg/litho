@@ -211,10 +211,10 @@ type placement struct {
 // placementOf returns the placement of el, the box of def standing in for
 // a missing size.
 func (r *reader) placementOf(el *odf.Element, def *typeset.Rect) placement {
-	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
-	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
-	w, okW := odf.Length(el.A(odf.NSSVG, "width"))
-	h, okH := odf.Length(el.A(odf.NSSVG, "height"))
+	x, _ := odf.FarLength(el.A(odf.NSSVG, "x"))
+	y, _ := odf.FarLength(el.A(odf.NSSVG, "y"))
+	w, okW := odf.FarLength(el.A(odf.NSSVG, "width"))
+	h, okH := odf.FarLength(el.A(odf.NSSVG, "height"))
 	if def != nil && (!okW || !okH) {
 		x, y, w, h = def.X, def.Y, def.Width, def.Height
 	}
@@ -465,10 +465,10 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	case "ellipse", "circle":
 		s.Geometry = ellipseGeometry(el)
 	case "line", "connector":
-		x1, _ := odf.Length(el.A(odf.NSSVG, "x1"))
-		y1, _ := odf.Length(el.A(odf.NSSVG, "y1"))
-		x2, _ := odf.Length(el.A(odf.NSSVG, "x2"))
-		y2, _ := odf.Length(el.A(odf.NSSVG, "y2"))
+		x1, _ := odf.FarLength(el.A(odf.NSSVG, "x1"))
+		y1, _ := odf.FarLength(el.A(odf.NSSVG, "y1"))
+		x2, _ := odf.FarLength(el.A(odf.NSSVG, "x2"))
+		y2, _ := odf.FarLength(el.A(odf.NSSVG, "y2"))
 		s.Box = typeset.Rect{X: min(x1, x2), Y: min(y1, y2), Width: math.Abs(x2 - x1), Height: math.Abs(y2 - y1)}
 		s.FlipH, s.FlipV = x2 < x1, y2 < y1
 		s.Fill = slides.Fill{}

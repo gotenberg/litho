@@ -131,6 +131,7 @@ func TestReadDrawing_Size(t *testing.T) {
 		{"no width", `fo:page-width="0cm" fo:page-height="12cm"`, office.Options{}, cm(21), cm(12)},
 		{"no size, landscape", `fo:page-width="0cm" fo:page-height="0cm" style:print-orientation="landscape"`, letter, 612, 792},
 		{"named", `fo:page-width="10cm" fo:page-height="12cm"`, letter, cm(10), cm(12)},
+		{"20 kilometers", `fo:page-width="2000000cm" fo:page-height="12cm"`, office.Options{}, cm(2000000), cm(12)},
 	} {
 		f := flat{master: master, body: page("")}
 		if tc.size != "" {
@@ -143,6 +144,20 @@ func TestReadDrawing_Size(t *testing.T) {
 	}
 	if doc, _ := readDrawing(t, flat{}, letter); doc.Width != 612 || doc.Height != 792 {
 		t.Errorf("a drawing of no page is %v by %v, want the default paper whatever its master page names", doc.Width, doc.Height)
+	}
+}
+
+// TestReadDrawing_FarShapes checks that a shape too far from its page to be
+// drawn stays there, where the conversion warns of it, rather than coming to
+// the corner of the page.
+func TestReadDrawing_FarShapes(t *testing.T) {
+	t.Parallel()
+	doc, _ := readDrawing(t, flat{body: page(`<draw:rect svg:x="2000000cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>` +
+		`<draw:line svg:x1="1cm" svg:y1="-2000000cm" svg:x2="2cm" svg:y2="-1999999cm"/>`)}, office.Options{})
+	for i, want := range []typeset.Rect{rect(2000000, 1, 1, 1), rect(1, -2000000, 1, 1)} {
+		if got := doc.Slides[0].Shapes[i].Box; !nearRect(got, want) {
+			t.Errorf("shape %d lies at %+v, want %+v", i+1, got, want)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"strconv"
@@ -204,6 +205,17 @@ func TestUnits(t *testing.T) {
 		got, ok := Length(c.in)
 		if ok != c.ok || ok && (got-c.want > 1e-9 || c.want-got > 1e-9) {
 			t.Errorf("Length(%q) = %v, %v", c.in, got, ok)
+		}
+	}
+	far := (1 << 31) * 72 / 2540.0
+	for in, want := range map[string]float64{"1in": 72, "-2000000cm": -2000000 * 72 / 2.54, "1e9in": far, "-1e9in": -far, "1" + strings.Repeat("0", 400) + "cm": far} {
+		if got, ok := FarLength(in); !ok || math.Abs(got-want) > 1e-6 {
+			t.Errorf("FarLength(%.20q) = %v, %v, want %v", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "3", "1em", "NaNcm", "infcm", "cm"} {
+		if got, ok := FarLength(in); ok {
+			t.Errorf("FarLength(%q) = %v, want it refused", in, got)
 		}
 	}
 	if v, ok := Percent("115%"); !ok || v != 1.15 {

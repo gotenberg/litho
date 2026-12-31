@@ -360,8 +360,8 @@ func (r *reader) pageSize(mp *odf.MasterPage) (float64, float64) {
 		return w, h
 	}
 	if pl := r.styles.PageLayouts[mp.PageLayout]; pl != nil {
-		pw, okW := odf.Length(pl.Page.Get("fo:page-width"))
-		ph, okH := odf.Length(pl.Page.Get("fo:page-height"))
+		pw, okW := odf.FarLength(pl.Page.Get("fo:page-width"))
+		ph, okH := odf.FarLength(pl.Page.Get("fo:page-height"))
 		if okW && okH && (pw <= 0 || ph <= 0) && r.app.slideShow {
 			// A layout of no size takes the printer's paper.
 			if pl.Page.Get("style:print-orientation") == "landscape" {
