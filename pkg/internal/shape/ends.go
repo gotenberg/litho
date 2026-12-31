@@ -83,6 +83,31 @@ func PlaceEnds(mem *limits.Budget, ops []typeset.PathOp, start, end *LineEnd, c 
 	return line, ends
 }
 
+// EndsBounds returns the box on the page, through m, of the ends [PlaceEnds]
+// puts on the lines ops; false for none. mem charges them while it reads them.
+func EndsBounds(mem *limits.Budget, ops []typeset.PathOp, start, end *LineEnd, m typeset.Matrix) (typeset.Rect, bool) {
+	if start == nil && end == nil {
+		return typeset.Rect{}, false
+	}
+	_, ends := PlaceEnds(mem, ops, start, end, typeset.Color{})
+	var box typeset.Rect
+	found, held := false, 0
+	for _, e := range ends {
+		o := e.(*typeset.Path).Ops
+		held += len(o)
+		r, ok := typeset.OpsBounds(typeset.MapOps(o, m))
+		switch {
+		case !ok:
+		case found:
+			box = box.Union(r)
+		default:
+			box, found = r, true
+		}
+	}
+	mem.Release(typeset.PathOpsCost(held))
+	return box, found
+}
+
 // trail is an open subpath measured along its length.
 type trail struct {
 	ops []typeset.PathOp

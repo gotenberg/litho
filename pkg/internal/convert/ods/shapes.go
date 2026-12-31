@@ -56,6 +56,10 @@ type shapeArt struct {
 	// lines, when not nil, returns the box the lines of the text fill in the
 	// box (0, 0, w, h) of logic, which they can run past.
 	lines func(ctx context.Context) typeset.Rect
+	// ends, when not nil, returns the box the ends of the stroke fill, which
+	// lie past bounds, under a transform of the box (0, 0, w, h) of logic, or
+	// of the sheet's coordinates without one.
+	ends func(ctx context.Context, m typeset.Matrix) (typeset.Rect, bool)
 	// field, when not nil, makes the art of a form control a form field
 	// ([sheet.Drawing.Field]); its functions draw in the box of logic.
 	field *ctrlField
@@ -185,13 +189,15 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 	pic := &layout.Picture{Width: b.Width, Height: b.Height, Vector: func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
 		return drawIn(ctx, rect, wholeDrawing())
 	}}
-	// local maps the control's unturned box into the box rect the drawing
-	// is drawn in ([fieldOf]).
+	// local maps the shape's unturned box, or the sheet for a shape of none,
+	// into the box rect the drawing is drawn in.
 	local := func(rect typeset.Rect) typeset.Matrix {
-		lb := art.logic
 		sx, sy := rect.Width/b.Width, rect.Height/b.Height
-		m := lb.lin
-		m.E, m.F = lb.x, lb.y
+		m := typeset.Identity
+		if lb := art.logic; lb != nil {
+			m = lb.lin
+			m.E, m.F = lb.x, lb.y
+		}
 		return m.Then(typeset.Matrix{A: sx, D: sy, E: rect.X - float64(b.X*sx), F: rect.Y - float64(b.Y*sy)})
 	}
 	if draw == nil {
@@ -237,14 +243,23 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 	if art.field != nil && art.logic != nil {
 		d.Field = drawingField(art.field, art.logic, local)
 	}
-	if art.lines != nil && art.logic != nil {
+	if art.lines != nil || art.ends != nil {
 		painted := d.Painted
 		d.Reach = func(ctx context.Context, rect typeset.Rect) []typeset.Rect {
-			lines := local(rect).Bounds(art.lines(ctx))
+			in := local(rect)
 			if painted != nil {
 				rect = typeset.Rect{X: rect.X + painted.X, Y: rect.Y + painted.Y, Width: painted.Width, Height: painted.Height}
 			}
-			return []typeset.Rect{rect, lines}
+			parts := []typeset.Rect{rect}
+			if art.lines != nil {
+				parts = append(parts, in.Bounds(art.lines(ctx)))
+			}
+			if art.ends != nil {
+				if ends, ok := art.ends(ctx, in); ok {
+					parts = append(parts, ends)
+				}
+			}
+			return parts
 		}
 	}
 	r.drawings++
@@ -462,6 +477,31 @@ func lineEnds(el *odf.Element, dx, dy float64) (x1, y1, x2, y2 float64, ok bool)
 	return x1 + dx, y1 + dy, x2 + dx, y2 + dy, ok1 && ok2 && ok3 && ok4
 }
 
+// lineEndsArt returns the [shapeArt.ends] of the line ends of s on the outlines
+// of paths, nil for a stroke without any.
+//
+// # Corpus evidence
+//
+//   - probe, ods: the print range takes in the whole line end of a line and
+//     of a polyline: one whose half lies over a row no cell fills, one ten
+//     times as long as it is wide past the end of its line, one centered on
+//     it. On a right-to-left sheet the line lies where it does without its
+//     ends.
+func lineEndsArt(s *shape.Line, paths func() []shape.Path) func(context.Context, typeset.Matrix) (typeset.Rect, bool) {
+	if s == nil || (s.Head.Outline == nil && s.Tail.Outline == nil) {
+		return nil
+	}
+	return func(ctx context.Context, m typeset.Matrix) (typeset.Rect, bool) {
+		var ops []typeset.PathOp
+		for _, p := range paths() {
+			if p.Stroke {
+				ops = append(ops, p.Ops...)
+			}
+		}
+		return shape.EndsBounds(limits.BudgetFrom(ctx), ops, s.Head.Outline, s.Tail.Outline, m)
+	}
+}
+
 // lineArt draws a draw:line or draw:connector (ODF 1.3, Part 3, 10.3.3 and
 // 10.3.10) as the straight line between its ends, with its arrowheads.
 func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
@@ -472,16 +512,12 @@ func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	if s == nil {
 		s = &shape.Line{}
 	}
-	pad := s.Width
-	for _, e := range [2]*shape.LineEnd{s.Head.Outline, s.Tail.Outline} {
-		if e != nil {
-			pad = max(pad, e.Width)
-		}
-	}
+	ops := typeset.LineOps(x1, y1, x2, y2)
 	return shapeArt{
-		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, pad),
+		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, s.Width),
+		ends:   lineEndsArt(s, func() []shape.Path { return []shape.Path{{Ops: ops, Stroke: true}} }),
 		draw: func(ctx context.Context, _ view) []typeset.Fragment {
-			return stroke(limits.BudgetFrom(ctx), typeset.LineOps(x1, y1, x2, y2), s)
+			return stroke(limits.BudgetFrom(ctx), ops, s)
 		},
 	}, true
 }
@@ -601,6 +637,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	lin.E, lin.F = 0, 0
 	return shapeArt{
 		bounds: bounds(pts, pad),
+		ends:   lineEndsArt(s, func() []shape.Path { return shape.Paths(g, typeset.Rect{Width: w, Height: h}) }),
 		draw: func(ctx context.Context, v view) []typeset.Fragment {
 			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: w, Height: h}, v.in(m))}}
 		},

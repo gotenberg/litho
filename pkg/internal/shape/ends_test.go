@@ -52,6 +52,35 @@ func TestPlaceEnds(t *testing.T) {
 	}
 }
 
+// TestEndsBounds checks the box of the ends of a line under a turn, and that
+// their memory is given back.
+func TestEndsBounds(t *testing.T) {
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	wedge := tick()
+	wedge.Ops = typeset.RectOps(typeset.Rect{X: -2, Width: 4, Height: 10})
+	line := typeset.LineOps(0, 0, 50, 0)
+	turn := typeset.Matrix{B: 1, C: -1}
+	for name, tc := range map[string]struct {
+		start, end *LineEnd
+		want       typeset.Rect
+	}{
+		"start": {wedge, nil, typeset.Rect{X: -2, Width: 4, Height: 10}},
+		"end":   {nil, wedge, typeset.Rect{X: -2, Y: 40, Width: 4, Height: 10}},
+		"both":  {wedge, wedge, typeset.Rect{X: -2, Width: 4, Height: 50}},
+	} {
+		if got, ok := EndsBounds(mem, line, tc.start, tc.end, turn); !ok || got != tc.want {
+			t.Errorf("%s: %+v, %t, want %+v", name, got, ok, tc.want)
+		}
+	}
+	if got, ok := EndsBounds(mem, line, nil, nil, turn); ok {
+		t.Errorf("a line of no ends has the box %+v", got)
+	}
+	if held := mem.Held(); held != 0 || ctx.Err() != nil {
+		t.Errorf("%d bytes held after the box was read, %v", held, ctx.Err())
+	}
+}
+
 // TestPlaceEnds_Curve checks that a curve is cut along its length and keeps
 // its shape.
 func TestPlaceEnds_Curve(t *testing.T) {

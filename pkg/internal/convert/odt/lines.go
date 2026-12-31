@@ -70,13 +70,9 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 				grow(op.P[0].X-nx, op.P[0].Y-ny)
 			}
 		}
-		for _, e := range ends {
-			if o, ok := e.(*typeset.Path); ok {
-				if r, ok := typeset.OpsBounds(o.Ops); ok {
-					grow(r.X, r.Y)
-					grow(r.X+r.Width, r.Y+r.Height)
-				}
-			}
+		if r, ok := shape.EndsBounds(mem, ops, start, end, typeset.Identity); ok {
+			grow(r.X, r.Y)
+			grow(r.X+r.Width, r.Y+r.Height)
 		}
 	}
 	d.box = typeset.Rect{X: minX, Y: minY, Width: maxX - minX, Height: maxY - minY}

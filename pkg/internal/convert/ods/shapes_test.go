@@ -447,3 +447,54 @@ func TestRead_Caption(t *testing.T) {
 		t.Errorf("caption %.2f wide, want at least its box's %.2f", d[0].Width, 4*cm)
 	}
 }
+
+// TestShape_EndsReach checks that a drawing reaches as far as the ends of its
+// line, whatever places it: here a triangle half an inch wide and an inch long,
+// its center on the end of the line.
+func TestShape_EndsReach(t *testing.T) {
+	const polyline = `draw:points="0,0 0,100 100,100" svg:viewBox="0 0 100 100" svg:width="1in" svg:height="1in"`
+	const turn = `draw:transform="rotate (-1.5707963) translate (2in 1in)"`
+	for _, tt := range []struct {
+		name, shape string
+		cell        bool
+		// want are the sides of the end's box on the sheet.
+		want [4]float64
+	}{
+		{"line", `line svg:x1="2in" svg:y1="1in" svg:x2="3in" svg:y2="1in"`, false, [4]float64{180, 54, 252, 90}},
+		{"line in a cell", `line svg:x1="2in" svg:y1="1in" svg:x2="3in" svg:y2="1in"`, true, [4]float64{180, 54, 252, 90}},
+		{"polyline", `polyline svg:x="2in" svg:y="1in" ` + polyline, false, [4]float64{180, 126, 252, 162}},
+		{"turned", `polyline ` + turn + ` ` + polyline, false, [4]float64{54, 108, 90, 180}},
+		{"turned in cells", `polyline table:end-cell-address="S.A1" table:end-x="3in" table:end-y="2in" ` + turn + ` ` + polyline, true, [4]float64{54, 108, 90, 180}},
+	} {
+		shape := `<draw:` + tt.shape + ` draw:style-name="gr"/>`
+		f := flat{
+			styles: `<draw:marker draw:name="m" svg:viewBox="0 0 20 40" svg:d="M10 0L0 40H20z"/>`,
+			auto:   `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:marker-end="m" draw:marker-end-width="0.5in" draw:marker-end-center="true"/></style:style>`,
+			body:   `<table:table table:name="S"><table:shapes>` + shape + `</table:shapes></table:table>`,
+		}
+		if tt.cell {
+			f.body = `<table:table table:name="S"><table:table-row><table:table-cell>` + shape + `</table:table-cell></table:table-row></table:table>`
+		}
+		doc, warnings, err := Read(t.Context(), f.bytes(), testFonts(t), office.Options{})
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%s: warnings %v, error %v", tt.name, warnings, err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		if d.Reach == nil {
+			t.Errorf("%s: the drawing reaches no further than its outline", tt.name)
+			continue
+		}
+		box := typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}
+		if !d.Absolute {
+			box.X, box.Y = d.From.DX, d.From.DY
+		}
+		r := d.Reach(t.Context(), box)
+		got := r[len(r)-1]
+		for i, v := range [4]float64{got.X, got.Y, got.X + got.Width, got.Y + got.Height} {
+			if math.Abs(v-tt.want[i]) > 0.01 {
+				t.Errorf("%s: the end fills %+v, want the sides %v", tt.name, got, tt.want)
+				break
+			}
+		}
+	}
+}
