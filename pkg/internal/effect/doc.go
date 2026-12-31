@@ -33,6 +33,11 @@
 //     [Mask], a surface times a coverage.
 //   - [Blend] by the sixteen [BlendMode]s.
 //   - [Tile], [AlphaRamp].
+//   - [Noise]: the reference noise of SVG.
+//   - [Relight]: a surface lit as a relief whose alpha is its height, by a
+//     [Light] and a [Reflection].
+//   - [Convolve]: the kernel of a [Convolution], any weights.
+//   - [Displace]: pixels moved by the channels of another surface.
 //   - [Plan] and [Page]: the resolution an effect is drawn at.
 //   - [Paint]: page content, text, pictures, shadings and groups, drawn
 //     into RGBA surfaces by litho's PDF renderer, for the effects that
@@ -52,8 +57,10 @@
 //   - feMorphology: [Dilate] or [Erode].
 //   - feDropShadow: [AlphaOf], [Blur], [Offset], [Flood] and [Composite]
 //     In for the shadow's colour, then [Merge] under the source.
-//   - feImage: the content it names drawn by [Paint], then [Transform]
-//     into place.
+//   - feImage: the content it names drawn by [Paint] in its place.
+//   - feTurbulence: [Noise]. feConvolveMatrix: [Convolve].
+//     feDisplacementMap: [Displace].
+//   - feDiffuseLighting, feSpecularLighting: [Relight].
 //   - SourceAlpha: [AlphaOf].
 //
 // CSS filter functions (Filter Effects 1, 6.1 and 13.1):
@@ -98,14 +105,8 @@
 //   - LibreOffice's shadow blur, glow and soft edge: the same chains with
 //     [TentKernel] of the radius, a box run twice.
 //
-// Left out: feDiffuseLighting, feSpecularLighting and their lights need
-// surface normals and a lighting model; feTurbulence needs the reference
-// Perlin noise bit for bit; feConvolveMatrix and feDisplacementMap read
-// arbitrary neighbours by document-chosen kernels and maps. No Office or
-// CSS effect maps onto them; each can join as a primitive without
-// changing the surfaces. DrawingML artistic effects, thirteen proprietary
-// filters, are left out too; so are 3-D bevels, extrusions and cameras,
-// which are not filters.
+// Left out: DrawingML artistic effects, thirteen proprietary filters, and
+// 3-D bevels, extrusions and cameras, which are not filters.
 //
 // # Resolution
 //

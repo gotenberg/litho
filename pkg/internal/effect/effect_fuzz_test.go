@@ -3,6 +3,7 @@ package effect
 import (
 	"context"
 	"encoding/binary"
+	"image"
 	"math"
 	"testing"
 
@@ -102,6 +103,7 @@ func FuzzPlan(f *testing.F) {
 func FuzzGeometry(f *testing.F) {
 	f.Add(1.5, -2.25, 0.8, 0.2, -0.1, 1.3, 4.0, 7, 3, 2.0)
 	f.Add(math.Inf(1), math.NaN(), 1e300, -1e300, 0.0, 0.0, -5.0, -1, 1<<30, 1e9)
+	f.Add(3.5, 2.5, 0.3, 0.2, 30.0, 20.0, 1.0, 3, 2, 20.0)
 	f.Fuzz(func(t *testing.T, dx, dy, a, b, c, d, sigma float64, width, passes int, r float64) {
 		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 64 << 20})
 		defer done()
@@ -131,6 +133,21 @@ func FuzzGeometry(f *testing.F) {
 		_ = Tile(ctx, dst, s, width, passes, width+3, passes+2)
 		_ = ColorMatrix(ctx, dst, Matrix{a, b, c, d, dx, dy, sigma, r, a, b, c, d, dx, dy, sigma, r, a, b, c, d})
 		_ = Arithmetic(ctx, dst, dst, a, b, c, d)
+		n := Noise{Fractal: passes%2 == 0, FX: a, FY: b, X: dx, Y: dy, Octaves: width, Seed: int64(passes)}
+		n.Stitch.X, n.Stitch.Y, n.Stitch.W, n.Stitch.H = c, d, sigma, r
+		_ = n.Draw(ctx, s, passes, width, 17, 9)
+		src, err := s.Clone(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		area := image.Rect(passes, width, 17, 9)
+		for kind := range SpotLight + 1 {
+			l := Light{Kind: kind, Azimuth: a, Elevation: b, X: dx, Y: dy, Z: c, AtX: a, AtY: b, AtZ: d, Focus: r, Cone: sigma}
+			_ = Relight(ctx, s, src, area, l, Reflection{Specular: passes%2 == 0, Height: sigma, Constant: d, Exponent: r, Color: Color{200, 100, 50, 255}})
+		}
+		_ = Convolve(ctx, s, src, area, Convolution{Columns: width, Rows: passes, Weights: []float64{a, b, c, d, dx, dy}, TargetX: passes, Divisor: sigma, Bias: r, Edge: Edge(passes & 3)})    //nolint:gosec // an edge
+		_ = Convolve(ctx, s, src, area, Convolution{Columns: 3, Rows: 2, Weights: []float64{a, b, c, d, dx, dy}, TargetY: 1, Divisor: sigma, Bias: r, Edge: Edge(passes & 3), KeepAlpha: true}) //nolint:gosec // an edge
+		_ = Displace(ctx, s, src, src, dx, r, 0, 3)
 		lut := TransferFunc{Kind: TransferGamma, Amplitude: a, Exponent: b, Offset: c}.Table()
 		_ = Transfer(ctx, dst, &lut, &lut, &lut, &lut)
 	})

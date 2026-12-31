@@ -174,9 +174,23 @@ func (p *Page) Bind(ctx context.Context) {
 // without accounting them when they would pass [MaxPagePixels] or the
 // conversion's [MaxDocumentPixels]: the caller then draws the effect's
 // vector approximation and warns, naming [Caps].
-func (p *Page) Take(r Resolution) bool {
+func (p *Page) Take(r Resolution) bool { return p.TakePasses(r, 0) }
+
+// passesPerDrawing is how many passes over the pixels of an effect, those of
+// the primitives of a filter, count as one drawing of it. Anti-DoS guard, not
+// spec-mandated: real filters chain a handful.
+const passesPerDrawing = 64
+
+// TakePasses is [Page.Take] for an effect that goes over the pixels of r passes
+// times: each [passesPerDrawing] of them count its pixels once more.
+func (p *Page) TakePasses(r Resolution, passes int64) bool {
 	n := int64(r.W) * int64(r.H)
-	if n <= 0 || p.used+n > MaxPagePixels {
+	drawings := 1 + max(passes, 0)/passesPerDrawing
+	if n <= 0 || drawings > MaxPagePixels/n {
+		return false
+	}
+	n *= drawings // fits int64: MaxPagePixels at most
+	if p.used+n > MaxPagePixels {
 		return false
 	}
 	if p.doc != nil && !p.doc.TakeEffectPixels(n, MaxDocumentPixels) {

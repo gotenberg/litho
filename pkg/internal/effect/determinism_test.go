@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"image"
 	"math"
 	"testing"
 
@@ -23,6 +24,10 @@ var pinnedHashes = map[string]string{
 	"blur tent duplicate":  "24742cee0c5385f2add8b20b532c89b1d0e3a1108f1f42d2b99f1387e2281ad8",
 	"color matrices":       "721b5dd0e279b8d47b0a11cebf6facb2718e5dc3ddd2dd247daa26b0df468b78",
 	"composite":            "aceb8b17d587694466f0e6c64ccdda0e03aef90ed50516ec3406109d44f8a873",
+	"convolve":             "cd217a7349d04f8fc07b6c42bcb497b119041795c9d8bf72da398600aaeeff10",
+	"displace":             "4bf6f522f7a50020bcbc8fa9513de122cef30afa6b4acf6f74cba5da6ebbdeea",
+	"light":                "e55a889707ca914421ef5f5473feb4fa0d310470bd05bd0c0e7d21f850328c41",
+	"noise":                "b4d7d2aa6b7eb2986d510e0df75df0297c95615c02b528ccfec3a5da1f2dd2a6",
 	"dilate erode":         "9ab04f53d53c22c0052bd37be427d49c7688a1fbbc2ad53737ca726966bfe7e3",
 	"dilate erode disc":    "2a30778c8fb41886deac3c145cad21f7ef08f70931fe6dd0a741916687186bda",
 	"fill":                 "658cc6b892ac43b705a39677f2d06679b48ac39aa829e2fd53099013e118d16f",
@@ -133,6 +138,38 @@ func TestDeterminism_PinnedHashes(t *testing.T) {
 			dst := newSurface(t, RGBA, 70, 52)
 			sn, cs := detmath.SincosDegrees(23.5)
 			must(Transform(ctx, dst, src, typeset.Matrix{A: float64(1.1 * cs), B: float64(1.1 * sn), C: float64(-0.9 * sn), D: float64(0.9 * cs), E: 12.25, F: -3.5}))
+			return dst.Pix
+		},
+		"noise": func() []byte {
+			s := detColor(t, 4)
+			n := Noise{Fractal: true, FX: 0.137, FY: 0.071, X: 3.3, Y: -17.1, Octaves: 4, Seed: 77}
+			must(n.Draw(ctx, s, 0, 0, 40, s.H))
+			n.Fractal, n.Stitch.X, n.Stitch.W, n.Stitch.H = false, 5, 13.7, 9.1
+			must(n.Draw(ctx, s, 40, 0, s.W, s.H))
+			return s.Pix
+		},
+		"light": func() []byte {
+			src, dst := detColor(t, 5), detColor(t, 6)
+			must(Blur(ctx, src, GaussianKernel(2), GaussianKernel(2), EdgeNone))
+			for i, l := range []Light{{Azimuth: 235, Elevation: 40}, {Kind: PointLight, X: 5.3, Y: 40, Z: 9.7}, {Kind: SpotLight, X: 1, Y: 2, Z: 30.3, AtX: 40, AtY: 20, Focus: 3.7, Cone: 31}} {
+				m := Reflection{Height: 7.3, Constant: 0.9, Exponent: 11.3, Color: Color{250, 180, 90, 255}}
+				must(Relight(ctx, dst, src, image.Rect(20*i, 0, 20*i+20, 25), l, m))
+				m.Specular = true
+				must(Relight(ctx, dst, src, image.Rect(20*i, 25, 20*i+20, 47), l, m))
+			}
+			return dst.Pix
+		},
+		"convolve": func() []byte {
+			src, dst := detColor(t, 7), detColor(t, 8)
+			k := Convolution{Columns: 3, Rows: 2, Weights: []float64{0.3, -1.7, 2.9, 0.7, 1.1, -0.9}, TargetX: 2, Divisor: 2.3, Bias: 0.13, Edge: EdgeWrap}
+			must(Convolve(ctx, dst, src, image.Rect(0, 0, 30, 47), k))
+			k.KeepAlpha, k.Edge = true, EdgeDuplicate
+			must(Convolve(ctx, dst, src, image.Rect(30, 0, 61, 47), k))
+			return dst.Pix
+		},
+		"displace": func() []byte {
+			dst := newSurface(t, RGBA, 61, 47)
+			must(Displace(ctx, dst, detColor(t, 9), detColor(t, 10), 13.7, -9.3, 0, 2))
 			return dst.Pix
 		},
 		"tile": func() []byte {

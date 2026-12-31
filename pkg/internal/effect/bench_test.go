@@ -2,6 +2,9 @@ package effect
 
 import (
 	"context"
+	"image"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -151,4 +154,65 @@ func BenchmarkBlendMultiply(b *testing.B) {
 func BenchmarkBlendHue(b *testing.B) {
 	src := benchSurface(b, RGBA)
 	benchRun(b, RGBA, func(ctx context.Context, s *Surface) error { return Blend(ctx, s, src, Hue) })
+}
+
+// benchHeights returns a surface whose alpha has slopes, blurred from
+// [benchSurface].
+func benchHeights(b *testing.B) *Surface {
+	s := benchSurface(b, RGBA)
+	if err := Blur(context.Background(), s, GaussianKernel(20), GaussianKernel(20), EdgeNone); err != nil {
+		b.Fatal(err)
+	}
+	return s
+}
+
+func BenchmarkNoise(b *testing.B) {
+	for _, octaves := range []int{1, 5, 1e9} {
+		b.Run(strconv.Itoa(octaves), func(b *testing.B) {
+			n := Noise{Fractal: true, FX: 0.05, FY: 0.05, Octaves: octaves}
+			benchRun(b, RGBA, func(ctx context.Context, s *Surface) error { return n.Draw(ctx, s, 0, 0, s.W, s.H) })
+		})
+	}
+	b.Run("a cell a pixel", func(b *testing.B) {
+		n := Noise{FX: 7.3, FY: 7.3, Octaves: 9}
+		benchRun(b, RGBA, func(ctx context.Context, s *Surface) error { return n.Draw(ctx, s, 0, 0, s.W, s.H) })
+	})
+}
+
+func BenchmarkRelight(b *testing.B) {
+	lights := map[string]Light{
+		"distant": {Kind: DistantLight, Azimuth: 235, Elevation: 40},
+		"point":   {Kind: PointLight, X: 200, Y: 100, Z: 300},
+		"spot":    {Kind: SpotLight, X: 200, Y: 100, Z: 300, AtX: 500, AtY: 500, Focus: 8.5, Cone: 40},
+	}
+	for name, l := range lights {
+		for _, specular := range []bool{false, true} {
+			b.Run(name+" specular "+strconv.FormatBool(specular), func(b *testing.B) {
+				src := benchHeights(b)
+				m := Reflection{Specular: specular, Height: 15, Constant: 1, Exponent: 20, Color: Color{255, 200, 100, 255}}
+				benchRun(b, RGBA, func(ctx context.Context, s *Surface) error {
+					return Relight(ctx, s, src, image.Rect(0, 0, s.W, s.H), l, m)
+				})
+			})
+		}
+	}
+}
+
+func BenchmarkConvolve(b *testing.B) {
+	src := benchHeights(b)
+	for _, n := range []int{3, 9} {
+		for _, keep := range []bool{false, true} {
+			b.Run(strconv.Itoa(n)+" keep alpha "+strconv.FormatBool(keep), func(b *testing.B) {
+				k := Convolution{Columns: n, Rows: n, Weights: slices.Repeat([]float64{1}, n*n), TargetX: n / 2, TargetY: n / 2, Divisor: float64(n * n), Edge: EdgeDuplicate, KeepAlpha: keep}
+				benchRun(b, RGBA, func(ctx context.Context, s *Surface) error {
+					return Convolve(ctx, s, src, image.Rect(0, 0, s.W, s.H), k)
+				})
+			})
+		}
+	}
+}
+
+func BenchmarkDisplace(b *testing.B) {
+	src, by := benchSurface(b, RGBA), benchHeights(b)
+	benchRun(b, RGBA, func(ctx context.Context, s *Surface) error { return Displace(ctx, s, src, by, 40, 40, 0, 3) })
 }
