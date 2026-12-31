@@ -21,10 +21,6 @@ import (
 // sunburst, treemap and region map charts).
 const NSChartEx = "http://schemas.microsoft.com/office/drawing/2014/chartex"
 
-// nsSpreadsheet is SpreadsheetML's main namespace (ECMA-376 Part 1,
-// 18), whose defined names a workbook's chartex data refer to.
-const nsSpreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-
 // NoticeUnsupported is the text [ParseChartEx] puts over a chart whose kind
 // the renderer does not draw: the words LibreOffice prints there
 // (chart2's STR_UNSUPPORTED_CHART_TYPE).
@@ -121,7 +117,7 @@ func workbookNames(ctx context.Context, pkg *Package, main string) map[string]st
 	}
 	defer release(0)
 	pkg.charts.named = true
-	if wb.Is(nsSpreadsheet, "workbook") {
+	if wb.Is(NSSpreadsheet, "workbook") {
 		pkg.charts.names = definedNames(wb)
 	}
 	return pkg.charts.names
@@ -131,8 +127,8 @@ func workbookNames(ctx context.Context, pkg *Package, main string) map[string]st
 // element by name (ECMA-376 Part 1, 18.2.5 definedName).
 func definedNames(wb *Element) map[string]string {
 	out := map[string]string{}
-	for _, d := range wb.Child(nsSpreadsheet, "definedNames").Kids() {
-		if !d.Is(nsSpreadsheet, "definedName") {
+	for _, d := range wb.Child(NSSpreadsheet, "definedNames").Kids() {
+		if !d.Is(NSSpreadsheet, "definedName") {
 			continue
 		}
 		if _, local := d.Attr("localSheetId"); local {

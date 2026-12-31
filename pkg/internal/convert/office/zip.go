@@ -204,7 +204,9 @@ func PaddedPart(n int64, h *TreeHold) bool {
 // passedExtensions are the extensions of the parts a package conversion
 // does not parse as a document: pictures, written as they are or decoded
 // within the picture caps, embedded fonts, embedded objects and media.
-// Every other part counts as parsed ([ParsedPart]).
+// Every other part counts as parsed ([ParsedPart]). A binary workbook names
+// its own parts as embedded objects are named (.bin), so those count when their
+// bytes show what they are ([ParsedBytes.Add]).
 var passedExtensions = map[string]bool{
 	"jpg": true, "jpeg": true, "jpe": true, "jfif": true, "png": true, "gif": true, "bmp": true,
 	"dib": true, "tif": true, "tiff": true, "emf": true, "wmf": true, "emz": true, "wmz": true,
@@ -244,18 +246,42 @@ func CheckWholeSource(size, maxBytes int64) error {
 // checks nothing. A directory that states more than its entries hold is
 // refused for what it states, as a reader of those entries would fail.
 func CheckParsedBytes(files []*zip.File, maxBytes int64) error {
-	if maxBytes <= 0 {
-		return nil
-	}
-	var sum uint64
+	_, err := CountParsedBytes(files, maxBytes)
+	return err
+}
+
+// ParsedBytes counts the compressed bytes of the parts a conversion parses
+// against a cap. The zero value has none.
+type ParsedBytes struct {
+	max int64
+	sum uint64
+}
+
+// CountParsedBytes returns the count [CheckParsedBytes] checks, and fails as
+// it does. A package whose format parses parts of other names adds each as it
+// meets it ([ParsedBytes.Add]).
+func CountParsedBytes(files []*zip.File, maxBytes int64) (ParsedBytes, error) {
+	p := ParsedBytes{max: maxBytes}
 	for _, f := range files {
 		if ParsedPart(f.Name) {
-			// Compared before the sum, which a ZIP64 size would wrap around.
-			if f.CompressedSize64 > uint64(maxBytes)-sum {
-				return limits.InputPast(maxBytes, fmt.Errorf("%w: the parts the conversion parses take more than %d bytes", limits.ErrInputTooLarge, maxBytes))
+			if err := p.Add(f.CompressedSize64); err != nil {
+				return p, err
 			}
-			sum += f.CompressedSize64
 		}
 	}
+	return p, nil
+}
+
+// Add counts a part of n compressed bytes. It fails with
+// [limits.ErrInputTooLarge] past the cap.
+func (p *ParsedBytes) Add(n uint64) error {
+	if p.max <= 0 {
+		return nil
+	}
+	// Compared before the sum, which a ZIP64 size would wrap around.
+	if n > uint64(p.max)-p.sum {
+		return limits.InputPast(p.max, fmt.Errorf("%w: the parts the conversion parses take more than %d bytes", limits.ErrInputTooLarge, p.max))
+	}
+	p.sum += n
 	return nil
 }

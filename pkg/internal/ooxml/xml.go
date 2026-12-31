@@ -47,6 +47,11 @@ const (
 	NSASVG = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 	NSCP   = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
 	NSDC   = "http://purl.org/dc/elements/1.1/"
+	// NSSpreadsheet is SpreadsheetML's namespace (ECMA-376 Part 1, 18), and
+	// NSX14ac that of the attributes Excel 2010 adds to its fonts and rows
+	// ([MS-XLSX] 2.6.1).
+	NSSpreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+	NSX14ac       = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
 )
 
 // strictNSPrefix starts every ISO/IEC 29500 Strict namespace; the
@@ -146,16 +151,17 @@ func attrOr(e *Element, local string) string {
 	return v
 }
 
-// ParseXML parses the part name into an element tree, its markup
-// compatibility resolved: an mc:AlternateContent is replaced by the
-// content of its first mc:Choice whose Requires names only namespaces of
-// understood, else by its mc:Fallback (ECMA-376 Part 3, 10.2). It fails
-// with [ErrNoPart] for a missing part, office.ErrMalformed for XML that
-// does not parse or declares a document type, and limits.ErrInputTooLarge
-// past office.EntryRoom, [models.Limits.MaxConvertDepth] or the memory
-// budget. From its second parse with the same understood on, or its first for
-// a part [office.PaddedPart] reports, a part returns the same tree, which the
-// caller does not change, and a malformed part the same error.
+// ParseXML parses the part name, XML or binary ([Package.ReadBinary]), into an
+// element tree, its markup compatibility resolved: an mc:AlternateContent is
+// replaced by the content of its first mc:Choice whose Requires names only
+// namespaces of understood, else by its mc:Fallback (ECMA-376 Part 3, 10.2).
+// It fails with [ErrNoPart] for a missing part, office.ErrMalformed for XML
+// that does not parse or declares a document type and for records that do not
+// hold together, and limits.ErrInputTooLarge past office.EntryRoom,
+// [models.Limits.MaxConvertDepth], the memory budget or the bytes the package
+// may parse ([OpenSource]). From its second parse with the same understood on,
+// or its first for a part [office.PaddedPart] reports, a part returns the same
+// tree, which the caller does not change, and a malformed part the same error.
 func (p *Package) ParseXML(ctx context.Context, name string, understood []string) (*Element, error) {
 	key := treeKey(name, understood)
 	if kept, ok := p.kept[key]; ok {
@@ -216,7 +222,7 @@ func (p *Package) parseXML(ctx context.Context, name string, understood []string
 		return nil, office.TreeHold{}, err
 	}
 	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
-	root, hold, err := parse(ctx, office.NewTokenReader(rc, limits.BudgetFrom(ctx)), understood, p.elements)
+	root, hold, err := p.parsePart(ctx, name, office.NewTokenReader(rc, limits.BudgetFrom(ctx)), understood)
 	if err != nil {
 		err = fmt.Errorf("parsing %s: %w", warn.Shown(name), err)
 		// Kept whatever the part's size: a caller that goes on without the
@@ -230,6 +236,28 @@ func (p *Package) parseXML(ctx context.Context, name string, understood []string
 	if office.PaddedPart(rc.n, &hold) {
 		p.keep(key, root, nil)
 		hold = office.TreeHold{} // kept as long as the package
+	}
+	return root, hold, nil
+}
+
+// parsePart parses the part name, which in reads, or has its binary records
+// read: a part says which it is by its first bytes, whatever its name and its
+// content type.
+func (p *Package) parsePart(ctx context.Context, name string, in *office.TokenReader, understood []string) (*Element, office.TreeHold, error) {
+	if p.binary.Begins == nil || !p.binary.Begins(in.Peek(BinaryHead)) {
+		return parse(ctx, in, understood, p.elements)
+	}
+	if err := p.countBinary(name); err != nil {
+		return nil, office.TreeHold{}, err
+	}
+	charge := NewTreeCharge(limits.BudgetFrom(ctx), p.elements)
+	root, err := p.binary.Read(ctx, in, charge)
+	if err != nil {
+		return nil, office.TreeHold{}, err
+	}
+	hold, err := charge.Hold()
+	if err != nil {
+		return nil, office.TreeHold{}, err
 	}
 	return root, hold, nil
 }

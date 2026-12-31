@@ -26,7 +26,8 @@ const freeTokenBytes = 1 << 20
 
 // tokenByteCost is what a byte of a long token costs while the decoder
 // reads it: the buffer that holds it, up to twice as large, the buffer it
-// outgrew, and the string made of it.
+// outgrew, and the string made of it. A record of a binary part costs the
+// same: its text is UTF-16, whose string takes three bytes for two at most.
 const tokenByteCost = 4
 
 // TokenReader feeds an XML decoder from a stream of a part's bytes,
@@ -37,7 +38,8 @@ const tokenByteCost = 4
 // decoded to UTF-8 as it is read, the mark left out (XML 1.0, 4.3.3: an
 // entity in UTF-16 begins with the mark, which encoding/xml does not
 // read), so a caller's charset reader takes a UTF-16 declaration as
-// UTF-8. A TokenReader is used by one goroutine.
+// UTF-8. A reader of a part made of binary records takes each record for a
+// token. A TokenReader is used by one goroutine.
 type TokenReader struct {
 	r   *bufio.Reader
 	mem *limits.Budget
@@ -68,9 +70,19 @@ func (t *TokenReader) Mark() {
 	}
 }
 
+// Peek returns the next n bytes, fewer at the end of the stream, and leaves
+// them to be read: the kind of a part shows in its first bytes. The slice is
+// good until the next read.
+func (t *TokenReader) Peek(n int) []byte {
+	t.drop()
+	// The read that follows asks the source again and reports its error.
+	head, _ := t.r.Peek(n)
+	return head
+}
+
 // grow makes room for a token twice as long as the one read so far.
 func (t *TokenReader) grow() error {
-	if err := t.mem.ChargeUnits(t.room, tokenByteCost, "an XML token"); err != nil {
+	if err := t.mem.ChargeUnits(t.room, tokenByteCost, "a long token or record"); err != nil {
 		return err
 	}
 	t.held += t.room * tokenByteCost

@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
@@ -113,5 +114,24 @@ func TestTokenReader_DecodesUTF16(t *testing.T) {
 		if err != nil || string(got) != plain {
 			t.Errorf("%q read as %q, %v", plain, got, err)
 		}
+	}
+}
+
+// TestTokenReader_Peek checks that the bytes looked at stay to be read, and
+// that a source that fails says so to the read after.
+func TestTokenReader_Peek(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("no more")
+	in := NewTokenReader(io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(failure)), nil)
+	for _, want := range []string{"ab", "abc"} {
+		if got := string(in.Peek(len(want))); got != want {
+			t.Errorf("the first %d bytes are %q, want %q", len(want), got, want)
+		}
+	}
+	if got := string(in.Peek(9)); got != "abc" {
+		t.Errorf("the first bytes of three are %q", got)
+	}
+	if got, err := io.ReadAll(in); string(got) != "abc" || !errors.Is(err, failure) {
+		t.Errorf("read %q, %v after the look, want abc and the failure of the source", got, err)
 	}
 }

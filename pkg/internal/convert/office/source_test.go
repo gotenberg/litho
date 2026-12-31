@@ -1,9 +1,11 @@
 package office
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -80,6 +82,31 @@ func TestReadSource_RefusesPastItsCap(t *testing.T) {
 			t.Errorf("hold %d, at the cap: %v", hold, err)
 		}
 		_ = s.Close() // the temp directory goes with the test
+	}
+}
+
+// TestParsedBytes_Add checks that a part added counts with those of the
+// package, and that a size no sum holds is refused.
+func TestParsedBytes_Add(t *testing.T) {
+	t.Parallel()
+	files := []*zip.File{
+		{FileHeader: zip.FileHeader{Name: "a.xml", CompressedSize64: 60}},
+		{FileHeader: zip.FileHeader{Name: "b.bin", CompressedSize64: 90}},
+	}
+	p, err := CountParsedBytes(files, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		n    uint64
+		over bool
+	}{{math.MaxUint64, true}, {41, true}, {40, false}, {1, true}, {0, false}} {
+		if err := p.Add(step.n); errors.Is(err, limits.ErrInputTooLarge) != step.over {
+			t.Errorf("%d bytes more: %v, want past the cap: %v", step.n, err, step.over)
+		}
+	}
+	if err := (&ParsedBytes{}).Add(math.MaxUint64); err != nil {
+		t.Errorf("without a cap: %v", err)
 	}
 }
 

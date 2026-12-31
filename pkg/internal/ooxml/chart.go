@@ -304,10 +304,11 @@ func readMSO2007(ctx context.Context, pkg *Package) bool {
 
 // excel2007Book reports a workbook whose fileVersion says Excel 2007 last
 // edited it: lastEdited 4 (ECMA-376 Part 1, 18.2.10 fileVersion; Office's
-// application versions, MS-OI29500 2.1.537).
+// application versions, MS-OI29500 2.1.537). The part is an .xlsx's or an
+// .xlsb's: the parser reads both.
 func excel2007Book(ctx context.Context, pkg *Package) bool {
 	main, err := pkg.MainPart(ctx)
-	if err != nil || !strings.HasSuffix(main, "/workbook.xml") {
+	if err != nil || !strings.HasSuffix(main, "/workbook.xml") && !strings.HasSuffix(main, "/workbook.bin") {
 		return false
 	}
 	root, err := pkg.ParseXML(ctx, main, nil)

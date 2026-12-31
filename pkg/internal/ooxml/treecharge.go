@@ -11,9 +11,9 @@ const elementsPerCharge = 4096
 
 // TreeCharge charges a conversion's memory budget for the element tree a
 // part is read into: [limits.XMLElementCost] an element, and its strings
-// past what the elements cover ([office.TextCharge]). Every reader that
-// builds a tree counts it here, whatever the bytes of the part, so a
-// document costs the same in each form it is saved in.
+// past what the elements cover ([office.TextCharge]). A binary part counts
+// here as XML does ([BinaryReader]), so a workbook costs the same in each of
+// the two forms it is saved in.
 //
 // A TreeCharge counts one tree and is not safe for concurrent use.
 type TreeCharge struct {

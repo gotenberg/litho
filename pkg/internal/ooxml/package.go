@@ -86,6 +86,46 @@ type Package struct {
 	// ([Package.ReportTo]).
 	report func(code warn.Code, effect warn.Effect, msg string)
 	stop   func(error) bool
+	// binary reads the parts that are no XML ([Package.ReadBinary]).
+	binary BinaryReader
+	// parsed counts the compressed bytes of the parts parsed, and counted
+	// holds the binary ones it has ([Package.countBinary]).
+	parsed  office.ParsedBytes
+	counted map[*zip.File]bool
+}
+
+// BinaryReader reads the parts of a package that are saved as binary records
+// in the place of XML, as a binary workbook saves its own ([MS-XLSB] 2.1.7).
+type BinaryReader struct {
+	// Begins reports whether head, the first [BinaryHead] bytes of a part,
+	// begins one that Read reads.
+	Begins func(head []byte) bool
+	// Read reads such a part into the element tree of its XML form,
+	// counting the tree in charge. It fails with office.ErrMalformed for
+	// records that do not hold together.
+	Read func(ctx context.Context, in *office.TokenReader, charge *TreeCharge) (*Element, error)
+}
+
+// BinaryHead is how many bytes tell a binary part from XML: the longest type
+// of a record ([MS-XLSB] 2.1.4).
+const BinaryHead = 2
+
+// ReadBinary makes p read its binary parts by r, so that whoever asks for one
+// ([Package.ParseXML]) is given the tree of its XML form.
+func (p *Package) ReadBinary(r BinaryReader) { p.binary = r }
+
+// countBinary counts the binary part name among those parsed. Its extension
+// tells it from no embedded object, so the count of the package's names
+// ([office.CountParsedBytes]) leaves it to its first bytes. A part read again
+// counts once, as one of XML does. It fails with limits.ErrInputTooLarge past
+// the cap.
+func (p *Package) countBinary(name string) error {
+	f := p.entry(name)
+	if f == nil || p.counted[f] || office.ParsedPart(f.Name) {
+		return nil
+	}
+	p.counted[f] = true
+	return p.parsed.Add(f.CompressedSize64)
 }
 
 // ReportTo makes p warn, through report, of the relationships parts that do
@@ -148,7 +188,7 @@ func Open(ctx context.Context, data []byte) (*Package, error) {
 // file is read whole and decrypted with password first (MS-OFFCRYPTO,
 // 2.3.4.4), failing as offcrypto.OpenOOXML fails. maxParsed caps the
 // compressed bytes of the parts a conversion parses
-// (office.CheckParsedBytes) and the size of a source that is no zip
+// (office.ParsedBytes) and the size of a source that is no zip
 // archive (office.CheckWholeSource), zero for no cap; past it, it fails
 // with limits.ErrInputTooLarge.
 func OpenSource(ctx context.Context, src *office.Source, password string, maxParsed int64) (*Package, error) {
@@ -193,7 +233,8 @@ func open(ctx context.Context, src *office.Source, elements *int, maxParsed int6
 	if err != nil {
 		return nil, err
 	}
-	if err := office.CheckParsedBytes(zr.File, maxParsed); err != nil {
+	parsed, err := office.CountParsedBytes(zr.File, maxParsed)
+	if err != nil {
 		return nil, err
 	}
 	p := &Package{
@@ -203,6 +244,8 @@ func open(ctx context.Context, src *office.Source, elements *int, maxParsed int6
 		rels:      map[string][]Relationship{},
 		elements:  elements,
 		mem:       mem,
+		parsed:    parsed,
+		counted:   map[*zip.File]bool{},
 	}
 	for _, f := range zr.File {
 		name := partKey(f.Name)
