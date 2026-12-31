@@ -107,8 +107,8 @@ func (d *Document) keptLocked() int64 {
 }
 
 // countKeptLocked tells the pool what d keeps, after the object cache or the
-// font program cache changed. The caller holds the write lock of [Document.mu], and d.resident is
-// not nil.
+// font program cache changed. The caller holds the write lock of
+// [Document.mu], and d.resident is not nil.
 func (d *Document) countKeptLocked() {
 	if d.objectCache.read > 0 {
 		d.keptStreams.Add(-d.objectCache.read)
