@@ -571,10 +571,16 @@ func (cs *computeState) expandDecl(d *Declaration, vars map[string][]token, budg
 		cs.warns.add(w)
 	}
 	if !ok {
-		cs.warns.add(Warning{Code: warn.CSSInvalid, Effect: warn.Approximated, Message: "a var() value for \"" + d.Property + "\" is invalid after substitution; the property computes as unset"})
+		cs.warns.add(invalidSubstitution(d.Property))
 		return nil
 	}
 	return entries
+}
+
+// invalidSubstitution returns the warning of a value of the property name
+// that is invalid once var() has its value (CSS Variables 1, 3.1).
+func invalidSubstitution(name string) Warning {
+	return Warning{Code: warn.CSSInvalid, Effect: warn.Approximated, Message: "a var() value for \"" + name + "\" is invalid after substitution; the property computes as unset"}
 }
 
 // treeCounting reports a tree-counting function by its name: sibling-index()

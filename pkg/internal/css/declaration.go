@@ -406,7 +406,7 @@ func (c *declCtx) declare(name string, value []token, important bool) Declaratio
 	if c.svg && svgReads(name) {
 		d.foreign = !knownProperty(name)
 		if !containsVar(value) && (!d.foreign || !containsSubstitution(value)) {
-			d.text = tokenText(value)
+			d.text = svgText(name, value)
 		}
 	}
 	if d.foreign {

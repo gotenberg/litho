@@ -368,6 +368,17 @@ var systemFonts = map[string]bool{
 // size, an optional slash and line height, then the
 // families. A system font keyword sets the system font ([systemFonts]).
 func expandFont(v []token, c *declCtx) ([]entry, bool) {
+	out, _, ok := readFont(v, c)
+	return out, ok
+}
+
+// fontTexts are the values a font shorthand states for font-style,
+// font-weight, font-size and font-family, nil for those it resets.
+type fontTexts [4][]token
+
+// readFont is [expandFont] with the values as they are written.
+func readFont(v []token, c *declCtx) ([]entry, fontTexts, bool) {
+	var texts fontTexts
 	out := []entry{
 		{pFontStyle, wideInitial},
 		{pFontVariant, wideInitial},
@@ -398,13 +409,14 @@ func expandFont(v []token, c *declCtx) ([]entry, bool) {
 		// widgets (CSS Fonts 4, 2.8). Chromium on Linux draws all six as
 		// its standard sans-serif face at the medium size, upright and of
 		// normal weight; litho takes them so.
-		size, sok := parseFontSize([]token{{typ: tIdent, value: "medium"}}, c)
-		fam, fok := parseFontFamily([]token{{typ: tIdent, value: "sans-serif"}}, c)
+		texts[2], texts[3] = []token{{typ: tIdent, value: "medium"}}, []token{{typ: tIdent, value: "sans-serif"}}
+		size, sok := parseFontSize(texts[2], c)
+		fam, fok := parseFontFamily(texts[3], c)
 		if !sok || !fok {
-			return nil, false
+			return nil, texts, false
 		}
 		out[3].v, out[5].v = size, fam
-		return out, true
+		return out, texts, true
 	}
 	i := 0
 	var style, variant, weight, stretch bool
@@ -418,6 +430,7 @@ func expandFont(v []token, c *declCtx) ([]entry, bool) {
 		if !style {
 			if pv, ok := parseFontStyle(one, c); ok {
 				out[0].v, style = pv, true
+				texts[0] = one
 				i++
 				continue
 			}
@@ -430,6 +443,7 @@ func expandFont(v []token, c *declCtx) ([]entry, bool) {
 		if !weight && (t.typ == tNumber || t.typ == tIdent) {
 			if pv, ok := parseFontWeight(one, c); ok {
 				out[2].v, weight = pv, true
+				texts[1] = one
 				i++
 				continue
 			}
@@ -442,31 +456,33 @@ func expandFont(v []token, c *declCtx) ([]entry, bool) {
 		break
 	}
 	if i >= len(v) {
-		return nil, false
+		return nil, texts, false
 	}
 	size, ok := parseFontSize(v[i:i+1], c)
 	if !ok {
-		return nil, false
+		return nil, texts, false
 	}
 	out[3].v = size
+	texts[2] = v[i : i+1]
 	i++
 	if i < len(v) && v[i].isDelim('/') {
 		if i+1 >= len(v) {
-			return nil, false
+			return nil, texts, false
 		}
 		lh, ok := parseLineHeight(v[i+1:i+2], c)
 		if !ok {
-			return nil, false
+			return nil, texts, false
 		}
 		out[4].v = lh
 		i += 2
 	}
 	fam, ok := parseFontFamily(v[i:], c)
 	if !ok {
-		return nil, false
+		return nil, texts, false
 	}
 	out[5].v = fam
-	return out, true
+	texts[3] = v[i:]
+	return out, texts, true
 }
 
 // expandListStyle expands list-style (CSS Lists 3, 3.4): type, position

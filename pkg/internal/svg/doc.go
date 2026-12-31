@@ -132,10 +132,10 @@
 // gradient text fill in the gradient's middle colour, each with a
 // warning, as a text with a textLength or a rotate is drawn without it. The
 // method, spacing, side and path of textPath, animation, scripting and
-// external style sheets are not supported, nor are the font shorthand, letter-
-// spacing, word-spacing, text-decoration and writing-mode, each with a
-// warning. The media queries of the content of a foreignObject do not see the
-// size a standalone drawing is drawn at.
+// external style sheets are not supported, nor are letter-spacing,
+// word-spacing, text-decoration and writing-mode, each with a warning. The
+// media queries of the content of a foreignObject do not see the size a
+// standalone drawing is drawn at.
 // Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG elements
 // only when the prefix is bound to the SVG namespace. Of a standalone

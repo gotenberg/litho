@@ -94,9 +94,64 @@ type svgDecls struct {
 	list []SVGDeclaration
 	// pending holds the values of list that wait for the element's custom
 	// properties, by their place in it, nil for none.
-	pending map[int][]token
+	pending map[int]svgPending
 	// geometry is [SVGDeclared.Geometry].
 	geometry bool
+}
+
+// svgPending is the value of a property that waits for the custom properties
+// of its element: that of the property declared, or of its longhand of index
+// part when it is a shorthand.
+type svgPending struct {
+	v        []token
+	declared string
+	part     int
+}
+
+// svgLonghands are the longhands package svg reads of each shorthand it
+// knows: [SVGStyles] hands it those alone.
+var svgLonghands = map[string][]string{
+	"marker": {"marker-end", "marker-mid", "marker-start"},
+	"font":   {"font-style", "font-weight", "font-size", "font-family"},
+}
+
+// svgText returns the text of the value v of the property name for package
+// svg: for a font shorthand, those of its longhands ([svgPart]), "" when it is
+// not valid.
+func svgText(name string, v []token) string {
+	if _, wide := wideKeyword(significant(v)); name != "font" || wide {
+		return tokenText(v)
+	}
+	_, texts, ok := readFont(significant(v), &declCtx{quiet: true})
+	if !ok {
+		return ""
+	}
+	var b strings.Builder
+	for i, t := range texts {
+		if i > 0 {
+			b.WriteByte(0)
+		}
+		if t == nil {
+			b.WriteString("initial")
+			continue
+		}
+		b.WriteString(tokenText(t))
+	}
+	return b.String()
+}
+
+// svgPart returns the value of the longhand of index i in a text of [svgText]:
+// they are apart by a NUL, which no text of CSS holds (CSS Syntax 3, 3.3), or
+// all take the same value.
+func svgPart(text string, i int) string {
+	if strings.IndexByte(text, 0) < 0 {
+		return text
+	}
+	for range i {
+		_, text, _ = strings.Cut(text, "\x00")
+	}
+	text, _, _ = strings.Cut(text, "\x00")
+	return text
 }
 
 // svgAttributes are the presentation attributes package svg reads (SVG 2,
@@ -347,7 +402,7 @@ func (s *SVGStyles) Declarations(ctx context.Context, n, top *html.Node, vars *S
 		d := &out.Declarations[i]
 		d.Value = "unset"
 		if v, ok := s.substituted(svgNode{n, top}, pending, vars, !d.Attribute); ok {
-			d.Value, d.Substituted = v, true
+			d.Value, d.Substituted = svgPart(v, pending.part), true
 		}
 	}
 	out.Held, s.held = s.held, 0
@@ -418,14 +473,14 @@ func (x *selIndex) names(n *html.Node) bool {
 // substituted returns the text of the value pending on the element at once its
 // functions are substituted, false when it is invalid. again reports a value
 // that other elements may declare.
-func (s *SVGStyles) substituted(at svgNode, pending []token, vars *SVGVars, again bool) (string, bool) {
+func (s *SVGStyles) substituted(at svgNode, pending svgPending, vars *SVGVars, again bool) (string, bool) {
 	cs := s.cs
 	if again = again && vars.shared; again {
 		if s.textsOf != vars {
 			s.forgetTexts()
 			s.textsOf = vars
 		}
-		if text, ok := s.texts[&pending[0]]; ok {
+		if text, ok := s.texts[&pending.v[0]]; ok {
 			return text, text != ""
 		}
 	}
@@ -434,7 +489,7 @@ func (s *SVGStyles) substituted(at svgNode, pending []token, vars *SVGVars, agai
 	cs.node, cs.m.top = at.n, at.top
 	defer func() { cs.node, cs.m.top = node, top }()
 	budget := maxVarTokens
-	v, ok := cs.substitute(pending, vars.lookup, &budget)
+	v, ok := cs.substitute(pending.v, vars.lookup, &budget)
 	if ok {
 		v, ok = cs.countSiblings(v)
 	}
@@ -445,13 +500,16 @@ func (s *SVGStyles) substituted(at svgNode, pending []token, vars *SVGVars, agai
 	if size > maxSubstitutedText || !cs.mem.Take(1, size, "values of custom properties") {
 		return "", false
 	}
-	text := tokenText(v)
+	text := svgText(pending.declared, v)
+	if text == "" && len(significant(v)) > 0 {
+		cs.warns.add(invalidSubstitution(pending.declared))
+	}
 	held := size + varEntryCost
 	if again && !cs.ofNode && !cs.m.over && s.textBytes+held <= maxExpandedBytes && cs.mem.Take(1, varEntryCost, "values of custom properties") {
 		if s.texts == nil {
 			s.texts = map[*token]string{}
 		}
-		s.texts[&pending[0]] = text
+		s.texts[&pending.v[0]] = text
 		s.textBytes += held
 	} else {
 		s.held += size
@@ -493,7 +551,7 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 	var below map[string]svgFloor
 	var all svgFloor
 	out := svgDecls{list: slices.Grow(buf, len(cands))}
-	keep := func(c *cand, name string) {
+	keep := func(c *cand, name string, part int) {
 		if below[name].hides(c) || all.hides(c) {
 			return
 		}
@@ -517,26 +575,26 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 		}
 		if len(c.d.pending) > 0 {
 			if out.pending == nil {
-				out.pending = map[int][]token{}
+				out.pending = map[int]svgPending{}
 			}
-			out.pending[len(out.list)] = c.d.pending
+			out.pending[len(out.list)] = svgPending{v: c.d.pending, declared: c.d.Property, part: part}
 		}
-		out.list = append(out.list, SVGDeclaration{Property: name, Value: c.d.text, Attribute: attribute, Geometry: geometry})
+		out.list = append(out.list, SVGDeclaration{Property: name, Value: svgPart(c.d.text, part), Attribute: attribute, Geometry: geometry})
 	}
 	// The nearest declarations come first: the floors hide the ones below.
 	for i := range slices.Backward(cands) {
 		c := &cands[i]
-		if c.d.Property == "marker" {
-			for _, k := range [3]string{"marker-end", "marker-mid", "marker-start"} {
-				keep(c, k)
-			}
-			continue
+		longhands := svgLonghands[c.d.Property]
+		for part, name := range longhands {
+			keep(c, name, part)
 		}
-		keep(c, c.d.Property)
+		if longhands == nil {
+			keep(c, c.d.Property, 0)
+		}
 	}
 	slices.Reverse(out.list)
 	if len(out.pending) > 0 {
-		turned := make(map[int][]token, len(out.pending))
+		turned := make(map[int]svgPending, len(out.pending))
 		for i, v := range out.pending {
 			turned[len(out.list)-1-i] = v
 		}

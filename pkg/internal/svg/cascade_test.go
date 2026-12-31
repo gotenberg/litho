@@ -136,7 +136,6 @@ func TestDraw_UseInheritsFromTheUse(t *testing.T) {
 func TestDraw_WarnsOfWhatItDoesNotDraw(t *testing.T) {
 	t.Parallel()
 	for attrs, want := range map[string]string{
-		`style="font:12px serif"`:                                 "the font shorthand",
 		`style="letter-spacing:2px"`:                              `"letter-spacing"`,
 		`style="clip-path:circle(10px)"`:                          "",
 		`style="--c:1px;fill:var(--c)"`:                           "invalid after substitution",
@@ -186,5 +185,54 @@ func TestParse_BoundsTheCustomProperties(t *testing.T) {
 	}
 	if peak := mem.Peak(); peak > 64<<20 {
 		t.Errorf("a peak of %d bytes", peak)
+	}
+}
+
+// TestStyled_FontShorthand holds the font shorthand of an SVG element (CSS
+// Fonts 4, 2.7): it sets the longhands the drawing reads and resets those it
+// does not state, through the cascade, and a value that is not valid sets
+// none.
+func TestStyled_FontShorthand(t *testing.T) {
+	t.Parallel()
+	const sheet = `<style>.c{font:700 15px 'A B',serif} .late{font-size:9px} g{--f:italic 16px V,W;--bad:12px;font:italic 300 10px G}</style>`
+	type font struct {
+		families string
+		size     float64
+		weight   int
+		italic   bool
+	}
+	group := font{"G", 10, 300, true}
+	for _, tt := range []struct {
+		attrs string
+		want  font
+		warns string
+	}{
+		{`style="font: italic bold 16px/1.2 'A B', serif"`, font{"A B|serif", 16, 700, true}, ""},
+		{`style="font: 1.5em/2 A"`, font{"A", 15, 400, false}, ""},
+		{`style="font: small-caps condensed calc(1em + 2px) A"`, font{"A", 12, 400, false}, ""},
+		{`style="font: caption"`, font{"sans-serif", 16, 400, false}, ""},
+		{`class="c" font-size="6" font-weight="100"`, font{"A B|serif", 15, 700, false}, ""},
+		{`class="c late"`, font{"A B|serif", 9, 700, false}, ""},
+		{`style="font-weight: 900; font: 12px A"`, font{"A", 12, 400, false}, ""},
+		{`style="font: 12px A; font-weight: 900"`, font{"A", 12, 900, false}, ""},
+		{`style="font: bolder 12px A !important; font: 14px B"`, font{"A", 12, 400, false}, ""},
+		{`style="font: var(--f)"`, font{"V|W", 16, 400, true}, ""},
+		{`style="font: var(--none)" class="c"`, group, ""},
+		{`style="font: var(--bad)" class="c"`, group, `a var() value for "font" is invalid after substitution`},
+		{`style="font: inherit" class="c"`, group, ""},
+		{`style="font: initial"`, font{"", 16, 400, false}, ""},
+		{`style="font: revert-layer" class="c"`, font{"A B|serif", 15, 700, false}, ""},
+		{`style="font: large nothing 3" class="c"`, font{"A B|serif", 15, 700, false}, ""},
+		{`font="12px A"`, group, ""},
+	} {
+		d := parse(t, `<svg>`+sheet+`<g><text id="t" `+tt.attrs+`>x</text></g></svg>`)
+		st := d.styleOf(context.Background(), elementByID(d.root, "t"))
+		got := font{strings.Join(st.families, "|"), st.fontSize, st.weight, st.italic}
+		if got != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.attrs, got, tt.want)
+		}
+		if ws := d.Warnings(); tt.warns == "" && len(ws) != 0 || tt.warns != "" && (len(ws) != 1 || !strings.Contains(ws[0].Message, tt.warns)) {
+			t.Errorf("%s: warnings %+v, want %q", tt.attrs, ws, tt.warns)
+		}
 	}
 }

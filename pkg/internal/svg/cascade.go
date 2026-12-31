@@ -251,8 +251,6 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 			d.hold(int64(len(dc.Value)) * lengthCost)
 		}
 		switch {
-		case dc.Property == "font":
-			warned(warn.CSSUnsupported, warn.Approximated, "the font shorthand is not read on an SVG element: its longhands are")
 		case textProperties[dc.Property]:
 			if textElements[n.Data] && !css.WideKeyword(dc.Value) && !plainText[strings.ToLower(strings.TrimSpace(dc.Value))] {
 				warned(warn.CSSUnsupported, warn.Approximated, fmt.Sprintf("property %q is not drawn on an SVG element", dc.Property))
