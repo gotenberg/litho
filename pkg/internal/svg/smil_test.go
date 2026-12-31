@@ -105,6 +105,12 @@ func TestAnimate(t *testing.T) {
 		{"ended before it begins, or on an event", `<set attributeName="x" to="60" end="-5s;click"/>`, "60", "60"},
 		{"ended before it begins, by another", `<set attributeName="x" to="60" begin="-5s" end="other.begin-9s"/><animate id="other" attributeName="y" to="0" dur="9s"/>`, "10", "10"},
 
+		{"in another language", `<set attributeName="x" to="60" systemLanguage="xx"/>`, "10", "10"},
+		{"in English", `<set attributeName="x" to="60" systemLanguage="fr, en"/>`, "60", "60"},
+		{"with an extension", `<set attributeName="x" to="60" requiredExtensions="u"/>`, "10", "10"},
+		{"under an element in another language", `<g systemLanguage="xx"><g><set href="#t" attributeName="x" to="60"/></g></g>`, "10", "10"},
+		{"by the begin of one in another language", `<set id="other" systemLanguage="xx" attributeName="y" to="0"/><set attributeName="x" to="60" begin="other.begin"/>`, "60", "60"},
+
 		{"the identity of an element", `<set attributeName="id" to="u"/>`, "10", "10"},
 		{"a name of its own", `<set attributeName="onclick" to="u"/><set attributeName="style" to="u"/><set attributeName="xlink:href" to="u"/>`, "10", "10"},
 		{"an element elsewhere", `<set href="#none" attributeName="x" to="60"/>`, "10", "10"},

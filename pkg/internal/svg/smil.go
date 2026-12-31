@@ -29,7 +29,8 @@ import (
 // it. AnimationsAtStart takes the document at time zero, an animation that
 // begins later giving nothing. AnimationsAtEnd takes each animation finished,
 // one that never ends at the end of its first repetition; one that waits for
-// an event has not begun.
+// an event has not begun. One under an element whose conditional attributes
+// fail gives nothing.
 //
 // # Corpus evidence
 //
@@ -148,6 +149,10 @@ type animator struct {
 	byNode map[*html.Node]*animation
 	paths  map[*html.Node]*textPath
 	events events
+	// around is the element [animator.drawn] was asked for last, and passed
+	// its answer.
+	around *html.Node
+	passed bool
 }
 
 // byID returns the first element of the tree whose id is id, nil for none.
@@ -161,6 +166,27 @@ func (a *animator) byID(id string) *html.Node {
 		}
 	}
 	return a.ids[id]
+}
+
+// drawn reports whether the conditional attributes of an animation element and
+// of those around it let it apply.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 applies no animation of a systemLanguage or a
+//     requiredExtensions that fails, its own or that of a g around it, though
+//     another begins with it; it applies one in a g of display: none.
+func (a *animator) drawn(n *html.Node) bool {
+	if !passes(n) {
+		return false
+	}
+	if n.Parent != a.around {
+		a.around, a.passed = n.Parent, true
+		for p := n.Parent; p != nil && a.passed; p = p.Parent {
+			a.passed = p.Namespace != "svg" || passes(p)
+		}
+	}
+	return a.passed
 }
 
 // targetKey is an attribute of an element that animations set.
@@ -179,7 +205,7 @@ func (a *animator) apply() {
 	var keys []targetKey
 	for _, an := range order {
 		p, iteration, ok := a.progress(an)
-		if !ok {
+		if !ok || !a.drawn(an.n) {
 			continue
 		}
 		target := an.n.Parent
