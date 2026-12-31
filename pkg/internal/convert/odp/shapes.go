@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -412,15 +413,21 @@ func (r *reader) placeholderBox(el *odf.Element, pc *pageCtx) *typeset.Rect {
 
 // group reads a draw:g (ODF 1.3, Part 3, 10.3.15). An ODF group has no
 // coordinate space of its own: its shapes are placed on the page, so the
-// group's box and child space are both the bounding box of its shapes.
+// group's box and child space are both the bounding box of its shapes, those
+// out of reach ([slides.InReach]) left out of it: one shape too far from its
+// page does not take the others with it.
 func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 	kids := r.shapeList(el.Children, pc, depth+1)
 	if len(kids) == 0 {
 		return nil
 	}
+	far := !slices.ContainsFunc(kids, func(k *slides.Shape) bool { return slides.InReach(k.Box) })
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, k := range kids {
 		b := k.Box
+		if !far && !slides.InReach(b) {
+			continue
+		}
 		x0, y0 = min(x0, b.X), min(y0, b.Y)
 		x1, y1 = max(x1, b.X+b.Width), max(y1, b.Y+b.Height)
 	}

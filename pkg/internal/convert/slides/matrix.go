@@ -69,6 +69,10 @@ func finite(r typeset.Rect) bool {
 	return r.Width >= 0 && r.Height >= 0
 }
 
+// InReach reports whether a shape of the box r, at its place on the slide, is
+// drawn: one of no size or too far from its slide is left out with a warning.
+func InReach(r typeset.Rect) bool { return finite(r) }
+
 // maxCoordinate bounds the coordinates of a box drawn, in points.
 // Anti-DoS guard, not spec-mandated: it keeps the arithmetic finite, and
 // holds every coordinate PowerPoint writes, a 32-bit count of EMU.
