@@ -42,7 +42,7 @@ func cells(sx, sy float64, edge Edge) (fx, fy int, cx, cy float64) {
 func cell(sigma float64) (f int, cells float64) {
 	sigma = min(sigma, maxBlur)
 	n := math.Floor(sigma / cellsPerSigma)
-	return int(n), math.Sqrt(float64(sigma*sigma)-(float64(n*n)-1)/4) / n // fits int: at most 2^13
+	return int(n), math.Sqrt(float64(sigma*sigma)-float64((float64(n*n)-1)/4)) / n // fits int: at most 2^13
 }
 
 // Gaussian blurs s in place by the Gaussian of deviation sx pixels along rows
