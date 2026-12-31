@@ -177,6 +177,18 @@ func TestReadDrawing_FarShapeInAGroup(t *testing.T) {
 	}
 }
 
+// TestRead_MeasureOutOfReach checks that a dimension line too far to be read is
+// warned of, and one LibreOffice draws nothing of, of no length, is not.
+func TestRead_MeasureOutOfReach(t *testing.T) {
+	t.Parallel()
+	for x2, want := range map[string]int{"2000000cm": 1, "1cm": 0} {
+		doc, w := readDrawing(t, flat{body: page(`<draw:measure svg:x1="1cm" svg:y1="2cm" svg:x2="` + x2 + `" svg:y2="2cm"/>`)}, office.Options{})
+		if len(doc.Slides[0].Shapes) != 0 || len(w) != want || want > 0 && !hasWarningAbout(w, warn.ContentUnsupported, "too far from its page") {
+			t.Errorf("to %s: %d shapes, warnings %+v, want %d", x2, len(doc.Slides[0].Shapes), w, want)
+		}
+	}
+}
+
 // TestRead_MeasureWithoutText checks that a dimension line whose value is not
 // drawn is warned of, and one that writes its own is not.
 func TestRead_MeasureWithoutText(t *testing.T) {

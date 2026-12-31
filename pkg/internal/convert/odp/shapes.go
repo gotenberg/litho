@@ -513,6 +513,15 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 func (r *reader) measure(el *odf.Element, ss *shapeStyle, pc *pageCtx) *slides.Shape {
 	m, ok := odf.LayMeasure(r.ctx, el, ss.graphic, r.draw, odf.ImpressMeasure, odf.MeasureTextStyle(r.styles, pc.scope, el, false), r.fonts)
 	if !ok {
+		for _, end := range [...]string{"x1", "y1", "x2", "y2"} {
+			at := el.A(odf.NSSVG, end)
+			if _, near := odf.Length(at); near {
+				continue
+			}
+			if _, far := odf.FarLength(at); far {
+				r.warn("measure-far", warn.ContentUnsupported, warn.Omitted, "a dimension line that lies too far from its page is left out")
+			}
+		}
 		return nil
 	}
 	if !hasParagraphs(el) {
