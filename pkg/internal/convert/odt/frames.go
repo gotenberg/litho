@@ -1771,7 +1771,7 @@ func bareOutline(st *css.Style, g frameGeom) {
 	if g.props.Get("draw:stroke") == "none" {
 		return
 	}
-	bd := css.Border{Width: css.MinBorderStroke, Style: css.Solid, Color: css.Color{R: 0x34 / 255.0, G: 0x65 / 255.0, B: 0xa4 / 255.0, A: 1}}
+	bd := css.Border{Width: css.MinBorderStroke, Style: css.Solid, Color: odf.ShapeStroke.CSS()}
 	if col, ok := odf.ParseColor(g.props.Get("svg:stroke-color")); ok {
 		bd.Color = col.CSS()
 	}
@@ -2198,7 +2198,7 @@ func (b *builder) geometryFill(p odf.Props) *shape.Paint {
 			return &fill
 		}
 	}
-	fill := &shape.Paint{Kind: shape.PaintSolid, Color: typeset.Color{R: 0x72 / 255.0, G: 0x9f / 255.0, B: 0xcf / 255.0, A: 1}}
+	fill := &shape.Paint{Kind: shape.PaintSolid, Color: typeset.Color(odf.ShapeFill.CSS())}
 	if col, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
 		fill.Color = typeset.Color(col.CSS())
 	}
@@ -2213,7 +2213,7 @@ func (b *builder) geometryFill(p odf.Props) *shape.Paint {
 // svg:stroke-width) of g with its line ends, LibreOffice's darker blue line
 // where the style says none.
 func (b *builder) geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layout.Picture {
-	line := shape.Line{Width: 0.75, Color: typeset.Color{R: 0x34 / 255.0, G: 0x65 / 255.0, B: 0xa4 / 255.0, A: 1}, Join: typeset.RoundJoin}
+	line := shape.Line{Width: 0.75, Color: typeset.Color(odf.ShapeStroke.CSS()), Join: typeset.RoundJoin}
 	if g.props.Get("draw:stroke") == "none" {
 		line.Width = 0
 	} else {

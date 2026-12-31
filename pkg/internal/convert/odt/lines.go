@@ -40,7 +40,7 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 	y1, _ := odf.Length(c.A(odf.NSSVG, "y1"))
 	x2, _ := odf.Length(c.A(odf.NSSVG, "x2"))
 	y2, _ := odf.Length(c.A(odf.NSSVG, "y2"))
-	color := typeset.Color{R: 0x34 / 255.0, G: 0x65 / 255.0, B: 0xa4 / 255.0, A: 1}
+	color := typeset.Color(odf.ShapeStroke.CSS())
 	if col, ok := odf.ParseColor(p.Get("svg:stroke-color")); ok {
 		color = typeset.Color(col.CSS())
 	}
@@ -220,7 +220,7 @@ func ellipsePart(c *odf.Element, w, h float64) (string, bool, typeset.Rect) {
 //     frame by 0.6 cm, a 3 cm one by 2.5 cm across and 1 cm down.
 func frameOutline(st *css.Style, k *odf.Element, g frameGeom) bool {
 	if g.props.Get("draw:stroke") == "solid" {
-		bd := css.Border{Width: css.MinBorderStroke, Style: css.Solid, Color: css.Color{R: 0x34 / 255.0, G: 0x65 / 255.0, B: 0xa4 / 255.0, A: 1}}
+		bd := css.Border{Width: css.MinBorderStroke, Style: css.Solid, Color: odf.ShapeStroke.CSS()}
 		if col, ok := odf.ParseColor(g.props.Get("svg:stroke-color")); ok {
 			bd.Color = col.CSS()
 		}

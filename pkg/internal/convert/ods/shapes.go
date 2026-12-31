@@ -20,13 +20,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// The colours of LibreOffice's drawing item pool, which a shape takes when
-// no style, not even the document's default graphic style, sets one.
-var (
-	poolFill   = odf.Color{R: 0x72, G: 0x9f, B: 0xcf}
-	poolStroke = odf.Color{R: 0x34, G: 0x65, B: 0xa4}
-)
-
 // shapeElement reports a drawing shape of ODF 1.3, Part 3, 10.3 and 10.6
 // that [reader.shape] draws.
 func shapeElement(el *odf.Element) bool {
@@ -260,7 +253,7 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 	solid := func() *shape.Paint {
 		c, ok := odf.ParseColor(p.Get("draw:fill-color"))
 		if !ok {
-			c = poolFill
+			c = odf.ShapeFill
 		}
 		col := typeset.Color(c.CSS())
 		col.A = alpha
@@ -372,7 +365,7 @@ func (r *reader) shapeLine(p odf.Props) *shape.Line {
 	w = max(w, 0)
 	c, ok := odf.ParseColor(p.Get("svg:stroke-color"))
 	if !ok {
-		c = poolStroke
+		c = odf.ShapeStroke
 	}
 	s := &shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}
 	if v, ok := odf.Percent(p.Get("svg:stroke-opacity")); ok {

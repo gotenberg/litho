@@ -12,6 +12,14 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/shape"
 )
 
+// ShapeFill and ShapeStroke are the fill and the line of a shape where no
+// style, not even the document's default graphic style, sets a color: those
+// of LibreOffice's drawing item pool.
+var (
+	ShapeFill   = Color{R: 0x72, G: 0x9f, B: 0xcf}
+	ShapeStroke = Color{R: 0x34, G: 0x65, B: 0xa4}
+)
+
 // DrawStyles indexes the drawing styles of a document (ODF 1.3, Part 3,
 // 16.42): the gradients, hatches, fill images, opacity gradients, markers
 // and stroke dashes its graphic and drawing-page styles name through

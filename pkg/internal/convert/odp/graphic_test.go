@@ -38,7 +38,7 @@ func TestRead_Fill(t *testing.T) {
 		name, props string
 		want        slides.Fill
 	}{
-		{"pool default", ``, slides.Fill{Kind: slides.FillSolid, Color: poolFill.CSS()}},
+		{"pool default", ``, slides.Fill{Kind: slides.FillSolid, Color: odf.ShapeFill.CSS()}},
 		{"none", `draw:fill="none"`, slides.Fill{}},
 		{"solid with opacity", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="25%"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.25}}},
 		{"opacity gradient beside 50%", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="50%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.5}}},
@@ -138,7 +138,7 @@ func TestRead_Line(t *testing.T) {
 		want        slides.Line
 	}{
 		{"none", `draw:stroke="none"`, slides.Line{}},
-		{"pool default hairline", ``, slides.Line{Width: hairline, Hairline: true, Color: poolStroke.CSS()}},
+		{"pool default hairline", ``, slides.Line{Width: hairline, Hairline: true, Color: odf.ShapeStroke.CSS()}},
 		{
 			"solid", `draw:stroke="solid" svg:stroke-width="0.1cm" svg:stroke-color="#ff0000" svg:stroke-linecap="square" draw:stroke-linejoin="miter"`,
 			slides.Line{Width: cm(0.1), Color: css.Color{R: 1, A: 1}, Cap: slides.CapSquare, Join: slides.JoinMiter},

@@ -453,7 +453,7 @@ func measureStroke(p Props, ds *DrawStyles, kind string) shape.Line {
 	w = max(w, 0)
 	c, ok := ParseColor(p.Get("svg:stroke-color"))
 	if !ok {
-		c = Color{R: 0x34, G: 0x65, B: 0xa4}
+		c = ShapeStroke
 	}
 	l := shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}
 	if v, ok := Percent(p.Get("svg:stroke-opacity")); ok {

@@ -17,14 +17,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// The colours Impress's item pool paints with when no style gives one:
-// the default shape fill, 0x729fcf, and line, 0x3465a4 (svx's
-// COL_DEFAULT_SHAPE_FILLING and COL_DEFAULT_SHAPE_STROKE).
-var (
-	poolFill   = odf.Color{R: 0x72, G: 0x9f, B: 0xcf}
-	poolStroke = odf.Color{R: 0x34, G: 0x65, B: 0xa4}
-)
-
 // hairline is the width a stroke of svg:stroke-width 0 carries beside
 // Line.Hairline. Impress writes such a stroke with a PDF line width of 0,
 // the thinnest line the device draws, which Hairline asks for; the width
@@ -63,11 +55,11 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 	}
 	switch kind {
 	case "solid":
-		return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", poolFill)}
+		return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", odf.ShapeFill)}
 	case "gradient":
 		g := r.draw.Gradients[p.Get("draw:fill-gradient-name")]
 		if g == nil {
-			return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", poolFill)}
+			return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", odf.ShapeFill)}
 		}
 		return slides.Fill{Kind: slides.FillGradient, Gradient: r.gradient(g.Paint(alpha))}
 	case "bitmap":
@@ -120,7 +112,7 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 		f := slides.Fill{Kind: slides.FillPattern, Pattern: hatchPattern(h), Color: h.Color.CSS()}
 		f.Color.A = alpha
 		if p.Get("draw:fill-hatch-solid") == "true" {
-			f.Background = color("draw:fill-color", poolFill)
+			f.Background = color("draw:fill-color", odf.ShapeFill)
 		}
 		r.warn("hatch", warn.ContentUnsupported, warn.Approximated, "hatches are drawn as the nearest preset pattern")
 		return f
@@ -203,7 +195,7 @@ func (r *reader) line(p odf.Props) slides.Line {
 	w = max(w, 0)
 	c, ok := odf.ParseColor(p.Get("svg:stroke-color"))
 	if !ok {
-		c = poolStroke
+		c = odf.ShapeStroke
 	}
 	ln := slides.Line{Width: w, Color: c.CSS()}
 	if v, ok := odf.Percent(p.Get("svg:stroke-opacity")); ok {
