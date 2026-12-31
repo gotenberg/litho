@@ -1079,3 +1079,39 @@ func TestShape_Outlines(t *testing.T) {
 		}
 	}
 }
+
+// placedRuns returns the runs of text of frags, each where it starts on the
+// page and the way it runs.
+func placedRuns(frags []typeset.Fragment) (at, dir []typeset.Point) {
+	var walk func([]typeset.Fragment, typeset.Matrix)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				p, q := m.Apply(v.Origin), m.Apply(typeset.Point{X: v.Origin.X + 1, Y: v.Origin.Y})
+				at, dir = append(at, p), append(dir, typeset.Point{X: q.X - p.X, Y: q.Y - p.Y})
+			case *typeset.Group:
+				walk(v.Content, v.Transform.Then(m))
+			}
+		}
+	}
+	walk(frags, typeset.Identity)
+	return at, dir
+}
+
+// TestShapeText_Left checks that a block aligned left is as wide as its longest
+// line, the others centered on it, in a shape that wraps its text too.
+func TestShapeText_Left(t *testing.T) {
+	t.Parallel()
+	for _, name := range [2]string{"rect", "custom-shape"} {
+		pg := convertDoc(t, doc{
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" draw:textarea-horizontal-align="left"/></style:style>` +
+				`<style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>`,
+			body: `<draw:` + name + ` draw:style-name="s" text:anchor-type="page" text:anchor-page-number="1" svg:x="50pt" svg:width="200pt" svg:height="60pt"><text:p text:style-name="P">wide line</text:p><text:p text:style-name="P">i</text:p></draw:` + name + `><text:p/>`,
+		}.pack(t), office.Options{}).Pages[0]
+		at, _ := placedRuns(pg.Content)
+		if len(at) != 2 || math.Abs(at[0].X-50) > 0.01 || at[1].X-at[0].X < 5 || at[1].X-at[0].X > 50 {
+			t.Errorf("%s: lines at %v", name, at)
+		}
+	}
+}

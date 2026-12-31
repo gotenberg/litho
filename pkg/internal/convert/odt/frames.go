@@ -2011,13 +2011,17 @@ func loextTable(el *odf.Element, depth int) *odf.Element {
 // size, its padding the text area's insets (fo:padding), the drawing
 // behind at its corner and the text placed in the text area as
 // draw:textarea-vertical-align says (20.137), at the top when absent, and
-// across it as draw:textarea-horizontal-align says (20.136).
+// across it as draw:textarea-horizontal-align says (20.136): a block as wide as
+// its longest line under left, center and right, as the area otherwise.
 //
 // # Corpus evidence
 //
 //   - probe, odt: on gotenberg/gotenberg:9.4.1 a page-anchored draw:rect
 //     of textarea-horizontal-align center and vertical-align middle
 //     prints its one line centred both ways in the rectangle.
+//   - probe, odt: two centered lines stand centered on each other at the left
+//     of a rectangle and of a custom shape under a textarea-horizontal-align of
+//     left.
 func (b *builder) withText(n, text *layout.Node, g frameGeom) *layout.Node {
 	st := baseStyle()
 	st.Display = css.InlineBlock
@@ -2043,9 +2047,9 @@ func (b *builder) withText(n, text *layout.Node, g frameGeom) *layout.Node {
 	case "bottom":
 		area.JustifyContent = css.BoxFlexEnd
 	}
-	// draw:textarea-horizontal-align (20.136) places the text, as wide as
-	// its longest line, across the text area.
 	switch g.props.Get("draw:textarea-horizontal-align") {
+	case "left":
+		area.AlignItems = css.BoxFlexStart
 	case "center":
 		area.AlignItems = css.BoxCenter
 	case "right":
