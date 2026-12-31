@@ -460,7 +460,7 @@ func (a *arguments) formatted(v Value, code string) fval {
 		}
 	}
 	f = f.WithLocale(a.e.locale)
-	if v.Kind == Text && f.TextBytes(v.Text) > 4*maxCellText+maxFormulaLen {
+	if v.Kind == Text && f.TextBytes(v.Text) > 4*maxCellText+MaxFormulaLen {
 		// No character takes more than four bytes, and the count is over by two
 		// a character of the code at most: the text is past what a cell holds.
 		return errorValue(errValue)
@@ -520,7 +520,7 @@ func (a *arguments) address() fval {
 		ref = "R" + map[bool]string{true: r, false: "[" + r + "]"}[fixedRow] + "C" + map[bool]string{true: strconv.Itoa(c), false: "[" + strconv.Itoa(c) + "]"}[fixedColumn]
 	} else {
 		dollar := map[bool]string{true: "$"}
-		ref = dollar[fixedColumn] + columnName(c-1) + dollar[fixedRow] + r
+		ref = dollar[fixedColumn] + ColumnName(c-1) + dollar[fixedRow] + r
 	}
 	if len(a.list) < 5 {
 		return a.result(ref)

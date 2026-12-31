@@ -23,7 +23,7 @@ func TestRead_CellsLostAreWarnedOf(t *testing.T) {
 		"row past the last":      {`<row r="1048577"><c><v>1</v></c></row>`, "past row 1048576 or column XFD", ""},
 		"column past the last":   {`<row r="1"><c r="XFE1"><v>1</v></c></row>`, "past row 1048576 or column XFD", ""},
 		"cell listed twice":      {`<row r="1"><c r="A1" t="str"><v>one</v></c><c r="A1" t="str"><v>two</v></c></row>`, "lists twice", "one"},
-		"formula past the limit": {`<row r="1"><c r="A1"><f>1` + strings.Repeat("+1", maxFormulaRunes) + `</f></c></row>`, "a formula of more than 8192 characters is not computed", ""},
+		"formula past the limit": {`<row r="1"><c r="A1"><f>1` + strings.Repeat("+1", sheet.MaxFormulaLen) + `</f></c></row>`, "a formula of more than 8192 characters is not computed", ""},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

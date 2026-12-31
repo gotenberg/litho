@@ -144,7 +144,7 @@ func (b *builder) noteStyle(f font, h float64) *css.Style {
 
 // CellName returns the name of the cell at row and col, counted from 0, as A1.
 func CellName(row, col int) string {
-	return columnName(col) + strconv.Itoa(row+1)
+	return ColumnName(col) + strconv.Itoa(row+1)
 }
 
 // noteLineCost is what one line of [builder.noteTree] holds: its five nodes

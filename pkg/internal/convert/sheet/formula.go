@@ -20,9 +20,9 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// maxFormulaLen is the longest formula evaluated, in characters: Excel's own
-// bound.
-const maxFormulaLen = 8192
+// MaxFormulaLen is the longest formula evaluated, in characters: Excel's own
+// bound, whose format holds no longer one.
+const MaxFormulaLen = 8192
 
 // maxFormulaDepth caps the formulas that references reach from one another
 // before the rest is evaluated apart ([formulaEval.settle]), with what they
@@ -1167,16 +1167,16 @@ func (p *fparser) defined(f string) (fval, bool) {
 // maxNamedChars caps the characters one formula reads through the names it
 // uses and the texts it gives INDIRECT, each counted every time it is read.
 // Anti-DoS guard, not spec-mandated: names that each read another twice are
-// otherwise read without end, and a formula holds [maxFormulaLen] itself. Past
+// otherwise read without end, and a formula holds [MaxFormulaLen] itself. Past
 // it the formula is not computed, as one that calls an unknown function.
 const maxNamedChars = 1 << 20
 
-// longFormula says why a formula past [maxFormulaLen] is not computed.
-var longFormula = fmt.Sprintf("it is longer than %d characters", maxFormulaLen)
+// longFormula says why a formula past [MaxFormulaLen] is not computed.
+var longFormula = fmt.Sprintf("it is longer than %d characters", MaxFormulaLen)
 
-// tooLong reports a formula past [maxFormulaLen].
+// tooLong reports a formula past [MaxFormulaLen].
 func tooLong(f string) bool {
-	return len(f) > maxFormulaLen && utf8.RuneCountInString(f) > maxFormulaLen
+	return len(f) > MaxFormulaLen && utf8.RuneCountInString(f) > MaxFormulaLen
 }
 
 // charge adds to *read the bytes of f, which a formula reads through a

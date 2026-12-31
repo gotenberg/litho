@@ -89,8 +89,8 @@ func TestApplyPrintNames(t *testing.T) {
 		}
 		var got []string
 		for _, a := range out.Sheets[0].Page.PrintAreas {
-			s := columnName(a.FirstColumn) + fmt.Sprint(a.FirstRow+1)
-			if e := columnName(a.LastColumn) + fmt.Sprint(a.LastRow+1); e != s {
+			s := ColumnName(a.FirstColumn) + fmt.Sprint(a.FirstRow+1)
+			if e := ColumnName(a.LastColumn) + fmt.Sprint(a.LastRow+1); e != s {
 				s += ":" + e
 			}
 			got = append(got, s)

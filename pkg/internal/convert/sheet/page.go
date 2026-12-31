@@ -575,7 +575,7 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 		if rg.y0 == g.headH {
 			for c := rg.cols.first; c <= rg.cols.last; c++ {
 				if w := g.colWidth(c); w > 0 {
-					label(rg.x(g, c), 0, w, g.headH, columnName(c))
+					label(rg.x(g, c), 0, w, g.headH, ColumnName(c))
 				}
 			}
 		}
@@ -598,8 +598,8 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 	return out
 }
 
-// columnName returns the letters of column c: A to Z, AA and so on.
-func columnName(c int) string {
+// ColumnName returns the letters of column c: A to Z, AA and so on.
+func ColumnName(c int) string {
 	var b []byte
 	c++
 	for c > 0 {

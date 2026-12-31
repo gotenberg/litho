@@ -173,7 +173,7 @@ func (b *builder) readPivotSource(p *Pivot) (*pivotSource, bool) {
 		if name == "" {
 			// An empty header names its field by its column
 			// (createLabelString: "Column A").
-			name = "Column " + columnName(c)
+			name = "Column " + ColumnName(c)
 		}
 		label := name
 		for n := 2; taken[strings.ToLower(label)]; n++ {

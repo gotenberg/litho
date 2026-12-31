@@ -406,7 +406,7 @@ func TestApplyFormulas_ChainsInARange(t *testing.T) {
 		for c := range columns {
 			f := "1"
 			if c < columns-1 {
-				f = columnName(c+1) + strconv.Itoa(r+1) + "+1"
+				f = ColumnName(c+1) + strconv.Itoa(r+1) + "+1"
 			}
 			row.Cells = append(row.Cells, Cell{Column: c, Formula: f})
 		}

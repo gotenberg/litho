@@ -701,7 +701,7 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 		}
 	}
 	if f != nil && cell.Formula == "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText && r.recalculation == models.RecalculateAsNeeded && !formulaFits(f.Text) {
-		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", maxFormulaRunes))
+		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", sheet.MaxFormulaLen))
 	}
 	cell.NoResult = cell.Formula != "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText
 	if f != nil {
@@ -809,15 +809,11 @@ func hyperlinkFormula(f string) (string, bool) {
 	return target, target != ""
 }
 
-// maxFormulaRunes is the longest formula text of a cell, in characters: the
-// bound of Excel's own format, which holds no longer one.
-const maxFormulaRunes = 8192
-
 // formulaFits reports whether the formula text s holds at most
-// [maxFormulaRunes] characters. A text of more bytes than the cap's longest
+// [sheet.MaxFormulaLen] characters. A text of more bytes than the cap's longest
 // UTF-8 form is not counted.
 func formulaFits(s string) bool {
-	return len(s) <= utf8.UTFMax*maxFormulaRunes && utf8.RuneCountInString(s) <= maxFormulaRunes
+	return len(s) <= utf8.UTFMax*sheet.MaxFormulaLen && utf8.RuneCountInString(s) <= sheet.MaxFormulaLen
 }
 
 // date1904Shift is the days from Calc's null date, 1899-12-30, to the
