@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"errors"
 	"image/color"
+	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // checker returns a path over r filled with a pattern of 10-point cells
@@ -85,6 +90,172 @@ func TestWriteTiling_PaintsTheCellOnceForEveryTile(t *testing.T) {
 	// The two files differ by the digits of the path's corners alone.
 	if len(b) > len(a)+16 {
 		t.Errorf("400 tiles write %d bytes, 4 tiles %d", len(b), len(a))
+	}
+}
+
+// TestWriteTiling_WritesADrawnCellOnce checks that the fills of one
+// [typeset.Tiling.Key] draw and write their cell once, wherever they place it
+// and on every page, as a form of the whole file, that one less than opaque or
+// blended is a transparency group, whose overlaps fade as one, and that what a
+// cell draws is checked.
+func TestWriteTiling_WritesADrawnCellOnce(t *testing.T) {
+	t.Parallel()
+	drawn := 0
+	c := red
+	// fill returns a square of 20 at x of a cell whose left half is red over
+	// blue, the cell twice its size.
+	fill := func(x float64, key any) *typeset.Path {
+		return &typeset.Path{Ops: rect(x, 0, 20, 20), Fill: &typeset.Fill{Tiling: &typeset.Tiling{
+			Width: 10, Height: 10, XStep: 10, YStep: 10, Transform: typeset.Matrix{A: 2, D: 2, E: x}, Key: key,
+			Draw: func(int) typeset.Cell {
+				drawn++
+				return typeset.Cell{Content: []typeset.Fragment{
+					&typeset.Path{Ops: rect(0, 0, 10, 10), Fill: &typeset.Fill{Color: blue}},
+					&typeset.Path{Ops: rect(0, 0, 5, 10), Fill: &typeset.Fill{Color: c}},
+				}}
+			},
+		}}}
+	}
+	half := func(f typeset.Fragment) typeset.Fragment {
+		return &typeset.Group{Opacity: 0.5, Content: []typeset.Fragment{f}}
+	}
+	even := fill(80, "a")
+	even.Ops = append(even.Ops, rect(80, 0, 5, 20)...)
+	even.Fill.Rule = typeset.EvenOdd
+	page := &typeset.Page{Width: 200, Height: 200, Content: []typeset.Fragment{
+		fill(0, "a"), fill(20, "a"), half(fill(40, "a")), half(fill(60, "a")), even, fill(100, "b"),
+		&typeset.Group{Transform: typeset.Translate(0, 100), Content: []typeset.Fragment{fill(0, "a")}},
+		&typeset.Path{Ops: rect(20, 100, 20, 20), Fill: &typeset.Fill{Color: blue}},
+		&typeset.Group{Transform: typeset.Translate(0, 100), Blend: typeset.BlendMultiply, Content: []typeset.Fragment{fill(20, "a"), fill(40, "a")}},
+	}}
+	doc := &typeset.Document{Pages: []*typeset.Page{page, {Width: 200, Height: 200, Content: []typeset.Fragment{fill(0, "a"), half(fill(20, "a"))}}}}
+	if err := doc.Validate(t.Context()); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	out := write(t, doc)
+	if n := bytes.Count(objects(t, out), []byte("/Form")); n != 3 || drawn != 3 {
+		t.Errorf("%d forms of cells drawn %d times, want one opaque and one group of a, and one of b", n, drawn)
+	}
+	if bytes.Contains(objects(t, out), []byte("/Fm4 ")) {
+		t.Error("a page names a form again for each fill, want three names")
+	}
+	img := render(t, open(t, out), 1)
+	for _, p := range []struct {
+		x, y int
+		want color.NRGBA
+	}{
+		{5, 10, color.NRGBA{R: 255}}, {15, 10, color.NRGBA{B: 255}}, {25, 10, color.NRGBA{R: 255}},
+		{45, 10, color.NRGBA{R: 255, G: 128, B: 128}}, {55, 10, color.NRGBA{R: 128, G: 128, B: 255}}, {65, 10, color.NRGBA{R: 255, G: 128, B: 128}},
+		{82, 10, color.NRGBA{R: 255, G: 255, B: 255}}, {87, 10, color.NRGBA{R: 255}}, {105, 10, color.NRGBA{R: 255}},
+		{5, 110, color.NRGBA{R: 255}}, {25, 110, color.NRGBA{}}, {35, 110, color.NRGBA{B: 255}},
+		// On the paper, whose white leaves the cell's own colors: the red over
+		// the blue one, not times it.
+		{45, 110, color.NRGBA{R: 255}}, {55, 110, color.NRGBA{B: 255}},
+	} {
+		if !near(img, p.x, p.y, p.want, 2) {
+			t.Errorf("pixel (%d, %d) = %v, want %v", p.x, p.y, img.At(p.x, p.y), p.want)
+		}
+	}
+	c.R = 2
+	if err := typeset.Write(t.Context(), doc, io.Discard, typeset.Options{}); !errors.Is(err, typeset.ErrInvalidColor) {
+		t.Errorf("a cell of a color out of range: %v", err)
+	}
+}
+
+// TestWriteTiling_FillsWithTheShadingOfACell checks a cell that comes down to a
+// shading: the file holds no form for it, the shading fills each path from the
+// coordinates of the cell, as opaque as the path, and the warning of a cell is
+// added to those of the document once.
+func TestWriteTiling_FillsWithTheShadingOfACell(t *testing.T) {
+	t.Parallel()
+	var held []int
+	fill := func(x float64, key int) *typeset.Path {
+		return &typeset.Path{Ops: rect(x, 0, 20, 20), Fill: &typeset.Fill{Tiling: &typeset.Tiling{
+			Width: 10, Height: 10, XStep: 10, YStep: 10, Transform: typeset.Matrix{A: 2, D: 2, E: x}, Key: key,
+			Draw: func(n int) typeset.Cell {
+				held = append(held, n)
+				if n < 2 {
+					return typeset.Cell{Content: []typeset.Fragment{&typeset.Path{Ops: rect(0, 0, 10, 10), Fill: &typeset.Fill{Color: blue}}}}
+				}
+				// Red up to the middle of the cell, blue from there on.
+				return typeset.Cell{Near: "near", Shading: &typeset.Shading{To: typeset.Point{X: 10}, Stops: []typeset.ColorStop{
+					{Color: red}, {Offset: 0.5, Color: red}, {Offset: 0.5, Color: blue}, {Offset: 1, Color: blue},
+				}}}
+			},
+		}}}
+	}
+	page := &typeset.Page{Width: 200, Height: 200, Content: []typeset.Fragment{
+		fill(0, 0), fill(20, 1), fill(40, 2), &typeset.Group{Opacity: 0.5, Content: []typeset.Fragment{fill(60, 3)}}, fill(80, 0),
+	}}
+	s, err := typeset.NewStream(t.Context(), typeset.Options{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Page(t.Context(), page); err != nil {
+		t.Fatal(err)
+	}
+	tail := &typeset.Document{Warnings: []typeset.Warning{{Code: warn.ContentUnsupported, Effect: warn.Omitted, Message: "first"}}}
+	var buf bytes.Buffer
+	if err := s.Close(t.Context(), tail, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{0, 1, 2, 2}; !slices.Equal(held, want) {
+		t.Errorf("cells drawn for a file that holds %v others, want %v", held, want)
+	}
+	if n := bytes.Count(objects(t, buf.Bytes()), []byte("/Form")); n != 2 {
+		t.Errorf("%d forms, want those of the first two cells", n)
+	}
+	if want := (typeset.Warning{Code: warn.LimitReached, Effect: warn.Approximated, Message: "near"}); len(tail.Warnings) != 2 || tail.Warnings[1] != want {
+		t.Errorf("warnings %+v, want %+v after the first", tail.Warnings, want)
+	}
+	img := render(t, open(t, buf.Bytes()), 1)
+	for x, want := range map[int]color.NRGBA{
+		5: {B: 255}, 45: {R: 255}, 55: {B: 255}, 65: {R: 255, G: 128, B: 128}, 75: {R: 128, G: 128, B: 255}, 85: {B: 255},
+	} {
+		if !near(img, x, 10, want, 2) {
+			t.Errorf("pixel %d = %v, want %v", x, img.At(x, 10), want)
+		}
+	}
+	bad := fill(0, 0)
+	bad.Fill.Tiling.Draw = func(int) typeset.Cell {
+		return typeset.Cell{Shading: &typeset.Shading{To: typeset.Point{X: 10}, Stops: []typeset.ColorStop{{Color: typeset.Color{R: 2, A: 1}}, {Offset: 1, Color: blue}}}}
+	}
+	if err := typeset.Write(t.Context(), &typeset.Document{Pages: []*typeset.Page{{Width: 20, Height: 20, Content: []typeset.Fragment{bad}}}}, io.Discard, typeset.Options{}); !errors.Is(err, typeset.ErrInvalidColor) {
+		t.Errorf("a shading of a color out of range: %v", err)
+	}
+}
+
+// TestWriteTiling_CountsItsCells checks that what the cells of patterns and of
+// drawn cells cost the memory budget is given back with the file, and that the
+// file identifier depends on what they hold.
+func TestWriteTiling_CountsItsCells(t *testing.T) {
+	t.Parallel()
+	id := regexp.MustCompile(`/ID ?\[[^\]]*\]`)
+	for name, fill := range map[string]func([]typeset.Fragment) *typeset.Tiling{
+		"pattern": func(cell []typeset.Fragment) *typeset.Tiling { return &typeset.Tiling{Content: cell} },
+		"cell": func(cell []typeset.Fragment) *typeset.Tiling {
+			return &typeset.Tiling{Key: 1, Draw: func(int) typeset.Cell { return typeset.Cell{Content: cell} }}
+		},
+	} {
+		ids := map[string]bool{}
+		for _, c := range []typeset.Color{red, blue} {
+			ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{})
+			defer done()
+			tl := fill([]typeset.Fragment{&typeset.Path{Ops: rect(0, 0, 10, 10), Fill: &typeset.Fill{Color: c}}})
+			tl.Width, tl.Height, tl.XStep, tl.YStep = 10, 10, 10, 10
+			doc := &typeset.Document{Pages: []*typeset.Page{{Width: 20, Height: 20, Content: []typeset.Fragment{&typeset.Path{Ops: rect(0, 0, 20, 20), Fill: &typeset.Fill{Tiling: tl}}}}}}
+			var buf bytes.Buffer
+			if err := typeset.Write(ctx, doc, &buf, typeset.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if n := mem.Held(); n != 0 {
+				t.Errorf("%s: the budget still holds %d bytes of a file written", name, n)
+			}
+			ids[string(id.Find(buf.Bytes()))] = true
+		}
+		if len(ids) != 2 || ids[""] {
+			t.Errorf("%s: the identifiers %v of files of two colors", name, ids)
+		}
 	}
 }
 

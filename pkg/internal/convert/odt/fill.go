@@ -154,7 +154,7 @@ func (b *builder) fillPicture(u string) *layout.Picture {
 		}
 		fade := b.gradient(g.Fade(typeset.Color{A: 1}))
 		return overBox(func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
-			return shape.Faded(typeset.RectOps(r), r, fade, pic.Vector(ctx, r))
+			return shape.Faded(typeset.RectOps(r), r, fade.Placed(ctx, typeset.Identity, nil), pic.Vector(ctx, r))
 		})
 	}
 	alpha, err := strconv.ParseFloat(first, 64)
@@ -182,8 +182,8 @@ func (b *builder) fillPicture(u string) *layout.Picture {
 	default:
 		return nil
 	}
-	return overBox(func(_ context.Context, r typeset.Rect) []typeset.Fragment {
-		return shape.Fill(typeset.RectOps(r), r, paint)
+	return overBox(func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+		return shape.Fill(typeset.RectOps(r), r, paint.Placed(ctx, typeset.Identity, nil))
 	})
 }
 

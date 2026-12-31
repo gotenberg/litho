@@ -2310,7 +2310,10 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 		paths := shape.Paths(geom, r)
 		fill := fill
 		if fill.paint != nil {
-			fill.paint = new(fill.paint.Placed(typeset.Identity, paths))
+			fill.paint = new(fill.paint.Placed(ctx, typeset.Identity, paths))
+		}
+		if fill.fade != nil {
+			fill.fade = new(fill.fade.Placed(ctx, typeset.Identity, paths))
 		}
 		for _, p := range paths {
 			if ctx.Err() != nil {

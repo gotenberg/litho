@@ -42,9 +42,8 @@ const (
 	// transparencyCost is a [TransparencyGroup] and its [SoftMask], 16
 	// and 32 bytes.
 	transparencyCost = 48
-	// tilingCost is a [Tiling], 104 bytes in an allocation of 112, its
-	// content aside.
-	tilingCost = 112
+	// tilingCost is a [Tiling], 128 bytes, its content aside.
+	tilingCost = 128
 )
 
 // ContentCost returns what content holds on the heap, nested groups, soft

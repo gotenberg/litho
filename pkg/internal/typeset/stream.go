@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // PageSink takes the pages of a document as a converter lays them out, so
@@ -389,15 +390,16 @@ func (s *Stream) Pages() int {
 	return len(s.w.heights)
 }
 
-// Close takes the document's end, tail, whose Pages are empty (the pages
-// came through [Stream.Page]), checks the document, finishes the file and
-// writes it to dst. With a selection it renumbers tail's warnings and
-// outline and prunes its structure tree as [SelectPages] does. For a file
-// written without tags it drops the tree and puts a warning that says why
-// first among the warnings. It changes tail no other way. It returns
-// [ErrNoPages] when no page was written, the faults of the document as
-// [Document.Validate] reports them, and the errors of [Write]. The Stream
-// is done after it, and its spool file removed, whatever it returns.
+// Close takes the document's end, tail, whose Pages are empty (the pages came
+// through [Stream.Page]), checks the document, finishes the file and writes
+// it to dst. With a selection it renumbers tail's warnings and outline and
+// prunes its structure tree as [SelectPages] does. For a file written without
+// tags it drops the tree and puts a warning that says why first among the
+// warnings. Those of the cells drawn come last ([Cell.Near]). It changes tail
+// no other way. It returns [ErrNoPages] when no page was written, the faults
+// of the document as [Document.Validate] reports them, and the errors of
+// [Write]. The Stream is done after it, and its spool file removed, whatever
+// it returns.
 func (s *Stream) Close(ctx context.Context, tail *Document, dst io.Writer) error {
 	defer s.Abort()
 	if s.err != nil {
@@ -606,6 +608,9 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 	w.made = nil
 	if w.st != nil {
 		w.st.release()
+	}
+	for _, near := range w.near {
+		tail.Warnings = append(tail.Warnings, Warning{Code: warn.LimitReached, Effect: warn.Approximated, Message: near})
 	}
 	if w.untagged {
 		s.dropTree(tail)

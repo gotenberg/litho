@@ -20,13 +20,12 @@ import (
 //   - a radial one runs along circles from the end colour at draw:cx and
 //     draw:cy to the start colour half the box's diagonal away, which
 //     fills the border;
-//   - an ellipsoid one runs along the ellipses of the box's proportions,
-//     the outermost of the size of the one through its corners, with the
-//     colours of a radial one.
+//   - a square, a rectangular and an ellipsoid one run along rings
+//     ([shape.Rings]) from the end color at draw:cx and draw:cy to the start
+//     color, which fills the border.
 //
-// A square gradient is drawn as a radial one, a rectangular one and an
-// ellipsoid one that draw:angle turns as an upright ellipsoid one: near then
-// says so, the message of a warning, and is empty otherwise.
+// A gradient of any other style is drawn as a linear one: near then says so,
+// the message of a warning, and is empty otherwise.
 //
 // # Corpus evidence
 //
@@ -104,23 +103,17 @@ func (g *Gradient) lay(stops []typeset.ColorStop) (p shape.Paint, near string) {
 		if b > 0 {
 			add(1, last)
 		}
-	case "radial", "ellipsoid", "square", "rectangular":
+	case "square", "rectangular", "ellipsoid":
+		p.Rings = &shape.Rings{Kind: ringKinds[g.Style], CenterX: g.CX, CenterY: g.CY, Angle: g.Angle, Border: b}
+		p.Stops = make([]typeset.ColorStop, 0, len(stops))
+		for _, s := range slices.Backward(stops) {
+			add(1-s.Offset, s)
+		}
+	case "radial":
 		p.Stops = make([]typeset.ColorStop, 0, len(stops)+1)
-		p.Radial = true
-		if p.Circle = g.Style == "radial" || g.Style == "square"; p.Circle {
-			dx, dy := g.CX-0.5, g.CY-0.5
-			p.Tile = [4]float64{dx, dy, -dx, -dy}
-		} else {
-			p.Off = [2]float64{2*g.CX - 1, 2*g.CY - 1}
-		}
-		switch {
-		case g.Style == "square":
-			near = "square gradients are drawn radial"
-		case g.Style == "rectangular":
-			near = "rectangular gradients are drawn ellipsoid"
-		case g.Style == "ellipsoid" && math.Mod(g.Angle, 180) != 0:
-			near = "turned ellipsoid gradients are drawn upright"
-		}
+		p.Radial, p.Circle = true, true
+		dx, dy := g.CX-0.5, g.CY-0.5
+		p.Tile = [4]float64{dx, dy, -dx, -dy}
 		for _, s := range slices.Backward(stops) {
 			add((1-b)*(1-s.Offset), s)
 		}
@@ -142,6 +135,9 @@ func (g *Gradient) lay(stops []typeset.ColorStop) (p shape.Paint, near string) {
 	}
 	return p, near
 }
+
+// ringKinds are the rings of a draw:gradient by its draw:style.
+var ringKinds = map[string]shape.RingKind{"square": shape.RingSquare, "rectangular": shape.RingRectangle, "ellipsoid": shape.RingEllipse}
 
 // Opacity returns how opaque the graphic properties p make a fill (ODF 1.3,
 // Part 3, 20.152 draw:opacity, 20.153 draw:opacity-name, and the

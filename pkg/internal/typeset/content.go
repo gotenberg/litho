@@ -108,6 +108,8 @@ type pageWriter struct {
 	local Matrix
 	// patterns are the patterns the stream names.
 	patterns []xobjUse
+	// cells names the forms of the cells of a [Tiling.Key] the stream paints.
+	cells map[cellUse]string
 	// forms counts the form XObjects the stream names.
 	forms int
 	// form is the index of the transparency group form whose content the

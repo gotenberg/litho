@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"crypto/sha256"
 	"image"
 	"reflect"
 	"testing"
@@ -114,6 +115,28 @@ func TestEffectBitmaps_DrawnOnce(t *testing.T) {
 	}
 	if contents != 2 {
 		t.Errorf("%d bitmaps of the shapes filled with two pictures, want 2", contents)
+	}
+}
+
+// TestBitmapKey_DrawnCells checks that a fill of a cell drawn on demand is told
+// from others by the key that names its cell, and that one without a key has no
+// key of its own.
+func TestBitmapKey_DrawnCells(t *testing.T) {
+	t.Parallel()
+	sum := func(cell any) (string, bool) {
+		k := &bitmapKey{h: sha256.New(), bitmaps: &effectBitmaps{}}
+		ok := k.drawnPath(&typeset.Path{Fill: &typeset.Fill{Tiling: &typeset.Tiling{Width: 1, Height: 1, Key: cell, Draw: func(int) typeset.Cell { return typeset.Cell{} }}}})
+		return string(k.h.Sum(nil)), ok
+	}
+	one, ok := sum("one")
+	if again, _ := sum("one"); !ok || again != one {
+		t.Errorf("one cell has two keys, or none (%v)", ok)
+	}
+	if other, _ := sum("other"); other == one {
+		t.Error("two cells have one key")
+	}
+	if _, ok := sum(nil); ok {
+		t.Error("a cell that nothing names has a key")
 	}
 }
 

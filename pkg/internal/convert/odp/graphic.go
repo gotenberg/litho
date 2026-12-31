@@ -121,7 +121,7 @@ func (r *reader) gradient(p shape.Paint, near string) *slides.Gradient {
 	if near != "" {
 		r.warn(near, warn.ContentUnsupported, warn.Approximated, near)
 	}
-	out := &slides.Gradient{Angle: p.Angle, Radial: p.Radial, Circle: p.Circle, Tile: p.Tile, Page: p.Page, CenterX: (1 + p.Off[0]) / 2, CenterY: (1 + p.Off[1]) / 2}
+	out := &slides.Gradient{Angle: p.Angle, Radial: p.Radial, Circle: p.Circle, Tile: p.Tile, Rings: p.Rings, Page: p.Page, CenterX: 0.5, CenterY: 0.5}
 	// Every shape of the style holds its own copy. A refusal stops the
 	// conversion, which reports it.
 	if !r.model.Take(len(p.Stops), slides.StopSize, "gradient stops") {

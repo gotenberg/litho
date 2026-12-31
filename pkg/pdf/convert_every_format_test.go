@@ -971,10 +971,11 @@ func TestConvert_DrawsWebPInEveryFormat(t *testing.T) {
 	}
 }
 
-// TestConvert_SameGradientInEveryODF draws the same rectangle of the gradients
-// of ODF (16.42.1 draw:gradient) in a text, a spreadsheet, a
+// TestConvert_SameGradientInEveryODF draws the same rectangle of the
+// gradients of ODF (16.42.1 draw:gradient) in a text, a spreadsheet, a
 // presentation and a drawing: every colour of its stops, its border and its
-// centre show where LibreOffice draws them, without a warning.
+// centre show where LibreOffice draws them, without a warning, and as much of
+// the paper through each of them where the fill is translucent.
 func TestConvert_SameGradientInEveryODF(t *testing.T) {
 	t.Parallel()
 	red, yellow, green, blue, violet := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 255, 0, 255}, color.RGBA{0, 176, 80, 255}, color.RGBA{0, 112, 192, 255}, color.RGBA{112, 48, 160, 255}
@@ -994,9 +995,17 @@ func TestConvert_SameGradientInEveryODF(t *testing.T) {
 		"axial":  {`draw:style="axial" draw:angle="0deg" draw:border="20%"`, []want{{[2]float64{80, 60}, red}, {[2]float64{80, 48}, yellow}, {[2]float64{80, 36}, green}, {[2]float64{80, 84}, green}, {[2]float64{80, 24}, blue}, {[2]float64{80, 6}, violet}}},
 		// The circle of half the diagonal, 100 points, and its border of 20.
 		"radial": {`draw:style="radial" draw:cx="25%" draw:cy="50%" draw:border="20%"`, []want{{[2]float64{40, 60}, violet}, {[2]float64{60, 60}, blue}, {[2]float64{80, 60}, green}, {[2]float64{40, 20}, green}, {[2]float64{100, 60}, yellow}, {[2]float64{140, 60}, red}}},
-		// The ellipse through the corners, 113 by 85 points.
-		"ellipsoid": {`draw:style="ellipsoid" draw:cx="50%" draw:cy="50%"`, []want{{[2]float64{80, 60}, violet}, {[2]float64{80 + 160/math.Sqrt2/2, 60}, green}, {[2]float64{80, 60 - 120/math.Sqrt2/2}, green}, {[2]float64{0.25, 0.25}, red}}},
+		// The ellipse through the corners, 113 by 85 points either side of the
+		// center. The ones within lose as much of their width as of their
+		// height, the last a line 28 points either side.
+		"ellipsoid": {`draw:style="ellipsoid" draw:cx="50%" draw:cy="50%"`, []want{{[2]float64{80, 60}, violet}, {[2]float64{100, 60}, violet}, {[2]float64{80 + 70/math.Sqrt2, 60}, blue}, {[2]float64{80 + 100/math.Sqrt2, 60}, green}, {[2]float64{80, 60 - 60/math.Sqrt2}, green}, {[2]float64{0.25, 0.25}, red}}},
+		// The square of half the width, and the box itself, each ring as far
+		// from the next on every side: the last of the box a line 20 points
+		// either side.
+		"square":      {`draw:style="square" draw:cx="50%" draw:cy="50%"`, []want{{[2]float64{80, 60}, violet}, {[2]float64{100, 60}, blue}, {[2]float64{80, 20}, green}, {[2]float64{120, 60}, green}, {[2]float64{20, 60}, yellow}, {[2]float64{159.75, 60}, red}}},
+		"rectangular": {`draw:style="rectangular" draw:cx="50%" draw:cy="50%"`, []want{{[2]float64{90, 60}, violet}, {[2]float64{80, 45}, blue}, {[2]float64{80, 30}, green}, {[2]float64{130, 60}, green}, {[2]float64{15, 60}, yellow}, {[2]float64{159.75, 60}, red}}},
 	}
+	faded := func(c uint8) uint8 { return uint8((2*int(c) + 3*255) / 5) } // fits uint8
 	const rect = `<draw:rect draw:style-name="g" text:anchor-type="paragraph" svg:x="20pt" svg:y="20pt" svg:width="160pt" svg:height="120pt"/>`
 	layout := pageLayout("p", "10cm", "10cm", "")
 	master := func(name string) string {
@@ -1020,37 +1029,48 @@ func TestConvert_SameGradientInEveryODF(t *testing.T) {
 		},
 	} {
 		for name, g := range gradients {
-			t.Run(kind+"/"+name, func(t *testing.T) {
-				t.Parallel()
-				doc, from := conv(layout + `<style:style style:name="g" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g"/></style:style>`)
-				doc = strings.Replace(doc, `<office:automatic-styles>`, `<office:styles><draw:gradient xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" draw:name="g" draw:start-color="#ff0000" draw:end-color="#7030a0" `+g.attrs+`>`+stops+`</draw:gradient></office:styles><office:automatic-styles>`, 1)
-				var out bytes.Buffer
-				rep, err := from(doc).WriteTo(t.Context(), &out)
-				if err != nil {
-					t.Fatal(err)
+			for _, opacity := range []string{"100%", "40%"} {
+				// The rings, and as many pages again, take seconds to draw
+				// under the detector, in the code the others run.
+				if raceEnabled && (name == "ellipsoid" || name == "square" || name == "rectangular" || opacity != "100%") {
+					continue
 				}
-				if len(rep.Warnings) > 0 {
-					t.Errorf("warnings %+v", rep.Warnings)
-				}
-				r, err := Open(t.Context(), bytes.NewReader(out.Bytes()), int64(out.Len()))
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer r.Close()
-				// Four pixels a point, from the corner of what the page shows.
-				img := renderedPage(t, r, 1, 288)
-				box := inkBox(img)
-				if d := box.Size().Sub(image.Pt(640, 480)); max(d.X, -d.X, d.Y, -d.Y) > 2 {
-					t.Fatalf("the shape covers %v, want 640 by 480 pixels", box)
-				}
-				for _, w := range g.want {
-					got := color.RGBAModel.Convert(img.At(box.Min.X+int(4*w.at[0]), box.Min.Y+int(4*w.at[1]))).(color.RGBA)
-					far := func(a, b uint8) bool { return max(a, b)-min(a, b) > 8 }
-					if far(got.R, w.color.R) || far(got.G, w.color.G) || far(got.B, w.color.B) {
-						t.Errorf("at %v: %v, want %v", w.at, got, w.color)
+				t.Run(kind+"/"+name+"/"+opacity, func(t *testing.T) {
+					t.Parallel()
+					doc, from := conv(layout + `<style:style style:name="g" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g" draw:opacity="` + opacity + `"/></style:style>`)
+					doc = strings.Replace(doc, `<office:automatic-styles>`, `<office:styles><draw:gradient xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" draw:name="g" draw:start-color="#ff0000" draw:end-color="#7030a0" `+g.attrs+`>`+stops+`</draw:gradient></office:styles><office:automatic-styles>`, 1)
+					var out bytes.Buffer
+					rep, err := from(doc).WriteTo(t.Context(), &out)
+					if err != nil {
+						t.Fatal(err)
 					}
-				}
-			})
+					if len(rep.Warnings) > 0 {
+						t.Errorf("warnings %+v", rep.Warnings)
+					}
+					r, err := Open(t.Context(), bytes.NewReader(out.Bytes()), int64(out.Len()))
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer r.Close()
+					// Four pixels a point, from the corner of what the page
+					// shows.
+					img := renderedPage(t, r, 1, 288)
+					box := inkBox(img)
+					if d := box.Size().Sub(image.Pt(640, 480)); max(d.X, -d.X, d.Y, -d.Y) > 2 {
+						t.Fatalf("the shape covers %v, want 640 by 480 pixels", box)
+					}
+					for _, w := range g.want {
+						if opacity != "100%" {
+							w.color.R, w.color.G, w.color.B = faded(w.color.R), faded(w.color.G), faded(w.color.B)
+						}
+						got := color.RGBAModel.Convert(img.At(box.Min.X+int(4*w.at[0]), box.Min.Y+int(4*w.at[1]))).(color.RGBA)
+						far := func(a, b uint8) bool { return max(a, b)-min(a, b) > 8 }
+						if far(got.R, w.color.R) || far(got.G, w.color.G) || far(got.B, w.color.B) {
+							t.Errorf("at %v: %v, want %v", w.at, got, w.color)
+						}
+					}
+				})
+			}
 		}
 	}
 }

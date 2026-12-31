@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -16,6 +17,7 @@ func TestGradient_Paint(t *testing.T) {
 	red, green, blue := typeset.Color{R: 1, A: 0.5}, typeset.Color{G: 1, A: 0.5}, typeset.Color{B: 1, A: 0.5}
 	three := []GradientStop{{0, Color{R: 255}}, {0.25, Color{G: 255}}, {1, Color{B: 255}}}
 	inward := []typeset.ColorStop{{Offset: 0, Color: blue}, {Offset: 0.375, Color: green}, {Offset: 0.5, Color: red}, {Offset: 1, Color: red}}
+	rings := []typeset.ColorStop{{Offset: 0, Color: blue}, {Offset: 0.75, Color: green}, {Offset: 1, Color: red}}
 	for _, tt := range []struct {
 		name string
 		g    Gradient
@@ -30,14 +32,13 @@ func TestGradient_Paint(t *testing.T) {
 			{Offset: 0.5625, Color: green}, {Offset: 0.75, Color: blue}, {Offset: 1, Color: blue},
 		}}, ""},
 		{"radial", Gradient{Style: "radial", CX: 0.25, CY: 1, Border: 0.5, Stops: three}, shape.Paint{Radial: true, Circle: true, Tile: [4]float64{-0.25, 0.5, 0.25, -0.5}, Stops: inward}, ""},
-		{"ellipsoid", Gradient{Style: "ellipsoid", CX: 0.25, CY: 1, Border: 0.5, Stops: three}, shape.Paint{Radial: true, Off: [2]float64{-0.5, 1}, Stops: inward}, ""},
-		{"turned ellipsoid", Gradient{Style: "ellipsoid", CX: 0.5, CY: 0.5, Angle: 30, Border: 0.5, Stops: three}, shape.Paint{Radial: true, Stops: inward}, "turned ellipsoid gradients are drawn upright"},
-		{"square", Gradient{Style: "square", CX: 0.5, CY: 0.5, Border: 0.5, Stops: three}, shape.Paint{Radial: true, Circle: true, Stops: inward}, "square gradients are drawn radial"},
-		{"rectangular", Gradient{Style: "rectangular", CX: 0.5, CY: 0.5, Border: 0.5, Stops: three}, shape.Paint{Radial: true, Stops: inward}, "rectangular gradients are drawn ellipsoid"},
+		{"ellipsoid", Gradient{Style: "ellipsoid", CX: 0.25, CY: 1, Angle: 30, Border: 0.5, Stops: three}, shape.Paint{Rings: &shape.Rings{Kind: shape.RingEllipse, CenterX: 0.25, CenterY: 1, Angle: 30, Border: 0.5}, Stops: rings}, ""},
+		{"square", Gradient{Style: "square", CX: 0.5, CY: 0.5, Stops: three}, shape.Paint{Rings: &shape.Rings{Kind: shape.RingSquare, CenterX: 0.5, CenterY: 0.5}, Stops: rings}, ""},
+		{"rectangular", Gradient{Style: "rectangular", CX: 0.5, CY: 0.5, Stops: three}, shape.Paint{Rings: &shape.Rings{CenterX: 0.5, CenterY: 0.5}, Stops: rings}, ""},
 		{"unknown", Gradient{Style: "conical", Start: Color{R: 255}, End: Color{B: 255}}, shape.Paint{Angle: 90, Stops: []typeset.ColorStop{{Offset: 0, Color: red}, {Offset: 1, Color: blue}}}, "conical gradients are drawn linear"},
 	} {
 		got, near := tt.g.Paint(0.5)
-		if got.Kind != shape.PaintGradient || got.Page != shape.PageFitShape || got.Angle != tt.want.Angle || got.Radial != tt.want.Radial || got.Circle != tt.want.Circle || got.Off != tt.want.Off || got.Tile != tt.want.Tile || !slices.Equal(got.Stops, tt.want.Stops) || near != tt.near {
+		if got.Kind != shape.PaintGradient || got.Page != shape.PageFitShape || got.Angle != tt.want.Angle || got.Radial != tt.want.Radial || got.Circle != tt.want.Circle || !reflect.DeepEqual(got.Rings, tt.want.Rings) || got.Tile != tt.want.Tile || !slices.Equal(got.Stops, tt.want.Stops) || near != tt.near {
 			t.Errorf("%s: %+v, %q, want %+v, %q", tt.name, got, near, tt.want, tt.near)
 		}
 	}
@@ -57,7 +58,7 @@ func TestGradient_Fade(t *testing.T) {
 		want  []typeset.ColorStop
 	}{
 		{"linear", []typeset.ColorStop{at(0, 0), at(0.5, 0), at(1, 0.5)}},
-		{"ellipsoid", []typeset.ColorStop{at(0, 0.5), at(0.5, 0), at(1, 0)}},
+		{"ellipsoid", []typeset.ColorStop{at(0, 0.5), at(1, 0)}},
 		{"radial", []typeset.ColorStop{at(0.25, 0.5), at(0.5, 0), at(1, 0)}},
 	} {
 		g := &Gradient{Style: tt.style, CX: 0.5, CY: 0.5, Border: 0.5, Fades: fades}

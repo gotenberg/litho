@@ -68,7 +68,8 @@ type builder struct {
 	// vectors is what the lines and fills of the page being built are
 	// charged ([pageBuilder.chargeVectors]), given back once it is written.
 	vectors int64
-	// shapes counts the hatch lines of its drawings, charged alike.
+	// shapes counts the rings and the hatch lines of its drawings, charged
+	// alike.
 	shapes limits.Drawn
 	// laid holds the margins laid out that later pages show again.
 	laid office.SharedMargins[marginsKey]

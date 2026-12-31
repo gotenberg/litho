@@ -1,9 +1,12 @@
 package pdf
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,9 +39,12 @@ func odfShapes(f testFormat, n int, styles, props, shape string) string {
 	return flatODFWithFonts(kind, "", styles, auto, master, body)
 }
 
-// hatchFill is a fill drawn in many lines, a drawing style and the graphic
-// properties that use it.
-var hatchFill = [2]string{`<draw:hatch draw:name="h" draw:style="triple" draw:distance="0.1cm"/>`, `draw:stroke="none" draw:fill="hatch" draw:fill-hatch-name="h"`}
+// ringFill and hatchFill are fills drawn in many rings and lines, each a
+// drawing style and the graphic properties that use it.
+var (
+	ringFill  = [2]string{`<draw:gradient draw:name="g" draw:style="ellipsoid" draw:start-color="#ff0000" draw:end-color="#0000ff"/>`, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g"`}
+	hatchFill = [2]string{`<draw:hatch draw:name="h" draw:style="triple" draw:distance="0.1cm"/>`, `draw:stroke="none" draw:fill="hatch" draw:fill-hatch-name="h"`}
+)
 
 // outlinesShape returns a custom shape of n outlines, each filled on its own,
 // of the draw:type typ: LibreOffice paints most outlines of a quad-bevel
@@ -49,8 +55,8 @@ func outlinesShape(typ string, n int) string {
 }
 
 // TestConvert_ShapePeakWithinTwiceTheBudget holds a shape of many outlines,
-// each filled with hatch lines, and a line whose marker has many points to the
-// bound of [TestConvert_RefusedPeakWithinTwiceTheBudget].
+// each filled with rings or hatch lines, and a line whose marker has many
+// points to the bound of [TestConvert_RefusedPeakWithinTwiceTheBudget].
 func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector holds memory of its own beside the heap")
@@ -79,14 +85,83 @@ func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	}
 }
 
-// TestConvert_ShapesLeaveTheBudgetWithTheirPage checks that the hatch lines of
-// a page are given back once it is written: pages that hold far more than the
-// budget together, and less each, convert. A text document is laid out whole
-// before its first page is written.
+// TestConvert_OutlinesShareTheirEllipses checks that the outlines of a shape
+// with an ellipsoid gradient share its rings, in memory and in the file.
+func TestConvert_OutlinesShareTheirEllipses(t *testing.T) {
+	t.Parallel()
+	dir := convertFontDir(t)
+	for _, f := range shapeFormats {
+		src := odfShapes(f, 1, ringFill[0], ringFill[1], outlinesShape("", 2000))
+		var out bytes.Buffer
+		_, err := fromFormat(f, strings.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 16 << 20})).WriteTo(context.Background(), &out)
+		if err != nil || out.Len() > 1<<20 {
+			t.Errorf("%s: %d bytes, %v, want under a megabyte", f, out.Len(), err)
+		}
+	}
+}
+
+// TestConvert_ShapesOfManySizesShareTheirRings fills shapes at places and of
+// sizes of their own with one ellipsoid gradient, on one page: the file holds
+// the rings of a few proportions, not those of each shape.
+func TestConvert_ShapesOfManySizesShareTheirRings(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the other cases draw the same rings under the race detector")
+	}
+	t.Parallel()
+	const n = 3000
+	r := rand.New(rand.NewPCG(1, 2))
+	var body strings.Builder
+	for range n {
+		fmt.Fprintf(&body, `<draw:rect draw:style-name="s" svg:x="%.3fcm" svg:y="%.3fcm" svg:width="%.3fcm" svg:height="%.3fcm"/>`, 9*r.Float64(), 9*r.Float64(), 0.5+8*r.Float64(), 0.5+8*r.Float64())
+	}
+	src := odfShapes(formatODG, 1, ringFill[0], ringFill[1], body.String())
+	var out countingWriter
+	if _, err := FromODG(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 16 << 20})).WriteTo(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	// A cell for each would take 40 MB.
+	if out.n > 10<<20 {
+		t.Errorf("%d bytes for %d shapes, want the rings of a few proportions", out.n, n)
+	}
+}
+
+// TestConvert_PagesShareTheirEllipses checks that two pages whose shapes fade
+// in the same colors, each by a gradient of its own, hold one form of rings,
+// and two that fade in different ones two.
+func TestConvert_PagesShareTheirEllipses(t *testing.T) {
+	t.Parallel()
+	dir := convertFontDir(t)
+	for end, want := range map[string]int{"#0000ff": 1, "#00ff00": 2} {
+		styles := ringFill[0] + strings.NewReplacer(`"g"`, `"g2"`, "#0000ff", end).Replace(ringFill[0]) +
+			`<style:style style:name="s2" style:family="graphic"><style:graphic-properties ` + strings.Replace(ringFill[1], `"g"`, `"g2"`, 1) + `/></style:style>`
+		for _, f := range shapeFormats {
+			src := odfShapes(f, 2, styles, ringFill[1], `<draw:rect draw:style-name="s" svg:x="0cm" svg:y="0cm" svg:width="5cm" svg:height="5cm"/>`)
+			second := strings.LastIndex(src, `draw:style-name="s"`)
+			src = src[:second] + strings.Replace(src[second:], `"s"`, `"s2"`, 1)
+			var out bytes.Buffer
+			rep, err := fromFormat(f, strings.NewReader(src), WithConvertFontDirs(dir)).WriteTo(context.Background(), &out)
+			if err != nil || rep.Pages < 2 {
+				t.Errorf("%s: %+v, %v, want two pages", f, rep, err)
+			}
+			if n := bytes.Count(out.Bytes(), []byte("/Subtype /Form")); n != want {
+				t.Errorf("%s, to %s: %d forms, want %d", f, end, n, want)
+			}
+		}
+	}
+}
+
+// TestConvert_ShapesLeaveTheBudgetWithTheirPage checks that the rings and the
+// hatch lines of a page are given back once it is written: pages that hold far
+// more than the budget together, and less each, convert. A text document is
+// laid out whole before its first page is written.
 func TestConvert_ShapesLeaveTheBudgetWithTheirPage(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
-	const pages = 240
+	pages := 240
+	if raceEnabled {
+		// Fewer pages show the detector as much.
+		pages = 12
+	}
 	shape := func(y int) string {
 		return `<draw:rect draw:style-name="s" svg:x="0cm" svg:y="` + strconv.Itoa(y) + `cm" svg:width="17cm" svg:height="17cm"/>`
 	}
@@ -94,7 +169,7 @@ func TestConvert_ShapesLeaveTheBudgetWithTheirPage(t *testing.T) {
 	for i := range pages {
 		column.WriteString(shape(20 * i))
 	}
-	for name, fill := range map[string][2]string{"hatch lines": hatchFill} {
+	for name, fill := range map[string][2]string{"rings": ringFill, "hatch lines": hatchFill} {
 		for _, f := range []testFormat{formatODG, formatODP, formatODS} {
 			src := odfShapes(f, pages, fill[0], fill[1], shape(0))
 			if f == formatODS {

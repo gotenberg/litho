@@ -1,6 +1,7 @@
 package shape
 
 import (
+	"context"
 	"math"
 	"slices"
 
@@ -60,6 +61,9 @@ type Paint struct {
 	// box's centre, in halves of its width and height, from -1 to 1.
 	Rect bool
 	Off  [2]float64
+	// Rings, when set, makes a PaintGradient run along them instead of the
+	// above.
+	Rings *Rings
 	// Picture is a PaintPicture's image, stretched over the box unless
 	// TileWidth and TileHeight, in points, are both positive, which
 	// repeat it from the box's corner at that size.
@@ -89,6 +93,9 @@ type Paint struct {
 	// outline filled.
 	place typeset.Matrix
 	span  *typeset.Rect
+	// ctx carries the budget the rings of the paint are charged to, nil for
+	// none.
+	ctx context.Context //nolint:containedctx // A paint is placed for one drawing, which its context lasts for.
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
 	Pattern string
@@ -120,11 +127,14 @@ const (
 
 // Placed returns p for a shape of the outlines paths painted under the
 // transform place, up to a move, which the [Paint.Page] of p and of its fade
-// need: without it they are taken as painted upright.
-func (p Paint) Placed(place typeset.Matrix, paths []Path) Paint {
+// need: without it they are taken as painted upright. The rings of the gradient
+// are charged to the budget of ctx ([limits.TakeDrawn]), whose refusal leaves
+// them out and stops the conversion.
+func (p Paint) Placed(ctx context.Context, place typeset.Matrix, paths []Path) Paint {
 	if p.Fade != nil {
-		p.Fade = new(p.Fade.Placed(place, paths))
+		p.Fade = new(p.Fade.Placed(ctx, place, paths))
 	}
+	p.ctx = ctx
 	place.E, place.F = 0, 0
 	p.place, p.span = place, nil
 	if p.Page != PageFitShape {
@@ -216,6 +226,9 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		stops := normalStops(p.Stops)
 		if !slices.ContainsFunc(stops, func(s typeset.ColorStop) bool { return s.Color.A > 0 }) {
 			return nil
+		}
+		if p.Rings != nil {
+			return p.Rings.fill(p.ctx, ops, box, stops)
 		}
 		if p.Rect {
 			if frags := rectGradient(ops, box, stops, p.Off); frags != nil {

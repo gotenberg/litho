@@ -230,6 +230,10 @@ type docWriter struct {
 	// being drawn is built in.
 	shadings   map[string]shadingRefs
 	shadingKey []byte
+	// cells are the forms of the cells of a [Tiling.Key], each written once.
+	cells map[cellUse]ast.PdfIndirectRef
+	// near are the warnings of the cells drawn ([Cell.Near]).
+	near []string
 	// st is nil for an untagged document; untagged is set for one that
 	// lost its tags as it was written ([docWriter.untag]).
 	st       *structState

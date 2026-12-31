@@ -463,6 +463,28 @@ type Tiling struct {
 	// multiples of the steps from it. It is invertible. The zero value is
 	// replaced by [Identity].
 	Transform Matrix
+	// Draw, when set, makes the one cell at the origin all there is, the
+	// steps left unread, and returns what it holds in place of Content: each
+	// time the cell is written, so that content many fills share is in memory
+	// one cell at a time. Key, which compares and is set with Draw, is equal
+	// between cells of one size that draw the same: the file holds such a
+	// cell once, as a form, wherever fills place it. Draw takes how many of
+	// them the file holds already, for a cell to come down to less past some.
+	Draw func(held int) Cell
+	Key  any
+}
+
+// Cell is what [Tiling.Draw] draws.
+type Cell struct {
+	// Content is that of [Tiling.Content].
+	Content []Fragment
+	// Shading, when set, fills the interior in place of Content, from the
+	// coordinates of the cell: the file holds no cell for it.
+	Shading *Shading
+	// Near, when set, is the warning that what the cell holds only comes near
+	// to what it stands for. The writer adds it to those of the document, once
+	// ([Stream.Close]).
+	Near string
 }
 
 // ShadingKind is the geometry of a [Shading].

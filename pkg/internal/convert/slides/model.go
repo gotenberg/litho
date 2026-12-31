@@ -580,6 +580,9 @@ type Gradient struct {
 	// fractions of the box's width and height, a negative one past the
 	// box (20.1.8.59 tileRect). The zero value is the box.
 	Tile [4]float64
+	// Rings is that of [shape.Paint]: the gradient runs along them, whatever
+	// the fields above say but for its stops.
+	Rings *shape.Rings
 	// Page is that of [shape.Paint].
 	Page shape.PageFit
 }

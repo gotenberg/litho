@@ -222,7 +222,10 @@ func (k *bitmapKey) drawnPath(p *typeset.Path) bool {
 		k.values(*p.Fill.Shading)
 	}
 	if t := p.Fill.Tiling; t != nil {
-		k.values(t.Width, t.Height, t.XStep, t.YStep, t.Transform)
+		k.values(t.Width, t.Height, t.XStep, t.YStep, t.Transform, t.Key)
+		if t.Draw != nil && t.Key == nil {
+			return false
+		}
 		return k.fragments(t.Content)
 	}
 	return true

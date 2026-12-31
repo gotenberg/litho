@@ -56,7 +56,7 @@ func (b *builder) gradientPaint(g *Gradient) shape.Paint {
 	}
 	p := shape.Paint{
 		Kind: shape.PaintGradient, Angle: g.Angle, Scaled: g.Scaled, Upright: g.Upright, Radial: g.Radial, Circle: g.Circle, Tile: g.Tile,
-		Page: g.Page, Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
+		Rings: g.Rings, Page: g.Page, Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
 	}
 	stops := g.Stops
 	if g.Blend != nil {
@@ -69,7 +69,7 @@ func (b *builder) gradientPaint(g *Gradient) shape.Paint {
 	if p.Stops, sampled = typeset.FitStops(p.Stops); sampled {
 		b.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
 	}
-	p = p.Placed(b.fillPlace.OrIdentity(), b.fillPaths)
+	p = p.Placed(b.ctx, b.fillPlace.OrIdentity(), b.fillPaths)
 	if len(b.fillPaths) > 0 {
 		// Placing a paint may read every outline of the shape.
 		if b.fillPaints == nil {

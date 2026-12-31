@@ -136,7 +136,8 @@ type builder struct {
 	// controls of the slide being built hold, charged to the budget until
 	// its page is handed over.
 	warped int64
-	// shapes counts the hatch lines of the slide being built, charged alike.
+	// shapes counts the rings and the hatch lines of the slide being built,
+	// charged alike.
 	shapes limits.Drawn
 }
 
