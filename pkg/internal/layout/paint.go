@@ -994,14 +994,24 @@ func (p *painter) unit(b *box, own bool) {
 		// mask and opacity (Filter Effects 1, 6; CSS Masking 1, 4): the
 		// innermost group. The root's applies to the root group, canvas
 		// included ([rootGroup]).
-		box, placed := p.borderRect(b), true
+		box := p.borderRect(b)
 		if b.kind == kindInline {
-			box, placed = p.inlineBounds(b) // an element on no line filters what its floats and blocks paint
+			var placed bool
+			if box, placed = p.inlineBounds(b); !placed {
+				// An element on no line filters what its floats and blocks
+				// paint: its user space starts where its block container does.
+				c := b.parent
+				for c.kind == kindInline {
+					c = c.parent
+				}
+				at := p.borderRect(c)
+				box = typeset.Rect{X: at.X, Y: at.Y}
+			}
 		}
 		p.e.filters = true
 		push(&ditem{group: true, fx: &groupFx{opacity: 1, filter: b.st.Filter, box: box, flow: p.inFlow(), zoom: p.zoom()}})
 		effects = true
-		if placed && slices.ContainsFunc(b.st.Filter, func(f css.Filter) bool { return f.Kind == css.FilterURL }) {
+		if slices.ContainsFunc(b.st.Filter, func(f css.Filter) bool { return f.Kind == css.FilterURL }) {
 			// A filter element draws a flood or noise for an element that
 			// paints nothing, which a filter function leaves empty.
 			p.mark(b, box)

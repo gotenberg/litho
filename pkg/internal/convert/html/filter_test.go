@@ -3,6 +3,7 @@ package html
 import (
 	"bytes"
 	"image/color"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,7 @@ func TestFilter_OfNothing(t *testing.T) {
 		"nothing to blur":     {`<div style="filter:url(#blur)"></div>`, []color.NRGBA{{}}},
 		// Images of nothing would take all the pixels of the page.
 		"functions":          {strings.Repeat(`<div style="position:absolute;filter:blur(40px) invert(1)"></div>`, 3000), []color.NRGBA{{}}},
+		"a span on no line":  {`<p style="height:500px"></p><span style="filter:url(#here)"><b style="display:block;width:30px;height:30px;background:red"></b></span>`, []color.NRGBA{{}, lime}},
 		"no such filter":     {`<div style="filter:url(#none)"></div>`, []color.NRGBA{{}}},
 		"one in a fixed box": {`<div style="position:fixed"><div style="filter:url(#none)"></div></div>`, []color.NRGBA{{}}},
 	} {
@@ -96,7 +98,7 @@ func TestFilter_OfNothing(t *testing.T) {
 		if len(doc.Warnings) > 0 {
 			t.Errorf("%s: warnings %+v", name, doc.Warnings)
 		}
-		if tc.want[0].A != 0 {
+		if slices.ContainsFunc(tc.want, func(c color.NRGBA) bool { return c.A > 0 }) {
 			continue
 		}
 		var got, want bytes.Buffer
