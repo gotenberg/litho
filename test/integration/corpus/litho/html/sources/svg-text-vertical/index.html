@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vertical SVG text</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 108px; }
+  .cells > div > svg, .cells img, .image { display: block; width: 100px; height: 110px; outline: 1px solid #ccc; }
+  .page { writing-mode: vertical-rl; }
+</style>
+</head>
+<body>
+<h1>Vertical SVG text</h1>
+<h2>writing-mode</h2>
+<div class="cells">
+  <div>tb
+    <svg viewBox="0 0 100 110"><title>A</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb">Tall text</text></svg></div>
+  <div>vertical-rl, in a style
+    <svg viewBox="0 0 100 110"><title>B</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" style="writing-mode:vertical-rl">Tall text</text></svg></div>
+  <div>sideways-rl
+    <svg viewBox="0 0 100 110"><title>C</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="sideways-rl">Tall text</text></svg></div>
+  <div>sideways-lr
+    <svg viewBox="0 0 100 110"><title>D</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="102" font-size="15" writing-mode="sideways-lr">Tall text</text></svg></div>
+  <div>lr-tb
+    <svg viewBox="0 0 100 110"><title>E</title><path d="M0 60h100" stroke="crimson" stroke-width=".5"/><text x="8" y="60" font-size="15" writing-mode="lr-tb">Wide text</text></svg></div>
+</div>
+<h2>Letters turned and upright</h2>
+<div class="cells">
+  <div>Japanese and Latin
+    <svg viewBox="0 0 100 110"><title>F</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" font-family="Noto Sans CJK JP" lang="ja" writing-mode="tb">縦書きのSVG。</text></svg></div>
+  <div>upright
+    <svg viewBox="0 0 100 110"><title>G</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" style="writing-mode:tb;text-orientation:upright">UPRIGHT</text></svg></div>
+  <div>sideways
+    <svg viewBox="0 0 100 110"><title>H</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" font-family="Noto Sans CJK JP" lang="ja" style="writing-mode:tb;text-orientation:sideways">縦書きのSVG</text></svg></div>
+  <div>an upright tspan
+    <svg viewBox="0 0 100 110"><title>I</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb">No. <tspan style="text-orientation:upright" fill="teal">42</tspan> B</text></svg></div>
+  <div>taken from the page
+    <svg viewBox="0 0 100 110"><title>J</title><text x="50" y="8" font-size="15" class="page">Page</text></svg></div>
+</div>
+<h2>Place</h2>
+<div class="cells">
+  <div>anchored in the middle
+    <svg viewBox="0 0 100 110"><title>K</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><path d="M0 55h100" stroke="crimson" stroke-width=".5"/><text x="50" y="55" font-size="15" writing-mode="tb" text-anchor="middle">Middle</text></svg></div>
+  <div>anchored at the end
+    <svg viewBox="0 0 100 110"><title>L</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="104" font-size="15" writing-mode="tb" text-anchor="end">End</text></svg></div>
+  <div>x, y, dx and dy
+    <svg viewBox="0 0 100 110"><title>M</title><text x="20 50 80" y="10 30" dx="0 0 0 8" dy="0 0 0 6" font-size="15" writing-mode="tb">ABCDE</text></svg></div>
+  <div>baselines
+    <svg viewBox="0 0 100 110"><title>N</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb" dominant-baseline="alphabetic">alphabetic</text><text x="20" y="8" font-size="15" writing-mode="tb" dominant-baseline="hanging">hanging</text></svg></div>
+  <div>a shift
+    <svg viewBox="0 0 100 110"><title>O</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb">H<tspan baseline-shift="sub" font-size="10">2</tspan>O m<tspan baseline-shift="super" font-size="10">3</tspan></text></svg></div>
+</div>
+<h2>Lines, spacing and fitting</h2>
+<div class="cells">
+  <div>underline
+    <svg viewBox="0 0 100 110"><title>P</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb" text-decoration="underline">Underline</text></svg></div>
+  <div>underline in Japanese
+    <svg viewBox="0 0 100 110"><title>Q</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" font-family="Noto Sans CJK JP" lang="ja" writing-mode="tb" text-decoration="underline">下線を引く</text></svg></div>
+  <div>overline and line-through
+    <svg viewBox="0 0 100 110"><title>R</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb" text-decoration="overline line-through">Two lines</text></svg></div>
+  <div>letter and word spacing
+    <svg viewBox="0 0 100 110"><title>S</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" style="writing-mode:tb;text-orientation:upright" letter-spacing="2" word-spacing="6">A B C</text></svg></div>
+  <div>textLength
+    <svg viewBox="0 0 100 110"><title>T</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb" textLength="90">Fitted</text></svg></div>
+</div>
+<h2>Paint, turns and paths</h2>
+<div class="cells">
+  <div>rotate
+    <svg viewBox="0 0 100 110"><title>U</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="15" writing-mode="tb" rotate="0 20 40 60 80">Turns</text></svg></div>
+  <div>a stroke
+    <svg viewBox="0 0 100 110"><title>V</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><text x="50" y="8" font-size="26" writing-mode="tb" fill="none" stroke="teal">Edge</text></svg></div>
+  <div>a clip path
+    <svg viewBox="0 0 100 110"><title>W</title><clipPath id="c"><text x="50" y="6" font-size="34" font-weight="bold" writing-mode="tb">CLIP</text></clipPath><g clip-path="url(#c)"><rect width="50" height="110" fill="teal"/><rect x="50" width="50" height="110" fill="orange"/></g></svg></div>
+  <div>a link
+    <svg viewBox="0 0 100 110"><title>X</title><path d="M50 0v110" stroke="crimson" stroke-width=".5"/><a href="https://example.com/"><text x="50" y="8" font-size="15" writing-mode="tb" fill="blue">A link</text></a></svg></div>
+  <div>along a path
+    <svg viewBox="0 0 100 110"><title>Y</title><path id="p" d="M20 8Q90 50 20 104" fill="none" stroke="#ccc"/><text font-size="13" writing-mode="tb"><textPath href="#p">along a curve</textPath></text></svg></div>
+</div>
+</body>
+</html>
