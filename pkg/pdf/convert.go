@@ -174,7 +174,11 @@ func (k convertKind) name() string {
 //     the message (see [FromEML]).
 //   - DOCX, RTF, XLSX and PPTX: Microsoft Office, as Office for the web prints
 //     the document.
-//   - ODT, ODS, ODP, ODG and CSV: LibreOffice's PDF export.
+//   - ODT, ODS, ODP, ODG and CSV: LibreOffice's PDF export, but for two
+//     things. Each slide of an ODP and each page of an ODG keeps its own size,
+//     where LibreOffice prints them all at the size of the first. The layers of
+//     an ODG print as LibreOffice's print command prints them, where its export
+//     leaves out those the screen hides.
 //   - Plain text: a word processor that opens the file, in Liberation Mono
 //     at 10 points (see [FromText]).
 //
@@ -740,7 +744,8 @@ func FromPPTX(src io.Reader, opts ...PresentationOption) *Conversion {
 // FromODP returns the conversion of src, an OpenDocument presentation: an
 // ODP file, a template OTP or a flat FODP document (ODF 1.3). It is laid
 // out and fails as [FromPPTX] describes, each slide at its own size: the
-// slides of an OpenDocument presentation may differ in size.
+// slides of an OpenDocument presentation may differ in size, and LibreOffice
+// prints them all at the size of the first.
 func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 	return newConversion(kindODP, src, presentationConfig(opts))
 }
@@ -749,16 +754,20 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 // file, a template OTG or a flat FODG document (ODF 1.3), such as LibreOffice
 // Draw writes.
 //
-// It prints one page per page of the drawing, at the page's own size, the
-// shapes of its master page under its own, each drawn as [FromODP] draws a
-// shape of a slide, and one blank page for a drawing of none. A page longer
-// than 14,400 points a side keeps its size, as [WithSinglePage] says, up to
-// 1,048,576 points, 32,767 under [WithConvertVersion] "1.4", past which it is
-// scaled down to that size, with a [models.WarningLimitReached]. A drawing
-// has no hidden page, no notes and no handouts: what a slide show would hide
-// prints. A shape prints when its layer prints, as the drawing was last
-// saved, whether the screen shows the layer or not. A page's background stays
-// within its margins unless the drawing says it covers the page.
+// It prints one page per page of the drawing, the shapes of its master page
+// under its own, each drawn as [FromODP] draws a shape of a slide, and one
+// blank page for a drawing of none. Each page keeps its own size, where
+// LibreOffice prints them all at the size of the first. One longer than 14,400
+// points a side keeps it too, as [WithSinglePage] says, up to 1,048,576 points,
+// 32,767 under [WithConvertVersion] "1.4", past which it is scaled down to that
+// size, with a [models.WarningLimitReached].
+//
+// A drawing has no hidden page, no notes and no handouts: what a slide show
+// would hide prints. A shape prints when its layer prints, as the drawing was
+// last saved, whether the screen shows the layer or not. LibreOffice's print
+// command does so too, where its PDF export leaves out the layers the screen
+// hides. A page's background stays within its margins unless the drawing says
+// it covers the page.
 //
 // A source that is not an OpenDocument drawing fails with
 // [ErrConvertMalformed], an encrypted one [WithOfficePassword] does not

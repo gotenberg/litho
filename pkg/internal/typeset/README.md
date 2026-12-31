@@ -35,7 +35,7 @@ pkg/internal/shape/              Shape geometry: DrawingML presets and custom ge
 pkg/internal/raster/             Coverage masks, blurs, morphology and tints: the bitmaps of blurred shadows, glows and soft edges.
 pkg/internal/convert/slides/     What the presentation converters share: the slide model and its layout as Impress prints a show.
 pkg/internal/convert/pptx/       PPTX converter: PresentationML to the slide model.
-pkg/internal/convert/odp/        ODP converter: OpenDocument presentations to the slide model.
+pkg/internal/convert/odp/        ODP and ODG converter: OpenDocument presentations and drawings to the slide model.
 pkg/internal/email/              Email reading: RFC 5322, MIME and MS-OXMSG messages into one message model.
 pkg/internal/convert/email/      Email converter: a block with the header of the message, then its body through html.
 pkg/internal/xmp/                The XMP packet writer the backend and the remediation share.
@@ -276,7 +276,7 @@ model of its own that lays itself out into pages, and reports what it
 could not render as a warning. Where a format's reference engine and its
 specification disagree, the engine is the reference: Chromium for HTML and
 Markdown, Microsoft Office for DOCX, XLSX and PPTX, LibreOffice for ODT,
-ODS, ODP and CSV. A rule that only one engine has applies to its formats
+ODS, ODP, ODG and CSV. A rule that only one engine has applies to its formats
 alone: a workbook read from XLSX prints by Excel's rules
 (`sheet.Document.ExcelRules`), a DOCX flows by Word's (`css.Style.WordRules`),
 and the OpenDocument formats keep LibreOffice's.
@@ -354,7 +354,8 @@ geometry with its fill and line, a picture, a chart, a table or a group,
 the text of a shape in its text rectangle with the insets, anchor,
 wrapping, columns, autofit, bullets, numbering and fields the file asks
 for. On request it prints hidden slides, a notes page per slide, or
-handouts in place of the slides.
+handouts in place of the slides. A drawing is a presentation to both, each
+of its pages a slide.
 
 `shape` is the geometry engine every Office converter draws through: the
 DrawingML presets from the specification's own definitions, custom
@@ -408,7 +409,7 @@ files it keeps hold no more than the bound.
 
 A format has its constructor in `pkg/pdf` (`FromText`, `FromHTML`,
 `FromMarkdown`, `FromDOCX`, `FromODT`, `FromXLSX`, `FromODS`, `FromCSV`,
-`FromPPTX`, `FromODP`), each returning a `Conversion`. An option names the
+`FromPPTX`, `FromODP`, `FromODG`), each returning a `Conversion`. An option names the
 formats that take it in its type, so it compiles where it means something
 and nowhere else, and options that contradict each other fail the
 conversion: none is ignored. A conversion writes a PDF by itself

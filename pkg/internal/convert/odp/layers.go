@@ -15,8 +15,8 @@ const maxLayers = 256
 // whatever order.
 var standardLayers = [...]string{"layout", "background", "backgroundobjects", "controls", "measurelines"}
 
-// The standard layers a rule names: the layer of the shapes that name none, of
-// a page's background and of the form controls.
+// The standard layers a rule names: the layer of the shapes that name none and
+// that of a page's background.
 const (
 	layoutLayer     = "layout"
 	backgroundLayer = "background"
