@@ -56,12 +56,16 @@ type application struct {
 	// margins of its page layout ([reader.backgroundMargins]); without it the
 	// background covers the page.
 	backgroundInMargins bool
+	// previousMaster says that a page that names no master page the document
+	// has takes the one of the page before it; without it, and for the first
+	// page, it takes the document's first ([reader.masterOf]).
+	previousMaster bool
 }
 
 // impress and draw are the two applications.
 var (
 	impress = application{document: "presentation", mime: odf.MimePresentation, template: odf.MimePresentationTemplate, unnamed: defaultSlidePrefix, slideShow: true}
-	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true, backgroundInMargins: true}
+	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true, backgroundInMargins: true, previousMaster: true}
 )
 
 // defaultSize returns the size of a page whose master page names none: the

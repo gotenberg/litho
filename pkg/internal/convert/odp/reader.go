@@ -34,7 +34,10 @@ type reader struct {
 	// defaultWidth and defaultHeight are the size of a page whose master page
 	// names none ([application.defaultSize]).
 	defaultWidth, defaultHeight float64
-	mem                         *limits.Budget
+	// lastMaster is the master page of the page read last, nil before the
+	// first.
+	lastMaster *odf.MasterPage
+	mem        *limits.Budget
 	// model charges the slide model to mem as it is read.
 	model slides.Meter
 	// ctx is the conversion's: a reader does not outlive it.
@@ -309,14 +312,27 @@ func (r *reader) document(body *odf.Element) *slides.Document {
 }
 
 // masterOf returns the master page a draw:page names (ODF 1.3, Part 3,
-// 19.194 draw:master-page-name), else the document's first, which
-// Impress gives a page that names none or one it lacks; nil for a
-// document without one.
+// 19.194 draw:master-page-name), else, for a page that names none or one the
+// document lacks, the master page of the page before it
+// ([application.previousMaster]) or the document's first; nil for a document
+// without one.
+//
+// # Corpus evidence
+//
+//   - probe, odg: of the masters A, B and C, the pinned LibreOffice prints
+//     seven pages of a drawing that name B, A, an unknown one, C, an unknown
+//     one, B and none with the shapes of BAACCBB, and saves them with the
+//     sizes of those; a first page that names none or an unknown one, with the
+//     shapes of the first master in the file, whatever its name. A flat
+//     presentation of the same pages gives the same.
 func (r *reader) masterOf(pg *odf.Element) *odf.MasterPage {
 	if pg != nil {
 		if mp := r.styles.Master(pg.A(odf.NSDraw, "master-page-name")); mp != nil {
 			return mp
 		}
+	}
+	if r.app.previousMaster && r.lastMaster != nil {
+		return r.lastMaster
 	}
 	if len(r.styles.Masters) > 0 {
 		return r.styles.Masters[0]
@@ -554,6 +570,7 @@ func (r *reader) hidden(dp odf.Props) bool {
 func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 	s := &slides.Slide{Name: r.app.pageName(pg.A(odf.NSDraw, "name"), n)}
 	mp := r.masterOf(pg)
+	r.lastMaster = mp
 	dp := r.pageProps(pg)
 	var mdp odf.Props
 	if mp != nil {

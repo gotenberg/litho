@@ -192,3 +192,42 @@ func TestReadDrawing_BackgroundMargins(t *testing.T) {
 		}
 	}
 }
+
+// TestReadDrawing_MasterOfAPageThatNamesNone checks that a page whose master
+// page the document lacks takes the one of the page before it, the first page
+// the document's first, and that a slide takes the document's first.
+//
+// # Corpus evidence
+//
+//   - probe, odg: see [reader.masterOf].
+func TestReadDrawing_MasterOfAPageThatNamesNone(t *testing.T) {
+	t.Parallel()
+	var f flat
+	for _, name := range []string{"C", "A", "B"} {
+		f.master += `<style:master-page style:name="` + name + `"><draw:rect svg:width="1cm" svg:height="1cm"><text:p>` + name + `</text:p></draw:rect></style:master-page>`
+	}
+	for _, name := range []string{"", "B", "unknown", "A", "", "C"} {
+		if name != "" {
+			name = ` draw:master-page-name="` + name + `"`
+		}
+		f.body += `<draw:page` + name + `/>`
+	}
+	shown := func(doc *slides.Document) string {
+		var out strings.Builder
+		for _, s := range doc.Slides {
+			out.WriteString(strings.Join(shapeTexts(s.Shapes), ""))
+		}
+		return out.String()
+	}
+	doc, _ := readDrawing(t, f, office.Options{})
+	if got := shown(doc); got != "CBBAAC" {
+		t.Errorf("the pages show the masters %s, want CBBAAC", got)
+	}
+	pres, _, err := Read(context.Background(), f.bytes(), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(pres); got != "CBCACC" {
+		t.Errorf("the slides show the masters %s, want CBCACC", got)
+	}
+}
