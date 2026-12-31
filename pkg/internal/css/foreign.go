@@ -29,6 +29,32 @@ func ParseColor(s string) (c Color, current, ok bool) {
 	return v.resolve(Color{A: 1}, false), false, true
 }
 
+// StatesColor reports whether s is a CSS <color> value that states its color, or
+// currentColor: no system color, and none taken from others or from the color
+// scheme.
+func StatesColor(s string) bool {
+	t, ok := soleValue(s)
+	if !ok {
+		return false
+	}
+	switch t.typ { //nolint:exhaustive // the other token types are no colors
+	case tIdent:
+		if _, system := systemColors[lower(t.value)]; system {
+			return false
+		}
+	case tFunction:
+		switch lower(t.value) {
+		case "color-mix", "light-dark", "contrast-color":
+			return false
+		}
+		if a := significant(t.children); len(a) > 0 && a[0].isIdent("from") {
+			return false
+		}
+	}
+	_, ok = parseColor(t)
+	return ok
+}
+
 // ParseBackground parses the value of the background shorthand, or of
 // background-image (CSS Backgrounds 3, 2.2 and 2.10): its color as [ParseColor]
 // returns it, transparent where it states none, and whether it names an image.

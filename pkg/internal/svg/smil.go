@@ -480,38 +480,66 @@ func (l valueList) pair(i int) (string, string) {
 	return v, strings.TrimSpace(next)
 }
 
+// typed are the properties whose animated values are of the type of the
+// property alone, a color, a number, a length or a list of lengths: any other
+// takes what a style sheet may give it.
+var typed = map[string]string{
+	"fill": "color", "stroke": "color", "color": "color", "stop-color": "color", "flood-color": "color", "lighting-color": "color",
+	"opacity": "number", "fill-opacity": "number", "stroke-opacity": "number", "stop-opacity": "number", "flood-opacity": "number",
+	"stroke-miterlimit": "number",
+	"font-size":         "length", "letter-spacing": "length", "word-spacing": "length", "stroke-width": "length", "stroke-dashoffset": "length",
+	"stroke-dasharray": "lengths",
+}
+
 // validator returns the function that reports whether a text is a value the
 // attribute key takes.
+//
+// # Corpus evidence
+//
+//   - probe, html: of 170 values a set element gives a property, Chromium 156
+//     takes for a color one that states it, currentColor and inherit, and no
+//     var(), no other keyword, no system color, no color-mix(), no light-dark()
+//     and no relative color, for a number a plain one and inherit, for a length
+//     one, a math function, a var() and inherit, and for a list of them no
+//     keyword, whether a style sheet or an attribute gives the element its own.
+//     A visibility and a font-family take a var() and any keyword.
 func (a *animator) validator(key targetKey) func(v string) bool {
+	length := func(v string) bool {
+		_, ok := parseCSSLength(v)
+		return ok && v != "" || css.SVGSubstitutes(v)
+	}
 	switch {
 	case !css.SVGAnimated(key.n.Data, key.name):
 		return a.attributeValidator(key.name)
 	case css.SVGGeometry(key.n.Data, key.name):
-		return func(v string) bool {
-			_, ok := parseCSSLength(v)
-			return ok && v != "" || css.SVGSubstitutes(v)
-		}
+		return length
 	}
+	kind := typed[key.name]
 	if a.checked == nil {
 		a.checked = initialStyle(Context{})
 	}
 	return func(v string) bool {
-		if css.SVGSubstitutes(v) {
+		if kind != "" && kind != "lengths" && strings.EqualFold(v, "inherit") {
 			return true
 		}
-		if above, below := belowZero(v); below {
-			v = above // a sum may be above zero
+		switch kind {
+		case "color":
+			return css.StatesColor(v)
+		case "number":
+			_, ok := parseNumber(v)
+			return ok
+		case "length":
+			return length(v)
+		case "lengths":
+			n := 0
+			for v := range strings.FieldsFuncSeq(v, func(r rune) bool { return strings.ContainsRune(", \t\n\f\r", r) }) {
+				if n++; !length(v) {
+					return false
+				}
+			}
+			return n > 0
 		}
-		ok := v != "" && a.checked.apply(css.SVGDeclaration{Property: key.name, Value: v, Attribute: true}, nil)
-		// Chromium animates between colors, and between lengths, alone.
-		switch key.name {
-		case "fill", "stroke":
-			_, _, color := css.ParseColor(v)
-			ok = ok && (color || css.WideKeyword(v))
-		case "stroke-dasharray":
-			ok = ok && !strings.EqualFold(v, "none")
-		}
-		return ok
+		return css.SVGSubstitutes(v) || v != "" && a.checked.apply(css.SVGDeclaration{Property: key.name, Value: v, Attribute: true}, nil)
 	}
 }
 
