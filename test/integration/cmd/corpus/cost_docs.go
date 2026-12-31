@@ -721,6 +721,57 @@ func costDeckODP(n int) ([]byte, error) {
 	return odfPackage("application/vnd.oasis.opendocument.presentation", content, styles)
 }
 
+// costPlanRooms are the rooms on each page of a measurement plan: a labelled
+// box, a door in a group and the line to the next room each.
+const costPlanRooms = 24
+
+// costPlanODG returns an OpenDocument drawing of n A4 pages of
+// [costPlanRooms] rooms, whose master page draws a frame and a title, and
+// whose layer of notes does not print.
+func costPlanODG(n int) ([]byte, error) {
+	r := rand.New(rand.NewPCG(17, 18)) //nolint:gosec // a fixed seed, for the same bytes each build
+	esc := html.EscapeString
+	const wide = 4
+	var body strings.Builder
+	for i := range n {
+		fmt.Fprintf(&body, `<draw:page draw:name="Floor %d" draw:style-name="dp1" draw:master-page-name="Default">`, i+1)
+		for room := range costPlanRooms {
+			x, y := 1.5+4.6*float64(room%wide), 3+4.4*float64(room/wide)
+			w, h := 2.6+r.Float64(), 2.2+r.Float64()
+			fmt.Fprintf(&body, `<draw:rect draw:style-name="gr%d" draw:layer="layout" svg:x="%.3fcm" svg:y="%.3fcm" svg:width="%.3fcm" svg:height="%.3fcm"><text:p text:style-name="P1">Room %d.%d</text:p><text:p text:style-name="P1">%.1f m²</text:p></draw:rect>`,
+				1+r.IntN(3), x, y, w, h, i+1, room+1, w*h)
+			fmt.Fprintf(&body, `<draw:g draw:layer="layout"><draw:line draw:style-name="gr4" svg:x1="%.3fcm" svg:y1="%.3fcm" svg:x2="%.3fcm" svg:y2="%.3fcm"><text:p/></draw:line>`, x+0.4, y+h, x+1.1, y+h-0.7)
+			fmt.Fprintf(&body, `<draw:path draw:style-name="gr5" svg:x="%.3fcm" svg:y="%.3fcm" svg:width="0.7cm" svg:height="0.7cm" svg:viewBox="0 0 700 700" svg:d="M700 0C700 387 387 700 0 700"><text:p/></draw:path></draw:g>`, x+0.4, y+h-0.7)
+			fmt.Fprintf(&body, `<draw:connector draw:style-name="gr4" draw:layer="layout" draw:type="line" svg:x1="%.3fcm" svg:y1="%.3fcm" svg:x2="%.3fcm" svg:y2="%.3fcm"><text:p/></draw:connector>`, x+w, y+1, x+4.6, y+1)
+			if room%wide == 0 {
+				fmt.Fprintf(&body, `<draw:frame draw:style-name="gr5" draw:layer="notes" svg:x="%.3fcm" svg:y="%.3fcm" svg:width="4cm" svg:height="0.8cm"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`, x, y-0.8, esc(costSentence(r)))
+			}
+		}
+		body.WriteString(`</draw:page>`)
+	}
+	box := func(name, color string) string {
+		return `<style:style style:name="` + name + `" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="` + color + `" draw:stroke="solid" svg:stroke-width="0.05cm" svg:stroke-color="#333333" draw:textarea-vertical-align="middle"/></style:style>`
+	}
+	content := `<?xml version="1.0" encoding="UTF-8"?><office:document-content ` + costODFNS + `>` + costODFFonts +
+		`<office:automatic-styles><style:style style:name="dp1" style:family="drawing-page"/>` +
+		box("gr1", "#dfe8f6") + box("gr2", "#f6ecd9") + box("gr3", "#e2f2e0") +
+		`<style:style style:name="gr4" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-width="0.03cm" svg:stroke-color="#a03020"/></style:style>` +
+		`<style:style style:name="gr5" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-width="0.02cm"/></style:style>` +
+		`<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="9pt"/></style:style>` +
+		`</office:automatic-styles><office:body><office:drawing>` + body.String() + `</office:drawing></office:body></office:document-content>`
+	styles := `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ` + costODFNS + `>` + costODFFonts +
+		`<office:styles><style:default-style style:family="graphic"><style:text-properties style:font-name="Liberation Sans" fo:font-size="12pt" fo:language="en" fo:country="US"/></style:default-style></office:styles>` +
+		`<office:automatic-styles><style:page-layout style:name="PM1"><style:page-layout-properties fo:margin-top="1cm" fo:margin-bottom="1cm" fo:margin-left="1cm" fo:margin-right="1cm" fo:page-width="21cm" fo:page-height="29.7cm" style:print-orientation="portrait"/></style:page-layout>` +
+		`<style:style style:name="dp0" style:family="drawing-page"/>` +
+		`<style:style style:name="fr1" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-width="0.05cm"/></style:style></office:automatic-styles>` +
+		`<office:master-styles><draw:layer-set><draw:layer draw:name="layout"/><draw:layer draw:name="notes" draw:display="screen"/></draw:layer-set>` +
+		`<style:master-page style:name="Default" style:page-layout-name="PM1" draw:style-name="dp0">` +
+		`<draw:rect draw:style-name="fr1" draw:layer="layout" svg:x="1cm" svg:y="1cm" svg:width="19cm" svg:height="27.7cm"><text:p/></draw:rect>` +
+		`<draw:frame draw:style-name="fr1" draw:layer="layout" svg:x="1cm" svg:y="1cm" svg:width="19cm" svg:height="1cm"><draw:text-box><text:p>Floor <text:page-number>1</text:page-number></text:p></draw:text-box></draw:frame>` +
+		`</style:master-page></office:master-styles></office:document-styles>`
+	return odfPackage("application/vnd.oasis.opendocument.graphics", content, styles)
+}
+
 // costShape is one shape of a measurement drawing: a line, or a rectangle
 // filled in one of the drawing's colours and outlined in the default pen.
 type costShape struct {

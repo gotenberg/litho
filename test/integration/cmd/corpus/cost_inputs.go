@@ -157,6 +157,10 @@ func costGenerated() []costInput {
 		n := costSlides[i]
 		add("odp-deck-"+size, "index.odp", fmt.Sprintf("ODP of %d slides of a title and bullets", n), func() ([]byte, error) { return costDeckODP(n) })
 	}
+	for i, size := range costSizeNames {
+		n := costSlides[i]
+		add("odg-plan-"+size, "index.odg", fmt.Sprintf("ODG of %d pages of %d boxes, lines and labels on two layers", n, costPlanRooms), func() ([]byte, error) { return costPlanODG(n) })
+	}
 	add("emf-100k", "index.emf", fmt.Sprintf("EMF drawing of %d shapes", costShapes), costBytes(func() []byte { return costDrawingEMF(costShapes) }))
 	add("wmf-100k", "index.wmf", fmt.Sprintf("WMF drawing of %d shapes", costShapes), costBytes(func() []byte { return costDrawingWMF(costShapes) }))
 	for i, size := range costSizeNames {

@@ -156,7 +156,7 @@ corpus-cost-compare: ## Compare two cost readings row by row, with the change in
 # budget's peak not at all: a growth of half a percent in what a conversion
 # allocates fails the check, and an unchanged binary passes it.
 COST_READING := test/integration/cost-reading.json
-COST_READING_ROWS := text-*,html-*,md-*,docx-*,rtf-*,odt-*,xlsx-*,ods-*,csv-*,pptx-*,odp-*,epub-*,eml-*,msg-*,emf-*,wmf-*
+COST_READING_ROWS := text-*,html-*,md-*,docx-*,rtf-*,odt-*,xlsx-*,ods-*,csv-*,pptx-*,odp-*,odg-*,epub-*,eml-*,msg-*,emf-*,wmf-*
 COST_READING_RUNS := --runs=5 --alloc-runs=3
 COST_READING_GROWTH := alloc_bytes:0.3,alloc_objects:0.05,heap_peak_bytes:7,budget_peak_bytes:0
 COST_CHECK_OUT = $(or $(COST_OUT),test/integration/testdata/cost-check.json)

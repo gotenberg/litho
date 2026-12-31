@@ -14,7 +14,7 @@ import (
 
 // costSmallInputs are the generated inputs small enough to build and convert
 // in a unit test, one of each format.
-var costSmallInputs = []string{"text-line", "html-report-s", "md-report-s", "docx-report-s", "rtf-report-s", "odt-report-s", "xlsx-sales-s", "ods-sales-s", "csv-10k", "pptx-20slides", "odp-deck-s", "epub-book-s", "eml-report-s", "eml-merged", "msg-report-m", "emf-100k", "wmf-100k"}
+var costSmallInputs = []string{"text-line", "html-report-s", "md-report-s", "docx-report-s", "rtf-report-s", "odt-report-s", "xlsx-sales-s", "ods-sales-s", "csv-10k", "pptx-20slides", "odp-deck-s", "odg-plan-s", "epub-book-s", "eml-report-s", "eml-merged", "msg-report-m", "emf-100k", "wmf-100k"}
 
 // TestCostRowsNameKnownInputs checks every row reads an input the set
 // defines, under a name no other row takes.
