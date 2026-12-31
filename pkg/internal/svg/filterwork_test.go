@@ -21,17 +21,21 @@ func workOf(t *testing.T, prims string) filterWork {
 
 func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
 	const spot = `<feSpotLight/>`
+	box := `<feConvolveMatrix order="16" kernelMatrix="` + strings.Repeat("1 ", 256) + `"/>`
+	mixed := `<feConvolveMatrix order="16" kernelMatrix="` + strings.Repeat("1 ", 255) + `2"/>`
 	for prims, want := range map[string]int64{
 		``:                                    0,
 		`<desc/><feFlood/><feOffset/>`:        2,
 		`<feFlood/><feTurbulence/><feFlood/>`: 1,
 		`<feMerge><feMergeNode/><desc/><feMergeNode/></feMerge>`: 3,
 		`<feBlend mode="screen"/><feBlend mode="hue"/>`:          5,
-		`<feMorphology/>`:                                   3,
-		`<feTurbulence/>`:                                   3,
-		`<feTurbulence numOctaves="1e9"/>`:                  19,
-		`<feConvolveMatrix/><feConvolveMatrix order="16"/>`: 2 + 52,
-		`<feConvolveMatrix order="1000"/>`:                  1,
+		`<feMorphology/>`:                  3,
+		`<feTurbulence/>`:                  3,
+		`<feTurbulence numOctaves="1e9"/>`: 19,
+		`<feConvolveMatrix order="16"/>`:   1,
+		box:                                1,
+		mixed:                              1 + 36,
+		`<feConvolveMatrix order="1000"/>`: 1,
 		`<feDiffuseLighting/><feDiffuseLighting>` + spot + `</feDiffuseLighting>`:    1 + 4,
 		`<feSpecularLighting/><feSpecularLighting>` + spot + `</feSpecularLighting>`: 3 + 6,
 		`<feImage/><feDisplacementMap/>`:                                             3,

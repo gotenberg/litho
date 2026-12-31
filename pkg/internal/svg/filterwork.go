@@ -28,8 +28,9 @@ func (w filterWork) passes(k float64) int64 {
 	return n
 }
 
-// weightsPerPass is how many weights of a kernel take as long as a pass.
-const weightsPerPass = 5
+// readsPerPass is how many pixels a kernel reads for each it makes in the time
+// of a pass ([effect.Convolution.Reads]).
+const readsPerPass = 7
 
 // work returns what the primitives of the graph cost: a pass each, and more for
 // those that are slower than one.
@@ -38,8 +39,8 @@ const weightsPerPass = 5
 //
 //   - probe, svg: over a million pixels most primitives take 1 to 12
 //     nanoseconds a pixel, an feMorphology 26 to 50, a blend of hue, saturation,
-//     color or luminosity 23 to 48, an octave of noise 7 to 19, a weight of a
-//     kernel 2, a surface 7 under a distant light and 37 under a spot, and 13 to
+//     color or luminosity 23 to 48, an octave of noise 7 to 19, a kernel 11
+//     and 1 to 1.5 for each pixel it reads, a surface 7 under a distant light and 37 under a spot, and 13 to
 //     19 more for its highlights.
 func (g *filterGraph) work() filterWork {
 	var w filterWork
@@ -69,8 +70,8 @@ func (g *filterGraph) work() filterWork {
 		case "feTurbulence":
 			w.fixed += 2 * int64(octavesOf(p))
 		case "feConvolveMatrix":
-			if c, r := orderOf(p); c*r <= maxKernelWeights {
-				w.fixed += int64(c * r / weightsPerPass)
+			if k, ok := kernelOf(p); ok {
+				w.fixed += int64(k.Reads() / readsPerPass)
 			}
 		case "feSpecularLighting", "feDiffuseLighting":
 			if name == "feSpecularLighting" {

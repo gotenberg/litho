@@ -182,10 +182,11 @@ func (p *Page) Take(r Resolution) bool { return p.TakePasses(r, 0) }
 //
 // # Corpus evidence
 //
-//   - probe, html: a page filled with one slow primitive up to its bound takes
-//     1.2 to 6.4 seconds: kernels of 256 weights 5.1, noise of nine octaves
-//     6.4, blurs of deviation 50 pixels 6.4, morphology 4.3 and lights under a
-//     spot 1.7. A sheet of Letter paper under five octaves of noise, a light
+//   - probe, html: a page filled with one primitive up to its bound takes 1.9
+//     to 8 seconds: offsets by a part of a pixel between color matrices take 8,
+//     kernels of 256 equal weights 6.7, small blurs 6.5, morphology 4.8, blurs
+//     of deviation 50 pixels 4.4, noise of nine octaves 3.6 and lights under a
+//     spot 2. A sheet of Letter paper under five octaves of noise, a light
 //     and a composite takes a quarter of the bound, and one behind a shadow of
 //     13 primitives and three blurs, of deviations 2, 4 and 8 CSS pixels, less
 //     than half of it.
