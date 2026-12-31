@@ -78,12 +78,13 @@ type Document struct {
 	// computes them all ([formulaEval.whole]). FormulaOffsets
 	// tells, by sheet index, row and column, how many rows and columns the
 	// relative references of a cell's Formula move, for a cell that shares
-	// the formula of another (ECMA-376 Part 1, 18.3.1.40 f, t shared), and
+	// the formula of another (ECMA-376 Part 1, 18.3.1.40 f, t shared).
 	// KeptFormulas counts the formulas the reader left out, whose cells
-	// keep their cached results.
+	// keep their cached results, and KeptMissing those of them without one.
 	Recalculated   bool
 	FormulaOffsets map[[3]int][2]int
 	KeptFormulas   int
+	KeptMissing    int
 	// Names are the defined names the formulas read, the first of a scope
 	// and a name standing for them all. PrintNames are the names of the
 	// print areas and the print titles whose formula computes them, which

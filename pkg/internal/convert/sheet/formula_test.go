@@ -588,6 +588,14 @@ func TestApplyFormulas_KeepsStoredResults(t *testing.T) {
 	if want := "3 formulas are not computed: 1 print their stored results, and 2 print nothing, as the file stores no result for them (BESSELJ)"; len(b.warnings) != 1 || b.warnings[0].Message != want {
 		t.Errorf("warnings %+v, want %q", b.warnings, want)
 	}
+
+	// The formulas the reader left out are among those counted.
+	doc.KeptFormulas, doc.KeptMissing = 5, 1
+	b = newBuilder(context.Background(), doc, nil, office.Options{})
+	b.formulasOf(t, doc)
+	if want := "8 formulas are not computed: 5 print their stored results, and 3 print nothing, as the file stores no result for them (BESSELJ)"; len(b.warnings) != 1 || b.warnings[0].Message != want {
+		t.Errorf("warnings %+v, want %q", b.warnings, want)
+	}
 }
 
 // TestConditions_ReadResults checks that a rule reads the results of the

@@ -40,20 +40,39 @@ func recalculatesOnLoad(root *ooxml.Element) bool {
 // recalculated returns the formula of the cell at row and col, under
 // models.RecalculateAlways, for the builder to compute, "" for one whose cell
 // keeps its cached result: an array formula of several cells and a data table,
-// whose cells hold parts of one result (18.3.1.40 f, t array and dataTable), and
-// a formula past [formulaFits]. It counts those.
+// whose cells hold parts of one result (18.3.1.40 f, t array and dataTable), a
+// formula past [formulaFits] and one without text.
 func (w *sheetReader) recalculated(f *ooxml.Element, row, col int) string {
-	r := w.r
 	text := strings.TrimSpace(f.Text)
 	kind := attr(f, "t")
 	if kind == "array" && spreads(f) || kind == "dataTable" || !formulaFits(text) {
-		r.keptFormulas++
 		return ""
 	}
 	if kind != "shared" {
 		return text
 	}
 	return w.shared(f, text, row, col)
+}
+
+// keepFormula counts the formula f of a cell when the builder is not given it
+// to compute though the mode asks for it: any [sheetReader.recalculated] leaves
+// out, and one without text where a result is wanted of it. Such a one is a data
+// table, or a formula of a binary workbook that has no text. A cell that shares
+// the formula of another comes without one only when no result is wanted of the
+// workbook. shown says that the cell has a result.
+func (r *reader) keepFormula(f *ooxml.Element, shown bool) {
+	switch {
+	case r.recalculation == models.RecalculateAlways:
+	case r.recalculation != models.RecalculateAsNeeded || strings.TrimSpace(f.Text) != "":
+		return
+	case shown:
+		r.textlessResults++
+		return
+	}
+	r.keptFormulas++
+	if !shown {
+		r.keptMissing++
+	}
 }
 
 // spreads reports whether the results of the array formula f fill more than one
@@ -119,7 +138,10 @@ func (w *sheetReader) filter(af *ooxml.Element) {
 // shareFormulas gives the cells of doc that share a formula its text, and how
 // far its relative references move for each (sheet.Document.FormulaOffsets).
 func (r *reader) shareFormulas(doc *sheet.Document) {
-	doc.Recalculated, doc.KeptFormulas = r.recalculation == models.RecalculateAlways, r.keptFormulas
+	doc.Recalculated, doc.KeptFormulas, doc.KeptMissing = r.recalculation == models.RecalculateAlways, r.keptFormulas, r.keptMissing
+	if r.textlessResults > 0 && r.recalculates() {
+		doc.KeptFormulas += r.textlessResults
+	}
 	texts := map[[3]int]string{}
 	for k, cells := range r.shared {
 		for _, at := range cells.others {

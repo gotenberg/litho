@@ -703,6 +703,9 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 	if f != nil && cell.Formula == "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText && r.recalculation == models.RecalculateAsNeeded && !formulaFits(f.Text) {
 		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", sheet.MaxFormulaLen))
 	}
+	if f != nil && cell.Formula == "" {
+		r.keepFormula(f, cell.Value.Kind != sheet.Empty || cell.EmptyText)
+	}
 	cell.NoResult = cell.Formula != "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText
 	if f != nil {
 		cell.Array = attr(f, "t") == "array"

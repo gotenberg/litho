@@ -59,6 +59,43 @@ func TestRead_RecalculatedFormulas(t *testing.T) {
 	}
 }
 
+// TestRead_FormulasWithoutText checks that the formulas that have no text to
+// compute are counted where a result of them is wanted: every one when the
+// workbook is computed again, by the option or because the program that wrote it
+// stored none, and those without a result otherwise. A cell of a shared formula
+// is not one: its text is in another cell.
+func TestRead_FormulasWithoutText(t *testing.T) {
+	t.Parallel()
+	const excel = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>`
+	ws := `<sheetData>` +
+		`<row r="1"><c r="A1"><f/></c><c r="B1"><f/><v>0</v></c><c r="C1" t="str"><f> </f><v></v></c></row>` +
+		`<row r="2"><c r="A2"><f t="dataTable" ref="A2" r1="A1"/><v>0</v></c><c r="B2"><f t="dataTable" ref="B2" r1="A1"/></c></row>` +
+		`<row r="3"><c r="A3"><f t="shared" ref="A3:B3" si="0">1+1</f></c><c r="B3"><f t="shared" si="0"/></c></row>` +
+		`</sheetData>`
+	for name, tc := range map[string]struct {
+		app           string
+		mode          models.Recalculation
+		kept, missing int
+	}{
+		"always":              {excel, models.RecalculateAlways, 5, 2},
+		"as needed":           {excel, models.RecalculateAsNeeded, 2, 2},
+		"a book of no result": {"", models.RecalculateAsNeeded, 5, 2},
+		"never":               {excel, models.RecalculateNever, 0, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			extra := map[string]string{}
+			if tc.app != "" {
+				extra["docProps/app.xml"] = tc.app
+			}
+			doc := recalculated(t, zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: ws}}, minimalStyles, "", "", extra)), tc.mode)
+			if doc.KeptFormulas != tc.kept || doc.KeptMissing != tc.missing {
+				t.Errorf("%d formulas kept, %d without a result, want %d and %d", doc.KeptFormulas, doc.KeptMissing, tc.kept, tc.missing)
+			}
+		})
+	}
+}
+
 // TestRead_SharedFormulasWithoutResults checks that the cells of a shared
 // formula the file stores no result for are computed, whichever cells do have
 // one.

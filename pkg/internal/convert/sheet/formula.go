@@ -2336,9 +2336,9 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 	// What reads the cells next finds their results.
 	out.computed = true
 	if e.whole {
-		out.Recalculated, out.FormulaOffsets, out.KeptFormulas = false, nil, 0
+		out.Recalculated, out.FormulaOffsets, out.KeptFormulas, out.KeptMissing = false, nil, 0, 0
 	}
-	left, missing := doc.KeptFormulas, 0
+	left, missing := doc.KeptFormulas, doc.KeptMissing
 	for s, sh := range doc.Sheets {
 		if sh == nil {
 			continue

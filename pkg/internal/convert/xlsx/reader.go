@@ -108,9 +108,11 @@ type reader struct {
 	sharedLinks map[sharedFormula]sheet.LinkFormula
 	// sharedSubtotals are the shared formulas that call SUBTOTAL.
 	sharedSubtotals map[sharedFormula]bool
-	// keptFormulas counts the formulas whose cells keep their cached
-	// results under models.RecalculateAlways ([sheetReader.recalculated]).
-	keptFormulas int
+	// keptFormulas counts the formulas that are not computed, whose cells
+	// keep their cached results, and keptMissing those of them without one.
+	// textlessResults counts the formulas without text whose cached result
+	// shows unless the workbook is recalculated ([reader.keepFormula]).
+	keptFormulas, keptMissing, textlessResults int
 	// locale is the options' locale, which the built-in formats follow.
 	locale models.Locale
 	// digitWidth is the widest digit of the Normal font and spaceWidth its
