@@ -65,7 +65,7 @@ type shapeText struct {
 // paragraph aligned as its style's fo:text-align says, and sit at the
 // top, the middle or the bottom of the area: at the top by default, the
 // block of lines centred across a custom shape and wherever the style
-// asks.
+// asks. fill is the draw:fill of a shape whose styles state none.
 //
 // # Corpus evidence
 //
@@ -78,7 +78,9 @@ type shapeText struct {
 //   - probe, ods: two centered lines stand centered on each other at the left
 //     or the right of a rectangle, a custom shape and a text box under a
 //     textarea-horizontal-align of left or right.
-func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, custom bool) *shapeText {
+//   - probe, ods: text of no color in a shape or a text box prints in the
+//     automatic color, white on a dark fill ([odf.DrawStyles.Behind]).
+func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, fill string, custom bool) *shapeText {
 	paras := paragraphsOf(r.ctx, container)
 	if r.fonts == nil || len(paras) == 0 {
 		return nil
@@ -125,7 +127,26 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 		r.shapeRuns(c, f, &para.runs, 0)
 		st.paras = append(st.paras, para)
 	}
+	r.paintAutomatic(st, r.drawStyles().Behind(p, fill))
 	return st
+}
+
+// paintAutomatic gives the runs of st without a color the automatic one: white
+// on a dark fill b, black elsewhere.
+func (r *reader) paintAutomatic(st *shapeText, b odf.Behind) {
+	automatic := sync.OnceValue(func() typeset.Color {
+		if office.LibreOfficeDark(b.Color(r.ctx, &r.pictureColors)) {
+			return typeset.Color{R: 1, G: 1, B: 1, A: 1}
+		}
+		return typeset.Color{A: 1}
+	})
+	for _, p := range st.paras {
+		for i := range p.runs {
+			if p.runs[i].Style.Color.A == 0 {
+				p.runs[i].Style.Color = automatic()
+			}
+		}
+	}
 }
 
 // hasSize reports text property layers that set a font size.
@@ -174,9 +195,10 @@ func (r *reader) shapeRuns(el *odf.Element, f sheet.Font, out *[]text.Run, depth
 	}
 }
 
-// runStyle returns the text style of the sheet font f.
+// runStyle returns the text style of the sheet font f, without a color where f
+// has the automatic one.
 func runStyle(f sheet.Font) text.Style {
-	s := text.Style{Families: f.Families, Size: f.Size, Italic: f.Italic, Color: typeset.Color{A: 1}}
+	s := text.Style{Families: f.Families, Size: f.Size, Italic: f.Italic}
 	if f.Bold {
 		s.Weight = 700
 	}
@@ -290,7 +312,7 @@ func (r *reader) textBox(ts *tableState, el, tb *odf.Element, at *sheet.Anchor) 
 	}
 	styleName := el.A(odf.NSDraw, "style-name")
 	p := r.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, styleName, odf.GraphicProps)
-	st := r.shapeTextOf(tb, styleName, p, false)
+	st := r.shapeTextOf(tb, styleName, p, "none", false)
 	if st == nil {
 		return
 	}

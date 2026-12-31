@@ -2,6 +2,7 @@ package ods
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,20 +113,55 @@ func TestShapeText_Across(t *testing.T) {
 		}
 		d := doc.Sheets[0].Drawings[0]
 		var xs []float64
-		var walk func([]typeset.Fragment)
-		walk = func(frags []typeset.Fragment) {
-			for _, f := range frags {
-				switch v := f.(type) {
-				case *typeset.Text:
-					xs = append(xs, v.Origin.X)
-				case *typeset.Group:
-					walk(v.Content)
-				}
-			}
-		}
-		walk(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}))
+		eachText(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}), func(tx *typeset.Text) { xs = append(xs, tx.Origin.X) })
 		if len(xs) < 2 || !want(xs[0], d.Width) || xs[len(xs)-1] <= xs[0] {
 			t.Errorf("%s: lines start at %v in %v", align, xs, d.Width)
+		}
+	}
+}
+
+// TestShapeText_Automatic checks that text without a color prints white in a
+// shape or a text box of a dark fill, and black in one of a light fill or none.
+func TestShapeText_Automatic(t *testing.T) {
+	fonts := testFonts(t)
+	const rect, box = `<draw:rect %s><text:p>x</text:p></draw:rect>`, `<draw:frame %s><draw:text-box><text:p>x</text:p></draw:text-box></draw:frame>`
+	for _, tt := range []struct {
+		name, shape, fill, text string
+		want                    typeset.Color
+	}{
+		{"dark", rect, `draw:fill-color="#202020"`, "", typeset.Color{R: 1, G: 1, B: 1, A: 1}},
+		{"light", rect, `draw:fill-color="#ffff00"`, "", typeset.Color{A: 1}},
+		{"default", rect, "", "", typeset.Color{A: 1}},
+		{"stated", rect, `draw:fill-color="#202020"`, `fo:color="#000000"`, typeset.Color{A: 1}},
+		{"stated automatic", rect, `draw:fill-color="#202020"`, `fo:color="#ff0000" style:use-window-font-color="true"`, typeset.Color{R: 1, G: 1, B: 1, A: 1}},
+		{"box", box, `draw:fill="solid" draw:fill-color="#202020"`, "", typeset.Color{R: 1, G: 1, B: 1, A: 1}},
+		{"box without a fill", box, `draw:fill-color="#202020"`, "", typeset.Color{A: 1}},
+	} {
+		f := flat{
+			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties ` + tt.fill + `/><style:text-properties ` + tt.text + `/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes>` + fmt.Sprintf(tt.shape, `draw:style-name="gr" svg:width="4in" svg:height="1in"`) + `</table:shapes></table:table>`,
+		}
+		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		var got []typeset.Color
+		eachText(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}), func(tx *typeset.Text) { got = append(got, tx.Color) })
+		if len(got) != 1 || got[0] != tt.want {
+			t.Errorf("%s: text in %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// eachText calls f with every glyph run of frags, in order.
+func eachText(frags []typeset.Fragment, f func(*typeset.Text)) {
+	for _, fr := range frags {
+		switch v := fr.(type) {
+		case *typeset.Text:
+			f(v)
+		case *typeset.Group:
+			eachText(v.Content, f)
 		}
 	}
 }

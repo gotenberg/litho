@@ -72,6 +72,9 @@ type reader struct {
 	pdfErr error
 	// adjusted remembers the pictures their graphic styles redrew.
 	adjusted odf.Adjusted
+	// pictureColors gives the colors its picture fills count as behind text of
+	// the automatic color.
+	pictureColors odf.PictureColors
 	// late takes the error of a drawing's text that does not lay out as
 	// the pages are drawn.
 	late *lateText
@@ -118,11 +121,13 @@ type reader struct {
 
 // newReader returns a reader of pkg.
 func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts) *reader {
-	return &reader{
+	r := &reader{
 		ctx: ctx, pkg: pkg, fonts: fonts, styles: odf.NewStyles(limits.BudgetFrom(ctx), pkg), data: odf.NewDataStyles(pkg),
 		keepFormulas: true, cellSty: map[string]*sheet.Style{}, condSty: map[string]*sheet.Style{}, pages: map[string]pageResult{}, pics: map[string]*picResult{},
 		warned: map[string]bool{}, paperW: sheet.FallbackWidth, paperH: sheet.FallbackHeight,
 	}
+	r.pictureColors = odf.PictureColors{Picture: r.picture, Warn: r.warn}
+	return r
 }
 
 // warn records a warning once per construct: what is a fixed word that
