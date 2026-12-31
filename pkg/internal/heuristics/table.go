@@ -208,23 +208,22 @@ func detectFromClustering(elements []models.TextElement, maxCells int64) ([]mode
 	}}, nil
 }
 
-// clusterByY groups elements into rows by Y proximity (top-to-bottom).
+// clusterByY groups elements into rows by Y proximity (top-to-bottom). It sorts
+// elements, whose array the rows share.
 func clusterByY(elements []models.TextElement, tolerance float64) [][]models.TextElement {
-	sorted := make([]models.TextElement, len(elements))
-	copy(sorted, elements)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].Y > sorted[j].Y // descending Y = visual top first
+	sort.Slice(elements, func(i, j int) bool {
+		return elements[i].Y > elements[j].Y // descending Y = visual top first
 	})
 
 	var rows [][]models.TextElement
 	first := 0 // of the row being read
-	for i := range sorted {
-		if math.Abs(sorted[i].Y-sorted[first].Y) > tolerance {
-			rows = append(rows, sorted[first:i:i])
+	for i := range elements {
+		if math.Abs(elements[i].Y-elements[first].Y) > tolerance {
+			rows = append(rows, elements[first:i:i])
 			first = i
 		}
 	}
-	rows = append(rows, sorted[first:])
+	rows = append(rows, elements[first:])
 
 	// Sort each row left-to-right.
 	for _, r := range rows {
