@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -254,63 +255,21 @@ func (r *reader) line(p odf.Props) slides.Line {
 	default:
 		ln.Join = slides.JoinRound
 	}
-	ln.Head = r.arrow(p, "start", ln.Width)
-	ln.Tail = r.arrow(p, "end", ln.Width)
+	ln.Head = slides.Arrow{Outline: r.draw.LineEnd(limits.BudgetFrom(r.ctx), p, "start", odf.MarkerWidth, r.warn)}
+	ln.Tail = slides.Arrow{Outline: r.draw.LineEnd(limits.BudgetFrom(r.ctx), p, "end", odf.MarkerWidth, r.warn)}
 	return ln
-}
-
-// arrow reads a line end, draw:marker-start or draw:marker-end with its
-// width (ODF 1.3, Part 3, 20.146 to 20.148, 20.143 to 20.145), mapped
-// onto the DrawingML arrowhead of the nearest shape by the marker's name,
-// and sized relative to the medium arrowhead, three times the line's
-// width (ECMA-376 Part 1, 20.1.10.32 and 20.1.10.34): a 0.3 cm marker on
-// a 0.1 cm line is the medium size, 1.
-func (r *reader) arrow(p odf.Props, end string, lineWidth float64) slides.Arrow {
-	name := p.Get("draw:marker-" + end)
-	m := r.draw.Markers[name]
-	if name == "" || m == nil {
-		return slides.Arrow{}
-	}
-	a := slides.Arrow{Kind: markerKind(name), Width: 1, Length: 1}
-	if mw, ok := odf.Length(p.Get("draw:marker-" + end + "-width")); ok && mw > 0 && lineWidth > 0 {
-		a.Width = mw / (3 * lineWidth)
-		a.Length = a.Width
-		if m.ViewBox[2] > 0 {
-			a.Length = a.Width * m.ViewBox[3] / m.ViewBox[2]
-		}
-	}
-	return a
-}
-
-// markerKind maps a draw:marker's name onto the DrawingML arrowhead kind
-// of the same shape: LibreOffice's markers "Circle", "Square 45" and
-// "Diamond", "Arrow concave", "Line Arrow" and the arrows and triangles
-// otherwise; the names are XML-encoded, "_20_" for a space.
-func markerKind(name string) slides.ArrowKind {
-	n := strings.ToLower(strings.ReplaceAll(name, "_20_", " "))
-	switch {
-	case strings.Contains(n, "circle"), strings.Contains(n, "oval"), strings.Contains(n, "dot"):
-		return slides.ArrowOval
-	case strings.Contains(n, "diamond"), strings.Contains(n, "square"):
-		return slides.ArrowDiamond
-	case strings.Contains(n, "concave"), strings.Contains(n, "stealth"):
-		return slides.ArrowStealth
-	case strings.Contains(n, "line arrow"), strings.Contains(n, "open"):
-		return slides.ArrowOpen
-	}
-	return slides.ArrowTriangle
 }
 
 // textBodyProps reads how a shape's text sits in it from its graphic
 // properties p (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
 // draw:textarea-vertical-align, 20.230 fo:wrap-option, 20.98
-// draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360
-// style:shrink-to-fit, 19.232 fo:column-count, 20.404 style:writing-mode,
-// LibreOffice's loext:writing-mode first). A text frame wraps at its width unless it grows with its text
-// (draw:auto-grow-width), whatever fo:wrap-option says, as Impress lays a
-// text frame out; a shape's text wraps unless fo:wrap-option is no-wrap.
-// A text frame grows with its text unless draw:auto-grow-height is
-// false, Impress's default for a frame; text that shrinks to fit shrinks
+// draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360 style:shrink-to-fit,
+// 19.232 fo:column-count, 20.404 style:writing-mode, LibreOffice's
+// loext:writing-mode first). A text frame wraps at its width unless it grows
+// with its text (draw:auto-grow-width), whatever fo:wrap-option says, as
+// Impress lays a text frame out; a shape's text wraps unless fo:wrap-option
+// is no-wrap. A text frame grows with its text unless draw:auto-grow-height
+// is false, Impress's default for a frame; text that shrinks to fit shrinks
 // only in a shape that does not grow.
 //
 // # Corpus evidence

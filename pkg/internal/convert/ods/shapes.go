@@ -10,7 +10,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -27,11 +26,6 @@ var (
 	poolFill   = odf.Color{R: 0x72, G: 0x9f, B: 0xcf}
 	poolStroke = odf.Color{R: 0x34, G: 0x65, B: 0xa4}
 )
-
-// poolArrowWidth is the width of a line end whose style states none:
-// 2 mm, LibreOffice's drawing item pool's (ODF 1.3, Part 3, 20.143 and
-// 20.146 leave it to the application).
-const poolArrowWidth = 0.2 / 2.54 * 72
 
 // shapeElement reports a drawing shape of ODF 1.3, Part 3, 10.3 and 10.6
 // that [reader.shape] draws.
@@ -348,16 +342,6 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	}
 }
 
-// shapeStroke is a shape's line: a shape.Line, drawn as the thinnest
-// line the device draws when hairline is set.
-type shapeStroke struct {
-	line     shape.Line
-	hairline bool
-	// startArrow and endArrow are the widths of the arrowheads at the
-	// line's ends, 0 for none.
-	startArrow, endArrow float64
-}
-
 // hairlineWidth is the width a hairline's arrowheads and dashes are sized
 // for: half a point.
 const hairlineWidth = 0.5
@@ -367,7 +351,7 @@ const hairlineWidth = 0.5
 // 20.168 draw:stroke-dash, 20.146 and 20.143 the markers), nil for none:
 // a stroke no style sets is a solid hairline, as LibreOffice's item pool
 // gives it.
-func (r *reader) shapeLine(p odf.Props) *shapeStroke {
+func (r *reader) shapeLine(p odf.Props) *shape.Line {
 	stroke, ok := p.Lookup("draw:stroke")
 	if !ok {
 		stroke = "solid"
@@ -381,71 +365,34 @@ func (r *reader) shapeLine(p odf.Props) *shapeStroke {
 	if !ok {
 		c = poolStroke
 	}
-	s := &shapeStroke{line: shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}}
+	s := &shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}
 	if v, ok := odf.Percent(p.Get("svg:stroke-opacity")); ok {
-		s.line.Color.A = math.Max(0, math.Min(1, v))
+		s.Color.A = math.Max(0, math.Min(1, v))
 	}
 	if w == 0 {
-		s.line.Width, s.hairline = hairlineWidth, true
+		s.Width, s.Hairline = hairlineWidth, true
 	}
 	if stroke == "dash" {
-		s.line.Dash = r.drawStyles().DashArray(p.Get("draw:stroke-dash"), s.line.Width)
+		s.Dash = r.drawStyles().DashArray(p.Get("draw:stroke-dash"), s.Width)
 	}
 	switch p.Get("svg:stroke-linecap") {
 	case "round":
-		s.line.Cap = typeset.RoundCap
+		s.Cap = typeset.RoundCap
 	case "square":
-		s.line.Cap = typeset.SquareCap
+		s.Cap = typeset.SquareCap
 	}
-	arrow := func(end string) float64 {
-		if p.Get("draw:marker-"+end) == "" {
-			return 0
-		}
-		if mw, ok := odf.Length(p.Get("draw:marker-" + end + "-width")); ok && mw > 0 {
-			return mw
-		}
-		return poolArrowWidth
-	}
-	s.startArrow, s.endArrow = arrow("start"), arrow("end")
+	s.Head.Outline = r.drawStyles().LineEnd(limits.BudgetFrom(r.ctx), p, "start", odf.MarkerWidth, r.warn)
+	s.Tail.Outline = r.drawStyles().LineEnd(limits.BudgetFrom(r.ctx), p, "end", odf.MarkerWidth, r.warn)
 	return s
 }
 
-// stroke returns the fragments that stroke ops with s.
-func (s *shapeStroke) stroke(ops []typeset.PathOp) []typeset.Fragment {
-	if s == nil || s.line.Color.A <= 0 || len(ops) < 2 {
+// stroke returns the fragments that stroke ops with s, nil for no line, the
+// ends of the line charged to mem.
+func stroke(mem *limits.Budget, ops []typeset.PathOp, s *shape.Line) []typeset.Fragment {
+	if s == nil || s.Color.A <= 0 || len(ops) < 2 {
 		return nil
 	}
-	out := shape.Stroke(ops, s.line)
-	if s.hairline {
-		for _, f := range out {
-			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil {
-				p.Stroke.Width = 0
-			}
-		}
-	}
-	return out
-}
-
-// arrowhead returns a filled triangle of width w and a length of 1.5
-// widths whose tip is (x, y), pointing away from (fx, fy), in colour c:
-// the "Arrow" marker of LibreOffice's line ends (its svg:viewBox is 20 by
-// 30).
-func arrowhead(x, y, fx, fy, w float64, c typeset.Color) typeset.Fragment {
-	dx, dy := x-fx, y-fy
-	n := detmath.Hypot(dx, dy)
-	if n == 0 {
-		return nil
-	}
-	ux, uy := dx/n, dy/n
-	l := 1.5 * w
-	bx, by := x-float64(ux*l), y-float64(uy*l)
-	pt := func(px, py float64) [3]typeset.Point { return [3]typeset.Point{{X: px, Y: py}} }
-	return &typeset.Path{Ops: []typeset.PathOp{
-		{Kind: typeset.MoveTo, P: pt(x, y)},
-		{Kind: typeset.LineTo, P: pt(bx-float64(uy*w/2), by+float64(ux*w/2))},
-		{Kind: typeset.LineTo, P: pt(bx+float64(uy*w/2), by-float64(ux*w/2))},
-		{Kind: typeset.ClosePath},
-	}, Fill: &typeset.Fill{Color: c}}
+	return shape.Stroke(mem, ops, *s)
 }
 
 // bounds returns the bounding box of the points pts, grown by pad.
@@ -473,33 +420,23 @@ func lineEnds(el *odf.Element, dx, dy float64) (x1, y1, x2, y2 float64, ok bool)
 
 // lineArt draws a draw:line or draw:connector (ODF 1.3, Part 3, 10.3.3 and
 // 10.3.10) as the straight line between its ends, with its arrowheads.
-func lineArt(el *odf.Element, s *shapeStroke, dx, dy float64) (shapeArt, bool) {
+func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	x1, y1, x2, y2, ok := lineEnds(el, dx, dy)
 	if !ok || s == nil {
 		return shapeArt{}, false
 	}
-	pad := math.Max(s.line.Width, math.Max(s.startArrow, s.endArrow))
+	pad := s.Width
+	for _, e := range [2]*shape.LineEnd{s.Head.Outline, s.Tail.Outline} {
+		if e != nil {
+			pad = max(pad, e.Width)
+		}
+	}
 	return shapeArt{
 		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, pad),
-		draw: func(context.Context) []typeset.Fragment {
-			out := s.stroke(typeset.LineOps(x1, y1, x2, y2))
-			if s.startArrow > 0 {
-				out = appendFrag(out, arrowhead(x1, y1, x2, y2, s.startArrow, s.line.Color))
-			}
-			if s.endArrow > 0 {
-				out = appendFrag(out, arrowhead(x2, y2, x1, y1, s.endArrow, s.line.Color))
-			}
-			return out
+		draw: func(ctx context.Context) []typeset.Fragment {
+			return stroke(limits.BudgetFrom(ctx), typeset.LineOps(x1, y1, x2, y2), s)
 		},
 	}, true
-}
-
-// appendFrag appends f to out when it is not nil.
-func appendFrag(out []typeset.Fragment, f typeset.Fragment) []typeset.Fragment {
-	if f == nil {
-		return out
-	}
-	return append(out, f)
 }
 
 // measureArt draws a draw:measure (ODF 1.3, Part 3, 10.3.12) of graphic
@@ -528,7 +465,7 @@ func (r *reader) measureArt(el *odf.Element, p odf.Props, dx, dy float64) (shape
 //
 //   - libreoffice/ods chart2/moving-type.ods: Calc prints a draw:caption
 //     beside the chart, its box, its callout line and its text.
-func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt, s *shapeStroke, dx, dy float64) (shapeArt, bool) {
+func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
 	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
 	w, okW := odf.Length(el.A(odf.NSSVG, "width"))
@@ -593,9 +530,9 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	pts := outlinePoints(g, m, w, h)
 	pad := 0.0
 	if s != nil {
-		pad = s.line.Width / 2
+		pad = s.Width / 2
 	}
-	local := func(_ context.Context, box typeset.Rect) []typeset.Fragment {
+	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
 		var out []typeset.Fragment
 		for _, path := range shape.Paths(g, box) {
 			if path.Fill && paint != nil {
@@ -609,7 +546,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 				out = append(out, hatch(path.Ops, box)...)
 			}
 			if path.Stroke {
-				out = append(out, s.stroke(path.Ops)...)
+				out = append(out, stroke(limits.BudgetFrom(ctx), path.Ops, s)...)
 			}
 		}
 		return out

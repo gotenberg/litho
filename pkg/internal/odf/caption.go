@@ -11,11 +11,19 @@ import (
 
 // CaptionGeometry returns the outline of a draw:caption (ODF 1.3, Part 3,
 // 10.3.11): its rectangle, filled and stroked, and its callout line,
-// stroked, from the middle of the rectangle's side nearest the caption
-// point to that point, draw:caption-point-x and -y (19.120, 19.121),
-// which are relative to the shape's corner and read by length, [Length] or
-// [FarLength]. The line is straight, a caption's simplest kind; nil without a
-// caption point or for a box of no size, w by h points.
+// stroked, from the caption point, draw:caption-point-x and -y (19.120,
+// 19.121), which are relative to the shape's corner and read by length,
+// [Length] or [FarLength], to the middle of the rectangle's side nearest it: a
+// draw:marker-start points at what the caption is about. The line is straight,
+// a caption's simplest kind; nil without a caption point or for a box of no
+// size, w by h points.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/moving-type.ods prints its draw:marker-start at
+//     the caption point.
+//   - probe, odg, odp, odt, ods: so do captions of points left of, above and
+//     below their boxes.
 func CaptionGeometry(mem *limits.Budget, el *Element, w, h float64, length func(string) (float64, bool)) *shape.Geometry {
 	px, okX := length(el.A(NSDraw, "caption-point-x"))
 	py, okY := length(el.A(NSDraw, "caption-point-y"))
@@ -34,7 +42,7 @@ func CaptionGeometry(mem *limits.Budget, el *Element, w, h float64, length func(
 		sx, sy = w/2, h
 	}
 	rect := Points(mem, fmt.Sprintf("0,0 %g,0 %g,%g 0,%g", w, w, h, h), typeset.Rect{Width: w, Height: h}, true)
-	line := Points(mem, fmt.Sprintf("%g,%g %g,%g", sx, sy, px, py), typeset.Rect{Width: w, Height: h}, false)
+	line := Points(mem, fmt.Sprintf("%g,%g %g,%g", px, py, sx, sy), typeset.Rect{Width: w, Height: h}, false)
 	if rect == nil || line == nil {
 		return nil
 	}

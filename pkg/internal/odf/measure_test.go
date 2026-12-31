@@ -223,7 +223,7 @@ func TestLayMeasure_Outside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds := &DrawStyles{Markers: map[string]*Marker{"Arrow": {ViewBox: [4]float64{0, 0, 20, 30}, D: "m10 0-10 30h20z"}}}
+	ds := &DrawStyles{Markers: map[string]*Marker{"Arrow": {D: "m10 0-10 30h20z"}}}
 	ts := MeasureText{Families: []string{"Ahem"}, Size: 10, Color: typeset.Color{A: 1}}
 	props := `draw:marker-start="Arrow" draw:marker-start-width="0.2cm" draw:marker-end="Arrow" draw:marker-end-width="0.2cm" draw:show-unit="true"`
 	cm := 72 / 2.54

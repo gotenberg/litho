@@ -44,7 +44,7 @@ func TestDrawStyles_Read(t *testing.T) {
 	if h := d.Hatches["tenths"]; h == nil || h.Rotation != 315 {
 		t.Errorf("hatch of a unitless rotation = %+v, want 315 degrees", h)
 	}
-	if m := d.Markers["m"]; m == nil || m.ViewBox != [4]float64{0, 0, 20, 30} {
+	if m := d.Markers["m"]; m == nil || m.D == "" {
 		t.Errorf("marker = %+v", m)
 	}
 	if s := d.Dashes["d"]; s == nil || !s.Relative || s.Dots1 != 2 || s.Dots2 != 1 || s.Dots1Length != 1.5 || s.Distance != 0.5 {

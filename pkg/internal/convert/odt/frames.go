@@ -2198,9 +2198,9 @@ func (b *builder) geometryFill(p odf.Props) *shape.Paint {
 
 // geometryPicture returns the picture of the geometry geom drawn with fill,
 // nil for none, and the stroke (draw:stroke, svg:stroke-color,
-// svg:stroke-width) of g, LibreOffice's darker blue line where the style
-// says none.
-func geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layout.Picture {
+// svg:stroke-width) of g with its line ends, LibreOffice's darker blue line
+// where the style says none.
+func (b *builder) geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layout.Picture {
 	line := shape.Line{Width: 0.75, Color: typeset.Color{R: 0x34 / 255.0, G: 0x65 / 255.0, B: 0xa4 / 255.0, A: 1}, Join: typeset.RoundJoin}
 	if g.props.Get("draw:stroke") == "none" {
 		line.Width = 0
@@ -2211,10 +2211,12 @@ func geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layo
 		if sw, ok := odf.Length(g.props.Get("svg:stroke-width")); ok && sw > 0 {
 			line.Width = sw
 		}
+		line.Head.Outline = b.draws().LineEnd(limits.BudgetFrom(b.ctx), g.props, "start", odf.WriterMarkerWidth, b.warn)
+		line.Tail.Outline = b.draws().LineEnd(limits.BudgetFrom(b.ctx), g.props, "end", odf.WriterMarkerWidth, b.warn)
 	}
 	w, h := math.Max(g.w, 1), math.Max(g.h, 1)
 	pic := &layout.Picture{Width: w, Height: h}
-	pic.Vector = func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+	pic.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
 		// A shape narrower or shorter than a point keeps a point of room
 		// in the layout and draws at its own size: a rectangle of no
 		// width is the line of its outline.
@@ -2228,7 +2230,7 @@ func geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layo
 				out = append(out, shape.Fill(p.Ops, r, paint)...)
 			}
 			if p.Stroke {
-				strokes = append(strokes, shape.Stroke(p.Ops, line)...)
+				strokes = append(strokes, shape.Stroke(limits.BudgetFrom(ctx), p.Ops, line)...)
 			}
 		}
 		return append(out, strokes...)
@@ -2245,7 +2247,7 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 	if geom != nil {
 		fill := b.geometryFill(g.props)
 		b.warnShapePaint(c, g.props, fill != nil && fill.Kind == shape.PaintGradient)
-		return b.shapeNode(c, geometryPicture(geom, fill, g))
+		return b.shapeNode(c, b.geometryPicture(geom, fill, g))
 	}
 	b.warnShapePaint(c, g.props, false)
 	if c.Is(odf.NSDraw, "line") {

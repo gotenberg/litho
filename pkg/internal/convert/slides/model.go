@@ -636,9 +636,12 @@ const (
 )
 
 // Arrow is an arrowhead (ECMA-376 Part 1, 20.1.8.37 headEnd and 20.1.8.57
-// tailEnd; ODF draw:marker-start and draw:marker-end mapped onto the
-// DrawingML kinds).
+// tailEnd; ODF 1.3 Part 3, 20.146 draw:marker-start and 20.143
+// draw:marker-end).
 type Arrow struct {
+	// Outline draws the arrowhead of an ODF marker, in place of Kind, nil
+	// for none.
+	Outline *shape.LineEnd
 	// Kind is the arrowhead kind (20.1.10.33 ST_LineEndType), ArrowNone
 	// for none.
 	Kind ArrowKind

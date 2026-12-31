@@ -166,8 +166,6 @@ type builder struct {
 	// charts holds the charts read, by the folder in the package or the
 	// inline document of each ([builder.chartOf]).
 	charts map[any]chartResult
-	// markers holds the outlines of the line ends read, by draw:marker.
-	markers map[*odf.Marker]markerOutline
 	// pdfErr is why the embedded PDF file decodePicture last met does not
 	// draw, which picture records with the picture.
 	pdfErr error

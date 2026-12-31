@@ -119,9 +119,7 @@ func TestRead_Fill(t *testing.T) {
 func TestRead_Line(t *testing.T) {
 	dashes := `<draw:stroke-dash draw:name="d1" draw:style="rect" draw:dots1="1" draw:dots1-length="0.5cm" draw:dots2="1" draw:dots2-length="0.1cm" draw:distance="0.2cm"/>` +
 		`<draw:stroke-dash draw:name="d2" draw:style="rect" draw:dots1="2" draw:dots1-length="200%" draw:distance="100%"/>` +
-		`<draw:stroke-dash draw:name="dot" draw:style="round" draw:dots1="1" draw:distance="0.05cm"/>` +
-		`<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:d="M10 0l-10 30h20z"/>` +
-		`<draw:marker draw:name="Circle" svg:viewBox="0 0 10 10" svg:d="M0 0"/>`
+		`<draw:stroke-dash draw:name="dot" draw:style="round" draw:dots1="1" draw:distance="0.05cm"/>`
 	tests := []struct {
 		name, props string
 		want        slides.Line
@@ -147,20 +145,28 @@ func TestRead_Line(t *testing.T) {
 			"dots", `draw:stroke="dash" draw:stroke-dash="dot" svg:stroke-width="0.1cm" svg:stroke-color="#000000"`,
 			slides.Line{Width: cm(0.1), Color: css.Color{A: 1}, Dash: []float64{cm(0.1), cm(0.05)}, Cap: slides.CapRound},
 		},
-		{
-			"markers", `draw:stroke="solid" svg:stroke-width="0.1cm" svg:stroke-color="#000000" draw:marker-start="Arrow" draw:marker-start-width="0.6cm" draw:marker-end="Circle"`,
-			slides.Line{Width: cm(0.1), Color: css.Color{A: 1}, Head: slides.Arrow{Kind: slides.ArrowTriangle, Width: 2, Length: 3}, Tail: slides.Arrow{Kind: slides.ArrowOval, Width: 1, Length: 1}},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := firstShape(t, styledRect(dashes, tt.props)).Line
 			w := tt.want
-			if !near(got.Width, w.Width) || got.Hairline != w.Hairline || got.Color != w.Color || !nearAll(got.Dash, w.Dash) || got.Cap != w.Cap || got.Join != w.Join ||
-				got.Head.Kind != w.Head.Kind || !near(got.Head.Width, w.Head.Width) || !near(got.Head.Length, w.Head.Length) || got.Tail != w.Tail {
+			if !near(got.Width, w.Width) || got.Hairline != w.Hairline || got.Color != w.Color || !nearAll(got.Dash, w.Dash) || got.Cap != w.Cap || got.Join != w.Join || got.Head != w.Head || got.Tail != w.Tail {
 				t.Errorf("line = %+v, want %+v", got, w)
 			}
 		})
+	}
+}
+
+// TestRead_LineEnds checks that a line takes its ends from the document's
+// markers: their widths, stated or not, and none for an undefined one.
+func TestRead_LineEnds(t *testing.T) {
+	const markers = `<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:d="M10 0l-10 30h20z"/>`
+	got := firstShape(t, styledRect(markers, `draw:stroke="solid" draw:marker-start="Arrow" draw:marker-start-width="0.6cm" draw:marker-end="Arrow"`)).Line
+	if h, e := got.Head.Outline, got.Tail.Outline; h == nil || e == nil || !near(h.Width, cm(0.6)) || !near(h.Length, cm(0.9)) || !near(e.Width, cm(0.2)) {
+		t.Errorf("line ends %+v and %+v", h, e)
+	}
+	if got := firstShape(t, styledRect(markers, `draw:stroke="solid" draw:marker-start="Gone"`)).Line; got.Head != (slides.Arrow{}) {
+		t.Errorf("an undefined marker draws %+v", got.Head)
 	}
 }
 

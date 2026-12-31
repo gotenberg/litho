@@ -11,17 +11,16 @@
 // fill and stroke and [TextRect] the box the shape's text is laid out in.
 //
 // The 187 presets are generated from LibreOffice's copy of Annex D
-// (cmd/gen-shape-presets) and evaluated as LibreOffice's custom shape
-// engine evaluates them: guides in order, arcs by their visible angles,
-// polygons filled even-odd. [Fill] and [Stroke] paint an outline with
-// plain fill and line values: solid, gradient, picture and pattern fills,
-// dashes in line widths ([PresetDash]) and arrowheads at a line's ends.
-// A [Scene] draws a shape in a DrawingML 3-D scene: the affine map of
-// its plane under a parallel camera, its projection under a perspective
-// one ([Scene.Project]), the colours its light rig lights it with, and
-// the walls of its extrusion ([Scene.Solid]).
-// The presentation, text and spreadsheet converters share it for every
-// shape they draw.
+// (cmd/gen-shape-presets) and evaluated as LibreOffice's custom shape engine
+// evaluates them: guides in order, arcs by their visible angles, polygons
+// filled even-odd. [Fill] and [Stroke] paint an outline with plain fill and
+// line values: solid, gradient, picture and pattern fills, dashes in line
+// widths ([PresetDash]) and arrowheads at a line's ends, or outlines of a
+// document's own ([LineEnd]). A [Scene] draws a shape in a DrawingML 3-D
+// scene: the affine map of its plane under a parallel camera, its projection
+// under a perspective one ([Scene.Project]), the colors its light rig lights
+// it with, and the walls of its extrusion ([Scene.Solid]). The presentation,
+// text and spreadsheet converters share it for every shape they draw.
 //
 // Everything in the package is a pure function of its arguments and safe
 // for concurrent use.

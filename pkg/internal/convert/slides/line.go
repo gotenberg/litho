@@ -24,14 +24,12 @@ func (b *builder) stroke(l *Line, ops []typeset.PathOp) []typeset.Fragment {
 	}
 	width := l.Width
 	if l.Hairline {
-		// A hairline's arrowheads take the smallest size the engine draws;
-		// the line itself is a PDF zero-width line, the thinnest the
-		// device draws.
+		// A hairline's arrowheads take the smallest size the engine draws.
 		width = hairlineArrowWidth
 	} else if !numeric.PositiveFinite(width) {
 		return nil
 	}
-	sl := shape.Line{Width: min(width, maxLineWidth), Color: typeset.Color(l.Color), Head: arrowheadOf(l.Head), Tail: arrowheadOf(l.Tail), Compound: l.Compound, DashBands: true}
+	sl := shape.Line{Width: min(width, maxLineWidth), Color: typeset.Color(l.Color), Head: arrowheadOf(l.Head), Tail: arrowheadOf(l.Tail), Compound: l.Compound, DashBands: true, Hairline: l.Hairline}
 	if l.Hairline {
 		// A hairline has no width to split into bands.
 		sl.Compound = shape.CompoundSingle
@@ -72,16 +70,7 @@ func (b *builder) stroke(l *Line, ops []typeset.PathOp) []typeset.Fragment {
 			return out
 		}
 	}
-	out := shape.Stroke(ops, sl)
-	if l.Hairline {
-		w := hairlineWidth(l)
-		for _, f := range out {
-			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil {
-				p.Stroke.Width = w
-			}
-		}
-	}
-	return out
+	return shape.Stroke(b.mem, ops, sl)
 }
 
 // paintedStroke returns the stroke sl of ops painted with the gradient or
@@ -156,29 +145,6 @@ func bounds(ops []typeset.PathOp) typeset.Rect {
 	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
 }
 
-// hairlineWidth returns the width a hairline strokes at: a PDF zero-width
-// line, the thinnest the device draws, as Impress strokes a hairline
-// without arrowheads; 0.1 point, the line width Impress sets at the top of
-// every page and leaves in place, for one with an arrowhead at either
-// end.
-//
-// # Corpus evidence
-//
-//   - libreoffice/odp: sd/tdf66228.odp's outlines and connector and
-//     sd/tdf127267DashOnHairline.odp's dashed line, hairlines without
-//     arrowheads, stroke at "0 w"; sd/tdf99213-target-missing.odp's three
-//     hairlines with arrowheads stroke at the page's "0.1 w".
-func hairlineWidth(l *Line) float64 {
-	if l.Head.Kind != ArrowNone || l.Tail.Kind != ArrowNone {
-		return hairlineArrowedWidth
-	}
-	return 0
-}
-
-// hairlineArrowedWidth is the width of a hairline with an arrowhead, in
-// points.
-const hairlineArrowedWidth = 0.1
-
 // hairlineArrowWidth is the line width a hairline's arrowheads are sized
 // for, in points: any width up to it gives the engine's smallest
 // arrowhead, 0.7 millimeter.
@@ -186,9 +152,9 @@ const hairlineArrowWidth = 0.1
 
 // arrowheadOf returns the engine's arrowhead for a: its kind, and its
 // width and length as the small, medium or large size the model's
-// factors name (0.5, 1 and 2).
+// factors name (0.5, 1 and 2), or its outline.
 func arrowheadOf(a Arrow) shape.Arrowhead {
-	var h shape.Arrowhead
+	h := shape.Arrowhead{Outline: a.Outline}
 	switch a.Kind {
 	case ArrowTriangle:
 		h.Kind = shape.ArrowTriangle

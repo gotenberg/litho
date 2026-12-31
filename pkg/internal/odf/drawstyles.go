@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -97,12 +98,13 @@ type Hatch struct {
 }
 
 // Marker is a draw:marker (ODF 1.3, Part 3, 16.42.8): the outline of a
-// line end in its own coordinate space.
+// line end ([DrawStyles.LineEnd]).
 type Marker struct {
-	// ViewBox is svg:viewBox (19.574): x, y, width and height.
-	ViewBox [4]float64
 	// D is svg:d, the path data (19.530).
 	D string
+	// drawn is what D draws, read once.
+	once  sync.Once
+	drawn markerOutline
 }
 
 // StrokeDash is a draw:stroke-dash (ODF 1.3, Part 3, 16.42.9): Dots1 dots
@@ -188,11 +190,7 @@ func (d *DrawStyles) add(sec *Element) {
 			}
 		case "marker":
 			if d.Markers[name] == nil {
-				m := &Marker{D: el.A(NSSVG, "d")}
-				if vb, ok := ParseViewBox(el.A(NSSVG, "viewBox")); ok {
-					m.ViewBox = vb
-				}
-				d.Markers[name] = m
+				d.Markers[name] = &Marker{D: el.A(NSSVG, "d")}
 			}
 		case "stroke-dash":
 			if d.Dashes[name] == nil {

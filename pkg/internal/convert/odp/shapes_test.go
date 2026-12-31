@@ -335,12 +335,12 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 		if len(paths) != 2 || !paths[0].Fill || paths[1].Fill || !paths[1].Stroke {
 			t.Fatalf("paths = %+v", paths)
 		}
-		// The callout runs from the bottom side's middle to the point.
+		// The callout runs from the point to the bottom side's middle.
 		ops := paths[1].Ops
-		if p := ops[0].P[0]; !near(p.X, cm(3)) || !near(p.Y, cm(3)) {
+		if p := ops[0].P[0]; !near(p.X, cm(3)) || !near(p.Y, cm(6)) {
 			t.Errorf("callout start = %+v", p)
 		}
-		if p := ops[len(ops)-1].P[0]; !near(p.X, cm(3)) || !near(p.Y, cm(6)) {
+		if p := ops[len(ops)-1].P[0]; !near(p.X, cm(3)) || !near(p.Y, cm(3)) {
 			t.Errorf("callout end = %+v", p)
 		}
 	})
@@ -351,8 +351,8 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 		if len(paths) != 2 {
 			t.Fatalf("paths = %+v, want the box and the callout", paths)
 		}
-		if p := paths[1].Ops[len(paths[1].Ops)-1].P[0]; math.Abs(p.X-cm(40001)) > 1 || !near(p.Y, cm(2)) {
-			t.Errorf("callout end = %+v, want 40,001 cm across and 2 cm down", p)
+		if p := paths[1].Ops[0].P[0]; math.Abs(p.X-cm(40001)) > 1 || !near(p.Y, cm(2)) {
+			t.Errorf("callout start = %+v, want 40,001 cm across and 2 cm down", p)
 		}
 	})
 	t.Run("measure", func(t *testing.T) {

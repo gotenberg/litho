@@ -943,7 +943,7 @@ func (p runPaint) overGlyphs(mem *limits.Budget, ol *text.Outlines, t *typeset.T
 	switch {
 	case !p.stroked():
 	case p.grad == nil:
-		out = append(out, shape.Stroke(ops, p.line)...)
+		out = append(out, shape.Stroke(mem, ops, p.line)...)
 	default:
 		out = append(out, shape.GradientStroke(mem, ops, p.line, shape.Paint{Kind: shape.PaintGradient, Stops: p.grad.Stops, Angle: p.grad.Angle, Radial: p.grad.Radial}, box)...)
 	}

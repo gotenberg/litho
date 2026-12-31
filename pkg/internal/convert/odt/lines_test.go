@@ -47,7 +47,7 @@ const arrowMarker = `<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:
 // TestLineMarkers locks how Writer draws a line's stroke and markers (see
 // [builder.lineDrawing], which holds the measurements): the marker's tip
 // on the line's end, its base a marker's length back, the stroke ending
-// there at its own width.
+// under it at its own width.
 func TestLineMarkers(t *testing.T) {
 	auto := `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#008000" svg:stroke-width="0.3cm" draw:marker-end="Arrow" draw:marker-end-width="1cm" style:wrap="none" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`
 	body := `<draw:line text:anchor-type="page" text:anchor-page-number="1" draw:style-name="gr" svg:x1="7cm" svg:y1="13cm" svg:x2="12cm" svg:y2="13cm"/><text:p/>`
@@ -65,12 +65,13 @@ func TestLineMarkers(t *testing.T) {
 	if stroke == nil || head == nil {
 		t.Fatalf("stroke %v, marker %v: want both", stroke != nil, head != nil)
 	}
-	tip, base := 12/2.54*72, (12-1.5)/2.54*72
+	// The stroke goes a fifteenth of the marker's width under it.
+	tip, base := 12/2.54*72, (12-1.5+1.0/15)/2.54*72
 	if !near(head.Ops[0].P[0].X, tip, 0.05) {
 		t.Errorf("marker tip at x %.2f, want %.2f", head.Ops[0].P[0].X, tip)
 	}
 	if end := stroke.Ops[1].P[0].X; !near(end, base, 0.05) {
-		t.Errorf("stroke ends at x %.2f, want the marker's base %.2f", end, base)
+		t.Errorf("stroke ends at x %.2f, want %.2f, under the marker's base", end, base)
 	}
 	if !near(stroke.Stroke.Width, 0.3/2.54*72, 0.01) || stroke.Stroke.Cap != typeset.ButtCap {
 		t.Errorf("stroke %.2f wide, cap %v; want 8.50, butt", stroke.Stroke.Width, stroke.Stroke.Cap)
@@ -243,7 +244,7 @@ func TestLineDrawing_Reported(t *testing.T) {
 			style("empty", `draw:marker-end="empty"`) + style("gone", `draw:marker-end="gone"`),
 		body: `<text:p><draw:line text:anchor-type="as-char" svg:x1="0cm" svg:y1="0cm" svg:x2="3cm" svg:y2="0cm"/></text:p>`,
 	}
-	undrawn := "a line end whose marker the document does not define, or that has no outline, is not drawn"
+	undrawn := "a line end whose marker the document does not define, or whose outline has no width or no height in whole units, is not drawn"
 	for name, want := range map[string][]string{
 		"whole": nil,
 		"part":  {"a line end is drawn up to the first error in its marker's outline"},
@@ -275,21 +276,7 @@ func TestLineMarker_Charged(t *testing.T) {
 	for range 100 {
 		b.lineDrawing(line, b.graphicProps("long"))
 	}
-	if b.err == nil {
-		t.Errorf("error %v, want the memory limit's", b.err)
-	}
-}
-
-// TestOutlineOf_ReadOnce reads the outline of a line end once for the lines
-// it ends.
-func TestOutlineOf_ReadOnce(t *testing.T) {
-	b := newTestBuilder(t, doc{styles: `<draw:marker draw:name="m" svg:viewBox="0 0 10 10" svg:d="M5 0L10 10H0Z"/>`})
-	m := b.draws().Markers["m"]
-	first, whole := b.outlineOf(m)
-	if len(first) == 0 || !whole {
-		t.Fatalf("outline %v, whole %t", first, whole)
-	}
-	if again, _ := b.outlineOf(m); &again[0] != &first[0] {
-		t.Error("the outline was read again")
+	if limits.BudgetFrom(ctx).Err() == nil {
+		t.Error("the memory limit let the outlines through")
 	}
 }

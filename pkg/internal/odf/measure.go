@@ -10,7 +10,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
-	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -189,12 +188,6 @@ type Measure struct {
 	frags []typeset.Fragment
 }
 
-// measureEnd is a line end's outline and its size.
-type measureEnd struct {
-	ops           []typeset.PathOp
-	width, length float64
-}
-
 // LayMeasure lays out the dimension line el of graphic properties p, its
 // line ends from ds and its value in style ts, as app prints it: the
 // dimension line draw:line-distance to the left of the way from its first
@@ -253,9 +246,13 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		return typeset.Point{X: ox + float64(u*ux) + float64(v*vx), Y: oy + float64(u*uy) + float64(v*vy)}
 	}
 	ax, ay := x1+float64(dist*vx), y1+float64(dist*vy)
-	ends := [2]*measureEnd{measureMarker(p, ds, app, "start"), measureMarker(p, ds, app, "end")}
+	mem := limits.BudgetFrom(ctx)
+	var ends [2]*shape.LineEnd
+	for i, end := range [2]string{"start", "end"} {
+		ends[i] = measureMarker(mem, p, ds, app, end)
+	}
 	m := &Measure{}
-	txt := measureString(limits.BudgetFrom(ctx), el, p, app, measureValue(app, x1, y1, x2, y2))
+	txt := measureString(mem, el, p, app, measureValue(app, x1, y1, x2, y2))
 	var tl *text.Line
 	if strings.TrimSpace(txt) != "" && fonts != nil {
 		lines, _, err := fonts.Layout(ctx, []text.Run{{Text: txt, Style: text.Style{Families: ts.Families, Size: ts.Size, Color: ts.Color}}}, measureLineWidth, text.Options{Whitespace: text.Preserve})
@@ -267,7 +264,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		}
 	}
 	lw := line.Width
-	if line.hairline {
+	if line.Hairline {
 		lw = 0
 	}
 	trim := float64(measureTextTrim * ts.Size)
@@ -279,32 +276,32 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 	var lift, widest float64
 	for _, e := range ends {
 		if e != nil {
-			arrows += e.length
-			lift = max(lift, (e.width+e.length)/10)
-			widest = max(widest, e.width)
+			arrows += e.Length
+			lift = max(lift, (e.Width+e.Length)/10)
+			widest = max(widest, e.Width)
 		}
 	}
 	textOut := tl != nil && textW > n
 	arrowsOut := arrows > 0 && (textOut || n < 1.5*arrows || textW+float64(measureArrowRoom/2*arrows) > n)
 	var out []typeset.Fragment
-	seg := func(u0, u1 float64, l measureLine) {
-		out = append(out, l.stroke([]typeset.PathOp{
+	seg := func(u0, u1 float64, l shape.Line) {
+		out = append(out, measureStroked(l, []typeset.PathOp{
 			{Kind: typeset.MoveTo, P: [3]typeset.Point{at(ax, ay, u0, 0)}},
 			{Kind: typeset.LineTo, P: [3]typeset.Point{at(ax, ay, u1, 0)}},
 		})...)
 	}
 	main := line
-	if line.hairline {
-		main.hairline, main.Width = false, measureHairline
+	if line.Hairline {
+		main.Hairline, main.Width = false, measureHairline
 	}
 	// The dimension line stops at the bases of arrows inside the guides.
 	from, to := 0.0, n
 	if !arrowsOut {
 		if ends[0] != nil {
-			from = ends[0].length
+			from = ends[0].Length
 		}
 		if ends[1] != nil {
-			to = n - ends[1].length
+			to = n - ends[1].Length
 		}
 	}
 	seg(from, to, main)
@@ -313,25 +310,25 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		stub := 0.0
 		for _, e := range ends {
 			if e != nil {
-				stub += float64((e.length + e.width) / 2)
+				stub += float64((e.Length + e.Width) / 2)
 			}
 		}
 		first := stub
 		if textOut && ends[0] != nil {
-			first = ends[0].length + textW
+			first = ends[0].Length + textW
 		}
 		if ends[0] != nil {
-			seg(-first, -ends[0].length, main)
+			seg(-first, -ends[0].Length, main)
 			lo = -first
 		}
 		if ends[1] != nil {
-			seg(n+ends[1].length, n+stub, main)
+			seg(n+ends[1].Length, n+stub, main)
 			hi = n + stub
 		}
 	}
 	guide := func(ox, oy, extra float64) {
 		g0, g1 := at(ox, oy, 0, gap-extra), at(ox, oy, 0, dist+over)
-		out = append(out, line.stroke([]typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{g0}}, {Kind: typeset.LineTo, P: [3]typeset.Point{g1}}})...)
+		out = append(out, measureStroked(line, []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{g0}}, {Kind: typeset.LineTo, P: [3]typeset.Point{g1}}})...)
 	}
 	guide(x1, y1, startGuide)
 	guide(x2, y2, endGuide)
@@ -349,19 +346,14 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		if arrowsOut {
 			dir = -dir
 		}
-		ops := make([]typeset.PathOp, len(e.ops))
-		for k, op := range e.ops {
-			ops[k] = op
-			for j := range op.Kind.Points() {
-				// The outline's along runs back from the tip, across is
-				// to the line's left.
-				along, across := op.P[j].X, op.P[j].Y
-				q := at(ax, ay, tip+float64(dir*along), across)
-				ops[k].P[j] = q
-				pts = append(pts, q)
-			}
+		o := e.Place(mem, at(ax, ay, tip, 0), at(ax, ay, tip+dir, 0), line.Color)
+		if o == nil {
+			continue
 		}
-		out = append(out, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: line.Color}})
+		for _, op := range o.Ops {
+			pts = append(pts, op.P[:op.Kind.Points()]...)
+		}
+		out = append(out, o)
 	}
 	if tl != nil {
 		base := measureTextLift + lift + float64(lw/2) + pad[2]
@@ -369,7 +361,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		if textOut {
 			first := 0.0
 			if ends[0] != nil {
-				first = ends[0].length + float64(ends[0].width/2)
+				first = ends[0].Length + float64(ends[0].Width/2)
 			}
 			centre = -(first + float64(lw/2) + pad[1]) + trim - float64(tl.Width/2)
 		}
@@ -444,45 +436,31 @@ func measureBounds(pts []typeset.Point, pad float64) typeset.Rect {
 	return typeset.Rect{X: x0 - pad, Y: y0 - pad, Width: x1 - x0 + 2*pad, Height: y1 - y0 + 2*pad}
 }
 
-// measureLine is a dimension line's stroke; a hairline strokes at 0.
-type measureLine struct {
-	shape.Line
-	hairline bool
-}
-
-// stroke returns the fragments that stroke ops with l.
-func (l measureLine) stroke(ops []typeset.PathOp) []typeset.Fragment {
+// measureStroked returns the fragments that stroke ops with l.
+func measureStroked(l shape.Line, ops []typeset.PathOp) []typeset.Fragment {
 	if l.Color.A <= 0 {
 		return nil
 	}
-	out := shape.Stroke(ops, l.Line)
-	if l.hairline {
-		for _, f := range out {
-			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil {
-				p.Stroke.Width = 0
-			}
-		}
-	}
-	return out
+	return shape.Stroke(nil, ops, l)
 }
 
 // measureStroke reads the stroke of graphic properties p (ODF 1.3, Part
 // 3, 20.410 svg:stroke-width, 20.408 svg:stroke-color, 20.168
 // draw:stroke-dash), a solid hairline of LibreOffice's pool colour
 // #3465a4 where no style sets one.
-func measureStroke(p Props, ds *DrawStyles, kind string) measureLine {
+func measureStroke(p Props, ds *DrawStyles, kind string) shape.Line {
 	w, _ := Length(p.Get("svg:stroke-width"))
 	w = max(w, 0)
 	c, ok := ParseColor(p.Get("svg:stroke-color"))
 	if !ok {
 		c = Color{R: 0x34, G: 0x65, B: 0xa4}
 	}
-	l := measureLine{Line: shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}}
+	l := shape.Line{Width: w, Color: typeset.Color(c.CSS()), Join: typeset.RoundJoin}
 	if v, ok := Percent(p.Get("svg:stroke-opacity")); ok {
 		l.Color.A = math.Max(0, math.Min(1, v))
 	}
 	if w == 0 {
-		l.Width, l.hairline = hairlineDashWidth, true
+		l.Width, l.Hairline = hairlineDashWidth, true
 	}
 	if kind == "dash" && ds != nil {
 		l.Dash = ds.DashArray(p.Get("draw:stroke-dash"), l.Width)
@@ -496,47 +474,29 @@ func measureStroke(p Props, ds *DrawStyles, kind string) measureLine {
 	return l
 }
 
-// measureMarker returns the line end draw:marker-<end> names, its outline
-// in (along, across) coordinates: along from the tip back along the
-// line, across to its left; nil for none.
-func measureMarker(p Props, ds *DrawStyles, app MeasureApp, end string) *measureEnd {
+// undefinedMarker is the svg:d of a dimension line's end whose draw:marker the
+// document does not define: a triangle as long as it is wide.
+const undefinedMarker = "M10 0L20 20H0Z"
+
+// measureMarker returns the line end draw:marker-<end> of p names, its tip
+// on the guide, nil for none. mem charges its outline.
+func measureMarker(mem *limits.Budget, p Props, ds *DrawStyles, app MeasureApp, end string) *shape.LineEnd {
 	name := p.Get("draw:marker-" + end)
 	if name == "" {
 		return nil
+	}
+	var m *Marker
+	if ds != nil {
+		m = ds.Markers[name]
 	}
 	w, ok := Length(p.Get("draw:marker-" + end + "-width"))
 	if !ok || !numeric.PositiveFinite(w) {
 		w = float64(200 * app.Unit)
 	}
-	var mk *Marker
-	if ds != nil {
-		mk = ds.Markers[name]
+	if e := m.outline(mem).lineEnd(w, false); e != nil {
+		return e
 	}
-	var ops []typeset.PathOp
-	vb := [4]float64{0, 0, 1, 1}
-	if mk != nil && mk.ViewBox[2] > 0 && mk.ViewBox[3] > 0 {
-		ops, _ = svg.PathData(mk.D)
-		vb = mk.ViewBox
-	}
-	if len(ops) == 0 {
-		ops = []typeset.PathOp{
-			{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 0.5, Y: 0}}},
-			{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 1, Y: 1}}},
-			{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 0, Y: 1}}},
-			{Kind: typeset.ClosePath},
-		}
-		vb = [4]float64{0, 0, 1, 1}
-	}
-	h := float64(w * vb[3] / vb[2])
-	placed := make([]typeset.PathOp, len(ops))
-	for i, op := range ops {
-		placed[i] = op
-		for j := range op.Kind.Points() {
-			q := op.P[j]
-			placed[i].P[j] = typeset.Point{X: float64((q.Y - vb[1]) / vb[3] * h), Y: float64(((q.X-vb[0])/vb[2] - 0.5) * w)}
-		}
-	}
-	return &measureEnd{ops: placed, width: w, length: h}
+	return (&Marker{D: undefinedMarker}).outline(mem).lineEnd(w, false)
 }
 
 // measureValue returns the length from (x1, y1) to (x2, y2), in points,

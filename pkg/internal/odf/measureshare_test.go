@@ -2,6 +2,7 @@ package odf
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -24,16 +25,16 @@ func TestMeasureString_CollapsesWhiteSpace(t *testing.T) {
 // it reads of them.
 func TestLayMeasure_BoundsHoldTheMarkersPointsAlone(t *testing.T) {
 	const line = `<draw:measure svg:x1="1in" svg:y1="1in" svg:x2="5in" svg:y2="1in"/>`
-	bounds := func(m Marker) typeset.Rect {
+	bounds := func(d string) typeset.Rect {
 		el, p := measureOf(t, line, `draw:marker-start="A" draw:marker-start-width="0.2in"`)
-		got, ok := LayMeasure(context.Background(), el, p, &DrawStyles{Markers: map[string]*Marker{"A": &m}}, CalcMeasure, MeasureText{}, nil)
+		got, ok := LayMeasure(context.Background(), el, p, &DrawStyles{Markers: map[string]*Marker{"A": {D: d}}}, CalcMeasure, MeasureText{}, nil)
 		if !ok {
 			t.Fatal("no dimension line")
 		}
 		return got.Bounds
 	}
-	near := bounds(Marker{ViewBox: [4]float64{0, 0, 20, 30}, D: "M10 0L0 30h20z"})
-	if far := bounds(Marker{ViewBox: [4]float64{1000, 1000, 20, 30}, D: "M1010 1000L1000 1030h20z"}); far != near {
+	near := bounds("M10 0L0 30h20z")
+	if far := bounds("M1010 1000L1000 1030h20z"); math.Abs(far.X-near.X)+math.Abs(far.Y-near.Y)+math.Abs(far.Width-near.Width)+math.Abs(far.Height-near.Height) > 1e-9 {
 		t.Errorf("box %v, want the %v of the same marker at the origin", far, near)
 	}
 }

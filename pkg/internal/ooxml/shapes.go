@@ -701,7 +701,7 @@ func (s ShapeStyle) Paint(mem *limits.Budget, g *shape.Geometry, r typeset.Rect)
 					continue
 				}
 			}
-			strokes = appendOwned(strokes, shape.Stroke(p.Ops, l))
+			strokes = appendOwned(strokes, shape.Stroke(mem, p.Ops, l))
 		}
 	}
 	return appendOwned(s.fills(paths, r), strokes)
@@ -744,7 +744,7 @@ func (s ShapeStyle) PaintOps(ops []typeset.PathOp, r typeset.Rect) []typeset.Fra
 	if s.Line != nil && s.LineWidth > 0 {
 		c := typeset.Color(*s.Line)
 		dash, lc := s.dash()
-		out = appendOwned(out, shape.Stroke(ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash, Compound: s.Compound}))
+		out = appendOwned(out, shape.Stroke(nil, ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash, Compound: s.Compound}))
 	}
 	return out
 }

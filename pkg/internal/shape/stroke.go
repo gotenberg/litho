@@ -44,6 +44,8 @@ const (
 
 // Arrowhead is the arrowhead at one end of a line.
 type Arrowhead struct {
+	// Outline, when set, draws the end in place of Kind.
+	Outline *LineEnd
 	// Kind is the arrowhead's outline, [ArrowNone] for none.
 	Kind ArrowKind
 	// Width and Length are its size across and along the line.
@@ -71,6 +73,32 @@ type Line struct {
 	// single, as Word prints it.
 	Compound  Compound
 	DashBands bool
+	// Hairline strokes the line at [hairlineWidth], Width then being the
+	// width its dashes and arrowheads are sized for.
+	Hairline bool
+}
+
+// drawn reports whether h draws anything.
+func (h Arrowhead) drawn() bool { return h.Kind != ArrowNone || h.Outline != nil }
+
+// hairlineWidth returns the width the hairline l strokes at: a PDF zero-width
+// line, the thinnest the device draws, as LibreOffice strokes a hairline
+// without arrowheads; 0.1 point, the line width it sets at the top of every
+// page and leaves in place, for one with an arrowhead at either end.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf66228.odp's outlines and connector and
+//     sd/tdf127267DashOnHairline.odp's dashed line, hairlines without
+//     arrowheads, stroke at "0 w"; sd/tdf99213-target-missing.odp's three
+//     hairlines with arrowheads stroke at the page's "0.1 w".
+//   - probe, ods: Calc strokes a hairline with markers at the page's "0.1 w",
+//     one whose marker the document does not define at "0 w".
+func hairlineWidth(l Line) float64 {
+	if l.Head.drawn() || l.Tail.drawn() {
+		return 0.1
+	}
+	return 0
 }
 
 // presetDashes are the dash and gap lengths of the preset dashes of
@@ -133,14 +161,30 @@ func arrowFactor(s ArrowSize, open bool) float64 {
 // their tip at the line's end, the diamond and the oval their centre, and
 // the line stops just short of the arrowhead's base, notch or centre. A
 // straight line its arrowheads cover whole is its arrowheads alone. A closed
-// subpath has no arrowheads. A zero width strokes nothing. A compound line is
-// its bands ([CompoundBands]), with flat ends.
+// subpath has no arrowheads. An end of an outline of its own is placed as
+// [PlaceEnds] says, on every open subpath. A zero width strokes nothing. A
+// compound line is its bands ([CompoundBands]), with flat ends. An end mem
+// cannot hold refuses it.
 //
 // Stroke takes no context: it copies ops and reads them in passes linear in
-// their length, and makes at most two arrowheads.
-func Stroke(ops []typeset.PathOp, l Line) []typeset.Fragment {
+// their length, and makes at most two arrowheads, or the ends mem charges.
+func Stroke(mem *limits.Budget, ops []typeset.PathOp, l Line) []typeset.Fragment {
 	if len(ops) == 0 || !numeric.PositiveFinite(l.Width) {
 		return nil
+	}
+	if l.Head.Outline != nil || l.Tail.Outline != nil {
+		// The line reaches under its ends: a transparent one is drawn opaque
+		// in a group of its transparency, so that none of it shows twice.
+		alpha := l.Color.A
+		l.Color.A = 1
+		line, out := PlaceEnds(mem, ops, l.Head.Outline, l.Tail.Outline, l.Color)
+		if len(line) > 0 {
+			out = append(strokeLine(line, l), out...)
+		}
+		if alpha < 1 {
+			return []typeset.Fragment{&typeset.Group{Transform: typeset.Identity, Opacity: alpha, Transparency: &typeset.TransparencyGroup{}, Content: out}}
+		}
+		return out
 	}
 	// A copy, so shortening leaves the caller's outline alone.
 	line := slices.Clone(ops)
@@ -165,15 +209,24 @@ func Stroke(ops []typeset.PathOp, l Line) []typeset.Fragment {
 			return heads
 		}
 	}
+	return append(strokeLine(line, l), heads...)
+}
+
+// strokeLine returns the fragments that stroke line with l, its ends left
+// out.
+func strokeLine(line []typeset.PathOp, l Line) []typeset.Fragment {
 	if l.Compound != CompoundSingle && (len(l.Dash) == 0 || l.DashBands) {
 		if bands := CompoundBands(line, l); bands != nil {
-			return append(bands, heads...)
+			return bands
 		}
 	}
-	p := &typeset.Path{Ops: line, Stroke: &typeset.Stroke{
-		Color: l.Color, Width: l.Width, Cap: l.Cap, Join: l.Join, Dash: l.Dash,
-	}}
-	return append([]typeset.Fragment{p}, heads...)
+	width := l.Width
+	if l.Hairline {
+		width = hairlineWidth(l)
+	}
+	return []typeset.Fragment{&typeset.Path{Ops: line, Stroke: &typeset.Stroke{
+		Color: l.Color, Width: width, Cap: l.Cap, Join: l.Join, Dash: l.Dash,
+	}}}
 }
 
 // startTangent returns the start of the first subpath and the unit
@@ -434,7 +487,8 @@ func GradientStroke(mem *limits.Budget, ops []typeset.PathOp, l Line, p Paint, b
 // mem cannot hold refuses it ([stroke.Outline]).
 func StrokeOutlines(mem *limits.Budget, ops []typeset.PathOp, l Line) []*typeset.Path {
 	var out []*typeset.Path
-	for _, f := range Stroke(ops, l) {
+	l.Color.A = 1 // one path a part, no group
+	for _, f := range Stroke(mem, ops, l) {
 		p, ok := f.(*typeset.Path)
 		if !ok {
 			continue

@@ -24,7 +24,7 @@ import (
 // as SVG 1.1, F.2 asks. It returns nil for data without a complete
 // command. The commands are charged to mem.
 func PathData(mem *limits.Budget, d string, view typeset.Rect) *shape.Custom {
-	cmds := parsePathData(mem, d)
+	cmds, _ := parsePathData(mem, d)
 	if len(cmds) == 0 {
 		return nil
 	}
@@ -238,8 +238,9 @@ func (sc *pathScanner) atNumber() bool {
 	return sc.pos < len(sc.s) && strings.IndexByte("+-.0123456789", sc.s[sc.pos]) >= 0
 }
 
-// parsePathData parses svg:d into commands of absolute literal operands.
-func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
+// parsePathData parses svg:d into commands of absolute literal operands, and
+// reports whether it read all of it.
+func parsePathData(mem *limits.Budget, d string) ([]shape.Cmd, bool) {
 	sc := pathScanner{s: d}
 	var out []shape.Cmd
 	var cx, cy, sx, sy float64 // current point, subpath start
@@ -256,16 +257,16 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 	for {
 		sc.skip()
 		if sc.pos >= len(sc.s) {
-			return out
+			return out, true
 		}
 		if c := sc.s[sc.pos]; len(out) == 0 && c != 'M' && c != 'm' {
 			// Path data starts with a move (SVG 1.1, 8.3.2).
-			return nil
+			return nil, false
 		} else if strings.IndexByte("MmLlHhVvCcSsQqTtAaZz", c) >= 0 {
 			cmd = c
 			sc.pos++
 		} else if cmd == 0 || cmd == 'Z' || cmd == 'z' || !sc.atNumber() {
-			return out
+			return out, false
 		}
 		rel := cmd >= 'a'
 		ox, oy := 0.0, 0.0
@@ -276,7 +277,7 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 		switch cmd {
 		case 'M', 'm':
 			if !sc.numbers(v[:2]) || !add(cmdOf(shape.CmdMove, ox+v[0], oy+v[1])) {
-				return out
+				return out, false
 			}
 			cx, cy = ox+v[0], oy+v[1]
 			sx, sy = cx, cy
@@ -290,17 +291,17 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 			continue
 		case 'L', 'l':
 			if !sc.numbers(v[:2]) {
-				return out
+				return out, false
 			}
 			cx, cy = ox+v[0], oy+v[1]
 		case 'H', 'h':
 			if !sc.numbers(v[:1]) {
-				return out
+				return out, false
 			}
 			cx = ox + v[0]
 		case 'V', 'v':
 			if !sc.numbers(v[:1]) {
-				return out
+				return out, false
 			}
 			cy = oy + v[0]
 		case 'C', 'c', 'S', 's':
@@ -309,7 +310,7 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 				n = 4
 			}
 			if !sc.numbers(v[:n]) {
-				return out
+				return out, false
 			}
 			var x1, y1 float64
 			if n == 4 {
@@ -323,7 +324,7 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 			}
 			x2, y2, x, y := ox+v[2], oy+v[3], ox+v[4], oy+v[5]
 			if !add(cmdOf(shape.CmdCubic, x1, y1, x2, y2, x, y)) {
-				return out
+				return out, false
 			}
 			lastCtl = [2]float64{x2, y2}
 			cx, cy = x, y
@@ -338,7 +339,7 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 				n = 2
 			}
 			if !sc.numbers(v[:n]) {
-				return out
+				return out, false
 			}
 			var qx, qy float64
 			if n == 2 {
@@ -352,7 +353,7 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 			}
 			x, y := ox+v[2], oy+v[3]
 			if !add(cmdOf(shape.CmdQuad, qx, qy, x, y)) {
-				return out
+				return out, false
 			}
 			lastCtl = [2]float64{qx, qy}
 			cx, cy = x, y
@@ -363,17 +364,17 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 			continue
 		case 'A', 'a':
 			if !sc.numbers(v[:3]) {
-				return out
+				return out, false
 			}
 			large, ok1 := sc.flag()
 			sweep, ok2 := sc.flag()
 			if !ok1 || !ok2 || !sc.numbers(v[3:5]) {
-				return out
+				return out, false
 			}
 			x, y := ox+v[3], oy+v[4]
 			for _, c := range arcCubics(cx, cy, v[0], v[1], v[2], large, sweep, x, y) {
 				if !add(c) {
-					return out
+					return out, false
 				}
 			}
 			cx, cy = x, y
@@ -381,14 +382,14 @@ func parsePathData(mem *limits.Budget, d string) []shape.Cmd {
 			continue
 		case 'Z', 'z':
 			if !add(shape.Cmd{Kind: shape.CmdClose}) {
-				return out
+				return out, false
 			}
 			cx, cy = sx, sy
 			prev = 'Z'
 			continue
 		}
 		if !add(cmdOf(shape.CmdLine, cx, cy)) {
-			return out
+			return out, false
 		}
 		prev = 'L'
 	}
