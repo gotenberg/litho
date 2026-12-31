@@ -12,6 +12,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -106,8 +107,9 @@ type renderer struct {
 	filterPixels effect.Page
 	// host maps the root's user space to the host coordinate space, the
 	// CSS pixels of the viewport the drawing fills (SVG 2, 13.6), and
-	// hostUsed reports a stroke drawn in it, whose drawing then depends
-	// on the viewport's size.
+	// hostUsed reports a stroke drawn in it, or a text placed on its pixels
+	// ([renderer.enterBox]), whose drawing then depends on the viewport's
+	// size.
 	host     typeset.Matrix
 	hostUsed bool
 	// view is the viewport the drawing fills in CSS pixels, empty for
@@ -116,6 +118,10 @@ type renderer struct {
 	// unfiltered reports that it left one out.
 	view              typeset.Rect
 	draft, unfiltered bool
+	// ctm maps the user space of the element being drawn to the root's.
+	ctm typeset.Matrix
+	// xHeights holds the x-height of the faces measured.
+	xHeights map[*text.Face]xHeight
 	// links are the link regions of the rendering in the order their
 	// elements are drawn, opened the regions of the a elements being
 	// drawn.
@@ -123,7 +129,7 @@ type renderer struct {
 }
 
 func newRenderer(ctx context.Context, d *Document, vw, vh float64, host typeset.Matrix) *renderer {
-	return &renderer{ctx: ctx, drawn: d, d: d, vw: vw, vh: vh, active: map[*html.Node]bool{}, boxing: map[*html.Node]bool{}, host: host, depth: 1}
+	return &renderer{ctx: ctx, drawn: d, d: d, vw: vw, vh: vh, active: map[*html.Node]bool{}, boxing: map[*html.Node]bool{}, host: host, ctm: identity, depth: 1}
 }
 
 // styleOf is [Document.styleOf].
@@ -249,6 +255,9 @@ func (r *renderer) element(n *html.Node, parent *style, s sink) {
 	}
 	r.unsupportedProps(st)
 	s = s.with(r.transformOf(n, st))
+	outer := r.ctm
+	r.ctm = s.ctm
+	defer func() { r.ctm = outer }()
 	switch {
 	case name == "svg":
 		r.viewport(r.viewportOf(n, st, nil, nil), s)
@@ -757,6 +766,9 @@ func (r *renderer) viewport(v viewport, s sink) {
 		}
 		s = s.with(m)
 	}
+	outer := r.ctm
+	r.ctm = s.ctm
+	defer func() { r.ctm = outer }()
 	inner, done := r.openBoxed(s, v.n, v.st, nil, func(stroked bool) bbox { return r.viewportBBox(v, inv, stroked) })
 	if clip != nil && inner.alpha > 0 {
 		// The viewport's clip goes inside the element's own opacity and clip.

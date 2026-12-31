@@ -627,7 +627,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 	var g []typeset.PathOp
 	rule := es.clipRule
 	if el.Data == "text" {
-		g = r.textOutline(el, es)
+		g = r.textOutline(el, es, local.Then(m))
 		rule = typeset.NonZero
 	} else if es.visible {
 		g = r.geometry(el, es)
@@ -676,7 +676,7 @@ func (r *renderer) bboxOf(n *html.Node, st *style, m typeset.Matrix, stroked boo
 		}
 		return opsBBox(typeset.MapOps(ops, m))
 	case n.Data == "text":
-		pieces := r.measureText(n, st)
+		pieces := r.measureText(n, st, m)
 		if stroked {
 			return r.textBBox(pieces, identity).grown(r.strokeWidth(st)).mapped(m)
 		}

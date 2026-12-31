@@ -43,6 +43,9 @@ type textChar struct {
 	// link is the region of the a element the character sits in, nil
 	// for none.
 	link *region
+	// rise is how far below its line the character's alphabetic baseline
+	// lies ([textLine]).
+	rise float64
 }
 
 // textCtx collects the characters of one text element.
@@ -50,6 +53,8 @@ type textCtx struct {
 	chars []textChar
 	// link is the region of the a element being collected, nil for none.
 	link *region
+	// line places the characters of the element being collected.
+	line textLine
 }
 
 // text draws a text element styled st (SVG 1.1, 10): its characters and
@@ -64,7 +69,7 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
 		return
 	}
-	pieces, chars := r.textPieces(n, st)
+	pieces, chars := r.textPieces(n, st, identity)
 	// The characters that paint are charged with the content that keeps them.
 	defer func() { r.visited(chars) }()
 	grouped := st.clipPath != "" || st.grouped()
@@ -94,12 +99,12 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 // measureText is [renderer.textPieces] for a text that is measured, not
 // drawn: it starts no link, warns of no missing font and counts its
 // characters as visited ([renderer.visited]).
-func (r *renderer) measureText(n *html.Node, st *style) []*piece {
+func (r *renderer) measureText(n *html.Node, st *style, m typeset.Matrix) []*piece {
 	if r.d.opts.Fonts == nil {
 		return nil
 	}
 	links := len(r.links)
-	pieces, chars := r.textPieces(n, st)
+	pieces, chars := r.textPieces(n, st, m)
 	r.links = r.links[:links]
 	r.visited(chars)
 	return pieces
@@ -124,9 +129,10 @@ func (r *renderer) textBBox(pieces []*piece, m typeset.Matrix) bbox {
 
 // textPieces collects, positions and shapes the characters of the text
 // element n styled st, and returns its pieces anchored and how many
-// characters it read, white space included.
-func (r *renderer) textPieces(n *html.Node, st *style) ([]*piece, int) {
-	tc := &textCtx{}
+// characters it read, white space included. m maps its user space to that of
+// the element being drawn.
+func (r *renderer) textPieces(n *html.Node, st *style, m typeset.Matrix) ([]*piece, int) {
+	tc := &textCtx{line: textLine{root: st, unit: r.unitOf(m)}}
 	r.collectText(n, st, nil, tc, attrNS(n, "xml", "space") == "preserve", 0, nil)
 	collapseSpaces(tc.chars)
 	return r.layoutText(tc.chars), len(tc.chars)
@@ -134,15 +140,16 @@ func (r *renderer) textPieces(n *html.Node, st *style) ([]*piece, int) {
 
 // textOutline returns the outlines of the glyphs of the text element n
 // styled st, in its user space, to be filled with the nonzero rule: the
-// shape text gives a clip path (SVG 1.1, 14.3.5). Characters that are not
-// visible add nothing.
-func (r *renderer) textOutline(n *html.Node, st *style) []typeset.PathOp {
+// shape text gives a clip path (SVG 1.1, 14.3.5), whose user space m maps
+// to that of the element it clips. Characters that are not visible add
+// nothing.
+func (r *renderer) textOutline(n *html.Node, st *style, m typeset.Matrix) []typeset.PathOp {
 	if r.d.opts.Fonts == nil {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
 		return nil
 	}
 	var runs [][]typeset.PathOp
-	pieces, chars := r.textPieces(n, st)
+	pieces, chars := r.textPieces(n, st, m)
 	if r.visited(chars) {
 		return nil
 	}
@@ -189,6 +196,9 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 		return
 	}
 	r.unsupportedText(n)
+	outer := tc.line
+	tc.line = r.enterBox(outer, st)
+	defer func() { tc.line = outer }()
 	pc := &posCtx{}
 	for i, k := range [4]string{"x", "y", "dx", "dy"} {
 		// A textPath has no positioning attributes (SVG 2, 11.8.1).
@@ -214,7 +224,7 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				case '\n', '\r', '\t':
 					ch = ' '
 				}
-				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link})
+				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link, rise: tc.line.rise})
 			}
 		case c.Type == html.ElementNode && c.Namespace == "svg" && (c.Data == "tspan" || c.Data == "a"):
 			cs := r.computeStyle(c, st)
@@ -312,6 +322,8 @@ type piece struct {
 	// in, nil for none.
 	ascent, descent float64
 	link            *region
+	// rise is that of its characters, which y holds already.
+	rise float64
 }
 
 // layoutText positions and shapes the kept characters and returns their
@@ -386,7 +398,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 			has[1] = false
 		}
 		moved := has[0] || has[1] || has[2] || has[3]
-		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link {
+		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link || cur.rise != c.rise {
 			flush()
 		}
 		if (has[0] || has[1]) && path == nil {
@@ -404,7 +416,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		x += v[2]
 		y += v[3]
 		if cur == nil {
-			cur = &piece{st: c.st, x: x, y: y, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link}
+			cur = &piece{st: c.st, x: x, y: y + c.rise, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise}
 		}
 		cur.text = append(cur.text, c.r)
 	}

@@ -207,6 +207,25 @@ func (f *Fonts) Aspect(style Style, metric AdjustMetric) float64 {
 	return faceAspect(fc, fc.parsedFace(nil), metric)
 }
 
+// XHeight returns the x-height of fc as a fraction of its em: what its OS/2
+// table records, else the height of its x, recorded then being false, half
+// the em without one. It reads the font of a face that records none, each
+// time.
+func (fc *Face) XHeight() (height float64, recorded bool) {
+	k := fc.doc.sizeAdjust()
+	if fc.xHeight > 0 && fc.upem > 0 {
+		return float64(fc.xHeight/fc.upem) * k, true
+	}
+	if ft := fc.parsedFace(nil); ft != nil {
+		if gid, ok := ft.NominalGlyph('x'); ok {
+			if e, ok := ft.GlyphExtents(gid); ok && e.YBearing > 0 && ft.Upem() > 0 {
+				return float64(e.YBearing) / float64(ft.Upem()) * k, false
+			}
+		}
+	}
+	return 0.5 * k, false
+}
+
 // advanceOf returns the advance of r in ft as a fraction of the em,
 // fallback when ft has no glyph for it.
 func advanceOf(ft *font.Face, r rune, upem, fallback float64) float64 {

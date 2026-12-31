@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/go-text/typesetting/language"
+
+	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
 )
 
 // fixtureNotoSans is Noto Sans among the pinned fixture fonts, whose GSUB
@@ -190,6 +192,33 @@ func TestParagraph_ClusterStart(t *testing.T) {
 	for i, want := range []bool{true, true, true, false, true, true, true, true, false, true, true} {
 		if got := p.ClusterStart(i); got != want {
 			t.Errorf("ClusterStart(%d) = %v, want %v", i, got, want)
+		}
+	}
+}
+
+// TestFace_XHeight locks the x-height of a face: what its OS/2 table
+// records, else the height of its x, else half the em.
+func TestFace_XHeight(t *testing.T) {
+	t.Parallel()
+	built := func(r rune) *Face {
+		data := fontbuild.TrueType{
+			PostScriptName: "TestX", Family: "Test X", Subfamily: "Regular", NotdefAdvance: 500, UnitsPerEm: 2000,
+			Glyphs: []fontbuild.Glyph{{Name: "space", Unicode: ' ', Advance: 250, Empty: true}, {Name: "x", Unicode: r, Advance: 500}},
+		}.Build()
+		return newTestFonts(t, fontFile{name: "x.ttf", data: data}).Match(Style{Size: 10})
+	}
+	ahem := newTestFonts(t, repoFont(t, "ahem.ttf", "../layout/testdata/Ahem.ttf")).Match(Style{Size: 10})
+	for name, tt := range map[string]struct {
+		fc       *Face
+		height   float64
+		recorded bool
+	}{
+		"recorded": {ahem, 0.8, true},
+		"of its x": {built('x'), 0.25, false},
+		"no x":     {built('y'), 0.5, false},
+	} {
+		if h, ok := tt.fc.XHeight(); math.Abs(h-tt.height) > 1e-9 || ok != tt.recorded {
+			t.Errorf("%s: %v, %v, want %v, %v", name, h, ok, tt.height, tt.recorded)
 		}
 	}
 }

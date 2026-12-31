@@ -138,7 +138,6 @@ func TestDraw_WarnsOfWhatItDoesNotDraw(t *testing.T) {
 	for attrs, want := range map[string]string{
 		`style="font:12px serif"`:                                 "the font shorthand",
 		`style="letter-spacing:2px"`:                              `"letter-spacing"`,
-		`dominant-baseline="middle"`:                              `"dominant-baseline"`,
 		`style="clip-path:circle(10px)"`:                          "",
 		`style="--c:1px;fill:var(--c)"`:                           "invalid after substitution",
 		`style="transform:perspective(50px) rotateY(40deg)"`:      "foreshortening",

@@ -281,11 +281,11 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 var (
 	textProperties = map[string]bool{
 		"letter-spacing": true, "word-spacing": true, "text-decoration": true, "text-decoration-line": true,
-		"dominant-baseline": true, "alignment-baseline": true, "baseline-shift": true, "writing-mode": true,
+		"writing-mode": true,
 	}
 	plainText = map[string]bool{
-		"normal": true, "none": true, "0": true, "0px": true, "0em": true, "auto": true, "baseline": true,
-		"alphabetic": true, "horizontal-tb": true, "lr": true, "lr-tb": true,
+		"normal": true, "none": true, "0": true, "0px": true, "0em": true,
+		"horizontal-tb": true, "lr": true, "lr-tb": true,
 	}
 	textElements = map[string]bool{"g": true, "text": true, "tspan": true, "textPath": true}
 )

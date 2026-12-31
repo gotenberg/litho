@@ -92,11 +92,14 @@
 //     2D transform, with a warning.
 //   - Text: text and tspan with x, y, dx, dy lists, text-anchor and the
 //     font properties, shaped with the text package (10); a stroke unlike
-//     the fill strokes the glyphs' outlines. textPath sets its glyphs
-//     along a path element, its transform applied, from startOffset,
-//     scaled by pathLength, anchored by text-anchor, each glyph's middle
-//     on the path and turned with it, those past its end left out (SVG
-//     2, 11.8); a textPath naming anything else draws nothing.
+//     the fill strokes the glyphs' outlines. dominant-baseline,
+//     alignment-baseline and baseline-shift (SVG 2, 11.10) move each element
+//     inside a text by the metrics of its font, rounded as Chromium rounds
+//     them. textPath sets its glyphs along a path element, its transform
+//     applied, from startOffset, scaled by pathLength, anchored by
+//     text-anchor, each glyph's middle on the path and turned with it,
+//     those past its end left out (SVG 2, 11.8); a textPath naming
+//     anything else draws nothing.
 //   - Styling: presentation attributes (SVG 2, 6.6), the style attribute and
 //     style elements, through the cascade of package css, that of HTML
 //     elements ([css.SVGStyles]): its selectors, @media, @supports, @layer,
@@ -130,9 +133,9 @@
 // warning, as a text with a textLength or a rotate is drawn without it. The
 // method, spacing, side and path of textPath, animation, scripting and
 // external style sheets are not supported, nor are the font shorthand, letter-
-// spacing, word-spacing, text-decoration, writing-mode and the baseline
-// properties, each with a warning. The media queries of the content of a
-// foreignObject do not see the size a standalone drawing is drawn at.
+// spacing, word-spacing, text-decoration and writing-mode, each with a
+// warning. The media queries of the content of a foreignObject do not see the
+// size a standalone drawing is drawn at.
 // Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG elements
 // only when the prefix is bound to the SVG namespace. Of a standalone

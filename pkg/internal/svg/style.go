@@ -100,6 +100,10 @@ type values struct {
 	italic   bool
 	anchor   anchor
 	lang     string
+	// dominant is the dominant-baseline, inherited; alignment and shift,
+	// the alignment-baseline and the baseline-shift, are not.
+	dominant, alignment baseline
+	shift               baselineShift
 
 	// background is the CSS background-color of the root element, which
 	// paints its viewport (CSS Backgrounds 3, 3.2); it is not inherited.
@@ -257,6 +261,7 @@ func (p *values) inherit() *values {
 	st.blend, st.plusLighter, st.isolate = typeset.BlendNormal, false, false
 	st.background, st.backgroundImage = typeset.Color{}, false
 	st.nonScalingStroke = false
+	st.alignment, st.shift = baselineAuto, baselineShift{}
 	return &st
 }
 
@@ -624,6 +629,8 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 			st.anchor = a
 		}
 		return ok
+	case "dominant-baseline", "alignment-baseline", "baseline-shift":
+		return st.applyBaseline(d.Property, v, parent)
 	case "transform", "transform-origin", "transform-box", "translate", "rotate", "scale":
 		return st.applyTransform(d)
 	}
@@ -723,6 +730,12 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.italic = parent.italic
 	case "text-anchor":
 		st.anchor = parent.anchor
+	case "dominant-baseline":
+		st.dominant = parent.dominant
+	case "alignment-baseline":
+		st.alignment = parent.alignment
+	case "baseline-shift":
+		st.shift = parent.shift
 	case "overflow":
 		st.overflowOK = parent.overflowOK
 	case "paint-order":
