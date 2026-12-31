@@ -39,11 +39,15 @@ func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
 		`<feDiffuseLighting/><feDiffuseLighting>` + spot + `</feDiffuseLighting>`:    1 + 4,
 		`<feSpecularLighting/><feSpecularLighting>` + spot + `</feSpecularLighting>`: 3 + 6,
 		`<feImage/><feDisplacementMap/>`:                                             3,
-		`<feGaussianBlur/><feGaussianBlur stdDeviation="5"/>`:                        1 + 1 + 1 + 1 + 24,
-		`<feGaussianBlur stdDeviation="1e9 0"/>`:                                     1 + 1 + 204,
-		`<feDropShadow stdDeviation="5"/>`:                                           2 + 6,
+		`<feGaussianBlur/><feGaussianBlur stdDeviation="3"/>`:                        1 + 1 + 1 + 1 + 14,
+		`<feDropShadow stdDeviation="3"/>`:                                           2 + 3,
+		// Past 16 pixels a blur takes cells, and a wrapped one its kernel.
+		`<feGaussianBlur stdDeviation="5"/>`:                     1 + 2 + 3,
+		`<feGaussianBlur stdDeviation="1e9 0"/>`:                 1 + 2,
+		`<feGaussianBlur stdDeviation="1e9 0" edgeMode="wrap"/>`: 1 + 1 + 204,
+		`<feDropShadow stdDeviation="5"/>`:                       2 + 1,
 	} {
-		// Four pixels a user unit: a deviation of 5 is one of 20 pixels.
+		// Four pixels a user unit: a deviation of 3 is one of 12 pixels.
 		if got := workOf(t, prims).passes(4); got != want {
 			t.Errorf("%s: %d passes, want %d", prims, got, want)
 		}

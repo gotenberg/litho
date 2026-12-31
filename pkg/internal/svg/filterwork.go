@@ -11,19 +11,25 @@ import (
 // depend on how large a user unit is drawn.
 type filterWork struct {
 	fixed int64
-	// blurs and shadows hold the deviations in user units along x and y of the
-	// blurs of four channels, and of the one channel of an feDropShadow.
-	blurs, shadows [][2]float64
+	// blurs are those of four channels, and shadows those of the one channel of
+	// an feDropShadow.
+	blurs, shadows []blurWork
+}
+
+// blurWork is a Gaussian blur: its deviations in user units, and its edge.
+type blurWork struct {
+	sx, sy float64
+	edge   effect.Edge
 }
 
 // passes returns the passes over an image of k pixels a user unit.
 func (w filterWork) passes(k float64) int64 {
 	n := w.fixed
 	for _, d := range w.blurs {
-		n += effect.BlurPasses(d[0]*k, d[1]*k)
+		n += effect.BlurPasses(d.sx*k, d.sy*k, d.edge)
 	}
 	for _, d := range w.shadows {
-		n += effect.BlurPasses(d[0]*k, d[1]*k) / 4
+		n += effect.BlurPasses(d.sx*k, d.sy*k, d.edge) / 4
 	}
 	return n
 }
@@ -53,11 +59,11 @@ func (g *filterGraph) work() filterWork {
 		switch name {
 		case "feGaussianBlur":
 			x, y := g.deviation(p)
-			w.blurs = append(w.blurs, [2]float64{x, y})
+			w.blurs = append(w.blurs, blurWork{x, y, blurEdge(p)})
 		case "feDropShadow":
 			x, y := g.deviation(p)
 			w.fixed++
-			w.shadows = append(w.shadows, [2]float64{x, y})
+			w.shadows = append(w.shadows, blurWork{x, y, effect.EdgeNone})
 		case "feMerge":
 			w.fixed += int64(len(st.in))
 		case "feBlend":

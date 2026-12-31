@@ -161,6 +161,18 @@ func (g *filterGraph) deviation(p *html.Node) (float64, float64) {
 	return g.length(sx, axisX), g.length(sy, axisY)
 }
 
+// blurEdge returns what the feGaussianBlur p reads past the edge of its input
+// (Filter Effects 1, 9.14).
+func blurEdge(p *html.Node) effect.Edge {
+	switch attrOf(p, "edgeMode") {
+	case "duplicate":
+		return effect.EdgeDuplicate
+	case "wrap":
+		return effect.EdgeWrap
+	}
+	return effect.EdgeNone
+}
+
 // length returns v, a number of primitiveUnits along a, in user units.
 func (g *filterGraph) length(v float64, a axis) float64 {
 	if !g.obb {
@@ -287,14 +299,7 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 			// is the input (Filter Effects 1, 9.14).
 			return s, rect, nil
 		}
-		edge := effect.EdgeNone
-		switch attrOf(p, "edgeMode") {
-		case "duplicate":
-			edge = effect.EdgeDuplicate
-		case "wrap":
-			edge = effect.EdgeWrap
-		}
-		return s, rect, effect.Blur(ctx, s, effect.GaussianKernel(float64(sx*k)), effect.GaussianKernel(float64(sy*k)), edge)
+		return s, rect, effect.Gaussian(ctx, s, float64(sx*k), float64(sy*k), blurEdge(p))
 	case "feOffset":
 		return s, rect, effect.Offset(ctx, s, float64(g.length(num("dx"), axisX)*k), float64(g.length(num("dy"), axisY)*k))
 	case "feColorMatrix":
@@ -374,7 +379,7 @@ func (g *filterGraph) dropShadow(ctx context.Context, p *html.Node, ps *style, l
 	defer cov.Release()
 	sx, sy := g.deviation(p)
 	if sx > 0 || sy > 0 {
-		if err := effect.Blur(ctx, cov, effect.GaussianKernel(float64(max(sx, 0)*k)), effect.GaussianKernel(float64(max(sy, 0)*k)), effect.EdgeNone); err != nil {
+		if err := effect.Gaussian(ctx, cov, float64(sx*k), float64(sy*k), effect.EdgeNone); err != nil {
 			return nil, image.Rectangle{}, err
 		}
 	}
