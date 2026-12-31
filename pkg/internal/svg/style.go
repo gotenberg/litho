@@ -25,8 +25,10 @@ const (
 type paint struct {
 	kind  paintKind
 	color typeset.Color
-	// url is the fragment a paint server reference names, without "#".
+	// url is the fragment a paint server reference names, without "#", and
+	// doc the document it names it in, nil for that of the element.
 	url string
+	doc *Document
 	// fallback is what a url paint falls back to when the reference does
 	// not resolve: none, a colour or currentColor (SVG 1.1, 11.2). Its
 	// kind is paintNone when none is given, which then paints nothing.
@@ -136,6 +138,9 @@ type values struct {
 	// polygon, "" for none; all three are inherited (SVG 2, 13.7.3).
 	markerStart, markerMid, markerEnd string
 	markerBad                         [3]bool
+	// markerDocs are the documents they are elements of, nil for that of
+	// the element.
+	markerDocs [3]*Document
 	// strokeFirst records a paint-order that paints the stroke before the
 	// fill, markersAt the place, 0 to 2, of the markers in the order
 	// (SVG 2, 13.8); both inherited.
@@ -539,14 +544,14 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		}
 		switch d.Property {
 		case "marker-start":
-			st.markerStart, st.markerBad[0] = id, bad
+			st.markerStart, st.markerBad[0], st.markerDocs[0] = id, bad, nil
 		case "marker-mid":
-			st.markerMid, st.markerBad[1] = id, bad
+			st.markerMid, st.markerBad[1], st.markerDocs[1] = id, bad, nil
 		case "marker-end":
-			st.markerEnd, st.markerBad[2] = id, bad
+			st.markerEnd, st.markerBad[2], st.markerDocs[2] = id, bad, nil
 		default:
 			st.markerStart, st.markerMid, st.markerEnd = id, id, id
-			st.markerBad = [3]bool{bad, bad, bad}
+			st.markerBad, st.markerDocs = [3]bool{bad, bad, bad}, [3]*Document{}
 		}
 		return true
 	case "overflow":
@@ -695,13 +700,13 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.strokeFirst, st.markersAt = parent.strokeFirst, parent.markersAt
 	case "marker":
 		st.markerStart, st.markerMid, st.markerEnd = parent.markerStart, parent.markerMid, parent.markerEnd
-		st.markerBad = parent.markerBad
+		st.markerBad, st.markerDocs = parent.markerBad, parent.markerDocs
 	case "marker-start":
-		st.markerStart, st.markerBad[0] = parent.markerStart, parent.markerBad[0]
+		st.markerStart, st.markerBad[0], st.markerDocs[0] = parent.markerStart, parent.markerBad[0], parent.markerDocs[0]
 	case "marker-mid":
-		st.markerMid, st.markerBad[1] = parent.markerMid, parent.markerBad[1]
+		st.markerMid, st.markerBad[1], st.markerDocs[1] = parent.markerMid, parent.markerBad[1], parent.markerDocs[1]
 	case "marker-end":
-		st.markerEnd, st.markerBad[2] = parent.markerEnd, parent.markerBad[2]
+		st.markerEnd, st.markerBad[2], st.markerDocs[2] = parent.markerEnd, parent.markerBad[2], parent.markerDocs[2]
 	case "vector-effect":
 		st.nonScalingStroke = parent.nonScalingStroke
 	}

@@ -425,11 +425,17 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 	var res *resources
 	if o.frame != nil {
 		res = o.frame.res.forFrame()
+		if o.frame.url != srcdocURL {
+			// A srcdoc has the origin of the document that holds it
+			// (HTML Standard, 7.1.1).
+			res.page = o.frame.url
+		}
 		if !scan.based {
 			scan.linkBase = o.frame.links
 		}
 	} else {
 		res = newResources(o.Resources)
+		res.page = docURL
 		if o.account != nil {
 			res.resourceAccount = o.account
 		} else {

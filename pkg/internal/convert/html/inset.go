@@ -161,7 +161,7 @@ func (p *prepared) insetFirst(pg *typeset.Page) {
 // names, the network and data: URLs, as no file of the document is theirs.
 func (e *bandEnv) guest(ctx context.Context) {
 	r := e.res.forFrame()
-	r.fsys, r.fileOf = nil, nil
+	r.fsys, r.fileOf, r.page = nil, nil, documentURL
 	r.resourceAccount = e.o.inset.Reads.bands
 	r.svg.fonts, r.svg.foreignImage = e.res.svg.fonts, e.res.svg.foreignImage
 	e.res = r

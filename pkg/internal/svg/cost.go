@@ -256,14 +256,14 @@ func (r *renderer) pass(count int, cost int64) bool {
 // [freeVisits] alone, unless the size styles each of them anew.
 func (r *renderer) settleVisits() bool {
 	due := int64(r.count)
-	if r.d.drawn && !r.d.resized {
+	if r.drawn.drawn && !r.drawn.resized {
 		due -= freeVisits
 	}
 	if due -= r.settled; due <= 0 {
 		return !r.full
 	}
 	r.settled += due
-	return r.charge(r.d.page.visit(r.d.root, due), repeatCost, repeatsName)
+	return r.charge(r.drawn.page.visit(r.drawn.root, due), repeatCost, repeatsName)
 }
 
 // tick counts n operations that nothing charges, and reports whether

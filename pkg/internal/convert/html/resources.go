@@ -103,6 +103,9 @@ func resolveRef(base, ref string) string {
 type resources struct {
 	fsys   fs.FS
 	client *http.Client
+	// page is the URL of the document, whose origin [resources.ofPage]
+	// compares.
+	page string
 	// fileOf is [Inset.File], nil for none.
 	fileOf func(u string) string
 	// metafiles is [Inset.Metafiles].
@@ -164,7 +167,7 @@ func newResourceAccount() *resourceAccount {
 // forFrame returns the resources of the document of a frame of r's
 // document: the same files, client and stop, and the same account, with SVG pictures and formulas of their own.
 func (r *resources) forFrame() *resources {
-	return &resources{fsys: r.fsys, client: r.client, fileOf: r.fileOf, metafiles: r.metafiles, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14, sealed: r.sealed}
+	return &resources{fsys: r.fsys, client: r.client, page: r.page, fileOf: r.fileOf, metafiles: r.metafiles, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14, sealed: r.sealed}
 }
 
 // errSealed refuses a load an SVG image's own content asks for: an SVG

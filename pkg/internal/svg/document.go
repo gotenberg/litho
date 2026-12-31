@@ -97,6 +97,11 @@ type Options struct {
 	//     lengths in vw, the same at five sizes: office documents leave it
 	//     unset.
 	ViewportAsDrawn bool
+	// Use returns the document a use element names by its href, which
+	// [ParseUsed] read, and the id of the element there, "" for its root: a
+	// nil document is the drawing's own. It returns the same document for the
+	// same file each time. nil leaves such a use element out with a warning.
+	Use func(ctx context.Context, href string) (d *Document, id string, err error)
 	// Context is the inherited state of the embedding document.
 	Context Context
 	// Page is the document an inline SVG sits in, which gives it its
@@ -201,6 +206,11 @@ type record struct {
 // browser expands or in a loop, [ErrNotSVG] when no svg element is found,
 // the budget's error, and ctx's error.
 func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
+	return parseFile(ctx, data, opts, nil)
+}
+
+// parseFile is [Parse], or [ParseUsed] for the page by.
+func parseFile(ctx context.Context, data []byte, opts Options, by *Page) (*Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -226,7 +236,7 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if root == nil {
 		return nil, ErrNotSVG
 	}
-	d, err := newDocument(ctx, root, opts, true)
+	d, err := newDocument(ctx, root, opts, true, by)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +372,7 @@ func FromNode(ctx context.Context, n *html.Node, opts Options) (*Document, error
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return newDocument(ctx, n, opts, false)
+	return newDocument(ctx, n, opts, false, nil)
 }
 
 // findSVG returns the first svg element of the SVG namespace in n's
@@ -388,8 +398,9 @@ func findSVG(n *html.Node, depth int) *html.Node {
 // stretches its content over its viewport as if its viewBox were 0 0
 // width height with preserveAspectRatio none, as Chromium draws such an
 // SVG image at another size; inline SVG keeps its user units, its
-// viewport growing around them.
-func newDocument(ctx context.Context, root *html.Node, opts Options, image bool) (*Document, error) {
+// viewport growing around them. A document whose elements the drawings of the
+// page by use is not drawn itself ([ParseUsed]).
+func newDocument(ctx context.Context, root *html.Node, opts Options, image bool, by *Page) (*Document, error) {
 	d := &Document{
 		root: root, opts: opts, mem: limits.BudgetFrom(ctx), ids: map[string]*html.Node{}, page: opts.Page,
 		cache: map[[2]float64]rendering{}, record: &record{images: map[string]*Picture{}, warned: map[string]bool{}},
@@ -429,10 +440,14 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 		return nil, d.mem.Refuse(limits.TooDeep(limit))
 	}
 	d.size, d.viewBox, d.par, d.disabled = rootGeometry(root)
+	if by != nil {
+		return d, d.usedBy(ctx, by, sheets)
+	}
 	if d.page == nil {
 		var parsed []css.Sheet
 		var err error
-		if d.page, parsed, err = d.ownPage(ctx, sheets); err != nil {
+		vw, vh := viewportSize(d.defaultViewport())
+		if d.page, parsed, err = d.ownPage(ctx, sheets, vw, vh); err != nil {
 			return nil, err
 		}
 		if opts.ViewportAsDrawn {

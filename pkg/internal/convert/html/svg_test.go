@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
+	"io/fs"
 	"math"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 )
 
 // svgPage converts src on a 400 by 400 point page without margins.
-func svgPage(t *testing.T, src string, fsys fstest.MapFS) *typeset.Document {
+func svgPage(t *testing.T, src string, fsys fs.FS) *typeset.Document {
 	t.Helper()
 	doc, err := Convert(context.Background(), strings.NewReader(src), testFonts(t), Options{
 		PageWidth: 400, PageHeight: 400, Resources: fsys,

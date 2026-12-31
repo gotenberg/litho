@@ -57,7 +57,9 @@ type renderer struct {
 	// ctx is the context of the one rendering the renderer serves: it
 	// lives within [Document.render] and never past it.
 	ctx context.Context
-	d   *Document
+	// drawn is the document drawn, and d the one of the elements being
+	// drawn, which a use element changes ([renderer.within]).
+	drawn, d *Document
 	// vw and vh are the viewport percentages resolve against, in user
 	// units.
 	vw, vh float64
@@ -92,8 +94,8 @@ type renderer struct {
 	marking map[*html.Node]bool
 	// patterning holds the patterns whose content is being drawn.
 	patterning map[*html.Node]bool
-	// gradients holds the gradients the shapes drawn refer to, by id.
-	gradients map[string]*gradient
+	// gradients holds the gradients the shapes drawn refer to.
+	gradients map[gradientKey]*gradient
 	// contents holds what markers, patterns and masks drew of their
 	// children, and looped reports a reference left out since it was last
 	// cleared because it leads back to an element being drawn, or nests past
@@ -121,7 +123,7 @@ type renderer struct {
 }
 
 func newRenderer(ctx context.Context, d *Document, vw, vh float64, host typeset.Matrix) *renderer {
-	return &renderer{ctx: ctx, d: d, vw: vw, vh: vh, active: map[*html.Node]bool{}, boxing: map[*html.Node]bool{}, host: host, depth: 1}
+	return &renderer{ctx: ctx, drawn: d, d: d, vw: vw, vh: vh, active: map[*html.Node]bool{}, boxing: map[*html.Node]bool{}, host: host, depth: 1}
 }
 
 // styleOf is [Document.styleOf].
@@ -775,14 +777,17 @@ func (r *renderer) viewport(v viewport, s sink) {
 	r.children(v.n, v.st, inner)
 }
 
-// useOutside is the warning of a use element that names another document.
+// useOutside is the warning of a use element that names another document the
+// drawing loads none of.
 const useOutside = "a use element was left out: the document it references is not loaded"
 
 // use draws the element a use references (SVG 1.1, 5.6), translated by x
 // and y and styled as the use's child. A symbol, or an svg, becomes a
 // viewport of the use's width and height, 100% by default, under its own
 // transform (SVG 2, 5.5; SVG 1.1 gives a symbol none). A reference that does
-// not resolve, or that leads back to itself, draws nothing.
+// not resolve, or that leads back to itself, draws nothing. One to an element of
+// another document ([Options.Use]) draws it as it does one of the drawing,
+// styled by the rules of its own document.
 //
 // # Corpus evidence
 //
@@ -792,12 +797,7 @@ const useOutside = "a use element was left out: the document it references is no
 //   - resvg/svg: structure/symbol/with-transform.svg expects the transform
 //     ignored, as SVG 1.1 has it.
 func (r *renderer) use(n *html.Node, st *style, s sink) {
-	id, ok := strings.CutPrefix(strings.TrimSpace(href(n)), "#")
-	if !ok {
-		r.hrefOutside(n, warn.Omitted, useOutside)
-		return
-	}
-	target := r.d.byID(id)
+	d, target := r.used(n)
 	if target == nil || r.loops(r.active[target]) || isAncestor(target, n) {
 		return
 	}
@@ -808,6 +808,8 @@ func (r *renderer) use(n *html.Node, st *style, s sink) {
 	inner, done := r.open(s, n, st, nil)
 	defer done()
 	inner = inner.with(typeset.Translate(x, y))
+	st = r.handed(st, d)
+	defer r.within(d)()
 	switch target.Data {
 	case "symbol", "svg":
 		if !r.enter() {

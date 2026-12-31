@@ -19,6 +19,7 @@ var (
 	errFileURL            = errors.New("file: URLs are never fetched")
 	errFormatUnsupported  = errors.New("the image format is not decoded")
 	errStylesheetMIMEType = errors.New("the stylesheet is not served as text/css")
+	errOtherOrigin        = errors.New("it is of another origin than the page")
 )
 
 // httpStatusError is a response whose status is outside 2xx.
@@ -72,11 +73,62 @@ func documentBase(base string) string {
 
 // fetched is what one fetch returned: the bytes, the media type of the
 // response's Content-Type, "" when it has none or the resource is not
-// fetched over HTTP, and the URL the bytes came from after redirects.
+// fetched over HTTP, and the URL the bytes came from after redirects, crossed
+// when one of those led to another origin.
 type fetched struct {
 	data      []byte
 	mediaType string
 	url       string
+	crossed   bool
+}
+
+// sameOrigin reports whether the URLs a and b are of one origin (HTML
+// Standard, 7.1.1): the same scheme, http or https, host and port.
+func sameOrigin(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		switch p := u.Port(); {
+		case p != "":
+			return p
+		case strings.EqualFold(u.Scheme, "https"):
+			return "443"
+		}
+		return "80"
+	}
+	return isNetworkScheme(a.Scheme) && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+}
+
+// ofPage reports whether u is of the origin of the page: that of its URL, or
+// for a page without an http or https one the files of the resources.
+func (r *resources) ofPage(u string) bool {
+	page, err := url.Parse(r.page)
+	if err != nil {
+		return false
+	}
+	p, err := url.Parse(u)
+	if err != nil {
+		return false
+	}
+	if isNetworkScheme(page.Scheme) {
+		return sameOrigin(page, p)
+	}
+	return !isNetworkScheme(p.Scheme) && !isDataURL(u)
+}
+
+// fetchOfPage is [resources.fetchTyped] for a resource a browser loads from the
+// origin of the page alone: one of another is not asked for, and a redirect to
+// one is not followed.
+func (r *resources) fetchOfPage(ctx context.Context, u string) (fetched, error) {
+	switch {
+	case !r.ofPage(u):
+		return fetched{}, fmt.Errorf("loading %s: %w", shownURL(u), errOtherOrigin)
+	case r.sealed != nil || !isNetworkURL(u) || r.file(u) != "":
+		return r.fetchTyped(ctx, u)
+	}
+	f, err := r.fetchNetwork(ctx, u, true)
+	if errors.Is(err, errOtherOrigin) || err == nil && f.crossed {
+		return fetched{}, fmt.Errorf("loading %s, which redirects: %w", shownURL(u), errOtherOrigin)
+	}
+	return f, err
 }
 
 // fetchAbsolute fetches p, an absolute URL with a scheme or a host: an
@@ -85,7 +137,7 @@ type fetched struct {
 func (r *resources) fetchAbsolute(ctx context.Context, p *url.URL) ([]byte, error) {
 	switch {
 	case isNetworkScheme(p.Scheme):
-		f, err := r.fetchNetwork(ctx, p.String())
+		f, err := r.fetchNetwork(ctx, p.String(), false)
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +155,7 @@ func (r *resources) fetchTyped(ctx context.Context, u string) (fetched, error) {
 		return fetched{}, errSealed
 	}
 	if isNetworkURL(u) && r.file(u) == "" {
-		return r.fetchNetwork(ctx, u)
+		return r.fetchNetwork(ctx, u, false)
 	}
 	data, err := r.fetch(ctx, u)
 	return fetched{data: data, url: u}, err
@@ -113,8 +165,9 @@ func (r *resources) fetchTyped(ctx context.Context, u string) (fetched, error) {
 // ctx, once per conversion: a URL named again returns what the first fetch
 // returned. The body and the request are charged to the memory budget as long
 // as they are remembered; a status outside 2xx is an [httpStatusError]. Redirects, cookies, headers,
-// timeouts and the hosts reached are the client's.
-func (r *resources) fetchNetwork(ctx context.Context, u string) (fetched, error) {
+// timeouts and the hosts reached are the client's; within ends the fetch at a
+// redirect to another origin with [errOtherOrigin], which is not remembered.
+func (r *resources) fetchNetwork(ctx context.Context, u string, within bool) (fetched, error) {
 	if err := ctx.Err(); err != nil {
 		return fetched{}, err
 	}
@@ -128,7 +181,10 @@ func (r *resources) fetchNetwork(ctx context.Context, u string) (fetched, error)
 	}
 	r.mu.Unlock()
 
-	f, err := r.request(ctx, u)
+	f, err := r.request(ctx, u, within)
+	if errors.Is(err, errOtherOrigin) {
+		return fetched{}, err
+	}
 	mem, held := limits.BudgetFrom(ctx), pictureCost+int64(len(f.data))
 	if refused := mem.Err(); refused != nil {
 		return fetched{}, refused
@@ -148,14 +204,19 @@ func (r *resources) fetchNetwork(ctx context.Context, u string) (fetched, error)
 	return f, err
 }
 
-// request sends one GET for u and reads its body.
-func (r *resources) request(ctx context.Context, u string) (fetched, error) {
+// request sends one GET for u and reads its body, see
+// [resources.fetchNetwork].
+func (r *resources) request(ctx context.Context, u string, within bool) (fetched, error) {
 	defer limits.Outside(ctx)()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return fetched{}, fmt.Errorf("requesting %s: %w", shownURL(u), shownErr(err))
 	}
-	resp, err := r.client.Do(req)
+	client := r.client
+	if within {
+		client = withinOrigin(client, req.URL)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fetched{}, fmt.Errorf("fetching: %w", shownErr(err))
 	}
@@ -172,6 +233,12 @@ func (r *resources) request(ctx context.Context, u string) (fetched, error) {
 		// The resource's URL is the response's, after redirects (Fetch
 		// Standard, 2.2.6, response URL).
 		f.url = resp.Request.URL.String()
+		for q := resp.Request; q != nil && !f.crossed; q = q.Response.Request {
+			f.crossed = !sameOrigin(req.URL, q.URL)
+			if q.Response == nil {
+				break
+			}
+		}
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		if mt, _, err := mime.ParseMediaType(ct); err == nil {
@@ -180,6 +247,26 @@ func (r *resources) request(ctx context.Context, u string) (fetched, error) {
 	}
 	return f, nil
 }
+
+// withinOrigin returns c refusing the redirects that leave the origin of u.
+func withinOrigin(c *http.Client, u *url.URL) *http.Client {
+	out := *c
+	out.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		switch {
+		case !sameOrigin(u, req.URL):
+			return errOtherOrigin
+		case c.CheckRedirect != nil:
+			return c.CheckRedirect(req, via)
+		case len(via) >= maxRedirects:
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		return nil
+	}
+	return &out
+}
+
+// maxRedirects is where net/http stops for a client without a CheckRedirect.
+const maxRedirects = 10
 
 // networkResult is a cached fetch over HTTP.
 type networkResult struct {

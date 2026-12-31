@@ -91,6 +91,7 @@ func (r *renderer) flatPaint(p paint, st *style, box bbox, what string) (typeset
 	if p.kind != paintURL {
 		return r.colorOf(p, st)
 	}
+	defer r.within(p.doc)()
 	if el := r.d.server(p.url); el != nil && el.Data == "pattern" {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a pattern %s is drawn in its fallback colour", what))
 		if p.fallback == nil {
@@ -133,11 +134,19 @@ type gradient struct {
 	colors []typeset.ColorStop
 }
 
+// gradientKey is a gradient a shape refers to: its id and the document it is
+// in.
+type gradientKey struct {
+	d  *Document
+	id string
+}
+
 // gradientOf returns the gradient a paint server reference names, resolved
 // once in a rendering however many shapes refer to it. It reports false when
 // the reference does not name a gradient.
 func (r *renderer) gradientOf(id string) (*gradient, bool) {
-	if g := r.gradients[id]; g != nil {
+	k := gradientKey{r.d, id}
+	if g := r.gradients[k]; g != nil {
 		return g, true
 	}
 	g, ok := r.resolveGradient(id)
@@ -146,9 +155,9 @@ func (r *renderer) gradientOf(id string) (*gradient, bool) {
 	}
 	g.colors = r.stops(g)
 	if r.gradients == nil {
-		r.gradients = map[string]*gradient{}
+		r.gradients = map[gradientKey]*gradient{}
 	}
-	r.gradients[id] = g
+	r.gradients[k] = g
 	return g, true
 }
 
@@ -211,6 +220,7 @@ const focalInside = 0.999
 // the reference names no gradient, with the fallback to use instead; ok
 // true with a nil shading when the gradient paints nothing.
 func (r *renderer) shading(p paint, st *style, box bbox) (*typeset.Shading, *paint, bool) {
+	defer r.within(p.doc)()
 	g, ok := r.gradientOf(p.url)
 	if !ok {
 		if p.url == "" {
@@ -365,12 +375,13 @@ type clipRegion []*typeset.Path
 
 // clipMember is one child of a clip path: its outline in the clip path's
 // coordinates and its clip rule, and the element el styled st it is, which may
-// be clipped itself, with the transform and the bounding box its clip resolves
+// be clipped itself, in the document d, with the transform and the bounding box its clip resolves
 // in.
 type clipMember struct {
 	ops  []typeset.PathOp
 	rule typeset.FillRule
 	el   *html.Node
+	d    *Document
 	st   *style
 	m    typeset.Matrix
 	box  bbox
@@ -417,7 +428,7 @@ func (r *renderer) clipShape(n *html.Node, st *style, box clipBox) *typeset.Path
 	c := st.clipShape.Compute(r.lc(st).css())
 	b, m := bbox{x1: r.vw, y1: r.vh}, identity
 	switch {
-	case n == r.d.root:
+	case n == r.drawn.root:
 		inv, ok := invert(r.host)
 		if !ok {
 			return nil
@@ -523,12 +534,14 @@ func (r *renderer) clipPath(id string, box clipBox, seen []*html.Node) ([]clipRe
 		}
 		// The child's clip path is in the child's user space.
 		el, est, box := mb.el, mb.st, mb.box // the closure would else allocate mb on every turn
+		leave := r.within(mb.d)
 		sub, empty := r.clipOf(el, est, func(stroked bool) bbox {
 			if stroked || est.clipShape != nil {
 				return r.bboxOf(el, est, identity, stroked)
 			}
 			return box
 		}, seen)
+		leave()
 		if empty {
 			continue
 		}
@@ -590,16 +603,16 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 	local := identity
 	var es *style
 	if el.Data == "use" {
-		ref, ok := strings.CutPrefix(strings.TrimSpace(href(el)), "#")
-		r.hrefOutside(el, warn.Omitted, useOutside)
-		t := r.d.byID(ref)
-		if !ok || t == nil || !shapes[t.Data] && t.Data != "text" {
+		d, t := r.used(el)
+		if t == nil || !shapes[t.Data] && t.Data != "text" {
 			return clipMember{}, false
 		}
 		us := r.styleOf(el)
 		ux := r.length(el, "x", us, axisX, 0)
 		uy := r.length(el, "y", us, axisY, 0)
 		local = typeset.Translate(ux, uy).Then(r.transformOf(el, us))
+		us = r.handed(us, d)
+		defer r.within(d)()
 		es = r.computeStyle(t, us)
 		el = t
 	}
@@ -626,7 +639,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 	}
 	cm := local.Then(m)
 	r.clipOutside(es)
-	return clipMember{ops: typeset.MapOps(g, cm), rule: rule, el: el, st: es, m: cm, box: opsBBox(g), merges: rule == typeset.NonZero && !es.clipped()}, true
+	return clipMember{ops: typeset.MapOps(g, cm), rule: rule, el: el, d: r.d, st: es, m: cm, box: opsBBox(g), merges: rule == typeset.NonZero && !es.clipped()}, true
 }
 
 // bboxOf returns the bounding box of the element n styled st, in the
@@ -687,7 +700,7 @@ func (r *renderer) bboxOf(n *html.Node, st *style, m typeset.Matrix, stroked boo
 		if c := r.switched(n); c != nil {
 			return r.childBBox(c, st, m, stroked)
 		}
-	case n.Data == "svg" && n != r.d.root:
+	case n.Data == "svg" && n != r.drawn.root:
 		return r.viewportBBox(r.viewportOf(n, st, nil, nil), m, stroked)
 	case containers[n.Data]:
 		return r.childrenBBox(n, st, m, stroked)
@@ -697,14 +710,15 @@ func (r *renderer) bboxOf(n *html.Node, st *style, m typeset.Matrix, stroked boo
 
 // useBBox is [renderer.bboxOf] of the use element n.
 func (r *renderer) useBBox(n *html.Node, st *style, m typeset.Matrix, stroked bool) bbox {
-	id, _ := strings.CutPrefix(strings.TrimSpace(href(n)), "#")
-	t := r.d.byID(id)
+	d, t := r.used(n)
 	if t == nil || r.loops(r.boxing[t]) || isAncestor(t, n) {
 		return bbox{}
 	}
 	r.boxing[t] = true
 	defer delete(r.boxing, t)
 	m = typeset.Translate(r.length(n, "x", st, axisX, 0), r.length(n, "y", st, axisY, 0)).Then(m)
+	st = r.handed(st, d)
+	defer r.within(d)()
 	if t.Data != "symbol" && t.Data != "svg" {
 		return r.childBBox(t, st, m, stroked)
 	}

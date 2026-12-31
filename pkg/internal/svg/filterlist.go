@@ -111,7 +111,7 @@ func (r *renderer) filterSpace(n *html.Node, toPage typeset.Matrix) (c cssfilter
 		return c, identity, false
 	}
 	c.Zoom, c.Transform = k, scale(k*ptPerPx, k*ptPerPx)
-	if n == r.d.root {
+	if n == r.drawn.root {
 		c.Zoom, c.Transform = 1, toPage.Then(scale(ptPerPx, ptPerPx))
 	}
 	if back, ok = invert(c.Transform); !ok {
@@ -119,7 +119,7 @@ func (r *renderer) filterSpace(n *html.Node, toPage typeset.Matrix) (c cssfilter
 	}
 	// A pattern and a mask are drawn apart from where they show, and the
 	// root's own transform moves the drawing under the viewport's clip.
-	if inv, ok := invert(toPage); ok && r.view.Width > 0 && len(r.masking) == 0 && len(r.patterning) == 0 && r.d.rootStyle.transforms == nil {
+	if inv, ok := invert(toPage); ok && r.view.Width > 0 && len(r.masking) == 0 && len(r.patterning) == 0 && r.drawn.rootStyle.transforms == nil {
 		w := c.Transform.Bounds(inv.Bounds(r.view))
 		c.Window = &w
 	}

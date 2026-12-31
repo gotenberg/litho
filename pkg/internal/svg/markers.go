@@ -255,22 +255,23 @@ func (r *renderer) markers(n *html.Node, st *style, s sink, ops []typeset.PathOp
 	}
 	sw := st.strokeWidth.resolve(r.lc(st), axisDiag)
 	if st.markerStart != "" {
-		r.marker(st.markerStart, vs[0], true, sw, s)
+		r.marker(st.markerStart, st.markerDocs[0], vs[0], true, sw, s)
 	}
 	if st.markerMid != "" {
 		for _, v := range vs[1 : len(vs)-1] {
 			if r.full {
 				return
 			}
-			r.marker(st.markerMid, v, false, sw, s)
+			r.marker(st.markerMid, st.markerDocs[1], v, false, sw, s)
 		}
 	}
 	if st.markerEnd != "" {
-		r.marker(st.markerEnd, vs[len(vs)-1], false, sw, s)
+		r.marker(st.markerEnd, st.markerDocs[2], vs[len(vs)-1], false, sw, s)
 	}
 }
 
-// marker draws one instance of the marker element of id at the vertex v
+// marker draws one instance of the marker element of id, in the document doc or
+// in that of the shape for nil, at the vertex v
 // (SVG 2, 13.7.2): its content in a viewport of markerWidth by
 // markerHeight, in the stroke width of the shape for markerUnits
 // strokeWidth, its viewBox mapped onto the viewport, refX and refY on the
@@ -278,7 +279,8 @@ func (r *renderer) markers(n *html.Node, st *style, s sink, ops []typeset.PathOp
 // overflow is visible. The content is styled from the marker's own
 // ancestors, not from the shape. start reports the first vertex, which
 // auto-start-reverse turns round.
-func (r *renderer) marker(id string, v vertex, start bool, sw float64, s sink) {
+func (r *renderer) marker(id string, doc *Document, v vertex, start bool, sw float64, s sink) {
+	defer r.within(doc)()
 	me := r.d.server(id)
 	if me == nil || me.Data != "marker" || r.loops(r.marking[me]) {
 		return

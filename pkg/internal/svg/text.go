@@ -428,7 +428,7 @@ func sameText(a, b *style) bool {
 
 // samePaint reports whether two paints are the same.
 func samePaint(a, b paint) bool {
-	if a.kind != b.kind || a.color != b.color || a.url != b.url || (a.fallback == nil) != (b.fallback == nil) {
+	if a.kind != b.kind || a.color != b.color || a.url != b.url || a.doc != b.doc || (a.fallback == nil) != (b.fallback == nil) {
 		return false
 	}
 	return a.fallback == nil || *a.fallback == *b.fallback

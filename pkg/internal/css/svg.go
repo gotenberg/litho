@@ -17,7 +17,7 @@ import (
 // package svg parses the values of the properties it draws with. An element
 // is matched when it is asked for. It is safe for concurrent use.
 type SVGStyles struct {
-	mu sync.Mutex
+	mu *sync.Mutex
 	cs *computeState
 	// own indexes the rules that declare a property package svg reads,
 	// hosts those that declare one of SVG alone, which the elements around
@@ -149,7 +149,7 @@ func SVGGeometry(name, key string) bool { return slices.Contains(svgGeometry[key
 // file. mem is charged for what it keeps. The sheets of r are parsed with
 // [ParseOptions.SVG].
 func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *Computed) *SVGStyles {
-	s := &SVGStyles{nodes: map[*html.Node]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[*html.Node]map[string][]token{}}
+	s := &SVGStyles{mu: new(sync.Mutex), nodes: map[*html.Node]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[*html.Node]map[string][]token{}}
 	opts.Hints = func(n *html.Node) []Declaration {
 		s.hints = svgHints(n, s.hints[:0])
 		return s.hints
@@ -617,6 +617,11 @@ type customValue struct {
 	ok bool
 }
 
+// DrawUnder makes the elements s styles drawable under those of by, the
+// styles of another document: the two are guarded as one from then on. It is
+// called before either styles an element of s.
+func (s *SVGStyles) DrawUnder(by *SVGStyles) { s.mu = by.mu }
+
 // Vars returns the custom properties the element n takes in the document.
 func (s *SVGStyles) Vars(n *html.Node) *SVGVars {
 	s.mu.Lock()
@@ -649,14 +654,19 @@ func (v *SVGVars) of(n *html.Node) *SVGVars {
 }
 
 // Under returns the custom properties of the element n drawn under an
-// element that has those of up.
-func (v *SVGVars) Under(n *html.Node) *SVGVars {
-	v.s.mu.Lock()
-	defer v.s.mu.Unlock()
-	if same := v.of(n); same != nil {
-		return same
+// element that has those of up, of these styles or of those they are drawn
+// under ([SVGStyles.DrawUnder]).
+func (s *SVGStyles) Under(n *html.Node, up *SVGVars) *SVGVars {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if up.s == s {
+		if same := up.of(n); same != nil {
+			return same
+		}
+	} else if !s.resets && len(s.customOf(n)) == 0 {
+		return up
 	}
-	return &SVGVars{s: v.s, n: n, up: v}
+	return &SVGVars{s: s, n: n, up: up}
 }
 
 // lookup returns the value of the custom property name.

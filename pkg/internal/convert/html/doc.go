@@ -249,8 +249,14 @@
 //     the stylesheets, fonts and pictures its foreign objects name load
 //     from data: URLs alone, anything else left out with a warning. An
 //     image element of a drawing draws an SVG file as an <img> does, a
-//     document of its own whose media queries see its box. The svg
-//     package's warnings join the document's.
+//     document of its own whose media queries see its box. A use element
+//     draws an element of another SVG file (SVG 2, 5.6), which is found
+//     as a picture is and read once for the document. As in a browser, the
+//     file is of the origin of the page, the scheme, the host and the port
+//     of [Options.BaseURL], or for a page without an http or https URL of
+//     [Options.Resources]: a file of another origin, one a redirect leads
+//     to and a data: URL are not loaded, with a warning. The svg package's
+//     warnings join the document's.
 //   - srcset, sizes and <picture> with its <source media type srcset sizes>
 //     choose the picture as the HTML Standard's source selection does
 //     (4.8.4.3), at a device pixel ratio of 1: the first <source> whose

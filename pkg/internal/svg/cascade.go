@@ -33,7 +33,8 @@ type Page struct {
 	Units css.Units
 
 	// whole is the page that counts what the drawings of this one visit, nil
-	// for itself: a drawing styled for another size has a page of its own.
+	// for itself: a drawing styled for another size has a page of its own, as
+	// a document that use elements name.
 	whole *Page
 
 	mu sync.Mutex
@@ -48,8 +49,9 @@ type Page struct {
 }
 
 // ownPage returns the page of a drawing that is a document of its own, styled
-// by the style sheets texts alone, at its default size, and the sheets parsed.
-func (d *Document) ownPage(ctx context.Context, texts []sheetText) (*Page, []css.Sheet, error) {
+// by the style sheets texts alone in a viewport of w by h CSS pixels, and the
+// sheets parsed.
+func (d *Document) ownPage(ctx context.Context, texts []sheetText, w, h float64) (*Page, []css.Sheet, error) {
 	var parsed []css.Sheet
 	for _, s := range texts {
 		src := s.text
@@ -65,7 +67,6 @@ func (d *Document) ownPage(ctx context.Context, texts []sheetText) (*Page, []css
 		}
 		parsed = append(parsed, css.Sheet{Sheet: sheet, Origin: css.Author})
 	}
-	w, h := viewportSize(d.defaultViewport())
 	return &Page{Styles: d.stylesOn(mediaOf(w, h), parsed), Units: css.Units{RootFontSize: 16, ViewportWidth: w, ViewportHeight: h}}, parsed, nil
 }
 
@@ -180,7 +181,7 @@ func (d *Document) computeStyle(ctx context.Context, n *html.Node, parent *style
 		if up == nil {
 			up = d.page.Styles.Vars(parent.node)
 		}
-		vars = up.Under(n)
+		vars = d.page.Styles.Under(n, up)
 	}
 	return d.styled(ctx, n, parent, vars, false)
 }

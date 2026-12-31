@@ -90,6 +90,7 @@ func hasElementChild(n *html.Node) bool {
 // reference's fallback. One whose tiles over the shape's box pass
 // [typeset.MaxTilingCells] paints one colour ([renderer.patternColor]).
 func (r *renderer) patternFill(p paint, st *style, box bbox) (*typeset.Fill, bool) {
+	defer r.within(p.doc)()
 	ps := r.resolvePattern(p.url)
 	if ps == nil {
 		return nil, false

@@ -98,7 +98,7 @@ func TestSVGStyles_UseTakesTheVariablesOfTheUse(t *testing.T) {
 	if got := last(s.Declarations(ctx, ids["e"], nil, nil), "fill"); got != "red" {
 		t.Errorf("in the document fill is %q, want red", got)
 	}
-	if got := last(s.Declarations(ctx, ids["e"], s.Vars(ids["u"]).Under(ids["g"]).Under(ids["e"]), nil), "fill"); got != "blue" {
+	if got := last(s.Declarations(ctx, ids["e"], s.Under(ids["e"], s.Under(ids["g"], s.Vars(ids["u"]))), nil), "fill"); got != "blue" {
 		t.Errorf("under the use fill is %q, want blue", got)
 	}
 }

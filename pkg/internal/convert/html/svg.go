@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,22 @@ type svgState struct {
 	// doc, read from u, as a document of its own, nil when it cannot.
 	// prepareDoc sets it: it takes the conversion's options.
 	foreignImage func(ctx context.Context, doc *dom.Node, u string) *foreignSet
+	// used holds the SVG files that use elements name, under mu.
+	mu   sync.Mutex
+	used map[usedKey]usedSVG
+}
+
+// usedKey is an SVG file by its URL and the page whose use elements name it:
+// a band is a page of its own.
+type usedKey struct {
+	page *svg.Page
+	url  string
+}
+
+// usedSVG is an SVG file that use elements name, or why it failed.
+type usedSVG struct {
+	doc *svg.Document
+	err error
 }
 
 // svgCtxKey keys how many SVG pictures a context is decoding one inside
@@ -83,6 +100,89 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 	}
 	r.svg.images.Add(doc, fmt.Sprintf("in the SVG image %s: ", shownURL(u)))
 	return vectorPicture(doc), nil
+}
+
+// loadUsed returns the SVG file u that use elements of the drawings of page
+// name, read once. It is found and refused as the picture of an img is
+// ([resources.decodePicture]), and one that does not load is named alike, but it
+// is loaded from the origin of the page alone, a data: URL not at all.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws the use of a file of the scheme, the host
+//     and the port of the page, whatever its base element names, and asks for
+//     none of another port. A redirect to one draws nothing, one that comes back
+//     included; after one within the origin the file resolves its URLs against
+//     the last. A file that names a third follows the same rule, and a frame's
+//     document that of its own URL, a srcdoc that of the page around it.
+func (r *resources) loadUsed(ctx context.Context, u string, page *svg.Page) (*svg.Document, error) {
+	r.svg.mu.Lock()
+	defer r.svg.mu.Unlock()
+	k := usedKey{page, u}
+	if known, ok := r.svg.used[k]; ok {
+		return known.doc, known.err
+	}
+	if err := limits.BudgetFrom(ctx).ChargeUnits(1, pictureCost, "pictures"); err != nil {
+		return nil, err
+	}
+	doc, err := r.readUsed(ctx, u, page)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if r.svg.used == nil {
+		r.svg.used = map[usedKey]usedSVG{}
+	}
+	r.svg.used[k] = usedSVG{doc: doc, err: err}
+	return doc, err
+}
+
+func (r *resources) readUsed(ctx context.Context, u string, page *svg.Page) (*svg.Document, error) {
+	f, err := r.fetchOfPage(ctx, u)
+	if err != nil {
+		r.failLoad("picture", u, err)
+		return nil, err
+	}
+	if !isSVG(u, f.data) && f.mediaType != "image/svg+xml" {
+		return nil, fmt.Errorf("%s is not an SVG file", shownURL(u))
+	}
+	opts := svg.Options{
+		Fonts: r.svg.fonts, Fallback: text.FallbackChromium,
+		Foreign: func(context.Context, *dom.Node, float64, float64) ([]typeset.Fragment, []typeset.Link) {
+			return nil, nil
+		},
+	}
+	r.svgLoaders(&opts, f.url, page, "")
+	doc, err := svg.ParseUsed(ctx, f.data, opts, page)
+	if err != nil {
+		return nil, pictureDataError{fmt.Errorf("parsing the SVG file %s: %w", shownURL(u), err)}
+	}
+	r.svg.images.Add(doc, fmt.Sprintf("in the SVG file %s: ", shownURL(u)))
+	return doc, nil
+}
+
+// svgLoaders sets how a drawing of page loads the files its image and use
+// elements name, by references resolved against base. self is the URL of the
+// document of an inline drawing, "" for a file's.
+func (r *resources) svgLoaders(opts *svg.Options, base string, page *svg.Page, self string) {
+	opts.Image = func(ctx context.Context, href string) (*svg.Picture, error) {
+		return r.svgPicture(ctx, resolveRef(base, href))
+	}
+	opts.Use = func(ctx context.Context, href string) (*svg.Document, string, error) {
+		u := resolveRef(base, href)
+		if u == "" {
+			return nil, "", errBadURL
+		}
+		u, fragment, _ := strings.Cut(u, "#")
+		id, err := url.PathUnescape(fragment)
+		if err != nil {
+			id = fragment
+		}
+		if self != "" && u == self {
+			return nil, id, nil
+		}
+		doc, err := r.loadUsed(ctx, u, page)
+		return doc, id, err
+	}
 }
 
 // svgPicture loads the picture an SVG image element names.
@@ -260,15 +360,13 @@ func (b *builder) svgOptions() svg.Options {
 	opts := svg.Options{
 		Fonts:    b.res.svg.fonts,
 		Fallback: text.FallbackChromium,
-		Image: func(ctx context.Context, href string) (*svg.Picture, error) {
-			return b.res.svgPicture(ctx, resolveRef(b.scan.resourceBase, href))
-		},
-		Page: b.svgPage,
+		Page:     b.svgPage,
 		// The links of an inline SVG are the document's (SVG 2, 5.4); an
 		// SVG image's are not: an image is not interactive (HTML
 		// Standard, 4.8.4.3).
 		Link: b.linkTarget,
 	}
+	b.res.svgLoaders(&opts, b.scan.resourceBase, b.svgPage, b.scan.docURL)
 	if b.foreign != nil {
 		opts.Foreign = b.foreign.layOut
 	}
