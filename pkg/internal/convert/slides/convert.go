@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -730,7 +731,9 @@ func (b *builder) slideContent(s *Slide, n int, w, h float64) ([]typeset.Fragmen
 	b.groupFit = b.groupFits(s.Shapes)
 	sect := &typeset.StructElem{Role: "Sect"}
 	var out []typeset.Fragment
-	area := typeset.Rect{Width: w, Height: h}
+	m := s.BackgroundMargins
+	x0, y0, x1, y1 := m[css.Left], m[css.Top], w-m[css.Right], h-m[css.Bottom]
+	area := typeset.Rect{X: min(x0, x1), Y: min(y0, y1), Width: math.Abs(x1 - x0), Height: math.Abs(y1 - y0)}
 	out = append(out, b.fill(&s.Background, area, typeset.RectOps(area), shape.FillNorm)...)
 	for _, sp := range s.Shapes {
 		if err := b.ctx.Err(); err != nil {

@@ -150,6 +150,11 @@ type Slide struct {
 	// Background paints the whole slide first: the slide's own, or the
 	// layout's or the master's the reader resolved.
 	Background Fill
+	// BackgroundMargins is how far from the edges of the slide Background
+	// stays, in points, indexed by css.Top, css.Right, css.Bottom and
+	// css.Left: zero for a background that covers the slide. Margins that
+	// cross leave the background between them.
+	BackgroundMargins [4]float64
 	// Shapes are the shapes drawn on the slide in stacking order, the
 	// master's and the layout's shapes that show through first, as the
 	// reader merged them.

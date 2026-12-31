@@ -363,6 +363,54 @@ func (r *reader) pageSize(mp *odf.MasterPage) (float64, float64) {
 	return w, h
 }
 
+// pageMargins returns the margins of the page layout pl, indexed by css.Top,
+// css.Right, css.Bottom and css.Left: its four fo:margin-* properties (ODF 1.3,
+// Part 3, 17.2), 0 for one it does not name, a percentage and a
+// negative one. LibreOffice does not read their shorthand.
+//
+// # Corpus evidence
+//
+//   - probe, odg: the pinned LibreOffice keeps the background of a page whose
+//     layout names fo:margin="2cm" at the edges of the page, a margin of 10% or
+//     of -1cm at that edge, and one named 1cm on its side at 1 cm from it.
+func pageMargins(pl *odf.PageLayout) (margins [4]float64) {
+	for _, m := range []struct {
+		side css.Side
+		name string
+	}{{css.Top, "fo:margin-top"}, {css.Right, "fo:margin-right"}, {css.Bottom, "fo:margin-bottom"}, {css.Left, "fo:margin-left"}} {
+		if v, ok := odf.Length(pl.Page.Get(m.name)); ok && v > 0 {
+			margins[m.side] = v
+		}
+	}
+	return margins
+}
+
+// backgroundMargins returns how far from the edges of a page its background
+// stays: the margins of the page layout of its master page mp, none when the
+// drawing-page properties mdp of mp say that the background covers the full
+// page (ODF 1.3, Part 3, 17.25, draw:background-size).
+//
+// # Corpus evidence
+//
+//   - probe, odg: the pinned LibreOffice prints a solid background, a gradient,
+//     a hatch and a stretched picture, the page's own or its master's, within
+//     the margins of the page layout, the gradient and the picture fitted to
+//     that area. With draw:background-size="full" on the master's style each
+//     covers the page; on the page's own style it changes nothing. A flat
+//     presentation of the same pages prints the same.
+//   - probe, odg: margins that cross, 12 cm on each side of a page 21 cm wide,
+//     leave the background between them.
+func (r *reader) backgroundMargins(mp *odf.MasterPage, mdp odf.Props) [4]float64 {
+	if !r.app.backgroundInMargins || mp == nil || mdp.Get("draw:background-size") == "full" {
+		return [4]float64{}
+	}
+	pl := r.styles.PageLayouts[mp.PageLayout]
+	if pl == nil {
+		return [4]float64{}
+	}
+	return pageMargins(pl)
+}
+
 // The A4 paper, 21 cm by 29.7 cm.
 const (
 	a4Width  = 21 * 72 / 2.54
@@ -520,6 +568,7 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 		} else {
 			s.Background = r.fill(mdp, "none")
 		}
+		s.BackgroundMargins = r.backgroundMargins(mp, mdp)
 	}
 	pc := &pageCtx{scope: odf.ScopeContent, mp: mp, background: s.Background, number: n, wholeMaster: !r.app.slideShow}
 	if r.app.slideShow {

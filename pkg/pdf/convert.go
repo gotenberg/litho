@@ -753,7 +753,8 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 // blank page for a drawing of none. A drawing has no hidden page, no notes
 // and no handouts: what a slide show would hide prints. A shape prints when
 // its layer prints, as the drawing was last saved, whether the screen shows
-// the layer or not.
+// the layer or not. A page's background stays within its margins unless the
+// drawing says it covers the page.
 //
 // A source that is not an OpenDocument drawing fails with
 // [ErrConvertMalformed], an encrypted one [WithOfficePassword] does not

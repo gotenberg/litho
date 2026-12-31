@@ -52,12 +52,16 @@ type application struct {
 	// viewLayers says that the settings of the document's view may name the
 	// layers that print in place of the layers themselves.
 	viewLayers bool
+	// backgroundInMargins says that a page's background stays within the
+	// margins of its page layout ([reader.backgroundMargins]); without it the
+	// background covers the page.
+	backgroundInMargins bool
 }
 
 // impress and draw are the two applications.
 var (
 	impress = application{document: "presentation", mime: odf.MimePresentation, template: odf.MimePresentationTemplate, unnamed: defaultSlidePrefix, slideShow: true}
-	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true}
+	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true, backgroundInMargins: true}
 )
 
 // defaultSize returns the size of a page whose master page names none: the

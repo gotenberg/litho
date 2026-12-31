@@ -2,7 +2,6 @@ package odp
 
 import (
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
-	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
@@ -40,14 +39,7 @@ func (r *reader) handoutMaster(doc *slides.Document) {
 		if okW && okH && w > 0 && h > 0 {
 			doc.HandoutWidth, doc.HandoutHeight = w, h
 		}
-		for _, m := range []struct {
-			side css.Side
-			name string
-		}{{css.Top, "fo:margin-top"}, {css.Right, "fo:margin-right"}, {css.Bottom, "fo:margin-bottom"}, {css.Left, "fo:margin-left"}} {
-			if v, ok := odf.Length(pl.Page.Get(m.name)); ok && v > 0 {
-				doc.HandoutMargins[m.side] = v
-			}
-		}
+		doc.HandoutMargins = pageMargins(pl)
 	}
 	dp := r.styles.Resolve(odf.ScopeStyles, odf.FamilyDrawingPage, hm.A(odf.NSDraw, "style-name"), odf.DrawingPageProps)
 	doc.HandoutBackground = r.fill(dp, "none")

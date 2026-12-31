@@ -144,3 +144,51 @@ func TestReadDrawing_Size(t *testing.T) {
 		t.Errorf("a drawing of no page is %v by %v, want the default paper whatever its master page names", doc.Width, doc.Height)
 	}
 }
+
+// TestReadDrawing_BackgroundMargins checks how far from the edges of its page
+// the background of a drawing stays, and that a slide's covers it.
+//
+// # Corpus evidence
+//
+//   - probe, odg: see [reader.backgroundMargins] and [pageMargins].
+func TestReadDrawing_BackgroundMargins(t *testing.T) {
+	t.Parallel()
+	const sides = `fo:margin-top="1cm" fo:margin-right="2cm" fo:margin-bottom="3cm" fo:margin-left="4cm"`
+	named := [4]float64{cm(1), cm(2), cm(3), cm(4)}
+	for _, tc := range []struct {
+		name, layout, master, page string
+		want                       [4]float64
+	}{
+		{name: "the four margins", layout: sides, want: named},
+		{name: "the page's own fill", layout: sides, page: `draw:fill="solid" draw:fill-color="#00ff00"`, want: named},
+		{name: "border", layout: sides, master: `draw:background-size="border"`, want: named},
+		{name: "full", layout: sides, master: `draw:background-size="full"`},
+		{name: "full on the page", layout: sides, page: `draw:background-size="full"`, want: named},
+		{name: "none"},
+		{name: "the shorthand", layout: `fo:margin="2cm"`},
+		{name: "a percentage and a negative one", layout: `fo:margin-top="10%" fo:margin-right="2cm" fo:margin-bottom="-3cm"`, want: [4]float64{0, cm(2), 0, 0}},
+	} {
+		f := flat{
+			auto: `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="21cm" ` + tc.layout + `/></style:page-layout>` +
+				`<style:style style:name="m" style:family="drawing-page"><style:drawing-page-properties draw:fill="solid" draw:fill-color="#ffee00" ` + tc.master + `/></style:style>` +
+				`<style:style style:name="p" style:family="drawing-page"><style:drawing-page-properties ` + tc.page + `/></style:style>`,
+			master: `<style:master-page style:name="Default" style:page-layout-name="pm1" draw:style-name="m"/>`,
+			body:   `<draw:page draw:style-name="p" draw:master-page-name="Default"/>`,
+		}
+		doc, _ := readDrawing(t, f, office.Options{})
+		s := doc.Slides[0]
+		if s.Background.Kind != slides.FillSolid {
+			t.Errorf("%s: no background", tc.name)
+		}
+		if !nearAll(s.BackgroundMargins[:], tc.want[:]) {
+			t.Errorf("%s: margins %v, want %v", tc.name, s.BackgroundMargins, tc.want)
+		}
+		pres, _, err := Read(context.Background(), f.bytes(), nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := pres.Slides[0].BackgroundMargins; m != [4]float64{} {
+			t.Errorf("%s: a slide's background has the margins %v", tc.name, m)
+		}
+	}
+}
