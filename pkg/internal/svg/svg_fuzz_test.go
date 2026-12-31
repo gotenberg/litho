@@ -22,6 +22,8 @@ func FuzzParse(f *testing.F) {
 		`<path d="M0 0L5 5L9 0" stroke="black" marker-mid="url(#m)" fill="url(#t)"/><clipPath id="c"><text><textPath href="#p">X</textPath></text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`))
 	f.Add([]byte(`<svg><use id="a" href="#b"/><use id="b" href="#a"/><symbol id="s" viewBox="0 0 0 0"/><use href="#s"/></svg>`))
 	f.Add([]byte(`<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:linearGradient id="g"><s:stop/><s:stop offset="1" stop-color="red"/></s:linearGradient><s:clipPath id="h"><s:rect width="5" height="9"/></s:clipPath><s:clipPath id="c"><s:text x="1" y="8" font-family="Ahem" font-size="8">X</s:text><s:rect width="9" height="3" clip-rule="evenodd" clip-path="url(#h)"/></s:clipPath><s:rect width="9" height="9" opacity=".5" stroke="url(#g)" clip-path="url(#c)"/><s:text y="9" stroke="blue">Y</s:text></s:svg>`))
+	f.Add([]byte(`<svg width="99" height="99" font-family="Ahem"><path id="p" d="M0 0H1"/><g text-decoration="underline wavy" letter-spacing="1e30"><text y="9" font-size="1e-4" textLength="1e30" lengthAdjust="spacingAndGlyphs">ab<tspan textLength="5" dominant-baseline="hanging">cd</tspan></text>` +
+		`<text rotate="1e300 -9 1e-300" textLength="1e30" style="text-decoration:overline dotted 1e30px"><textPath href="#p">abc</textPath>É</text></g></svg>`))
 	fonts := ahem(f)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 64 << 20})

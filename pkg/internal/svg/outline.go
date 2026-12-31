@@ -57,15 +57,16 @@ func strokeOutline(mem *limits.Budget, ops []typeset.PathOp, s *typeset.Stroke) 
 }
 
 // emitStrokeOutline paints the stroke s of ops with outline, a gradient or a
-// pattern, as the fill of the stroke's outline.
-func (r *renderer) emitStrokeOutline(sk sink, ops []typeset.PathOp, s *typeset.Stroke, outline *typeset.Fill) {
+// pattern, as the fill of the stroke's outline, which m maps to the units of
+// sk and of outline.
+func (r *renderer) emitStrokeOutline(sk sink, ops []typeset.PathOp, s *typeset.Stroke, outline *typeset.Fill, m typeset.Matrix) {
 	o, err := strokeOutline(r.d.mem, ops, s)
 	if err != nil {
 		r.err, r.full = err, true
 		return
 	}
 	if len(o) > 0 {
-		r.emitPaint(sk, &typeset.Path{Ops: o, Fill: outline})
+		r.emitPaint(sk, &typeset.Path{Ops: mapped(o, m), Fill: outline})
 	}
 }
 

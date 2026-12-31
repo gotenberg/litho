@@ -22,11 +22,12 @@ import (
 const maxFontSize = text.MaxFontSize
 
 // posCtx is the positioning attributes of a text or tspan element (SVG
-// 1.1, 10.5): its x, y, dx and dy lists, and how many of its characters
-// have been placed.
+// 1.1, 10.5): its x, y, dx and dy lists, the angles of its rotate, in radians,
+// and how many of its characters have been placed.
 type posCtx struct {
-	lists [4][]length
-	n     int
+	lists  [4][]length
+	angles []float64
+	n      int
 }
 
 // textChar is one character of a text element with the style of the
@@ -47,11 +48,18 @@ type textChar struct {
 	// rise is how far below its line the character's alphabetic baseline
 	// lies ([textLine]).
 	rise float64
+	// fit is that of the innermost element with a textLength it sits in, nil
+	// for none.
+	fit *textFit
 }
 
 // textCtx collects the characters of one text element.
 type textCtx struct {
 	chars []textChar
+	// fits are those of its elements, an element after those inside it, and
+	// fit that of the element being collected.
+	fits []*textFit
+	fit  *textFit
 	// link is the region of the a element being collected, nil for none.
 	link *region
 	// line places the characters of the element being collected.
@@ -63,8 +71,9 @@ type textCtx struct {
 // asks (10.15), positioned by the x, y, dx and dy lists of the elements
 // they sit in (10.5), shaped run by run with the text package, and
 // anchored chunk by chunk by text-anchor (10.9.1), or set along the path
-// of a textPath (SVG 2, 11.8). textLength and rotate are not drawn, with a
-// warning.
+// of a textPath (SVG 2, 11.8). A textLength fits the text of its element
+// ([renderer.fitPieces]), and a rotate turns its characters
+// ([renderer.cells]).
 func (r *renderer) text(n *html.Node, st *style, s sink) {
 	if r.d.opts.Fonts == nil {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
@@ -117,11 +126,11 @@ func (r *renderer) measureText(n *html.Node, st *style, m typeset.Matrix) []*pie
 func (r *renderer) textBBox(pieces []*piece, m typeset.Matrix) bbox {
 	var b bbox
 	for _, p := range pieces {
-		if p.path == nil {
-			b.addRect(m, p.x, p.y-p.ascent, p.width, p.ascent+p.descent)
+		if !p.celled() {
+			b.addRect(m, p.x, p.y-p.ascent, p.advance(), p.ascent+p.descent)
 			continue
 		}
-		for _, g := range r.pathGlyphs(p) {
+		for _, g := range r.cells(p) {
 			b.addRect(g.m.Then(m), -g.half, -p.ascent, 2*g.half, p.ascent+p.descent)
 		}
 	}
@@ -158,20 +167,29 @@ func (r *renderer) textOutline(n *html.Node, st *style, m typeset.Matrix) []type
 		if !p.st.visible {
 			continue
 		}
-		if p.path != nil {
-			for _, g := range r.pathGlyphs(p) {
-				runs = append(runs, typeset.MapOps(r.scaledOutline(g.run, p.scale), g.m))
-				for _, line := range r.decorationOutlines(p, &g) {
-					runs = append(runs, typeset.MapOps(line, g.m))
-				}
+		add := func(m typeset.Matrix, outlines ...[]typeset.PathOp) {
+			for _, ops := range outlines {
+				runs = append(runs, mapped(ops, m))
+			}
+		}
+		if p.celled() {
+			for _, g := range r.cells(p) {
+				add(g.m, r.scaledOutline(g.run, p.scale))
+				add(g.m, r.decorationOutlines(p, &g)...)
 			}
 			continue
 		}
 		for _, t := range p.runs {
 			c := p.placed(t)
-			runs = append(runs, r.scaledOutline(&c, p.scale))
+			add(p.fitted(), r.scaledOutline(&c, p.scale))
 		}
-		runs = append(runs, r.decorationOutlines(p, nil)...)
+		if p.lined() {
+			for _, g := range r.cells(p) {
+				add(g.m, r.decorationOutlines(p, &g)...)
+			}
+		} else {
+			add(p.fitted(), r.decorationOutlines(p, nil)...)
+		}
 	}
 	if len(runs) == 1 {
 		return runs[0]
@@ -201,11 +219,16 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 	if depth > maxDepth {
 		return
 	}
-	r.unsupportedText(n)
-	outer := tc.line
+	outer, outerFit := tc.line, tc.fit
 	tc.line = r.enterBox(outer, st)
-	defer func() { tc.line = outer }()
-	pc := &posCtx{}
+	tc.fit = r.fitOf(n, st, outerFit)
+	defer func() {
+		if tc.fit != outerFit {
+			tc.fits = append(tc.fits, tc.fit)
+		}
+		tc.line, tc.fit = outer, outerFit
+	}()
+	pc := &posCtx{angles: r.rotateOf(n)}
 	for i, k := range [4]string{"x", "y", "dx", "dy"} {
 		// A textPath has no positioning attributes (SVG 2, 11.8.1).
 		if v, ok := attrOK(n, k); ok && n.Data != "textPath" {
@@ -230,7 +253,7 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				case '\n', '\r', '\t':
 					ch = ' '
 				}
-				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link, rise: tc.line.rise})
+				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link, rise: tc.line.rise, fit: tc.fit})
 			}
 		case c.Type == html.ElementNode && c.Namespace == "svg" && (c.Data == "tspan" || c.Data == "a"):
 			cs := r.computeStyle(c, st)
@@ -255,18 +278,6 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				r.collectText(c, cs, chain, tc, preserve, depth+1, tp)
 			}
 		}
-	}
-}
-
-// unsupportedText warns of the attributes of the text content element n that
-// change its look and are not drawn: a textLength, and a rotate that turns
-// a character (SVG 1.1, 10.5).
-func (r *renderer) unsupportedText(n *html.Node) {
-	if l, ok := parseLength(attrOf(n, "textLength")); ok && l.v > 0 {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, "textLength is not applied: the text keeps the width its font gives it")
-	}
-	if strings.Trim(attrOf(n, "rotate"), "0., \t\r\n") != "" {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, "the rotate attribute of a text is not applied: its characters are drawn upright")
 	}
 }
 
@@ -333,7 +344,34 @@ type piece struct {
 	// unit is that of its [textLine], and underline the thickness its font
 	// gives an underline, 0 for none.
 	unit, underline float64
+	// setX and setY report that its first character has an x and a y of its
+	// own, those of at; dx and dy move it from there, or from the end of the
+	// piece before.
+	setX, setY bool
+	at         typeset.Point
+	dx, dy     float64
+	// fit is that of its characters, and lead the room it adds before the
+	// piece. fittedBy is the last fit it went through ([renderer.fitPieces]).
+	fit, fittedBy *textFit
+	lead          float64
+	// stretch scales it along its line, 1 for none.
+	stretch float64
+	// angles are those of its characters, for a piece one of whose is turned.
+	angles []float64
+	// clusters are its clusters in visual order, kept for a piece a path
+	// carries, a textLength spaces or a rotate turns alone; spaced reports
+	// that they have been moved.
+	clusters []textCluster
+	spaced   bool
 }
+
+// celled reports a piece whose clusters are drawn each on its own
+// ([renderer.cells]).
+func (p *piece) celled() bool { return p.path != nil || p.angles != nil }
+
+// lined reports a piece not celled each of whose clusters has decoration lines
+// of its own, as Chromium draws those a textLength moves apart.
+func (p *piece) lined() bool { return p.spaced && p.st.decorations != nil && !p.celled() }
 
 // serverPaints reports a piece a paint server fills or strokes, or the lines
 // of whose decorations one does.
@@ -342,13 +380,12 @@ func (p *piece) serverPaints() bool {
 	return of(p.st.values) || p.st.decorations != nil && of(p.st.decorations.by)
 }
 
-// layoutText positions and shapes the kept characters of tc and returns their
-// pieces anchored.
+// layoutText shapes the kept characters of tc and returns their pieces placed
+// and anchored.
 func (r *renderer) layoutText(tc *textCtx) []*piece {
 	chars := tc.chars
 	var pieces []*piece
 	var cur *piece
-	x, y := 0.0, 0.0
 	chunk := 0
 	var path *textPath
 	flush := func() {
@@ -356,14 +393,96 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 			return
 		}
 		r.shapePiece(cur)
-		x += cur.width
 		pieces = append(pieces, cur)
 		cur = nil
 	}
+	first := true
+	for i := range chars {
+		c := &chars[i]
+		if !c.keep {
+			continue
+		}
+		if !r.tick(len(c.chain)) {
+			break
+		}
+		if c.path != path {
+			flush()
+			if path = c.path; path != nil {
+				chunk++
+			}
+		}
+		var v [4]float64
+		var has [4]bool
+		for k := range 4 {
+			for _, pc := range slices.Backward(c.chain) {
+				if pc.n < len(pc.lists[k]) {
+					v[k], has[k] = pc.lists[k][pc.n].resolve(r.lc(c.st), [4]axis{axisX, axisY, axisX, axisY}[k]), true
+					break
+				}
+			}
+		}
+		angle := 0.0
+		for _, pc := range slices.Backward(c.chain) {
+			if n := len(pc.angles); n > 0 {
+				angle = pc.angles[min(pc.n, n-1)]
+				break
+			}
+		}
+		for _, pc := range c.chain {
+			pc.n++
+		}
+		if path != nil {
+			// Along a path, x is a distance along it and y has no
+			// meaning (SVG 2, 11.8.3).
+			has[1] = false
+		}
+		moved := has[0] || has[1] || has[2] || has[3]
+		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link || cur.rise != c.rise || cur.fit != c.fit {
+			flush()
+		}
+		if (has[0] || has[1]) && path == nil {
+			if !first {
+				chunk++
+			}
+		}
+		first = false
+		if cur == nil {
+			cur = &piece{
+				st: c.st, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise, unit: tc.line.unit,
+				setX: has[0], setY: has[1], at: typeset.Point{X: v[0], Y: v[1]}, dx: v[2], dy: v[3], fit: c.fit, stretch: 1,
+			}
+			for f := c.fit; f != nil && r.tick(1); f = f.up {
+				if f.last < 0 {
+					f.first = len(pieces)
+				}
+				f.last = len(pieces)
+			}
+		}
+		if angle != 0 && cur.angles == nil {
+			cur.angles = make([]float64, len(cur.text))
+		}
+		if cur.angles != nil {
+			cur.angles = append(cur.angles, angle)
+		}
+		cur.text = append(cur.text, c.r)
+	}
+	flush()
+	if len(tc.fits) > 0 {
+		r.fitPieces(pieces, tc.fits)
+	}
+	place(pieces)
+	r.anchor(pieces)
+	return pieces
+}
+
+// place puts each piece at its x and y, or where the one before it ends, moved
+// by its dx and dy (SVG 1.1, 10.5), and anchors each path's run.
+func place(pieces []*piece) {
+	x, y := 0.0, 0.0
+	var path *textPath
 	// leave ends the run on path: the run is anchored at its start, and
 	// what follows continues where its text ends, the path's end at most.
 	leave := func() {
-		flush()
 		if path == nil {
 			return
 		}
@@ -380,66 +499,27 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		}
 		path = nil
 	}
-	first := true
-	for i := range chars {
-		c := &chars[i]
-		if !c.keep {
-			continue
-		}
-		if !r.tick(len(c.chain)) {
-			break
-		}
-		if c.path != path {
+	for _, p := range pieces {
+		lead := p.lead
+		if p.path != path {
 			leave()
-			if c.path != nil {
-				path, x, y = c.path, 0, 0
-				chunk++
+			if p.path != nil {
+				path, x, y, lead = p.path, 0, 0, 0
 			}
 		}
-		var v [4]float64
-		var has [4]bool
-		for k := range 4 {
-			for _, pc := range slices.Backward(c.chain) {
-				if pc.n < len(pc.lists[k]) {
-					v[k], has[k] = pc.lists[k][pc.n].resolve(r.lc(c.st), [4]axis{axisX, axisY, axisX, axisY}[k]), true
-					break
-				}
-			}
+		if p.setX {
+			x, lead = p.at.X, 0
 		}
-		for _, pc := range c.chain {
-			pc.n++
+		if p.setY {
+			y = p.at.Y
 		}
-		if path != nil {
-			// Along a path, x is a distance along it and y has no
-			// meaning (SVG 2, 11.8.3).
-			has[1] = false
-		}
-		moved := has[0] || has[1] || has[2] || has[3]
-		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link || cur.rise != c.rise {
-			flush()
-		}
-		if (has[0] || has[1]) && path == nil {
-			if !first {
-				chunk++
-			}
-		}
-		first = false
-		if has[0] {
-			x = v[0]
-		}
-		if has[1] {
-			y = v[1]
-		}
-		x += v[2]
-		y += v[3]
-		if cur == nil {
-			cur = &piece{st: c.st, x: x, y: y + c.rise, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise, unit: tc.line.unit}
-		}
-		cur.text = append(cur.text, c.r)
+		x += p.dx
+		x += lead
+		y += p.dy
+		p.x, p.y = x, y+p.rise
+		x += p.advance()
 	}
 	leave()
-	r.anchor(pieces)
-	return pieces
 }
 
 // sameText reports whether two styles draw text alike, so that their
@@ -480,7 +560,7 @@ func (r *renderer) anchor(pieces []*piece) {
 		}
 		a := pieces[i].anchor
 		if a != anchorStart {
-			w := pieces[j-1].x + pieces[j-1].width - pieces[i].x
+			w := pieces[j-1].x + pieces[j-1].advance() - pieces[i].x
 			if a == anchorMiddle {
 				w /= 2
 			}
@@ -558,7 +638,9 @@ func (r *renderer) shapePiece(p *piece) {
 	// goes back, the line's glyph runs keeping theirs.
 	defer para.Release()
 	line := para.Line(0, para.Len(), false)
-	for _, sp := range line.Spans {
+	clusters := p.celled() || p.fit.spaces()
+	for i := range line.Spans {
+		sp := &line.Spans[i]
 		p.ascent, p.descent = max(p.ascent, sp.Ascent*p.scale), max(p.descent, sp.Descent*p.scale)
 		if p.underline == 0 {
 			p.underline = sp.UnderlineThickness * p.scale
@@ -566,9 +648,19 @@ func (r *renderer) shapePiece(p *piece) {
 		if sp.Text != nil {
 			t := *sp.Text
 			p.runs = append(p.runs, &t)
+			if clusters {
+				r.addClusters(p, para, sp)
+			}
 		}
 	}
 	p.width = line.Width * p.scale
+	for k := range p.clusters {
+		end := p.width
+		if k+1 < len(p.clusters) {
+			end = p.clusters[k+1].x
+		}
+		p.clusters[k].adv = end - p.clusters[k].x
+	}
 }
 
 // drawPiece draws the glyph runs of p with its fill, then its stroke (SVG
@@ -607,41 +699,51 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	if !ok && stroke == nil && lines == nil {
 		return false
 	}
-	paint := func(c typeset.Text, s sink) {
+	// m maps the units of a run to those of the text element.
+	paint := func(c typeset.Text, m typeset.Matrix) {
 		c.Color = fill
 		if strokeW > 0 {
 			c.Stroke = min(max(c.Stroke, strokeW/p.scale), c.Size)
 		}
-		ts := s
+		ts := s.with(m)
 		if p.scale != 1 {
-			ts = s.with(scale(p.scale, p.scale))
+			ts = ts.with(scale(p.scale, p.scale))
 		}
 		if ok && !st.strokeFirst {
 			r.emit(ts, &c)
 		}
 		if stroke != nil {
-			r.strokeRun(r.scaledOutline(&c, p.scale), stroke, outline, s)
+			r.strokeRun(r.scaledOutline(&c, p.scale), stroke, outline, s, m)
 		}
 		if ok && st.strokeFirst {
 			r.emit(ts, &c)
 		}
 	}
-	if p.path != nil {
-		for _, g := range r.pathGlyphs(p) {
-			gs := s.with(g.m)
-			r.mark(gs, bbox{x0: -g.half, y0: -p.ascent, x1: g.half, y1: p.descent, ok: true}, p.link)
-			r.decorate(p, &g, lines, css.Underline|css.Overline, gs)
-			paint(*g.run, gs)
-			r.decorate(p, &g, lines, css.LineThrough, gs)
+	if p.celled() {
+		for _, g := range r.cells(p) {
+			r.mark(s.with(g.m), bbox{x0: -g.half, y0: -p.ascent, x1: g.half, y1: p.descent, ok: true}, p.link)
+			r.decorate(p, &g, lines, css.Underline|css.Overline, s, g.m)
+			paint(*g.run, g.m)
+			r.decorate(p, &g, lines, css.LineThrough, s, g.m)
 		}
 		return true
 	}
-	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.width, y1: p.y + p.descent, ok: true}, p.link)
-	r.decorate(p, nil, lines, css.Underline|css.Overline, s)
-	for _, t := range p.runs {
-		paint(p.placed(t), s)
+	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.advance(), y1: p.y + p.descent, ok: true}, p.link)
+	m := p.fitted()
+	decorate := func(which css.TextDecoration) { r.decorate(p, nil, lines, which, s, m) }
+	if lines != nil && p.lined() {
+		cells := r.cells(p)
+		decorate = func(which css.TextDecoration) {
+			for _, g := range cells {
+				r.decorate(p, &g, lines, which, s, g.m)
+			}
+		}
 	}
-	r.decorate(p, nil, lines, css.LineThrough, s)
+	decorate(css.Underline | css.Overline)
+	for _, t := range p.runs {
+		paint(p.placed(t), m)
+	}
+	decorate(css.LineThrough)
 	return true
 }
 
@@ -656,14 +758,15 @@ func (r *renderer) scaledOutline(t *typeset.Text, k float64) []typeset.PathOp {
 }
 
 // strokeRun strokes the glyph outlines ops with stroke, or fills the outline
-// of that stroke with outline when the stroke paints a gradient.
-func (r *renderer) strokeRun(ops []typeset.PathOp, stroke *typeset.Stroke, outline *typeset.Fill, s sink) {
+// of that stroke with outline when the stroke paints a gradient. m maps their
+// units to those of s, which the gradient is in.
+func (r *renderer) strokeRun(ops []typeset.PathOp, stroke *typeset.Stroke, outline *typeset.Fill, s sink, m typeset.Matrix) {
 	if len(ops) == 0 {
 		return
 	}
 	if outline != nil {
-		r.emitStrokeOutline(s, ops, stroke, outline)
+		r.emitStrokeOutline(s, ops, stroke, outline, m)
 		return
 	}
-	r.emit(s, &typeset.Path{Ops: ops, Stroke: stroke})
+	r.emit(s.with(m), &typeset.Path{Ops: ops, Stroke: stroke})
 }

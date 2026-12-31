@@ -16,6 +16,14 @@ func scale(x, y float64) typeset.Matrix { return typeset.Matrix{A: x, D: y} }
 // isIdentity reports whether m changes nothing.
 func isIdentity(m typeset.Matrix) bool { return m == identity }
 
+// mapped returns ops mapped through m, ops themselves when it changes nothing.
+func mapped(ops []typeset.PathOp, m typeset.Matrix) []typeset.PathOp {
+	if isIdentity(m) {
+		return ops
+	}
+	return typeset.MapOps(ops, m)
+}
+
 // invertible reports whether m has an inverse and finite entries: a
 // singular transform collapses what it draws to a line or a point, which
 // paints nothing (SVG 1.1, 7.5).

@@ -117,16 +117,16 @@ func (r *renderer) decorationPaint(st *style, box bbox, alpha float64) *linePain
 }
 
 // decorate paints the lines of the decorations of p among which with paint,
-// nil for none, along the glyph g of a piece set along a path, or along the
-// whole piece when g is nil.
-func (r *renderer) decorate(p *piece, g *pathGlyph, paint *linePaint, which css.TextDecoration, s sink) {
+// nil for none, along its cell g, or along the whole piece when g is nil. m
+// maps the units of g or of p to those of s, which the paint is in.
+func (r *renderer) decorate(p *piece, g *textCell, paint *linePaint, which css.TextDecoration, s sink, m typeset.Matrix) {
 	if paint == nil {
 		return
 	}
 	r.eachLine(p, g, which, func(l textLineShape) {
 		s := s
 		if len(l.clip) > 0 {
-			inner, done := r.openGroup(s, 1, &typeset.Path{Ops: l.clip, Fill: &typeset.Fill{Rule: typeset.NonZero}}, effects{})
+			inner, done := r.openGroup(s, 1, &typeset.Path{Ops: mapped(l.clip, m), Fill: &typeset.Fill{Rule: typeset.NonZero}}, effects{})
 			defer done()
 			s = inner
 		}
@@ -134,20 +134,20 @@ func (r *renderer) decorate(p *piece, g *pathGlyph, paint *linePaint, which css.
 			switch {
 			case paint.fill == nil:
 			case l.pen == nil:
-				r.emitPaint(s, &typeset.Path{Ops: l.ops, Fill: paint.fill})
+				r.emitPaint(s, &typeset.Path{Ops: mapped(l.ops, m), Fill: paint.fill})
 			case paint.fill.Shading == nil && paint.fill.Tiling == nil:
 				pen := *l.pen
 				pen.Color = paint.fill.Color
-				r.emit(s, &typeset.Path{Ops: l.ops, Stroke: &pen})
+				r.emit(s.with(m), &typeset.Path{Ops: l.ops, Stroke: &pen})
 			default:
-				r.emitStrokeOutline(s, l.ops, l.pen, paint.fill)
+				r.emitStrokeOutline(s, l.ops, l.pen, paint.fill, m)
 			}
 		}
 		if !paint.strokeFirst {
 			fill()
 		}
 		if paint.stroke != nil {
-			r.strokeRun(r.lineOutline(l), paint.stroke, paint.outline, s)
+			r.strokeRun(r.lineOutline(l), paint.stroke, paint.outline, s, m)
 		}
 		if paint.strokeFirst {
 			fill()
@@ -158,7 +158,7 @@ func (r *renderer) decorate(p *piece, g *pathGlyph, paint *linePaint, which css.
 // decorationOutlines returns the outlines of the lines of the decorations of
 // p, along g or the whole piece ([renderer.decorate]). A dashed or wavy one
 // does not stop at the glyphs it crosses, which are of the same outline.
-func (r *renderer) decorationOutlines(p *piece, g *pathGlyph) [][]typeset.PathOp {
+func (r *renderer) decorationOutlines(p *piece, g *textCell) [][]typeset.PathOp {
 	var out [][]typeset.PathOp
 	r.eachLine(p, g, css.Underline|css.Overline|css.LineThrough, func(l textLineShape) {
 		out = append(out, r.lineOutline(l))
@@ -200,7 +200,7 @@ func (r *renderer) lineOutline(l textLineShape) []typeset.PathOp {
 //     down from 24 px above it, a line-through down from 8.53 px above it;
 //     10 px text scaled by 2 has a line of 1px a pixel thick, and one of 10%
 //     two pixels thick.
-func (r *renderer) eachLine(p *piece, g *pathGlyph, which css.TextDecoration, draw func(textLineShape)) {
+func (r *renderer) eachLine(p *piece, g *textCell, which css.TextDecoration, draw func(textLineShape)) {
 	if p.st.decorations == nil || p.width <= 0 {
 		return
 	}
@@ -249,7 +249,7 @@ func (r *renderer) thicknessOf(d decoration, p *piece, unit float64) float64 {
 type decoratedText struct {
 	r               *renderer
 	p               *piece
-	g               *pathGlyph
+	g               *textCell
 	k               float64
 	x, y, w, ascent float64
 	// gaps are those the glyphs leave between top and bottom, wider by

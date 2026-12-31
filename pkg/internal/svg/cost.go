@@ -86,8 +86,12 @@ const (
 	// textCharCost is one character of a text element while its text is
 	// laid out.
 	textCharCost = 128
-	// pathGlyphCost is one glyph set along a path, a run of its own.
-	pathGlyphCost = 384
+	// clusterCost is one [textCluster] while its text is drawn, glyphCost a
+	// glyph a textLength moves, and textCellCost one [textCell], a run of its
+	// own.
+	clusterCost  = 96
+	glyphCost    = 24
+	textCellCost = 384
 	// segmentCost is one straight segment of a path a text is set along.
 	segmentCost = 96
 	// markedCost is one operator of a path that carries markers: its

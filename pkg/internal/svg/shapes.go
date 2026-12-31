@@ -242,7 +242,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 		switch {
 		case strokeSh != nil:
 			if outline != nil {
-				r.emitStrokeOutline(ps, ops, stroke, outline)
+				r.emitStrokeOutline(ps, ops, stroke, outline, identity)
 			}
 		case stroke != nil && len(ops) > 0:
 			r.emit(ps, &typeset.Path{Ops: ops, Stroke: stroke})

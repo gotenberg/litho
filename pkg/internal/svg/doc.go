@@ -99,8 +99,11 @@
 //     advances. The lines of text-decoration, their style and their
 //     thickness (CSS Text Decoration 3, 2) run under, over and through the
 //     text of the element and of those inside it, filled and stroked as the
-//     element is. textPath sets its glyphs along a path element, its transform
-//     applied, from startOffset, scaled by pathLength, anchored by
+//     element is. textLength fits the text of an element to a length, by the
+//     room between its characters or, as lengthAdjust says, by scaling them
+//     along the line, and rotate turns each character about its origin (SVG
+//     2, 11.4 and 11.5). textPath sets its glyphs along a path element, its
+//     transform applied, from startOffset, scaled by pathLength, anchored by
 //     text-anchor, each glyph's middle on the path and turned with it,
 //     those past its end left out (SVG 2, 11.8); a textPath naming
 //     anything else draws nothing.
@@ -134,9 +137,8 @@
 // read as transparent black. A mask that names no mask element is not applied.
 // A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a
-// warning, as a text with a textLength or a rotate is drawn without it. The
-// method, spacing, side and path of textPath, animation, scripting and
-// external style sheets are not supported, nor is writing-mode, with a
+// warning. The method, spacing, side and path of textPath, animation, scripting
+// and external style sheets are not supported, nor is writing-mode, with a
 // warning. The media queries of the content of a foreignObject do not see the
 // size a standalone drawing is drawn at.
 // Neither is foreignObject supported when the caller gives no
