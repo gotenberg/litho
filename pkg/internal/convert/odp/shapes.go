@@ -293,7 +293,6 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			s.Line = r.line(ss.graphic)
 			s.Text = r.textBody(k, ss, pc)
 			r.textBodyProps(s.Text, ss, holdsFrame)
-			r.textLosses(el, ss, s)
 			r.effects(ss.graphic, s)
 			return s
 		case k.Is(odf.NSDraw, "image"):

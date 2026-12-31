@@ -258,6 +258,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	if checkSharedStyles && !b.shared.Intact() {
 		return nil, errSharedStyleWritten
 	}
+	b.textFits(res.Extents, 0)
 	doc, err := b.assemble(res, opts, root.Lang)
 	if err != nil {
 		return nil, err

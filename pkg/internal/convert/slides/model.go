@@ -763,6 +763,10 @@ type TextBody struct {
 	// the space between them in points.
 	Columns   int
 	ColumnGap float64
+	// ColumnsEven spreads a text higher than its columns hold evenly over them,
+	// past the end of the shape, and anchors the columns as it does a block of
+	// lines, as Impress does; false goes on in further columns.
+	ColumnsEven bool
 	// Vertical lays the text out vertically (21.1.2.1.1 vert: "vert",
 	// "vert270", "eaVert"; ODF style:writing-mode tb-rl), as
 	// css.WritingMode names the modes.

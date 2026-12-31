@@ -1242,6 +1242,70 @@ func TestShapeText_RunOn(t *testing.T) {
 	}
 }
 
+// TestShapeText_Losses checks what a text document reports of the settings of
+// a shape's text that it does not follow, in its body and in a header: of
+// what the text fills, by the lines it lays out, along the room those take.
+func TestShapeText_Losses(t *testing.T) {
+	t.Parallel()
+	const square = `<draw:enhanced-geometry svg:viewBox="0 0 1 1" draw:enhanced-path="M 0 0 L 1 0 1 1 0 1 Z N"/>`
+	const scaled, sized, shrink = "the text scaled to fit a shape prints at its own size", "a shape sized to its text keeps the size the file gives it", `draw:fit-to-size="shrink-to-fit"`
+	// The four words set three lines of 13.8 points in 50 points, and one in
+	// 300.
+	for _, tt := range []struct{ shape, w, h, prop, mode, warning string }{
+		{"rect", "50pt", "38pt", shrink, "", scaled},
+		{"rect", "50pt", "41pt", shrink, "", ""},
+		{"rect", "300pt", "15pt", shrink, "", ""},
+		{"rect", "10pt", "50pt", shrink, "tb-rl", ""},
+		{"ellipse", "50pt", "200pt", `draw:fit-to-contour="true"`, "", "the text fitted to the outline of a shape is laid out in its box"},
+		{"custom-shape", "50pt", "20pt", "", "", sized},
+		{"custom-shape", "50pt", "60pt", "", "", ""},
+		{"custom-shape", "50pt", "200pt", "", "", sized},
+		{"custom-shape", "10pt", "50pt", "", "tb-rl", sized},
+		{"custom-shape", "20pt", "50pt", "", "tb-rl", ""},
+		{"custom-shape", "90pt", "50pt", "", "tb-rl", sized},
+	} {
+		text := `<text:p>several words of text</text:p>`
+		if tt.shape == "custom-shape" {
+			text += square
+		}
+		style := `<style:style style:name="s" style:family="graphic"><style:graphic-properties ` + tt.prop + `/>`
+		if tt.mode != "" {
+			style += `<style:paragraph-properties style:writing-mode="` + tt.mode + `"/>`
+		}
+		style += `</style:style>`
+		drawn := `<draw:` + tt.shape + ` svg:width="` + tt.w + `" svg:height="` + tt.h + `" draw:style-name="s" text:anchor-type="as-char">` + text + `</draw:` + tt.shape + `>`
+		for part, d := range map[string]doc{
+			"body":   {contentAuto: style, body: `<text:p>` + drawn + `</text:p>`},
+			"header": {autoStyles: style, body: `<text:p/>`, masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>` + drawn + `</text:p></style:header></style:master-page>`},
+		} {
+			got := ""
+			for _, w := range convertDoc(t, d.pack(t), office.Options{}).Warnings {
+				if w.Code == warn.ContentUnsupported {
+					got += w.Message
+				}
+			}
+			if got != tt.warning {
+				t.Errorf("%s of %s by %s, %s %s, in the %s: warnings %q, want %q", tt.shape, tt.w, tt.h, tt.prop, tt.mode, part, got, tt.warning)
+			}
+		}
+	}
+}
+
+// TestTextBox_Columns checks that a text box of several columns is reported, in
+// one of which its text is set, and one of a single column is not.
+func TestTextBox_Columns(t *testing.T) {
+	t.Parallel()
+	for count, want := range map[string]int{"1": 0, "2": 1} {
+		d := convertDoc(t, doc{
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties><style:columns fo:column-count="` + count + `"/></style:graphic-properties></style:style>`,
+			body:        `<text:p><draw:frame svg:width="100pt" svg:height="50pt" draw:style-name="s" text:anchor-type="as-char"><draw:text-box><text:p>text</text:p></draw:text-box></draw:frame></text:p>`,
+		}.pack(t), office.Options{})
+		if n := len(d.Warnings); n != want || n > 0 && d.Warnings[0].Message != "the text columns of a shape are set in one" {
+			t.Errorf("%s columns: warnings %v, want %d of the columns", count, d.Warnings, want)
+		}
+	}
+}
+
 // TestShapeText_VerticalInHeader checks that a shape of a header takes the
 // writing mode of its own style, one of the styles of the page's masters.
 func TestShapeText_VerticalInHeader(t *testing.T) {

@@ -257,6 +257,8 @@ func TestRead_WritingMode(t *testing.T) {
 }
 
 func TestRead_TextBodyProps(t *testing.T) {
+	// columns ends the graphic properties with a child of theirs.
+	const columns = `><style:columns fo:column-count="2" fo:column-gap="0.5cm"><style:column style:rel-width="1*"/><style:column style:rel-width="3*"/></style:columns`
 	tests := []struct {
 		name, props string
 		shape       string
@@ -265,13 +267,19 @@ func TestRead_TextBodyProps(t *testing.T) {
 		{"frame defaults", ``, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
 		{"padding of all sides", `fo:padding="0.4cm" fo:padding-top="0.1cm"`, "frame", slides.TextBody{Insets: [4]float64{0: cm(0.1)}, Wrap: true, SizeAcross: true}},
 		{
-			"frame", `fo:padding-top="0.1cm" fo:padding-right="0.1cm" fo:padding-bottom="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" fo:column-count="2" fo:column-gap="0.5cm" style:writing-mode="tb-rl"`, "frame",
+			"frame", `fo:padding-top="0.1cm" fo:padding-right="0.1cm" fo:padding-bottom="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" style:writing-mode="tb-rl"` + columns, "frame",
 			slides.TextBody{Insets: [4]float64{cm(0.2), cm(0.1), cm(0.1), cm(0.1)}, HorizontalAnchor: slides.HorizontalEnd, Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5), Vertical: css.VerticalRL},
 		},
 		{
 			"vertical text area", `fo:padding-top="0.1cm" fo:padding-right="0.2cm" fo:padding-bottom="0.3cm" fo:padding-left="0.4cm" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="middle" style:writing-mode="tb-rl"`, "frame",
 			slides.TextBody{Insets: [4]float64{cm(0.4), cm(0.1), cm(0.2), cm(0.3)}, Anchor: slides.AnchorBottom, HorizontalAnchor: slides.HorizontalCenter, SizeAlong: true, Vertical: css.VerticalRL},
 		},
+		{"shape in columns", `fo:wrap-option="wrap"` + columns, "shape", slides.TextBody{Wrap: true, SizeAcross: true, SizeDown: true, Columns: 2, ColumnGap: cm(0.5)}},
+		{"more columns than Impress sets", `fo:wrap-option="wrap"` + strings.Replace(columns, `"2"`, `"2000000000"`, 1), "shape", slides.TextBody{Wrap: true, SizeAcross: true, SizeDown: true, Columns: 16, ColumnGap: cm(0.5)}},
+		{"no columns of unwrapped lines", `fo:wrap-option="no-wrap" draw:auto-grow-height="false"` + columns, "shape", slides.TextBody{SizeDown: true}},
+		{"no columns of a rectangle", `fo:wrap-option="wrap"` + columns, "rect", slides.TextBody{}},
+		{"a rectangle's shrinking columns", `draw:fit-to-size="shrink-to-fit"` + columns, "rect", slides.TextBody{Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5)}},
+		{"no columns of stretched text", `draw:fit-to-size="true"` + columns, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitStretch}},
 		{"left", `draw:textarea-horizontal-align="left"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, HorizontalAnchor: slides.HorizontalLeft}},
 		{"justify", `draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
 		{"vertical, top", `draw:textarea-vertical-align="top" style:writing-mode="tb-rl"`, "frame", slides.TextBody{SizeAlong: true, HorizontalAnchor: slides.HorizontalLeft, Vertical: css.VerticalRL}},
@@ -312,14 +320,14 @@ func TestRead_TextBodyProps(t *testing.T) {
 			// built-in "standard", whose padding would show here.
 			f := flat{
 				styles: `<style:style style:name="base" style:family="graphic"/>`,
-				auto:   `<style:style style:name="s" style:family="graphic" style:parent-style-name="base"><style:graphic-properties ` + tt.props + `/></style:style>`,
+				auto:   `<style:style style:name="s" style:family="graphic" style:parent-style-name="base"><style:graphic-properties ` + tt.props + `></style:graphic-properties></style:style>`,
 				body:   page(body),
 			}
 			tb := firstShape(t, f).Text
 			w := tt.want
 			if tb == nil || !tb.AnchoredOverflow || !nearAll(tb.Insets[:], w.Insets[:]) || tb.Anchor != w.Anchor || tb.Wrap != w.Wrap || tb.Autofit != w.Autofit ||
 				tb.SizeAlong != w.SizeAlong || tb.SizeAcross != w.SizeAcross || tb.SizeDown != w.SizeDown ||
-				tb.Columns != w.Columns || !near(tb.ColumnGap, w.ColumnGap) || tb.Vertical != w.Vertical || tb.Clip != w.Clip || tb.HorizontalAnchor != w.HorizontalAnchor {
+				tb.Columns != w.Columns || tb.ColumnsEven != (w.Columns > 0) || !near(tb.ColumnGap, w.ColumnGap) || tb.Vertical != w.Vertical || tb.Clip != w.Clip || tb.HorizontalAnchor != w.HorizontalAnchor {
 				t.Errorf("text body = %+v, want %+v", tb, w)
 			}
 		})

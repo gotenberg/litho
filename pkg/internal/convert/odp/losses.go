@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -16,15 +15,12 @@ func (r *reader) approximated(what, msg string) {
 }
 
 // textLosses reports what the text of the shape s, read from el of style ss,
-// sets otherwise than the source asks: its columns (ODF 1.3, Part 3, 17.12),
-// the outline it fits (20.129) and the mirror of its shape (19.193). It reports
-// nothing of a shape without text.
+// sets otherwise than the source asks: the outline it fits (ODF 1.3, Part 3,
+// 20.129) and the mirror of its shape (19.193). It reports nothing of a shape
+// without text.
 //
 // # Corpus evidence
 //
-//   - probe, odg, odp: frames, custom shapes and captions print their text in
-//     the columns of a style:columns; rectangles, ellipses, polygons and table
-//     cells do not.
 //   - probe, odg, odp: under draw:fit-to-contour an ellipse and a polygon print
 //     their text inside their outline; a frame, a rectangle and a custom shape
 //     print it in their box.
@@ -35,11 +31,7 @@ func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 		return
 	}
 	switch el.Name.Local {
-	case "frame", "custom-shape", "caption":
-		n, err := intconv.Atoi(ss.graphic.Child("style:columns").A(odf.NSFO, "column-count"))
-		if err == nil && n > 1 {
-			r.approximated("text-columns", "the text of a shape in several columns is laid out in one")
-		}
+	case "custom-shape":
 		if s.Geometry != nil && s.Geometry.MirrorV {
 			r.approximated("text-mirrored", "the text of a shape mirrored top to bottom is not turned upside down with it")
 		}

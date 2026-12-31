@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -1834,6 +1835,9 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 			b.captions[frame] = caption
 		}
 	}
+	if odf.TextColumns(g.props) {
+		b.warn("text-columns", warn.ContentUnsupported, warn.Approximated, odf.ColumnsLost)
+	}
 	restore, uncover := b.comments.apart(), b.on(b.behindFrame(st, g))
 	b.boxed++
 	b.textBoxes++
@@ -2067,6 +2071,7 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 		area.AlignItems = css.BoxFlexEnd
 	}
 	runsOn := !c.Is(odf.NSDraw, "custom-shape") && !c.Is(odf.NSDraw, "caption") && !odf.PlainTextWraps(g.props)
+	b.textLosses(c, text, g, pad)
 	if runsOn {
 		text.Style.Width = css.Dimension{Kind: css.MaxContent}
 		if area.AlignItems == css.BoxNormal {
@@ -2094,6 +2099,67 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 	}
 	inner := b.node(&layout.Node{Kind: layout.Element, Style: area, Children: []*layout.Node{text}})
 	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Div", Children: []*layout.Node{n, inner}})
+}
+
+// textLosses reports what LibreOffice does to text, that of the shape c of
+// geometry g with the insets pad, and the layout does not
+// ([odf.WrappedTextLosses]), and notes the text for [builder.textFits].
+func (b *builder) textLosses(c *odf.Element, text *layout.Node, g frameGeom, pad [4]float64) {
+	for _, msg := range odf.WrappedTextLosses(c, g.props) {
+		b.warn(msg, warn.ContentUnsupported, warn.Approximated, msg)
+	}
+	vertical := b.shapeMode(c, g.props).Vertical()
+	s := sizedText{sizing: odf.TextSizingOf(c, g.props, vertical), vertical: vertical}
+	if s.sizing == (odf.TextSizing{}) {
+		return
+	}
+	s.room = g.h - pad[css.Top] - pad[css.Bottom]
+	if s.vertical {
+		s.room = g.w - pad[css.Left] - pad[css.Right]
+	}
+	text.ID = sizedTextID + strconv.Itoa(len(b.sized))
+	b.sized = append(b.sized, s)
+}
+
+// sizedText is the text of a shape that LibreOffice sizes, or sizes the shape
+// to: the room across its lines, in points, and whether they are vertical.
+type sizedText struct {
+	sizing   odf.TextSizing
+	room     float64
+	vertical bool
+}
+
+// sizedTextID starts the ID of the box of each of [builder.sized].
+const sizedTextID = "odt-shape-text-"
+
+// textFits reports the shapes that LibreOffice sizes to their text, or whose
+// text it scales, where the lines a layout set in boxes, by their IDs, ask for
+// it ([odf.TextSizing.Loss]), from the first-th noted on.
+func (b *builder) textFits(boxes map[string]typeset.Rect, first int) {
+	for i, s := range b.sized[first:] {
+		r, ok := boxes[sizedTextID+strconv.Itoa(first+i)]
+		if !ok {
+			continue
+		}
+		need := r.Height
+		if s.vertical {
+			// The box of wrapped vertical lines may hold fewer than all.
+			need = r.Width
+		}
+		if msg := s.sizing.Loss(need, s.room); msg != "" {
+			b.warn(msg, warn.ContentUnsupported, warn.Approximated, msg)
+		}
+	}
+}
+
+// dropSized forgets the texts noted past the first n, those of a header or
+// footer laid out on its own.
+func (b *builder) dropSized(n int) { b.sized = b.sized[:n] }
+
+// shapeMode returns the writing mode of the text of the shape c, of the graphic
+// properties p ([odf.ShapeWritingMode]).
+func (b *builder) shapeMode(c *odf.Element, p odf.Props) css.WritingMode {
+	return odf.ShapeWritingMode(b.styles.Chain(b.scope, odf.FamilyGraphic, c.A(odf.NSDraw, "style-name")), p, c.Is(odf.NSDraw, "custom-shape"))
 }
 
 // shapePadding returns the insets of the text of the shape c, of the graphic
@@ -2135,7 +2201,7 @@ func (b *builder) shapePadding(c *odf.Element, p odf.Props) [4]float64 {
 //     in the middle and against the left side, a textarea-vertical-align of
 //     middle and bottom in the middle and down to the bottom.
 func (b *builder) turnShapeText(c *odf.Element, p odf.Props, area *css.Style, text *layout.Node, runsOn bool, room float64) *layout.Node {
-	mode := odf.ShapeWritingMode(b.styles.Chain(b.scope, odf.FamilyGraphic, c.A(odf.NSDraw, "style-name")), p, c.Is(odf.NSDraw, "custom-shape"))
+	mode := b.shapeMode(c, p)
 	if !mode.Vertical() {
 		return text
 	}

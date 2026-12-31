@@ -193,7 +193,7 @@ func (r *reader) line(p odf.Props) slides.Line {
 // properties of its style ss (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
 // draw:textarea-vertical-align, 20.230 fo:wrap-option, 20.98
 // draw:auto-grow-height, 20.99 draw:auto-grow-width, 20.130
-// draw:fit-to-size, 20.360 style:shrink-to-fit, 19.232 fo:column-count,
+// draw:fit-to-size, 20.360 style:shrink-to-fit, 17.12 style:columns,
 // 20.404 style:writing-mode, LibreOffice's loext:writing-mode first, and a
 // tb-rl of the shape's own style before either, [odf.OwnWritingMode]).
 //
@@ -206,6 +206,9 @@ func (r *reader) line(p odf.Props) slides.Line {
 // fo:wrap-option is no-wrap; its draw:auto-grow-width changes nothing. An
 // empty text sizes no custom shape. Text that shrinks to fit shrinks only in
 // a shape it does not size.
+//
+// The columns of a text are equal ones, their style:column set aside. They hold
+// wrapped lines alone: those of a frame, a custom shape or a text that shrinks.
 //
 // # Corpus evidence
 //
@@ -287,10 +290,6 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 	// the loext namespace and reads in the style one too, cuts the text
 	// at the shape's text area.
 	tb.Clip = p.Get("loext:overflow-behavior") == "clip" || p.Get("style:overflow-behavior") == "clip"
-	if n, err := intconv.Atoi(p.Get("fo:column-count")); err == nil && n > 1 {
-		tb.Columns = min(n, maxColumns)
-		tb.ColumnGap, _ = odf.Length(p.Get("fo:column-gap"))
-	}
 	// LibreOffice writes the turned modes as loext:writing-mode beside a
 	// style:writing-mode an ODF 1.3 reader understands, and reads the
 	// extension first.
@@ -330,6 +329,16 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 		tb.Wrap = !tb.SizeAlong
 	case holder == holdsCustom && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool { return len(p.Runs) > 0 }):
 		tb.SizeAlong, tb.SizeAcross, tb.SizeDown = grows && !tb.Wrap, grows, true
+	}
+	wraps := tb.Wrap && tb.Autofit != slides.AutofitStretch
+	if holder == holdsOther {
+		wraps = tb.Autofit == slides.AutofitShrink
+	}
+	if cols := p.Child("style:columns"); cols != nil && wraps {
+		if n, err := intconv.Atoi(cols.A(odf.NSFO, "column-count")); err == nil && n > 1 {
+			tb.Columns, tb.ColumnsEven = min(n, maxColumns), true
+			tb.ColumnGap, _ = odf.Length(cols.A(odf.NSFO, "column-gap"))
+		}
 	}
 }
 

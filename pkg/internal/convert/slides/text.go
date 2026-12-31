@@ -363,7 +363,8 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	b.warnCappedSize(body, f.font)
 	dx := 0.0
 	centered := powerPointCentresBlock(b.doc, body)
-	anchored := body.HorizontalAnchor != HorizontalStart && (!vertical || centered || impressTurnsBlock(b.doc, body))
+	columned := body.ColumnsEven && body.Columns > 1
+	anchored := !columned && body.HorizontalAnchor != HorizontalStart && (!vertical || centered || impressTurnsBlock(b.doc, body))
 	// The widest line, unwrapped, places an anchored block and widens an
 	// unwrapped one.
 	natural := 0.0
@@ -408,7 +409,22 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			lw = natural
 		}
 	}
-	lay := b.layoutBody(body, lw, lh, f)
+	var lay *laidBody
+	if columned {
+		var one bool
+		if lay, one = b.layoutColumns(body, lw, lh, f); one {
+			_, colW := columnsOf(body, lw)
+			switch body.HorizontalAnchor {
+			case HorizontalCenter:
+				dx = (lw - colW) / 2
+			case HorizontalEnd:
+				dx = lw - colW
+			case HorizontalStart, HorizontalLeft:
+			}
+		}
+	} else {
+		lay = b.layoutBody(body, lw, lh, f)
+	}
 	if lay == nil {
 		return res
 	}
@@ -428,7 +444,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		_, lh = size(0, h)
 	}
 	dy := 0.0
-	if body.Columns <= 1 {
+	if body.Columns <= 1 || columned {
 		switch body.Anchor {
 		case AnchorMiddle:
 			dy = (lh - h) / 2
@@ -972,12 +988,7 @@ func (b *builder) fitBody(body *TextBody, w, h float64) fit {
 	if body.SavedFit {
 		return savedFit(body)
 	}
-	cols := max(body.Columns, 1)
-	colW := w
-	if cols > 1 {
-		colW = (w - float64(float64(cols-1)*max(body.ColumnGap, 0))) / float64(cols)
-		colW = max(colW, 1)
-	}
+	cols, colW := columnsOf(body, w)
 	room := float64(h * float64(cols))
 	// The empty paragraphs that end the body take no room in the fit, the
 	// first paragraph excepted (ImpEditEngine::FormatParagraphs and
@@ -1070,8 +1081,62 @@ func (b *builder) measureBody(body *TextBody, w, h float64, f fit) *laidBody {
 	return b.layoutBody(body, w, h, f)
 }
 
+// columnsOf returns the number of columns of the body and the width of each
+// in a box w wide.
+func columnsOf(body *TextBody, w float64) (int, float64) {
+	cols := min(max(body.Columns, 1), maxColumns)
+	if cols == 1 {
+		return 1, w
+	}
+	return cols, max((w-float64(float64(cols-1)*max(body.ColumnGap, 0)))/float64(cols), 1)
+}
+
+// layoutColumns lays the columns of a [TextBody] ColumnsEven out in a box w
+// wide and h tall at the scaling f: a text that fits the first column fills
+// it alone, a longer one fills each to h, and one the columns do not hold
+// spreads evenly over them. The height is what the longest column takes. It
+// reports whether the text takes one column, and returns nil when the layout
+// fails.
+//
+// The columns stay side by side whatever the horizontal place of the text:
+// LibreOffice prints those of a longer text over each other when it is centered
+// or at the right, which leaves neither readable.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp: eleven lines in two columns stand eight and three in a
+//     custom shape and a text frame 3 cm high, and six and five in ones 1.2 cm
+//     high, past the bottom, or past the top and the bottom under a
+//     draw:textarea-vertical-align of middle. Two lines stand in one column,
+//     in the middle and at the bottom of the shape as that says, and in its
+//     middle and at its right as draw:textarea-horizontal-align does.
+//   - libreoffice/odg: sd/two_columns.odg fills its first column and goes on in
+//     the second.
+func (b *builder) layoutColumns(body *TextBody, w, h float64, f fit) (*laidBody, bool) {
+	// First, for a text too long for one column to hold at all.
+	even := b.layoutBody(body, w, 0, f)
+	if even == nil || even.height > h {
+		return even, false
+	}
+	even.drop()
+	one := *body
+	one.Columns = 1
+	_, colW := columnsOf(body, w)
+	single := b.measureBody(&one, colW, h, f)
+	if single == nil {
+		return nil, false
+	}
+	height := single.height
+	single.drop()
+	if height <= h {
+		return b.layoutBody(&one, colW, h, f), true
+	}
+	return b.layoutBody(body, w, h, f), false
+}
+
 // layoutBody lays the body out at the origin in a box w wide and h tall
-// at the scaling f, nil when the layout fails.
+// at the scaling f, nil when the layout fails. Columns of a height of 0 are as
+// high as they need be to hold the text evenly.
 func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	paras := body.Paragraphs
 	root := css.Initial()
@@ -1086,6 +1151,9 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 		root.Columns = css.Columns{Count: min(body.Columns, maxColumns), Width: css.Dimension{Kind: css.Auto}, Fill: css.FillAuto, Height: css.Dimension{Kind: css.Auto}}
 		root.ColumnGap = css.Pts(max(body.ColumnGap, 0))
 		root.Height = css.Pts(h)
+		if h <= 0 {
+			root.Columns.Fill, root.Height = css.FillBalance, css.Dimension{Kind: css.Auto}
+		}
 	}
 	// OpenDocument text, spaced by its faces, moves its scripts
 	// automatically.

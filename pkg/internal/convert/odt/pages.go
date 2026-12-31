@@ -972,6 +972,7 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 	if f.b.fonts == nil {
 		return 0
 	}
+	defer f.b.dropSized(len(f.b.sized))
 	nodes := f.hfNodes(g, 1, max(pages, 1), max(pages-1, 0), "1", 0, 0, g.x+g.w)
 	st := baseStyle()
 	st.Display = css.Block
@@ -1061,6 +1062,8 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		return m.Content
 	}
 	f.hfRead = false
+	sized := len(f.b.sized)
+	defer f.b.dropSized(sized)
 	root := baseStyle()
 	root.Display = css.Block
 	rn := &layout.Node{Kind: layout.Element, Style: root, Children: numbers}
@@ -1102,6 +1105,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		f.b.furnitureNotLaidOut(err)
 		return nil
 	}
+	f.b.textFits(res.Extents, sized)
 	m := &office.LaidMargins{Links: res.Pages[0].Links}
 	for k, id := range hfPartIDs {
 		if r, ok := res.Extents[id]; ok {
@@ -1196,6 +1200,7 @@ func (f *pageFlow) hfExclusions(g *pageGeom) *[]layout.PageExclusion {
 		return nil
 	}
 	saved := f.hfFront
+	defer f.b.dropSized(len(f.b.sized))
 	root := baseStyle()
 	root.Display = css.Block
 	rn := &layout.Node{Kind: layout.Element, Style: root}

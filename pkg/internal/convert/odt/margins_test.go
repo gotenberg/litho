@@ -137,6 +137,29 @@ func TestMargins_Shared(t *testing.T) {
 	}
 }
 
+// TestMargins_TextsOfShapes measures a header that holds a shape the body's
+// text wraps around, the areas it leaves the body, and draws it: the builder
+// keeps none of the texts of its shapes, which it holds for those of the body.
+func TestMargins_TextsOfShapes(t *testing.T) {
+	t.Parallel()
+	shape := `<text:p>Head<draw:custom-shape draw:style-name="w" text:anchor-type="paragraph" svg:x="1cm" svg:y="1cm" svg:width="5cm" svg:height="5cm"><text:p>text</text:p><draw:enhanced-geometry svg:viewBox="0 0 1 1" draw:enhanced-path="M 0 0 L 1 0 1 1 0 1 Z N"/></draw:custom-shape></text:p>`
+	d := headedDoc(shape, `<text:p/>`, 1)
+	d.autoStyles += `<style:style style:name="w" style:family="graphic"><style:graphic-properties style:wrap="parallel" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/></style:style>`
+	b := newTestBuilder(t, d)
+	b.pages.start("Standard", 0)
+	b.pages.pageFor(layout.PageInfo{})
+	g := b.pages.entries[0].geom
+	if b.pages.measure(g.header, 1); len(b.sized) != 0 {
+		t.Errorf("%d texts kept of a header measured", len(b.sized))
+	}
+	if x := b.pages.hfExclusions(g); x == nil || len(*x) == 0 || len(b.sized) != 0 {
+		t.Errorf("%d texts kept of a header whose areas are %v, want some areas", len(b.sized), x)
+	}
+	if b.pages.marginContent(layout.PageInfo{}, 1) == nil || len(b.sized) != 0 {
+		t.Errorf("%d texts kept of a header drawn", len(b.sized))
+	}
+}
+
 // TestMargins_NotLaidOut leaves out, with one warning, a header that no font
 // of the index draws.
 func TestMargins_NotLaidOut(t *testing.T) {

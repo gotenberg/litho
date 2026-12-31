@@ -1551,3 +1551,61 @@ func TestText_NotesEdges(t *testing.T) {
 		}
 	}
 }
+
+// TestText_ColumnsOfALongText checks that a text longer in one column than a
+// page's geometry holds still stands in several.
+func TestText_ColumnsOfALongText(t *testing.T) {
+	t.Parallel()
+	st := RunStyle{Families: []string{"Ahem"}, Size: 1000, Color: css.Color{A: 1}}
+	s := box(0, 0, 500, 200, Paragraph{Style: st, Runs: []Run{{Text: strings.Repeat("x ", 1100), Style: st}}})
+	s.Text.Columns, s.Text.ColumnsEven = 16, true
+	ctx, _, end := limits.WithBudget(t.Context(), models.Limits{})
+	defer end()
+	if _, err := Convert(ctx, deck(&Slide{Shapes: []*Shape{s}}), ahem(t), office.Options{}); err != nil || context.Cause(ctx) != nil {
+		t.Errorf("errors %v and %v", err, context.Cause(ctx))
+	}
+}
+
+// TestText_ColumnsEven checks where the lines of an Impress shape of two
+// columns stand: in one column placed by both anchors, filling the first
+// column before the second, or shared out past the shape.
+func TestText_ColumnsEven(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		lines      int
+		height     float64
+		anchor     Anchor
+		horizontal HorizontalAnchor
+		// left is the number of lines in the first column, which starts at x
+		// and whose first baseline is first under the box's top.
+		left     int
+		x, first float64
+	}{
+		{"one column", 2, 100, AnchorTop, HorizontalStart, 2, 0, 9},
+		{"one column, middle and center", 2, 100, AnchorMiddle, HorizontalCenter, 2, 60, 47},
+		{"one column, bottom and right", 2, 100, AnchorBottom, HorizontalEnd, 2, 120, 86},
+		{"filled", 5, 48, AnchorTop, HorizontalStart, 4, 0, 9},
+		{"shared out", 8, 24, AnchorTop, HorizontalStart, 4, 0, 9},
+		{"shared out from the middle", 8, 24, AnchorMiddle, HorizontalStart, 4, 0, -2},
+	} {
+		ps := make([]Paragraph, tt.lines)
+		for i := range ps {
+			ps[i] = para("ab", arial(10))
+		}
+		sh := box(0, 0, 200, tt.height, ps...)
+		sh.Text.Columns, sh.Text.ColumnGap, sh.Text.ColumnsEven = 2, 40, true
+		sh.Text.Anchor, sh.Text.HorizontalAnchor = tt.anchor, tt.horizontal
+		lines := runs(convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0])
+		left := 0
+		for _, r := range lines {
+			if near(r.x, tt.x, 0.05) {
+				left++
+			} else if !near(r.x, 120, 0.05) {
+				t.Errorf("%s: a line at %.2f", tt.name, r.x)
+			}
+		}
+		if len(lines) != tt.lines || left != tt.left || !near(lines[0].y, tt.first, 1.5) {
+			t.Errorf("%s: %d of %d lines in the first column from %.2f, want %d from %.2f", tt.name, left, len(lines), lines[0].y, tt.left, tt.first)
+		}
+	}
+}

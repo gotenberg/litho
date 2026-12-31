@@ -26,7 +26,6 @@ func TestRead_Losses(t *testing.T) {
 		words    = `<text:p>Two words</text:p>`
 		ellipse  = `<draw:ellipse` + size + `>` + words + `</draw:ellipse>`
 		textbox  = `<draw:frame` + size + `><draw:text-box>` + words + `</draw:text-box></draw:frame>`
-		columns  = `in several columns`
 		contour  = `fitted to the outline`
 		mirrored = `mirrored top to bottom`
 		faint    = `transparent text is drawn opaque`
@@ -63,10 +62,8 @@ func TestRead_Losses(t *testing.T) {
 		{"vertical text", "", `style:writing-mode="tb-rl"`, "", textbox, ""},
 		{"vertical text of a common style", "", "", "", strings.Replace(textbox, `"s"`, `"down"`, 1), ""},
 		{"text from the left", "", `style:writing-mode="tb-lr"`, "", textbox, ""},
-		{"columns", "", "", `<style:columns fo:column-count="2"/>`, textbox, columns},
-		{"columns of a custom shape", "", "", `<style:columns fo:column-count="2"/>`, custom("", words), columns},
-		{"one column", "", "", `<style:columns fo:column-count="1"/>`, textbox, ""},
-		{"columns of an ellipse", "", "", `<style:columns fo:column-count="2"/>`, ellipse, ""},
+		{"columns", "", "", `<style:columns fo:column-count="2"/>`, textbox, ""},
+		{"columns of a custom shape", "", "", `<style:columns fo:column-count="2"/>`, custom("", words), ""},
 		{"contour", `draw:fit-to-contour="true"`, "", "", ellipse, contour},
 		{"contour of a frame", `draw:fit-to-contour="true"`, "", "", textbox, ""},
 		{"no contour", `draw:fit-to-contour="false"`, "", "", ellipse, ""},

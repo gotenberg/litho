@@ -48,6 +48,9 @@ type builder struct {
 	// that depends on the page's, which a single page sets once its
 	// content is laid out (see [heightFrame]).
 	heightFrames []heightFrame
+	// sized holds the texts [builder.textFits] reports on once they are laid
+	// out, those of a header or footer while it is.
+	sized []sizedText
 	// ctx is the context of the Convert call the builder serves: a
 	// builder does not outlive it.
 	ctx    context.Context
