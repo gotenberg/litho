@@ -2,9 +2,11 @@ package html
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -289,5 +291,67 @@ func TestForeignObject_LaidOutOnceASize(t *testing.T) {
 	}
 	if len(f.laid[n]) != maxForeignSizes {
 		t.Errorf("%d layouts kept, want %d", len(f.laid[n]), maxForeignSizes)
+	}
+}
+
+// convertWithin converts src and fails the test when that takes longer than a
+// drawing that leads back to itself may.
+func convertWithin(t *testing.T, src string) *typeset.Document {
+	t.Helper()
+	done := make(chan *typeset.Document, 1)
+	go func() {
+		defer close(done)
+		done <- convertDoc(t, src, Options{})
+	}()
+	select {
+	case doc := <-done:
+		return doc
+	case <-time.After(20 * time.Second):
+		t.Fatalf("the conversion does not end: %.200s", src)
+		return nil
+	}
+}
+
+// painted lists what doc paints, a line a fragment, its images by the sum of
+// their samples.
+func painted(doc *typeset.Document) string {
+	var b strings.Builder
+	var list func([]typeset.Fragment)
+	list = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				fmt.Fprintf(&b, "group %.2f\n", v.Transform)
+				if v.Transparency != nil && v.Transparency.Mask != nil {
+					b.WriteString("mask\n")
+					list(v.Transparency.Mask.Content)
+				}
+				list(v.Content)
+			case *typeset.Image:
+				fmt.Fprintf(&b, "image %.2f %d x %d %x\n", v.Rect, v.Source.Width, v.Source.Height, sha256.Sum256(append(slices.Clone(v.Source.Samples), v.Source.Alpha...)))
+			case *typeset.Path:
+				fmt.Fprintf(&b, "path %v %v\n", v.Ops, v.Fill != nil)
+			case *typeset.Text:
+				fmt.Fprintf(&b, "text %q\n", runText(v))
+			}
+		}
+	}
+	for _, p := range doc.Pages {
+		list(p.Content)
+	}
+	return b.String()
+}
+
+// The content of a foreign object takes a filter, a mask and a clip path of
+// the drawing that holds it.
+func TestForeignObject_NamesTheDefinitionsAroundIt(t *testing.T) {
+	const def = `<filter id="d"><feGaussianBlur stdDeviation="2"/></filter><mask id="m"><rect width="40" height="40" fill="#fff"/></mask>`
+	for _, style := range []string{"filter:url(#d)", "mask:url(#m)"} {
+		content := `<foreignObject width="90" height="90"><p style="margin:0;background:red;` + style + `">Word</p></foreignObject>`
+		inside := convertWithin(t, `<!doctype html><svg width="99" height="99">`+def+content+`</svg>`)
+		apart := convertWithin(t, `<!doctype html><svg width="0" height="0" style="position:absolute">`+def+`</svg><svg width="99" height="99">`+content+`</svg>`)
+		if a, b := painted(inside), painted(apart); a != b {
+			t.Errorf("%s inside the drawing draws\n%s\nand of another one\n%s", style, a, b)
+		}
 	}
 }

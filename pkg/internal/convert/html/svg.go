@@ -444,7 +444,7 @@ func (b *builder) definition(ctx context.Context, url, kind string) (*svg.Docume
 	if doc, ok := b.defDocs[owner]; ok {
 		return doc, id, doc != nil
 	}
-	doc, err := svg.FromNode(ctx, owner, b.svgOptions())
+	doc, err := svg.Definitions(ctx, owner, b.svgOptions())
 	if err != nil {
 		// The drawing that holds the definition does not parse, which its
 		// own placement reports: the url names nothing, as one that names

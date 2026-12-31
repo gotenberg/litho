@@ -177,7 +177,8 @@ type Document struct {
 	// paints it. disabled marks a root that draws nothing.
 	rootStyle *style
 	disabled  bool
-	// drawn is set once the drawing was drawn at its default size.
+	// drawn is set once the drawing was drawn at its default size, or needs no
+	// such drawing.
 	drawn bool
 	// sizing styles the drawing for the size it is drawn at, nil where that
 	// changes nothing, and resized reports a drawing it styled.
@@ -250,7 +251,7 @@ func parseFile(ctx context.Context, data []byte, opts Options, by *Page) (*Docum
 		return nil, ErrNotSVG
 	}
 	Animate(ctx, doc, opts.Animation, mem)
-	d, err := newDocument(ctx, root, opts, true, by)
+	d, err := newDocument(ctx, root, opts, asImage, by)
 	if err != nil {
 		return nil, err
 	}
@@ -380,14 +381,38 @@ func unprefixSVG(data []byte) []byte {
 // never modified, and must not change while the Document is used.
 // Selectors match through the HTML ancestors too.
 func FromNode(ctx context.Context, n *html.Node, opts Options) (*Document, error) {
+	return fromNode(ctx, n, opts, asPlaced)
+}
+
+// Definitions returns the drawing of the svg element n as [FromNode] does,
+// for the elements it defines alone, which an HTML document names by url()
+// ([Document.Filter], [Document.MaskContent] and the like): the drawing is not
+// drawn itself, so an element inside n can name what n defines.
+func Definitions(ctx context.Context, n *html.Node, opts Options) (*Document, error) {
+	return fromNode(ctx, n, opts, asDefinitions)
+}
+
+func fromNode(ctx context.Context, n *html.Node, opts Options, use documentUse) (*Document, error) {
 	if n == nil || n.Type != html.ElementNode || n.Namespace != "svg" || n.Data != "svg" {
 		return nil, ErrNotSVG
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return newDocument(ctx, n, opts, false, nil)
+	return newDocument(ctx, n, opts, use, nil)
 }
+
+// documentUse is what a [Document] is made for.
+type documentUse uint8
+
+const (
+	// asPlaced is an svg element where it stands.
+	asPlaced documentUse = iota
+	// asImage is an SVG file shown as an image.
+	asImage
+	// asDefinitions is an svg element for what it defines ([Definitions]).
+	asDefinitions
+)
 
 // findSVG returns the first svg element of the SVG namespace in n's
 // subtree, in document order.
@@ -408,13 +433,13 @@ func findSVG(n *html.Node, depth int) *html.Node {
 
 // newDocument indexes the drawing under root and draws it once at its
 // default size, which loads its images and records its warnings. An image
-// (image set) without a viewBox but with a natural width and height
-// stretches its content over its viewport as if its viewBox were 0 0
-// width height with preserveAspectRatio none, as Chromium draws such an
-// SVG image at another size; inline SVG keeps its user units, its
-// viewport growing around them. A document whose elements the drawings of the
-// page by use is not drawn itself ([ParseUsed]).
-func newDocument(ctx context.Context, root *html.Node, opts Options, image bool, by *Page) (*Document, error) {
+// without a viewBox but with a natural width and height stretches its
+// content over its viewport as if its viewBox were 0 0 width height with
+// preserveAspectRatio none, as Chromium draws such an SVG image at another
+// size; inline SVG keeps its user units, its viewport growing around them.
+// A document whose elements the drawings of the page by use is not drawn
+// itself ([ParseUsed]), nor is one made for its definitions.
+func newDocument(ctx context.Context, root *html.Node, opts Options, use documentUse, by *Page) (*Document, error) {
 	d := &Document{
 		root: root, opts: opts, mem: limits.BudgetFrom(ctx), ids: map[string]*html.Node{}, page: opts.Page,
 		cache: map[[2]float64]rendering{}, record: &record{images: map[string]*Picture{}, warned: map[string]bool{}},
@@ -475,13 +500,15 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool,
 			d.warn(warn.CSSUnsupported, warn.Omitted, "the background image of an SVG file is not drawn")
 		}
 	}
-	if s := d.size; image && !d.viewBox.ok && s.HasWidth && s.HasHeight && s.Width > 0 && s.Height > 0 {
+	if s := d.size; use == asImage && !d.viewBox.ok && s.HasWidth && s.HasHeight && s.Width > 0 && s.Height > 0 {
 		d.viewBox = viewBox{w: s.Width / ptPerPx, h: s.Height / ptPerPx, ok: true}
 		d.par = aspect{none: true}
 	}
-	w, h := d.defaultViewport()
-	if _, err := d.render(ctx, w, h); err != nil {
-		return nil, err
+	if use != asDefinitions {
+		w, h := d.defaultViewport()
+		if _, err := d.render(ctx, w, h); err != nil {
+			return nil, err
+		}
 	}
 	d.drawn = true
 	return d, nil
