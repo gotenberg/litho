@@ -781,8 +781,8 @@ func (r *renderer) viewport(v viewport, s sink) {
 // drawing loads none of.
 const useOutside = "a use element was left out: the document it references is not loaded"
 
-// use draws the element a use references (SVG 1.1, 5.6), translated by x
-// and y and styled as the use's child. A symbol, or an svg, becomes a
+// use draws the element a use references (SVG 1.1, 5.6), styled as the use's
+// child. A symbol, or an svg, becomes a
 // viewport of the use's width and height, 100% by default, under its own
 // transform (SVG 2, 5.5; SVG 1.1 gives a symbol none). A reference that does
 // not resolve, or that leads back to itself, draws nothing. One to an element of
@@ -803,11 +803,8 @@ func (r *renderer) use(n *html.Node, st *style, s sink) {
 	}
 	r.active[target] = true
 	defer delete(r.active, target)
-	x := r.length(n, "x", st, axisX, 0)
-	y := r.length(n, "y", st, axisY, 0)
 	inner, done := r.open(s, n, st, nil)
 	defer done()
-	inner = inner.with(typeset.Translate(x, y))
 	st = r.handed(st, d)
 	defer r.within(d)()
 	switch target.Data {

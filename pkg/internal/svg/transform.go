@@ -295,8 +295,26 @@ func (d *Document) place(st *style, b bbox, center float64) typeset.Matrix {
 }
 
 // transformOf returns the transform of the element n styled st, from its user
-// space to its parent's.
+// space to its parent's: for a use element its x and y come before its transform
+// (SVG 2, 5.6), so that what clips, masks or filters it, and its boxes, move with
+// what it draws.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 moves a clip path and a mask in userSpaceOnUse
+//     units, a clip-path: inset() view-box, the region of a filter and a
+//     transform-origin of the fill-box by the x and the y of the use element,
+//     attributes or properties.
 func (r *renderer) transformOf(n *html.Node, st *style) typeset.Matrix {
+	m := r.statedTransform(n, st)
+	if n.Data == "use" {
+		m = typeset.Translate(r.length(n, "x", st, axisX, 0), r.length(n, "y", st, axisY, 0)).Then(m)
+	}
+	return m
+}
+
+// statedTransform returns the transform the properties of n state.
+func (r *renderer) statedTransform(n *html.Node, st *style) typeset.Matrix {
 	t := st.transforms
 	if t == nil {
 		return identity

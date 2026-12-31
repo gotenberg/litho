@@ -608,9 +608,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 			return clipMember{}, false
 		}
 		us := r.styleOf(el)
-		ux := r.length(el, "x", us, axisX, 0)
-		uy := r.length(el, "y", us, axisY, 0)
-		local = typeset.Translate(ux, uy).Then(r.transformOf(el, us))
+		local = r.transformOf(el, us)
 		us = r.handed(us, d)
 		defer r.within(d)()
 		es = r.computeStyle(t, us)
@@ -716,7 +714,6 @@ func (r *renderer) useBBox(n *html.Node, st *style, m typeset.Matrix, stroked bo
 	}
 	r.boxing[t] = true
 	defer delete(r.boxing, t)
-	m = typeset.Translate(r.length(n, "x", st, axisX, 0), r.length(n, "y", st, axisY, 0)).Then(m)
 	st = r.handed(st, d)
 	defer r.within(d)()
 	if t.Data != "symbol" && t.Data != "svg" {
