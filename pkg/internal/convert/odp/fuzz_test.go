@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
@@ -39,6 +41,23 @@ func FuzzParseTransform(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		if m, ok := odf.ParseTransform(s); ok {
 			_ = place(m, 10, 10)
+		}
+	})
+}
+
+func FuzzConvertDrawing(f *testing.F) {
+	full := layered([]string{"layout", "A:none", "B:printer"}, layersItem("VisibleLayers", 1, 1)+layersItem("PrintableLayers", 0x55, 32)).drawingBytes()
+	f.Add(full)
+	f.Add(full[:len(full)/2])
+	f.Fuzz(func(t *testing.T, data []byte) {
+		doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, office.Options{}, &draw)
+		if err != nil {
+			return
+		}
+		for _, s := range doc.Slides {
+			if !numeric.PositiveFinite(s.Width) || !numeric.PositiveFinite(s.Height) {
+				t.Fatalf("a page of %v by %v", s.Width, s.Height)
+			}
 		}
 	})
 }
