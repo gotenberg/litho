@@ -9,10 +9,14 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -362,5 +366,103 @@ func TestUse_FilesEnd(t *testing.T) {
 	_, err := Convert(ctx, strings.NewReader(`<svg width="99" height="99"><use href="deep.svg#u9"/></svg>`), testFonts(t), Options{PageWidth: 400, PageHeight: 400, Resources: fsys})
 	if err = cmp.Or(mem.Err(), err); limits.Field(err) != "MaxConvertMemoryBytes" {
 		t.Errorf("a billion uses across a file end with %v", err)
+	}
+}
+
+// TestUse_LoadsEnd checks that files whose elements lead to one another, by uses,
+// images, foreign objects and the bands of the page, load without waiting for
+// each other, and that what draws elements at several places shares them.
+func TestUse_LoadsEnd(t *testing.T) {
+	file := func(body string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">` + body + `</svg>`)}
+	}
+	fsys := fstest.MapFS{
+		"a.svg": file(`<g id="a"><rect width="9" height="9" fill="red"/><use href="b.svg#b"/><image href="i.svg"/>
+			<foreignObject width="9" height="9"><p xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="http://www.w3.org/2000/svg"><use href="c.svg#c"/></svg></p></foreignObject></g>`),
+		"b.svg": file(`<g id="b"><rect width="9" height="9" fill="red"/><use href="a.svg#a"/><use href="c.svg#c"/></g>`),
+		"c.svg": file(`<g id="c"><rect width="9" height="9" fill="red"/><image href="b.svg"/></g>`),
+		"i.svg": file(`<rect width="9" height="9" fill="red"/><use href="a.svg#a"/><image href="b.svg"/>
+			<foreignObject width="9" height="9"><p xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="http://www.w3.org/2000/svg"><use href="a.svg#a"/></svg></p></foreignObject>`),
+	}
+	use := `<svg width="9" height="9"><use href="a.svg#a"/></svg>`
+	src := use + `<svg width="99" height="99"><foreignObject width="99" height="99">` + use + `</foreignObject></svg><img src="i.svg"><iframe srcdoc='` + use + `'></iframe>`
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	doc, err := Convert(ctx, strings.NewReader(src), testFonts(t), Options{
+		PageWidth: 400, PageHeight: 400, MarginTop: 40, MarginBottom: 40, Resources: fsys, Bands: []Band{{HTML: use}, {Footer: true, HTML: use}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each of five uses draws those of a, b, c, i and the b that c shows, the img // its own.
+	if got := len(filled(doc, svgRed)); got != 26 {
+		t.Errorf("drawn %d red squares, want 26", got)
+	}
+}
+
+// stalled answers no request before its context ends.
+type stalled struct{ asked chan struct{} }
+
+func (s stalled) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.asked <- struct{}{}
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+// TestUse_SlowFetchEndsWithTheContext checks that a conversion waiting for a
+// file ends when its context does, and that so do the others that wait for the
+// first to load it.
+func TestUse_SlowFetchEndsWithTheContext(t *testing.T) {
+	rt := stalled{asked: make(chan struct{}, 1)}
+	client := &http.Client{Transport: rt}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { <-rt.asked; cancel() }()
+	_, err := Convert(ctx, strings.NewReader(`<svg><use href="a.svg#a"/></svg>`), testFonts(t),
+		Options{PageWidth: 400, PageHeight: 400, BaseURL: "http://e.com/", HTTPClient: client})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the conversion ends with %v, want context.Canceled", err)
+	}
+
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	r := newResources(nil)
+	r.client, r.page = client, "http://e.com/"
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			if doc, err := r.loadUsed(ctx, "http://e.com/a.svg", nil); doc != nil || !errors.Is(err, context.Canceled) {
+				t.Errorf("a waiting load returns %v and %v, want context.Canceled", doc, err)
+			}
+		})
+	}
+	<-rt.asked
+	cancel()
+	all.Wait()
+	if len(r.svg.used) != 0 {
+		t.Errorf("%d loads the context ended are remembered", len(r.svg.used))
+	}
+}
+
+// TestUse_ConcurrentLoads checks that the first load of a file is the one every
+// other returns.
+func TestUse_ConcurrentLoads(t *testing.T) {
+	fsys := opens{n: map[string]int{}, FS: fstest.MapFS{"a.svg": {Data: []byte(svgRedFile)}}}
+	r := newResources(fsys)
+	r.page = documentURL
+	page := &svg.Page{Styles: css.NewResolver(css.Media{}, nil).SVGStyles(nil, css.ComputeOptions{}, nil)}
+	docs := make([]*svg.Document, 16)
+	var all sync.WaitGroup
+	for i := range docs {
+		all.Go(func() { docs[i], _ = r.loadUsed(t.Context(), rootPrefix+"a.svg", page) })
+	}
+	all.Wait()
+	for _, d := range docs {
+		if d == nil || d != docs[0] {
+			t.Fatalf("the loads returned %v", docs)
+		}
+	}
+	if fsys.n["a.svg"] != 1 {
+		t.Errorf("the file was opened %d times", fsys.n["a.svg"])
 	}
 }

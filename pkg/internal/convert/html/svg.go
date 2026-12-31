@@ -115,6 +115,10 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 //     included; after one within the origin the file resolves its URLs against
 //     the last. A file that names a third follows the same rule, and a frame's
 //     document that of its own URL, a srcdoc that of the page around it.
+//
+// The lock is held for the whole load, for one file to be one document. Nothing
+// under it takes it again: a drawing asks for files as it draws, and parsing
+// draws nothing. A load waits for the network no longer than ctx.
 func (r *resources) loadUsed(ctx context.Context, u string, page *svg.Page) (*svg.Document, error) {
 	r.svg.mu.Lock()
 	defer r.svg.mu.Unlock()
