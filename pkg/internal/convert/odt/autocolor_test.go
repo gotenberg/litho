@@ -57,12 +57,14 @@ func wordColors(frags []typeset.Fragment) map[string]typeset.Color {
 // TestAutoColor_Filled checks that text of the automatic color prints white in
 // a text frame and in a drawing shape of a dark fill, black in one of a light
 // fill inside a dark cell, and in the color of the text around it in one
-// without a fill.
+// without a fill, or of one that is not drawn.
 func TestAutoColor_Filled(t *testing.T) {
 	t.Parallel()
 	const (
-		frame = `<draw:frame draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><draw:text-box><text:p>WORD</text:p></draw:text-box></draw:frame>`
-		rect  = `<draw:rect draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><text:p>WORD</text:p></draw:rect>`
+		frame  = `<draw:frame draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><draw:text-box><text:p>WORD</text:p></draw:text-box></draw:frame>`
+		rect   = `<draw:rect draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><text:p>WORD</text:p></draw:rect>`
+		bare   = `<draw:frame draw:style-name="b" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><draw:text-box><text:p>WORD</text:p></draw:text-box></draw:frame>`
+		black1 = `iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg==`
 	)
 	white, black := typeset.Color{R: 1, G: 1, B: 1, A: 1}, typeset.Color{A: 1}
 	for _, tt := range []struct {
@@ -75,6 +77,8 @@ func TestAutoColor_Filled(t *testing.T) {
 		{"dark gradient", frame, `draw:fill="gradient" draw:fill-gradient-name="g"`, false, white},
 		{"faint frame", frame, `draw:fill="solid" draw:fill-color="#202020" draw:opacity="10%"`, false, black},
 		{"light frame in a dark cell", frame, `draw:fill="solid" draw:fill-color="#ffff00"`, true, black},
+		{"frame of a gradient the document lacks", frame, `draw:fill="gradient" draw:fill-gradient-name="none" draw:fill-color="#202020"`, false, black},
+		{"frame of a dark picture that is not drawn", bare, `draw:fill="bitmap" draw:fill-image-name="i"`, false, black},
 		{"dark shape", rect, `draw:fill="solid" draw:fill-color="#202020"`, false, white},
 		{"shape of the default color", rect, "", true, black},
 		{"shape without a fill in a dark cell", rect, `draw:fill="none"`, true, white},
@@ -84,8 +88,9 @@ func TestAutoColor_Filled(t *testing.T) {
 			body = `<table:table><table:table-column/><table:table-row><table:table-cell table:style-name="C">` + body + `</table:table-cell></table:table-row></table:table>`
 		}
 		pg := convertDoc(t, doc{
-			styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#000000" draw:end-color="#808080"/><style:style style:name="Frame" style:family="graphic"/>`,
+			styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#000000" draw:end-color="#808080"/><draw:fill-image draw:name="i"><office:binary-data>` + black1 + `</office:binary-data></draw:fill-image><style:style style:name="Frame" style:family="graphic"/>`,
 			contentAuto: `<style:style style:name="s" style:family="graphic" style:parent-style-name="Frame"><style:graphic-properties ` + tt.fill + `/></style:style>` +
+				`<style:style style:name="b" style:family="graphic"><style:graphic-properties ` + tt.fill + `/></style:style>` +
 				`<style:style style:name="C" style:family="table-cell"><style:table-cell-properties fo:background-color="#333333"/></style:style>`,
 			body: body,
 		}.pack(t), office.Options{}).Pages[0]

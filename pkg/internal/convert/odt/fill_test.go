@@ -14,8 +14,8 @@ import (
 
 // TestFrameFill locks the fills of a text frame: a colour made
 // transparent by draw:opacity or style:background-transparency, a linear
-// gradient from its start colour at the top, a radial one from its end
-// colour at its centre, and a bitmap.
+// gradient from its start color at the top, a radial one in circles from its
+// end color at its center whatever the height of the box, and a bitmap.
 func TestFrameFill(t *testing.T) {
 	d := doc{
 		styles: `<draw:gradient draw:name="lin" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:angle="0" draw:border="0%"/>` +
@@ -31,7 +31,7 @@ func TestFrameFill(t *testing.T) {
 	b := newTestBuilder(t, d)
 	fill := func(name string) *css.Style {
 		st := baseStyle()
-		b.frameFill(st, b.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, name, odf.GraphicProps), 30, 40)
+		b.frameFill(st, b.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, name, odf.GraphicProps))
 		return st
 	}
 	if c := fill("op").BackgroundColor; !near(c.A, 0.55, 1e-9) || !near(c.G, 128.0/255, 1e-9) {
@@ -40,13 +40,20 @@ func TestFrameFill(t *testing.T) {
 	if c := fill("tr").BackgroundColor; c.A != 0 {
 		t.Errorf("colour of transparency 100%%: %+v, want transparent", c)
 	}
-	if g := fill("lin").BackgroundGradient; g == nil || g.Kind != css.LinearGradient || g.Angle != 180 || g.Stops[0].Color != (css.Color{R: 1, A: 1}) {
+	box := typeset.Rect{Width: 30, Height: 40}
+	drawn := func(name string) *typeset.Shading {
+		pic, err := b.loadPicture(b.ctx, fill(name).BackgroundImage)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return pic.Vector(b.ctx, box)[0].(*typeset.Path).Fill.Shading
+	}
+	if g := drawn("lin"); g == nil || g.Kind != typeset.Axial || g.From.Y != 0 || g.To.Y != 40 || g.Stops[0].Color != (typeset.Color{R: 1, A: 1}) {
 		t.Errorf("linear gradient: %+v, want red at the top", g)
 	}
-	g := fill("rad").BackgroundGradient
-	if g == nil || g.Kind != css.RadialGradient || g.Stops[0].Color != (css.Color{R: 1, G: 1, A: 1}) || !near(g.Radius[0].Value, 25, 1e-9) ||
-		!near(g.Center[0].Value, 0.3, 1e-9) || !near(g.Stops[1].Position.Value, 0.8, 1e-9) {
-		t.Errorf("radial gradient: %+v, want yellow at (30%%, 40%%), maroon from 0.8 of a 25-point radius", g)
+	if g := drawn("rad"); g == nil || g.Kind != typeset.Radial || g.Stops[0].Color != (typeset.Color{R: 1, G: 1, A: 1}) || !near(g.Stops[1].Offset, 0.8, 1e-9) ||
+		!near(g.Transform.A, 25, 1e-9) || !near(g.Transform.D, 25, 1e-9) || !near(g.Transform.E, 9, 1e-9) || !near(g.Transform.F, 16, 1e-9) {
+		t.Errorf("radial gradient: %+v, want yellow at (9, 16), maroon from 0.8 of a 25-point radius", g)
 	}
 	if st := fill("bmp"); st.BackgroundImage != pictureURL("Pictures/p.png") {
 		t.Errorf("bitmap: %q", st.BackgroundImage)
@@ -68,36 +75,33 @@ func TestFrameFill_Faded(t *testing.T) {
 	})
 	frame := func(name string) *css.Style {
 		st := baseStyle()
-		b.frameFill(st, b.graphicProps(name), 30, 40)
+		b.frameFill(st, b.graphicProps(name))
 		return st
 	}
-	red := func(g *css.Gradient) bool {
-		return g != nil && len(g.Stops) == 2 && g.Stops[0].Color == css.Color{R: 1} && g.Stops[1].Color == css.Color{R: 1, A: 1}
-	}
-	if st := frame("solid"); !red(st.BackgroundGradient) || st.BackgroundColor.A != 0 {
-		t.Errorf("solid: %+v over %+v, want red from transparent to opaque", st.BackgroundGradient, st.BackgroundColor)
-	}
-	masked := func(st *css.Style) *typeset.Group {
-		pic, err := b.loadPicture(b.ctx, st.BackgroundImage)
+	masked := func(u string) *typeset.Group {
+		pic, err := b.loadPicture(b.ctx, u)
 		if err != nil {
-			t.Fatalf("%q: %v", st.BackgroundImage, err)
+			t.Fatalf("%q: %v", u, err)
 		}
 		f := pic.Vector(b.ctx, typeset.Rect{Width: 30, Height: 40})
 		if g, ok := f[0].(*typeset.Group); ok && len(f) == 1 && g.Transparency != nil && g.Transparency.Mask != nil {
 			return g
 		}
-		t.Fatalf("%q draws %+v, want a masked group", st.BackgroundImage, f)
+		t.Fatalf("%q draws %+v, want a masked group", u, f)
 		return nil
 	}
-	if g := masked(frame("grad")); g.Content[0].(*typeset.Path).Fill.Shading == nil {
+	if g := masked(frame("grad").BackgroundImage); g.Content[0].(*typeset.Path).Fill.Shading == nil {
 		t.Error("the gradient is not drawn under its mask")
 	}
 	st := frame("hatch")
-	if g := masked(st); g.Content[0].(*typeset.Group).Content[0].(*typeset.Path).Stroke == nil {
+	if g := masked(st.BackgroundImage); g.Content[0].(*typeset.Group).Content[0].(*typeset.Path).Stroke == nil {
 		t.Error("the hatch is not drawn under its mask")
 	}
-	if st.BackgroundRest == nil || !red(st.BackgroundRest.Images[0].Gradient) {
-		t.Errorf("under the hatch: %+v, want red from transparent to opaque", st.BackgroundRest)
+	if st.BackgroundRest == nil || st.BackgroundRest.Images[0].URL != frame("solid").BackgroundImage {
+		t.Errorf("under the hatch: %+v, want the color", st.BackgroundRest)
+	}
+	if g := masked(frame("solid").BackgroundImage); g.Content[0].(*typeset.Path).Fill.Color != (typeset.Color{R: 1, A: 1}) {
+		t.Error("the color is not drawn under its mask")
 	}
 	if p := b.geometryFill(b.graphicProps("solid")).paint; p.Kind != shape.PaintGradient || p.Fade != nil || p.Stops[0].Color.A != 0 {
 		t.Errorf("solid shape: %+v", p)
@@ -105,8 +109,10 @@ func TestFrameFill_Faded(t *testing.T) {
 	if p := b.geometryFill(b.graphicProps("grad")).paint; p.Kind != shape.PaintGradient || p.Fade == nil || p.Stops[0].Color.A != 1 {
 		t.Errorf("gradient shape: %+v", p)
 	}
-	if b.fadedPicture("fade:x:gradient:g") != nil || b.fadedPicture("fade:a%3Ab:gradient:x") != nil || b.fadedPicture("odf:x") != nil {
-		t.Error("a URL of no gradient draws")
+	for _, u := range []string{"fade:x:gradient:1:g", "fade:%:gradient:1:g", "fade:a%3Ab:gradient:1:x", "fade:a%3Ab:odf:x", "gradient:x:g", "color:1:x", "odf:1:x", "odf:x"} {
+		if b.fillPicture(u) != nil {
+			t.Errorf("%s draws", u)
+		}
 	}
 }
 
@@ -193,7 +199,7 @@ func TestHatchPicture_Triple(t *testing.T) {
 	b := newTestBuilder(t, doc{styles: `<draw:hatch draw:name="h" draw:style="triple" draw:distance="0.5cm" draw:rotation="300"/>`})
 	r := typeset.Rect{Width: 100, Height: 100}
 	seen := map[float64]bool{}
-	ops := b.hatchPicture(hatchURL("h", 1)).Vector(t.Context(), r)[0].(*typeset.Group).Content[0].(*typeset.Path).Ops
+	ops := b.hatchPicture("h", 1).Vector(t.Context(), r)[0].(*typeset.Group).Content[0].(*typeset.Path).Ops
 	for i := 0; i < len(ops); i += 2 {
 		p, q := ops[i].P[0], ops[i+1].P[0]
 		seen[math.Mod(math.Round(math.Atan2(p.Y-q.Y, q.X-p.X)*180/math.Pi)+360, 180)] = true
@@ -223,7 +229,7 @@ func TestFrameFill_Reported(t *testing.T) {
 		"bin":  {"an inline background picture is not drawn"},
 	} {
 		b := newTestBuilder(t, d)
-		b.frameFill(baseStyle(), b.graphicProps(name), 10, 10)
+		b.frameFill(baseStyle(), b.graphicProps(name))
 		if got := warnedMessages(b); !slices.Equal(got, want) {
 			t.Errorf("%s: warnings %q, want %q", name, got, want)
 		}

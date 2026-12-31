@@ -758,7 +758,7 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 		st.BackgroundColor = ps.background
 		f.b.warn("page-gradient", warn.ContentUnsupported, warn.Approximated, "the gradient of a page is drawn as a plain colour")
 	case "hatch":
-		f.b.hatchFill(st, fill, 1, nil, 0, 0)
+		f.b.hatchFill(st, fill, 1, nil)
 		f.warnOpaque(fill)
 	}
 	if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {

@@ -34,13 +34,9 @@ type picResult struct {
 func pictureURL(href string) string { return "odf:" + href }
 
 // loadPicture is the layout's image loader: a background picture of the
-// package by its [pictureURL], a hatch by its [hatchURL], or a fill that fades
-// by its [fadedURL].
+// package by its [pictureURL], or a fill by its [fillURL].
 func (b *builder) loadPicture(_ context.Context, u string) (*layout.Picture, error) {
-	if pic := b.hatchPicture(u); pic != nil {
-		return pic, nil
-	}
-	if pic := b.fadedPicture(u); pic != nil {
+	if pic := b.fillPicture(u); pic != nil {
 		return pic, nil
 	}
 	href, ok := strings.CutPrefix(u, "odf:")
@@ -271,7 +267,7 @@ func (b *builder) frameBox(g frameGeom) *css.Style {
 	switch g.props.Get("draw:fill") {
 	case "solid", "gradient", "bitmap", "hatch":
 		st.BackgroundColor = css.Color{}
-		b.frameFill(st, g.props, g.w, g.h)
+		b.frameFill(st, g.props)
 	}
 	return st
 }
