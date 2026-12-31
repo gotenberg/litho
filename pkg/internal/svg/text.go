@@ -31,25 +31,32 @@ type posCtx struct {
 	n      int
 }
 
-// textChar is one character of a text element with the style of the
-// element it sits in and the positioning elements it sits under, outermost
-// first.
+// textChar is one character of a text element, of the text node it is written
+// in.
 type textChar struct {
-	r     rune
+	*textNode
+
+	r    rune
+	keep bool
+}
+
+// textNode is what the characters of a text node share: the style of the
+// innermost element containing them and the positioning chain from the text
+// element down to it.
+type textNode struct {
 	st    *style
 	chain []*posCtx
-	keep  bool
-	// pre marks a character under xml:space="preserve", never collapsed.
+	// pre marks characters under xml:space="preserve", never collapsed.
 	pre bool
-	// path is the path the character is set along, nil for none.
+	// path is the path the characters are set along, nil for none.
 	path *textPath
-	// link is the region of the a element the character sits in, nil
-	// for none.
+	// link is the region of the a element the characters sit in, nil for
+	// none.
 	link *region
-	// rise is how far below its line the character's alphabetic baseline
-	// lies ([textLine]).
+	// rise is how far below its line the characters' alphabetic baseline lies
+	// ([textLine]).
 	rise float64
-	// fit is that of the innermost element with a textLength it sits in, nil
+	// fit is that of the innermost element with a textLength they sit in, nil
 	// for none.
 	fit *textFit
 }
@@ -253,15 +260,18 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		switch {
 		case c.Type == html.TextNode:
-			if !r.pass(utf8.RuneCountInString(c.Data), textCharCost) {
+			count := utf8.RuneCountInString(c.Data)
+			if !r.pass(count, textCharCost) {
 				return
 			}
+			tc.chars = slices.Grow(tc.chars, count)
+			of := &textNode{st: st, chain: chain, pre: preserve, path: path, link: tc.link, rise: tc.line.rise, fit: tc.fit}
 			for _, ch := range c.Data {
 				switch ch {
 				case '\n', '\r', '\t':
 					ch = ' '
 				}
-				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link, rise: tc.line.rise, fit: tc.fit})
+				tc.chars = append(tc.chars, textChar{textNode: of, r: ch, keep: true})
 			}
 		case c.Type == html.ElementNode && c.Namespace == "svg" && (c.Data == "tspan" || c.Data == "a"):
 			cs := r.computeStyle(c, st)

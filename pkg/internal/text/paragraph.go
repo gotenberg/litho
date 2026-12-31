@@ -808,6 +808,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 		seqs[i].start += start
 		seqs[i].end += start
 	}
+	p.items = slices.Grow(p.items, len(items))
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("shaping text: %w", err)
@@ -1288,6 +1289,7 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 		return pieces[i].start, pieces[i].item.level
 	})
 	var line ParagraphLine
+	line.Spans = slices.Grow(line.Spans, len(order))
 	x := 0.0
 	sc := runScratches.Get().(*runScratch)
 	defer runScratches.Put(sc)
