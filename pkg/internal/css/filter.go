@@ -148,9 +148,9 @@ func parseFilterFn(t token) (filterSpec, bool) {
 }
 
 // computeFilters computes a filter list: lengths in points, a
-// drop-shadow's currentColor resolved, the amounts of grayscale, invert,
+// drop-shadow's currentColor resolved to color, the amounts of grayscale, invert,
 // opacity and sepia clamped to 1 (Filter Effects 1, 13.1).
-func computeFilters(s *styler, st *Style, specs []filterSpec) []Filter {
+func computeFilters(lc lenCtx, color Color, dark bool, specs []filterSpec) []Filter {
 	if len(specs) == 0 {
 		return nil
 	}
@@ -159,15 +159,15 @@ func computeFilters(s *styler, st *Style, specs []filterSpec) []Filter {
 		f := Filter{Kind: sp.kind, Amount: sp.amount, URL: sp.url}
 		switch sp.kind { //nolint:exhaustive // the others keep their amount
 		case FilterBlur:
-			f.Amount = math.Max(sp.blur.points(s.lc), 0)
+			f.Amount = math.Max(sp.blur.points(lc), 0)
 		case FilterGrayscale, FilterInvert, FilterOpacity, FilterSepia:
 			f.Amount = math.Min(f.Amount, 1)
 		case FilterDropShadow:
 			var d [3]float64
 			for k := range sp.shadow.n {
-				d[k] = sp.shadow.lens[k].points(s.lc)
+				d[k] = sp.shadow.lens[k].points(lc)
 			}
-			f.Shadow = Shadow{X: d[0], Y: d[1], Blur: math.Max(d[2], 0), Color: sp.shadow.color.resolve(st.Color, st.DarkScheme)}
+			f.Shadow = Shadow{X: d[0], Y: d[1], Blur: math.Max(d[2], 0), Color: sp.shadow.color.resolve(color, dark)}
 			f.Shadow.current = sp.shadow.color.current
 		}
 		out[i] = f
@@ -198,7 +198,7 @@ func filterProps() map[propID]propDef {
 	def := func(name string, f func(*Style) *[]Filter) propDef {
 		return propDef{name: name, parse: parseFilter, compute: func(s *styler, st *Style, v any) {
 			if specs, ok := v.([]filterSpec); ok {
-				*f(st) = computeFilters(s, st, specs)
+				*f(st) = computeFilters(s.lc, st.Color, st.DarkScheme, specs)
 			}
 		}, copyFrom: func(dst, src *Style) { copyFilters(f(dst), *f(src), dst.Color) }}
 	}

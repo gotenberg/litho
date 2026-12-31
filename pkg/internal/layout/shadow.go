@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -263,14 +264,6 @@ func (p *painter) emitGroup(b *box, g *ditem) {
 	c.kids = append(c.kids, g)
 }
 
-// chromiumScale is the pixels a point Chromium draws a blurred shadow's
-// mask at: 300 pixels an inch.
-const chromiumScale = 300.0 / 72
-
-// boxFactor is 3 sqrt(2 pi) / 4, the width of a box blur a deviation
-// spans in Filter Effects 1, 9.14.
-const boxFactor = 1.8799712059732503
-
 // shadowSigma returns the standard deviation in points of the blur
 // Chromium draws a shadow of blur radius blur points with, 0 when it
 // draws none. CSS Backgrounds 3, 7.3 asks for a Gaussian of half the
@@ -287,42 +280,7 @@ const boxFactor = 1.8799712059732503
 //     included) and a Gaussian of half the radius within 1.71, 1.53 and
 //     1.74; 4px fits both within 1.3.
 func shadowSigma(blur float64) float64 {
-	return chromiumSigma(blur / 2)
-}
-
-// skiaBoxWidth returns the width of the three box blurs Filter Effects 1,
-// 9.14 approximates a Gaussian of deviation sigma pixels with:
-// floor(sigma 3 sqrt(2 pi) / 4 + 0.5).
-func skiaBoxWidth(sigma float64) int {
-	return int(math.Floor(float64(sigma*boxFactor) + 0.5)) // fits int: sigma is at most maxLength points at chromiumScale
-}
-
-// boxVariance returns the variance in squared pixels of three box blurs
-// of width d as Filter Effects 1, 9.14 runs them: three of width d for an
-// odd d, two of width d and one of d+1 for an even one. A box of n
-// pixels spreads by (n^2 - 1) / 12.
-func boxVariance(d int) float64 {
-	n := float64(d)
-	if d%2 == 1 {
-		return float64(3*float64(float64(n*n)-1)) / 12
-	}
-	return (float64(2*float64(float64(n*n)-1)) + float64((n+1)*(n+1)) - 1) / 12
-}
-
-// boxWidth returns the width of three box blurs whose deviation is
-// nearest sigma pixels: below 2 for one too small to blur. Three odd
-// boxes of width d spread by (d^2 - 1) / 4, so d is near
-// sqrt(4 sigma^2 + 1).
-func boxWidth(sigma float64) int {
-	want := float64(sigma * sigma)
-	near := int(math.Round(math.Sqrt(float64(4*want) + 1))) // fits int: sigma is at most maxLength points at MaxScale
-	best, gap := 0, math.Inf(1)
-	for d := max(near-1, 2); d <= near+1; d++ {
-		if g := math.Abs(boxVariance(d) - want); g < gap {
-			best, gap = d, g
-		}
-	}
-	return best
+	return cssfilter.Deviation(blur / 2)
 }
 
 // blurred returns the shadow of paths less cut, in page points, blurred
@@ -382,7 +340,7 @@ func (p *painter) blurred(paths, cut []effect.Path, area typeset.Rect, blur floa
 			return nil
 		}
 	}
-	kern := effect.BoxKernel(boxWidth(float64(sigma*k)), 3)
+	kern := effect.BoxKernel(cssfilter.BoxWidth(float64(sigma*k)), 3)
 	if err := effect.Blur(ctx, s, kern, kern, effect.EdgeNone); err != nil {
 		p.effectFailed(err, y)
 		return nil

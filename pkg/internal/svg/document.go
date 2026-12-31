@@ -595,10 +595,15 @@ func (d *Document) render(ctx context.Context, w, h float64) (rendering, error) 
 		}
 	}
 	r := newRenderer(ctx, d, vw, vh, host)
+	r.view, r.draft = typeset.Rect{Width: w, Height: h}, !d.drawn
 	defer r.end()
 	rd := rendering{content: r.root(), links: r.links}
 	if err := cmp.Or(r.err, ctx.Err()); err != nil {
 		return rendering{}, err
+	}
+	if r.unfiltered {
+		r.discard()
+		return rd, nil
 	}
 	if vb.ok && !r.hostUsed {
 		// The user space does not depend on the viewport's size, and no

@@ -72,6 +72,8 @@ type renderer struct {
 	// looked at the context, and passing what the budget holds until the
 	// rendering ends.
 	depth, count, ticks int
+	// held is what the budget holds for what the drawing keeps.
+	held int64
 	// settled is how many of count [renderer.settleVisits] settled.
 	settled int64
 	passing int64
@@ -103,6 +105,12 @@ type renderer struct {
 	// on the viewport's size.
 	host     typeset.Matrix
 	hostUsed bool
+	// view is the viewport the drawing fills in CSS pixels, empty for
+	// content that is no drawing. draft reports the drawing at the default
+	// size that looks for images and warnings: it draws no filter list, and
+	// unfiltered reports that it left one out.
+	view              typeset.Rect
+	draft, unfiltered bool
 	// links are the link regions of the rendering in the order their
 	// elements are drawn, opened the regions of the a elements being
 	// drawn.
@@ -279,8 +287,7 @@ func (r *renderer) switched(n *html.Node) *html.Node {
 
 // unsupportedProps warns of the properties of st the renderer does not
 // draw: clip paths outside the drawing, masks that name no mask element,
-// plus-lighter and filters that name no filter element (SVG 1.1, 14.3 to
-// 15).
+// plus-lighter and filters outside the drawing (SVG 1.1, 14.3 to 15).
 func (r *renderer) unsupportedProps(st *style) {
 	r.clipOutside(st)
 	if st.maskBad {
@@ -291,7 +298,7 @@ func (r *renderer) unsupportedProps(st *style) {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, "mix-blend-mode plus-lighter is drawn as normal")
 	}
 	if st.filterBad {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a filter that is not a reference to a filter element is not drawn; the content is drawn unfiltered")
+		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a filter outside the SVG drawing is not loaded; the content is drawn without it")
 	}
 }
 
@@ -387,7 +394,7 @@ func (r *renderer) open(s sink, n *html.Node, st *style, box *bbox) (sink, func(
 		// One of the regions alone would leave out what the others show.
 		regions = nil
 	}
-	if op >= 1 && len(regions) == 0 && !fx.any() && st.filter == "" {
+	if op >= 1 && len(regions) == 0 && !fx.any() && !st.filtered() {
 		return s, func() {}
 	}
 	var first *typeset.Path
@@ -403,7 +410,7 @@ func (r *renderer) open(s sink, n *html.Node, st *style, box *bbox) (sink, func(
 		outer := done
 		done = func() { d2(); outer() }
 	}
-	if id := st.filter; id != "" {
+	if st.filtered() {
 		// The filter applies to the element's rendering before its clip,
 		// mask and opacity (Filter Effects 1, 6; CSS Masking 1, 4): its
 		// content collects apart and becomes the filter's result.
@@ -411,8 +418,13 @@ func (r *renderer) open(s sink, n *html.Node, st *style, box *bbox) (sink, func(
 		outer, closeOuter := inner, done
 		inner = sink{c: fc, pending: identity, nest: outer.nest, alpha: outer.alpha, ctm: outer.ctm}
 		done = func() {
-			outer.c.out = append(outer.c.out, r.filtered(id, boxOf(), fc.out)...)
-			outer.c.last = nil
+			if st.filters != nil {
+				r.filterList(n, st, outer, boxOf, fc.out)
+			} else {
+				for _, f := range r.filtered(st.filter, boxOf(), fc.out) {
+					r.emit(outer, f)
+				}
+			}
 			closeOuter()
 		}
 	}
@@ -671,23 +683,36 @@ func (r *renderer) viewportOf(n *html.Node, st *style, use *html.Node, us *style
 // outer viewport. It reports false, changing nothing, for a viewport that
 // shows nothing: a zero width or height disables rendering (SVG 1.1, 7.9).
 func (r *renderer) enterViewport(v viewport) (typeset.Matrix, func(), bool) {
-	if !numeric.Positive(v.w) || !numeric.Positive(v.h) {
+	m, vw, vh, ok := v.space()
+	if !ok {
 		return identity, nil, false
-	}
-	m, vw, vh := identity, v.w, v.h
-	if vb := parseViewBox(attrOf(v.n, "viewBox")); vb.ok {
-		var ok bool
-		if m, ok = viewBoxTransform(vb, parseAspect(attrOf(v.n, "preserveAspectRatio")), v.w, v.h); !ok {
-			return identity, nil, false
-		}
-		vw, vh = vb.w, vb.h
 	}
 	ovw, ovh := r.vw, r.vh
 	r.vw, r.vh = vw, vh
 	return m, func() { r.vw, r.vh = ovw, ovh }, true
 }
 
-// viewport draws v, its content clipped to it unless overflow is visible.
+// space returns the transform of v's viewBox and the size of v in the user
+// space it opens, false for a viewport that shows nothing.
+func (v viewport) space() (m typeset.Matrix, w, h float64, ok bool) {
+	if !numeric.Positive(v.w) || !numeric.Positive(v.h) {
+		return identity, 0, 0, false
+	}
+	vb := parseViewBox(attrOf(v.n, "viewBox"))
+	if !vb.ok {
+		return identity, v.w, v.h, true
+	}
+	m, ok = viewBoxTransform(vb, parseAspect(attrOf(v.n, "preserveAspectRatio")), v.w, v.h)
+	return m, vb.w, vb.h, ok
+}
+
+// viewport draws v, its content clipped to it unless overflow is visible. The
+// lengths of its filter are of the user space it opens.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws drop-shadow(4px 4px red) of a nested
+//     svg whose viewBox scales by a half 2 CSS pixels away.
 func (r *renderer) viewport(v viewport, s sink) {
 	if !numeric.Positive(v.w) || !numeric.Positive(v.h) {
 		return
@@ -696,21 +721,42 @@ func (r *renderer) viewport(v viewport, s sink) {
 	if !v.st.overflowOK {
 		clip = &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: v.x, Y: v.y, Width: v.w, Height: v.h}), Fill: &typeset.Fill{}}
 	}
-	inner, done := r.openClip(s, v.n, v.st, clip)
+	var box *bbox
+	own := v.st.filters != nil
+	if own {
+		m, _, _, ok := v.space()
+		if !ok {
+			return
+		}
+		m = m.Then(typeset.Translate(v.x, v.y))
+		inv, ok := invert(m)
+		if !ok {
+			return
+		}
+		if clip != nil {
+			clip.Ops = typeset.MapOps(clip.Ops, inv)
+		}
+		b := r.viewportBBox(v, inv)
+		s, box = s.with(m), &b
+	}
+	inner, done := r.openClip(s, v.n, v.st, box, clip)
 	defer done()
 	m, leave, ok := r.enterViewport(v)
 	if !ok {
 		return
 	}
 	defer leave()
-	r.children(v.n, v.st, inner.with(typeset.Translate(v.x, v.y)).with(m))
+	if !own {
+		inner = inner.with(typeset.Translate(v.x, v.y)).with(m)
+	}
+	r.children(v.n, v.st, inner)
 }
 
 // openClip opens the group of an element that clips to a viewport, with
 // the element's own opacity and clip-path: the viewport's clip goes on an
-// inner group when both are present.
-func (r *renderer) openClip(s sink, n *html.Node, st *style, clip *typeset.Path) (sink, func()) {
-	outer, done := r.open(s, n, st, nil)
+// inner group when both are present. box is as [renderer.open] takes it.
+func (r *renderer) openClip(s sink, n *html.Node, st *style, box *bbox, clip *typeset.Path) (sink, func()) {
+	outer, done := r.open(s, n, st, box)
 	if clip == nil || outer.alpha <= 0 {
 		return outer, done
 	}

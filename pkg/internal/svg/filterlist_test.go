@@ -1,0 +1,148 @@
+package svg
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
+)
+
+func TestFilterList_DrawsEachPlace(t *testing.T) {
+	// A blue square of 20 with a red shadow 8 to the right and below, unless
+	// the case says otherwise: (16, 16) is in the square, (34, 34) in the
+	// shadow alone.
+	const shadow = `filter: drop-shadow(8px 8px red)`
+	square := func(style string) string {
+		return `<rect x="10" y="10" width="20" height="20" fill="blue" style="` + style + `"/>`
+	}
+	at34 := func(c [3]uint8) []probe { return []probe{{16, 16, blue}, {34, 34, c}} }
+	tests := []struct {
+		name, svg string
+		probes    []probe
+	}{
+		{"shape", square(shadow), at34(red)},
+		{"attribute", `<rect x="10" y="10" width="20" height="20" fill="blue" filter="drop-shadow(8 8 red)"/>`, at34(red)},
+		{"group", `<g style="` + shadow + `">` + square("") + `</g>`, at34(red)},
+		{"use", `<defs><rect id="r" width="20" height="20" fill="blue"/></defs><use href="#r" x="10" y="10" style="` + shadow + `"/>`, at34(red)},
+		{"currentColor of the element", `<g color="lime">` + square("filter: drop-shadow(8px 8px)") + `</g>`, at34(lime)},
+		{"inherited currentColor", `<g color="lime" style="filter: drop-shadow(8px 8px)">` + square("color: red; filter: inherit") + `</g>`, at34(red)},
+		{"em", square("font-size: 4px; filter: drop-shadow(2em 2em red)"), at34(red)},
+		{"var()", `<g style="--f: drop-shadow(8px 8px red)">` + square("filter: var(--f)") + `</g>`, at34(red)},
+		{"none", square("filter: none"), at34(white)},
+		{"invalid", square("filter: star(5)"), at34(white)},
+		{"url() first", `<filter id="f"><feFlood flood-color="lime"/></filter>` + square("filter: url(#f) drop-shadow(8px 8px red)"), []probe{{16, 16, lime}, {36, 36, red}}},
+		{"url() last", `<filter id="f"><feOffset dx="-8"/></filter>` + square("filter: grayscale(0) url(#f)"), []probe{{26, 20, white}, {14, 20, blue}}},
+		{"missing url()", square("filter: url(#none) drop-shadow(8px 8px red)"), at34(red)},
+		{"url() of no area", `<filter id="f" width="0"><feOffset/></filter>` + square("filter: url(#f) blur(0)"), []probe{{16, 16, white}}},
+		{"only missing url()s", square("filter: url(#none) url(#neither)"), at34(white)},
+		{"scale", `<g transform="scale(2)"><rect x="5" y="5" width="10" height="10" fill="blue" style="filter: drop-shadow(4px 4px red)"/></g>`, at34(red)},
+		{"rotation", `<g transform="rotate(90 20 20)">` + square(shadow) + `</g>`, []probe{{16, 16, blue}, {6, 34, red}, {34, 34, white}}},
+		{"mirror", `<g transform="translate(40) scale(-1 1)">` + square(shadow) + `</g>`, []probe{{16, 16, blue}, {6, 34, red}, {34, 34, white}}},
+		{"nested svg", `<svg x="10" y="10" width="30" height="30" viewBox="0 0 15 15" style="filter: drop-shadow(4px 4px red)"><rect width="10" height="10" fill="blue"/></svg>`, at34(red)},
+		{"under groups past the nesting", `<g opacity=".999"><g opacity=".999"><g opacity=".999"><g transform="translate(5 5)"><rect x="5" y="5" width="20" height="20" fill="blue" style="` + shadow + `"/></g></g></g></g>`, at34(red)},
+		{"over opacity", square("opacity: .5; filter: invert(1)"), []probe{{16, 16, [3]uint8{255, 255, 128}}}},
+		{"partly out of the drawing", `<rect x="-1000" y="10" width="1030" height="20" fill="blue" style="` + shadow + `"/>`, at34(red)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkProbes(t, draw(t, `<svg width="40" height="40">`+tt.svg+`</svg>`, 40, 40), 4, tt.probes)
+		})
+	}
+}
+
+func TestFilterList_LengthsOfTheRootAreOfTheViewport(t *testing.T) {
+	// The viewBox draws a unit as half a pixel: a shadow of 8px on the root
+	// lies 8 pixels away, one of 8px on a shape 4.
+	const rect = `<rect x="20" y="20" width="40" height="40" fill="blue"`
+	root := `<svg width="40" height="40" viewBox="0 0 80 80" style="filter: drop-shadow(8px 8px red)">` + rect + `/></svg>`
+	checkProbes(t, draw(t, root, 40, 40), 4, []probe{{16, 16, blue}, {36, 36, red}})
+	shape := `<svg width="40" height="40" viewBox="0 0 80 80">` + rect + ` style="filter: drop-shadow(8px 8px red)"/></svg>`
+	checkProbes(t, draw(t, shape, 40, 40), 4, []probe{{16, 16, blue}, {32, 32, red}, {36, 36, white}})
+}
+
+// TestFilterList_ResolutionOfThePage draws one drawing at two sizes: the
+// image holds as many pixels an inch of the page at both.
+func TestFilterList_ResolutionOfThePage(t *testing.T) {
+	d := parse(t, `<svg width="40" height="40" viewBox="0 0 4 4"><rect x="1" y="1" width="2" height="2" fill="blue" style="filter: invert(1)"/></svg>`)
+	small, large := images(t, d, 40, 40), images(t, d, 80, 80)
+	// 20 and 40 pixels wide at 3 pixels each, and the image's margin.
+	if len(small) != 1 || !strings.HasPrefix(small[0], "72x72 ") || len(large) != 1 || !strings.HasPrefix(large[0], "132x132 ") {
+		t.Errorf("images %v and %v, want 72 and 132 pixels wide", small, large)
+	}
+}
+
+func TestFilterList_KeepsTheTextInvisible(t *testing.T) {
+	d := parse(t, `<svg width="40" height="40"><g style="filter: blur(1px)"><rect width="9" height="9"/><text y="20" font-family="Ahem">ab</text></g></svg>`)
+	var got []string
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Text:
+				got = append(got, fmt.Sprintf("text invisible=%v", v.Invisible))
+			default:
+				got = append(got, fmt.Sprintf("%T", f))
+			}
+		}
+	}
+	walk(d.Draw(context.Background(), typeset.Rect{Width: 30, Height: 30}))
+	if want := "*typeset.Image, text invisible=true"; strings.Join(got, ", ") != want {
+		t.Errorf("drawn %s, want %s", strings.Join(got, ", "), want)
+	}
+}
+
+func TestFilterList_Warnings(t *testing.T) {
+	for style, want := range map[string]string{
+		"filter: blur(1px)":                           "",
+		"filter: url(#t) blur(1px)":                   "feTurbulence",
+		"filter: url(other.svg#f) blur(1px)":          "outside the SVG drawing",
+		"filter: url(other.svg#f)":                    "outside the SVG drawing",
+		"filter: " + strings.Repeat("blur(0) ", 9999): "drawn unfiltered",
+	} {
+		d := parse(t, `<svg width="400" height="400"><filter id="t"><feTurbulence/></filter><rect width="400" height="400" style="`+style+`"/></svg>`)
+		d.Draw(context.Background(), typeset.Rect{Width: 300, Height: 300})
+		got := ""
+		for _, w := range d.Warnings() {
+			got += w.Message
+		}
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("%.40s: warnings %q, want %q", style, got, want)
+		}
+	}
+}
+
+// TestFilterList_HoldsWhatItKeeps checks that the drawing made for its
+// warnings, which no filter is run for, leaves nothing on the budget.
+func TestFilterList_HoldsWhatItKeeps(t *testing.T) {
+	held := func(style string) int64 {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		shape := `<path style="` + style + `" d="M0 0` + strings.Repeat("L9 9", 1000) + `"/>`
+		if _, err := Parse(ctx, []byte(`<svg width="40" height="40">`+shape+`</svg>`), Options{}); err != nil {
+			t.Fatal(err)
+		}
+		return mem.Held()
+	}
+	if with, without := held("filter: blur(1px)"), held(""); with > without {
+		t.Errorf("a drawing not kept holds %d bytes, one kept %d", with, without)
+	}
+}
+
+func TestFilterList_PastTheMemory(t *testing.T) {
+	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+	defer done()
+	d, err := Parse(ctx, []byte(`<svg width="900" height="900"><rect width="900" height="900" style="filter: blur(1px)"/></svg>`), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Draw(ctx, typeset.Rect{Width: 675, Height: 675}); !errors.Is(limits.BudgetFrom(ctx).Err(), limits.ErrMemoryBudget) {
+		t.Errorf("error %v, want the limit", limits.BudgetFrom(ctx).Err())
+	}
+}

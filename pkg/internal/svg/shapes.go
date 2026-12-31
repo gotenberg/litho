@@ -183,7 +183,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 	scaleDashes(n, stroke, ops)
 	marked := n.Data != "rect" && n.Data != "circle" && n.Data != "ellipse" &&
 		(st.markerStart != "" || st.markerMid != "" || st.markerEnd != "")
-	if fill == nil && stroke == nil && !marked && st.filter == "" {
+	if fill == nil && stroke == nil && !marked && !st.filtered() {
 		return
 	}
 	if fill != nil && stroke != nil || marked || st.clipPath != "" || st.grouped() {

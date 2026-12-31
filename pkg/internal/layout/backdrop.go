@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -207,7 +208,7 @@ func (e *engine) backdropped(it *ditem, frags []typeset.Fragment, page int) []ty
 	case limits.Stops(err):
 		e.fail(fmt.Errorf("drawing a backdrop filter: %w", err))
 		return kept
-	case errors.Is(err, errFilterPixels):
+	case errors.Is(err, cssfilter.ErrPixels):
 		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("an element's backdrop is printed unfiltered: %v", err), -1)
 		return kept
 	case errors.Is(err, errFilterUnsupported):
@@ -360,7 +361,7 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 		return nil, nil
 	}
 
-	_, sigma := filterReach(fs)
+	_, sigma := cssfilter.Reach(fs)
 	x0, y0 := float64(math.Floor(box.X/css.Pt)*css.Pt), float64(math.Floor(box.Y/css.Pt)*css.Pt)
 	x1, y1 := float64(math.Ceil((box.X+box.Width)/css.Pt)*css.Pt), float64(math.Ceil((box.Y+box.Height)/css.Pt)*css.Pt)
 	zoom := max(bd.zoom, 1.0/64)
@@ -372,7 +373,7 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 	if res.Reduced {
 		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("a backdrop filter past %d pixels is drawn at a lower resolution", effect.MaxPixels), -1)
 	}
-	res = cssPixelGrid(res, x1-x0, y1-y0)
+	res = cssfilter.Grid(res, x1-x0, y1-y0)
 	if e.filterPixels == nil {
 		e.filterPixels = map[int]*effect.Page{}
 	}
@@ -383,31 +384,18 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 		e.filterPixels[page] = pixels
 	}
 	if !pixels.Take(res) {
-		return nil, errFilterPixels
+		return nil, cssfilter.ErrPixels
 	}
 	grid := effect.Grid{X: x0, Y: y0, Scale: res.Scale}
 	ss, err := effect.Paint(e.ctx, []effect.Content{{Fragments: inner, Transform: inv, Grid: grid, W: res.W, H: res.H}})
 	if err != nil {
 		return nil, err
 	}
-	s := ss[0]
-	defer func() { s.Release() }()
-	for i, f := range fs {
-		var next *effect.Surface
-		var err error
-		if f.Kind == css.FilterURL {
-			next, err = refs[i].Apply(e.ctx, s)
-		} else {
-			next, err = applyFilter(e.ctx, s, f, effect.EdgeMirror)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if next != s {
-			s.Release()
-			s = next
-		}
+	s, err := cssfilter.Apply(e.ctx, ss[0], fs, refs, effect.EdgeMirror)
+	if err != nil {
+		return nil, err
 	}
+	defer s.Release()
 	return effect.Encode(e.ctx, s)
 }
 

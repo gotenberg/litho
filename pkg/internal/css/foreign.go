@@ -1,5 +1,7 @@
 package css
 
+import "slices"
+
 // This file exposes the parsers of values to the converters of foreign
 // content, SVG, whose properties the cascade does not compute.
 
@@ -140,6 +142,55 @@ func (t *Transform) Functions(u Units) []TransformFunc {
 func (t *Transform) Origin(u Units) (x, y Dimension) {
 	p, _ := t.v.([2]length)
 	return p[0].dim(u.lenCtx(), false), p[1].dim(u.lenCtx(), false)
+}
+
+// Filters is a parsed filter list of at least one entry. It is immutable.
+type Filters struct{ specs []filterSpec }
+
+// ParseFilter parses the value of filter (Filter Effects 1, 6), nil for
+// none. attribute reads it as the presentation attribute, where a number
+// stands for that many pixels in blur() and drop-shadow() (SVG 2, 4.2).
+//
+// # Corpus evidence
+//
+//   - probe, svg: Chromium 156 draws the attribute
+//     filter="drop-shadow(3 3 1 red)" as the declaration in px.
+func ParseFilter(value string, attribute bool) (*Filters, bool) {
+	toks, _ := parseComponentValues(value, nil)
+	toks = significant(toks)
+	if attribute {
+		for i := range toks {
+			if t := &toks[i]; t.typ == tFunction && (filterFns[lower(t.value)] == FilterBlur || filterFns[lower(t.value)] == FilterDropShadow) {
+				t.children = pixelNumbers(t.children)
+			}
+		}
+	}
+	v, ok := parseFilter(toks, &declCtx{quiet: true})
+	specs, _ := v.([]filterSpec)
+	if !ok || len(specs) == 0 {
+		return nil, ok
+	}
+	return &Filters{specs}, true
+}
+
+// pixelNumbers returns toks with each number made that many pixels.
+func pixelNumbers(toks []token) []token {
+	toks = slices.Clone(toks)
+	for i := range toks {
+		if toks[i].typ == tNumber {
+			toks[i].typ, toks[i].value = tDimension, "px"
+		}
+	}
+	return toks
+}
+
+// List returns the entries of f, none for a nil one, for an element whose
+// color is color.
+func (f *Filters) List(u Units, color Color) []Filter {
+	if f == nil {
+		return nil
+	}
+	return computeFilters(u.lenCtx(), color, false, f.specs)
 }
 
 // WideKeyword reports a value that is a CSS-wide keyword (CSS Cascade 5, 7.3).

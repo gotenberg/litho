@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -637,7 +638,7 @@ type Options struct {
 	// element whose border box is box, in the same coordinates (Filter
 	// Effects 1, 6 and 7). found reports that url names a filter element.
 	// nil names none.
-	FilterSource func(ctx context.Context, url string, box typeset.Rect) (f *FilterRef, found bool)
+	FilterSource func(ctx context.Context, url string, box typeset.Rect) (f *cssfilter.Ref, found bool)
 	// OtherSideFirst makes the first page a left page of a root laid out
 	// left to right and a right page of one laid out right to left, where
 	// CSS Page 3, 4.3.2 starts on the other side: the document follows an

@@ -11,6 +11,7 @@ import (
 	dom "golang.org/x/net/html"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/svg"
@@ -456,7 +457,7 @@ func (b *builder) maskSource(ctx context.Context, url string, box typeset.Rect) 
 // border box is box, in points in the layout's coordinates: the filter's
 // user space has its origin at the box's top left and a unit of one CSS
 // pixel, the box its bounding box (Filter Effects 1, 7).
-func (b *builder) filterSource(ctx context.Context, url string, box typeset.Rect) (*layout.FilterRef, bool) {
+func (b *builder) filterSource(ctx context.Context, url string, box typeset.Rect) (*cssfilter.Ref, bool) {
 	doc, id, ok := b.definition(ctx, url, "filter")
 	if !ok {
 		return nil, false
@@ -465,7 +466,7 @@ func (b *builder) filterSource(ctx context.Context, url string, box typeset.Rect
 	if !found {
 		return nil, false
 	}
-	return &layout.FilterRef{
+	return &cssfilter.Ref{
 		Region:  typeset.Rect{X: box.X + float64(f.X*css.Pt), Y: box.Y + float64(f.Y*css.Pt), Width: f.W * css.Pt, Height: f.H * css.Pt},
 		Sigma:   f.Sigma * css.Pt,
 		Skipped: f.Skipped,

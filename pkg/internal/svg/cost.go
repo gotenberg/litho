@@ -171,7 +171,17 @@ func (d *Document) hold(n int64) { d.mem.Take(1, n, svgName) }
 // hold charges count units of cost bytes that the drawing keeps, and
 // reports whether drawing goes on.
 func (r *renderer) hold(count int, cost int64) bool {
-	return r.charge(int64(count), cost, svgName)
+	if !r.charge(int64(count), cost, svgName) {
+		return false
+	}
+	r.held += int64(max(count, 0)) * cost // fits int64: the budget took it, or there is none to give it back to
+	return true
+}
+
+// discard gives back what the drawing was charged to keep: nothing keeps it.
+func (r *renderer) discard() {
+	r.d.mem.Release(r.held)
+	r.held = 0
 }
 
 // charge is [renderer.hold] for what a refusal calls what.
@@ -190,7 +200,7 @@ func (r *renderer) charge(count, cost int64, what string) bool {
 // ends ([renderer.end]), and reports whether drawing goes on: the context's
 // end stops it too.
 func (r *renderer) pass(count int, cost int64) bool {
-	if !r.hold(count, cost) {
+	if !r.charge(int64(count), cost, svgName) {
 		return false
 	}
 	r.passing += int64(count) * cost

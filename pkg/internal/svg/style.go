@@ -114,9 +114,11 @@ type values struct {
 	isolate     bool
 
 	// filter is the id of the filter element the element is drawn
-	// through, "" for none; filterBad records a filter that names none,
-	// a list of filter functions, for a warning (Filter Effects 1, 6).
+	// through, "" for none, and filters a list of filter functions, nil
+	// for none; filterBad records one that names another document, for a
+	// warning (Filter Effects 1, 6).
 	filter    string
+	filters   *css.Filters
 	filterBad bool
 	// floodColor and floodAlpha are the flood-color and flood-opacity of
 	// a feFlood or feDropShadow, not inherited; sRGBFilters records a
@@ -230,7 +232,7 @@ func (p *values) inherit() *values {
 	st.stopColor = paint{kind: paintColor, color: typeset.Black}
 	st.stopAlpha = 1
 	st.overflowOK = false
-	st.mask, st.maskBad, st.maskAlpha, st.filter, st.filterBad = "", false, false, "", false
+	st.mask, st.maskBad, st.maskAlpha, st.filter, st.filters, st.filterBad = "", false, false, "", nil, false
 	st.floodColor, st.floodAlpha = paint{kind: paintColor, color: typeset.Black}, 1
 	st.blend, st.plusLighter, st.isolate = typeset.BlendNormal, false, false
 	st.background = typeset.Color{}
@@ -444,15 +446,21 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		}
 		return true
 	case "filter":
-		st.filter, st.filterBad = "", false
-		if strings.EqualFold(v, "none") {
+		list, ok := css.ParseFilter(v, d.Attribute)
+		if !ok {
+			return false
+		}
+		st.filter, st.filters, st.filterBad = "", nil, false
+		fs := list.List(css.Units{}, css.Color{})
+		if len(fs) == 1 && fs[0].Kind == css.FilterURL {
+			st.filter, st.filterBad = strings.TrimPrefix(fs[0].URL, "#"), !strings.HasPrefix(fs[0].URL, "#")
+			if st.filterBad {
+				st.filter = ""
+			}
 			return true
 		}
-		if id, ok := parseURLRef(v); ok {
-			st.filter = id
-		} else {
-			st.filterBad = true
-		}
+		st.filters = list
+		st.filterBad = slices.ContainsFunc(fs, func(f css.Filter) bool { return namesOutside(f.URL) })
 		return true
 	case "flood-color":
 		p, ok := parsePaint(v)
@@ -611,7 +619,7 @@ func (st *style) copyFrom(prop string, parent *style) {
 	case "background-color":
 		st.background = parent.background
 	case "filter":
-		st.filter, st.filterBad = parent.filter, parent.filterBad
+		st.filter, st.filters, st.filterBad = parent.filter, parent.filters, parent.filterBad
 	case "transform", "transform-origin", "transform-box", "translate", "rotate", "scale":
 		st.transforms = st.transforms.with(prop, parent.transforms)
 	case "fill":
@@ -916,5 +924,8 @@ func parseWeight(v string, parent *style) (int, bool) {
 // asks for a group of the element's own, which opacity alone folded into
 // its colours cannot give.
 func (st *style) grouped() bool {
-	return st.mask != "" || st.blend != typeset.BlendNormal || st.isolate || st.filter != ""
+	return st.mask != "" || st.blend != typeset.BlendNormal || st.isolate || st.filtered()
 }
+
+// filtered reports a style with a filter.
+func (st *style) filtered() bool { return st.filter != "" || st.filters != nil }

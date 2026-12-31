@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -452,19 +453,15 @@ func TestShadowSigma_ChromiumBoxes(t *testing.T) {
 	// A 10px blur is a deviation of 5px, 15.625 pixels at 300 pixels an
 	// inch: three boxes of 29 pixels, as Chromium draws it.
 	s := shadowSigma(px(10))
-	if d := boxWidth(s * chromiumScale); d != 29 {
+	const scale = 300.0 / 72
+	if d := cssfilter.BoxWidth(s * scale); d != 29 {
 		t.Errorf("box width at 300 pixels an inch %d, want 29", d)
 	}
-	if want := math.Sqrt(210) / chromiumScale; math.Abs(s-want) > 1e-12 {
+	if want := math.Sqrt(210) / scale; math.Abs(s-want) > 1e-12 {
 		t.Errorf("deviation %v, want %v", s, want)
 	}
 	if s := shadowSigma(px(0.4)); s != 0 {
 		t.Errorf("a 0.4px blur has deviation %v, want none: Chromium's boxes are narrower than 2 pixels", s)
-	}
-	for _, d := range []int{2, 3, 8, 9, 30} {
-		if got := boxWidth(math.Sqrt(boxVariance(d))); got != d {
-			t.Errorf("boxWidth of the deviation of %d boxes is %d", d, got)
-		}
 	}
 }
 

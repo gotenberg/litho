@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -109,12 +110,12 @@ func TestFilter_URLNamingNothingIgnoresTheList(t *testing.T) {
 func TestFilter_URLAppliesTheFilterElement(t *testing.T) {
 	st := sty(width(20), height(20), margin(10), bg(blue), filters(css.Filter{Kind: css.FilterURL, URL: "#f"}))
 	var asked typeset.Rect
-	o := Options{Page: page(40, 40), FilterSource: func(_ context.Context, url string, box typeset.Rect) (*FilterRef, bool) {
+	o := Options{Page: page(40, 40), FilterSource: func(_ context.Context, url string, box typeset.Rect) (*cssfilter.Ref, bool) {
 		if url != "#f" {
 			return nil, false
 		}
 		asked = box
-		return &FilterRef{Region: box, Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
+		return &cssfilter.Ref{Region: box, Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 			out, err := s.Clone(ctx)
 			if err != nil {
 				return nil, err
@@ -177,7 +178,7 @@ func TestFilter_HiddenTaggedPaintsNothing(t *testing.T) {
 	run1 := &typeset.Text{Size: 10, Parent: elem, Stroke: 1, Glyphs: []typeset.Glyph{{GID: 1}}}
 	path := &typeset.Path{Ops: typeset.RectOps(typeset.Rect{Width: 5, Height: 5}), Fill: &typeset.Fill{Color: typeset.Black}, Parent: elem}
 	artifact := &typeset.Path{Ops: typeset.RectOps(typeset.Rect{Width: 5, Height: 5}), Fill: &typeset.Fill{Color: typeset.Black}}
-	out := hiddenTagged([]typeset.Fragment{artifact, &typeset.Group{Opacity: 0.5, Transparency: &typeset.TransparencyGroup{}, Content: []typeset.Fragment{run1, path}}}, 0)
+	out := cssfilter.Hidden([]typeset.Fragment{artifact, &typeset.Group{Opacity: 0.5, Transparency: &typeset.TransparencyGroup{}, Content: []typeset.Fragment{run1, path}}}, tagged)
 	if len(out) != 1 {
 		t.Fatalf("%d fragments, want the group", len(out))
 	}
