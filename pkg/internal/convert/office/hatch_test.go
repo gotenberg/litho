@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -40,7 +42,8 @@ func TestHatchLines(t *testing.T) {
 		{HatchTripleBack, 30, []float64{30, 120, 165}},
 	}
 	for _, tc := range cases {
-		ls := lines((Hatch{Style: tc.style, Distance: 7, Angle: tc.angle}).lines(nil, r))
+		sets := (Hatch{Style: tc.style, Distance: 7, Angle: tc.angle}).over(r)
+		ls := lines(sets.ops(nil, 7))
 		seen := map[float64]int{}
 		for _, l := range ls {
 			seen[l.angle]++
@@ -64,43 +67,80 @@ func TestHatchLines(t *testing.T) {
 // writer refuses a transparent paint.
 func TestHatch_Transparent(t *testing.T) {
 	r := typeset.Rect{Width: 30, Height: 40}
-	for _, distance := range []float64{5, HatchLineWidth} {
-		if got := (Hatch{Style: HatchSingle, Distance: distance, Color: typeset.Color{R: 1}}).Draw(nil, typeset.RectOps(r), r, typeset.Identity); got != nil {
+	for _, distance := range []float64{5, 0} {
+		if got := (Hatch{Style: HatchSingle, Distance: distance, Color: typeset.Color{R: 1}}).Draw(t.Context(), typeset.RectOps(r), r, typeset.Identity); got != nil {
 			t.Errorf("%g points apart: %v, want nothing", distance, got)
 		}
 	}
 }
 
-// TestHatch_DenseLines draws every line of a hatch too dense for a print to
-// tell them apart, paints the whole area once they touch, and refuses the
-// lines the memory budget cannot hold.
+// TestHatch_DenseLines draws the lines of a hatch at the least distance where
+// it states less or none, and refuses those the memory budget cannot hold.
 func TestHatch_DenseLines(t *testing.T) {
-	r := typeset.Rect{Width: 3000, Height: 4000}
-	area := []typeset.PathOp{{Kind: typeset.MoveTo}, {Kind: typeset.ClosePath}}
-	got := (Hatch{Style: HatchTriple, Distance: 0.11, Color: typeset.Black}).Draw(nil, area, r, typeset.Identity)
-	if len(got) != 1 {
-		t.Fatalf("%d fragments, want the clipped lines", len(got))
-	}
-	// The diagonal is 5000 points.
-	if n := len(got[0].(*typeset.Group).Content[0].(*typeset.Path).Ops) / 2; n < 3*45000 || n > 3*45500 {
-		t.Errorf("%d lines, want three sets of 5000 points over 0.11", n)
-	}
-	for _, distance := range []float64{HatchLineWidth, 1e-300} {
-		got := (Hatch{Style: HatchDouble, Distance: distance, Color: typeset.Black}).Draw(nil, area, r, typeset.Identity)
+	r := typeset.Rect{Width: 60, Height: 80}
+	// The diagonal is 100 points, three sets of 333 lines.
+	for _, distance := range []float64{0.11, HatchLineWidth, 1e-300, 0, -7} {
+		got := (Hatch{Style: HatchTriple, Distance: distance, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, typeset.Identity)
 		if len(got) != 1 {
-			t.Fatalf("%g points apart: %d fragments, want the area", distance, len(got))
+			t.Fatalf("%g points apart: %d fragments, want the clipped lines", distance, len(got))
 		}
-		if p, ok := got[0].(*typeset.Path); !ok || p.Fill == nil || p.Fill.Color != typeset.Black || len(p.Ops) != len(area) {
-			t.Errorf("%g points apart: %+v, want the area painted", distance, got[0])
+		if n := len(got[0].(*typeset.Group).Content[0].(*typeset.Path).Ops) / 2; n < 3*332 || n > 3*334 {
+			t.Errorf("%g points apart: %d lines, want three sets of 100 points over 0.3", distance, n)
 		}
 	}
-	if got := (Hatch{Style: HatchSingle, Distance: 0, Color: typeset.Black}).Draw(nil, area, r, typeset.Identity); got != nil {
-		t.Errorf("a hatch without spacing drew %d fragments", len(got))
-	}
-	ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+	ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 1 << 10})
 	defer done()
-	if got := (Hatch{Style: HatchSingle, Distance: 0.11, Color: typeset.Black}).Draw(mem, area, r, typeset.Identity); got != nil || ctx.Err() == nil || limits.Field(mem.Err()) != "MaxConvertMemoryBytes" {
+	if got := (Hatch{Style: HatchSingle, Distance: 0.11, Color: typeset.Black}).Draw(ctx, typeset.RectOps(r), r, typeset.Identity); got != nil || ctx.Err() == nil || limits.Field(mem.Err()) != "MaxConvertMemoryBytes" {
 		t.Errorf("past the budget: %d fragments, %v, want MaxConvertMemoryBytes named", len(got), mem.Err())
+	}
+}
+
+// TestHatch_Tiled checks that a hatch of many lines draws each set as one
+// pattern, whose lines pass through the top-left corner of the area on the page
+// at the set's angle and distance.
+func TestHatch_Tiled(t *testing.T) {
+	r := typeset.Rect{X: 5, Y: -3, Width: 600, Height: 800}
+	sin, cos := math.Sincos(0.3)
+	for name, m := range map[string]typeset.Matrix{"upright": typeset.Identity, "turned": {A: cos, B: sin, C: -sin, D: cos}} {
+		got := (Hatch{Style: HatchDouble, Distance: 1, Angle: 30, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, m)
+		if len(got) != 2 {
+			t.Fatalf("%s: %d fragments, want a pattern a set", name, len(got))
+		}
+		on := m.Bounds(r)
+		for i, angle := range []float64{30, 120} {
+			tile := got[i].(*typeset.Path).Fill.Tiling
+			at := tile.Transform.Then(m)
+			s, c := math.Sincos(angle * math.Pi / 180)
+			for _, op := range tile.Content[0].(*typeset.Path).Ops {
+				p := at.Apply(op.P[0])
+				off := float64((p.X-on.X)*s) + float64((p.Y-on.Y)*c)
+				if math.Abs(off-math.Round(off)) > 1e-6 {
+					t.Fatalf("%s: a line at %g degrees lies %g from the corner, not a multiple of 1", name, angle, off)
+				}
+			}
+			if tile.YStep != hatchCellLines || tile.Height != tile.YStep || tile.Width < 1000 {
+				t.Errorf("%s: a cell of %g by %g every %g, want the diagonal by the cell's lines", name, tile.Width, tile.Height, tile.YStep)
+			}
+		}
+	}
+}
+
+// TestHatch_Blend checks that a hatch of more lines than patterns draw paints
+// its area in its color, as opaque as its lines cover it, with one warning.
+func TestHatch_Blend(t *testing.T) {
+	ctx, drawings := svg.WithCollector(t.Context())
+	r := typeset.Rect{Width: 1e6, Height: 1e6}
+	for style, want := range map[HatchStyle]float64{HatchSingle: 0.5 / 3, HatchTriple: 0.5 * 19 / 27} {
+		got := (Hatch{Style: style, Color: typeset.Color{R: 1, A: 0.5}}).Draw(ctx, typeset.RectOps(r), r, typeset.Identity)
+		if len(got) != 1 {
+			t.Fatalf("style %d: %d fragments, want the area", style, len(got))
+		}
+		if p := got[0].(*typeset.Path); p.Fill == nil || p.Fill.Color.R != 1 || math.Abs(p.Fill.Color.A-want) > 1e-9 {
+			t.Errorf("style %d: %+v, want red %g opaque", style, p.Fill, want)
+		}
+	}
+	if w := drawings.Take(); len(w) != 1 || w[0].Code != warn.LimitReached || w[0].Effect != warn.Approximated {
+		t.Errorf("warnings %v, want one of the limit", w)
 	}
 }
 
@@ -116,7 +156,7 @@ func TestHatch_OnPage(t *testing.T) {
 		"mirrored": {A: -c, B: s, C: s, D: c},
 		"skewed":   {A: 1, C: 0.5, D: 1},
 	} {
-		got := (Hatch{Distance: 6, Angle: 30, Color: typeset.Black}).Draw(nil, typeset.RectOps(r), r, m)
+		got := (Hatch{Distance: 6, Angle: 30, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, m)
 		if len(got) != 1 {
 			t.Fatalf("%s: %d fragments", name, len(got))
 		}
@@ -138,7 +178,7 @@ func TestHatch_OnPage(t *testing.T) {
 			}
 		}
 	}
-	if got := (Hatch{Distance: 6, Color: typeset.Black}).Draw(nil, typeset.RectOps(r), r, typeset.Matrix{A: 1}); got != nil {
+	if got := (Hatch{Distance: 6, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, typeset.Matrix{A: 1}); got != nil {
 		t.Errorf("an area flat on the page drew %d fragments", len(got))
 	}
 }

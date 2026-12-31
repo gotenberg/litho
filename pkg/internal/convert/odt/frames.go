@@ -2107,7 +2107,7 @@ type shapeFill struct {
 }
 
 // draw returns the fill of the outline p within box.
-func (f *shapeFill) draw(mem *limits.Budget, p shape.Path, box typeset.Rect) []typeset.Fragment {
+func (f *shapeFill) draw(ctx context.Context, p shape.Path, box typeset.Rect) []typeset.Fragment {
 	var out []typeset.Fragment
 	if f.paint != nil {
 		paint := *f.paint
@@ -2115,7 +2115,7 @@ func (f *shapeFill) draw(mem *limits.Budget, p shape.Path, box typeset.Rect) []t
 		out = shape.Fill(p.Ops, box, paint)
 	}
 	if f.hatch != nil {
-		lines := f.hatch.Lines(writerHatchScale, f.alpha).Draw(mem, p.Ops, box, typeset.Identity)
+		lines := f.hatch.Lines(writerHatchScale, f.alpha).Draw(ctx, p.Ops, box, typeset.Identity)
 		if f.fade != nil {
 			lines = shape.Faded(p.Ops, box, *f.fade, lines)
 		}
@@ -2196,7 +2196,7 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 		var out, strokes []typeset.Fragment
 		for _, p := range shape.Paths(geom, r) {
 			if p.Fill {
-				out = append(out, fill.draw(limits.BudgetFrom(ctx), p, r)...)
+				out = append(out, fill.draw(ctx, p, r)...)
 			}
 			if p.Stroke {
 				strokes = append(strokes, shape.Stroke(limits.BudgetFrom(ctx), p.Ops, line)...)

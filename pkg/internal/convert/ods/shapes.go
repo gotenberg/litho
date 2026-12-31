@@ -332,7 +332,7 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	}
 	lines := h.Lines(1, alpha)
 	return func(ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {
-		drawn := lines.Draw(limits.BudgetFrom(r.ctx), ops, box, onPage)
+		drawn := lines.Draw(r.ctx, ops, box, onPage)
 		if fade != nil {
 			return shape.Faded(ops, box, *fade, drawn)
 		}

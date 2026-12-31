@@ -1022,7 +1022,7 @@ func TestGeometryFill(t *testing.T) {
 				}
 			}
 		}
-		walk(f.draw(nil, shape.Path{Ops: typeset.RectOps(box)}, box))
+		walk(f.draw(t.Context(), shape.Path{Ops: typeset.RectOps(box)}, box))
 		if paint != c.paint || hatch != c.hatch || (f.paint != nil && len(f.paint.Stops) == 0 && f.paint.Color != c.wantColor) {
 			t.Errorf("%s: paint %v, hatch opacity %g", c.props, f.paint, hatch)
 		}

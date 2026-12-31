@@ -201,7 +201,7 @@ func (b *builder) hatchPicture(u string) *layout.Picture {
 		lines.Style = office.HatchTripleBack
 	}
 	return overBox(func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
-		return lines.Draw(limits.BudgetFrom(ctx), typeset.RectOps(r), r, typeset.Identity)
+		return lines.Draw(ctx, typeset.RectOps(r), r, typeset.Identity)
 	})
 }
 
