@@ -27,7 +27,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 	if s == nil {
 		return nil
 	}
-	if !b.inReach(s.Box) {
+	if !b.reached(s) {
 		_, page := b.doc.nouns()
 		b.warn(warn.ContentUnsupported, warn.Omitted, named("shape", s.Name)+" has no size or lies too far from its "+page+" and is left out")
 		return nil
@@ -101,11 +101,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 	case KindSphere:
 		out = group(sm, b.sphere(s, box))
 	case KindGroup:
-		child := s.Child
-		if !b.usable(child) {
-			child = box
-		}
-		sx, sy := box.Width/child.Width, box.Height/child.Height
+		child, sx, sy := b.childSpace(s)
 		inner := sm.Then(m)
 		elem := parent
 		if s.Alt != "" && parent != nil {
@@ -129,6 +125,23 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 	}
 	b.link(s, sm.Then(m), box, parent)
 	return out
+}
+
+// reached reports whether s is drawn where it lies ([builder.inReach]). The box
+// of a group whose shapes are placed on the slide itself places nothing: each
+// of them is drawn or left out by its own.
+func (b *builder) reached(s *Shape) bool {
+	return b.inReach(s.Box) || s.Kind == KindGroup && s.Child == s.Box && within(s.Box, math.MaxFloat64)
+}
+
+// childSpace returns the space the shapes of the group s are placed in and the
+// scales that map it onto the group's box: the box itself for a group whose
+// shapes are placed on the slide, as an OpenDocument one's.
+func (b *builder) childSpace(s *Shape) (child typeset.Rect, sx, sy float64) {
+	if s.Child == s.Box || !b.usable(s.Child) {
+		return s.Box, 1, 1
+	}
+	return s.Child, s.Box.Width / s.Child.Width, s.Box.Height / s.Child.Height
 }
 
 // describeGroup hangs from parent a group described as alt, which draws

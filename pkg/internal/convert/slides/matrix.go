@@ -69,15 +69,13 @@ func within(r typeset.Rect, limit float64) bool {
 	return r.Width >= 0 && r.Height >= 0
 }
 
-// InReach reports whether a shape of the box r, at its place on the slide, is
-// drawn: one of no size or too far from its slide is left out with a warning.
-func InReach(r typeset.Rect) bool { return within(r, maxCoordinate) }
-
 // farthest is [maxCoordinate] on the slide being drawn, or how far the
 // coordinates of a longer slide go.
 func (b *builder) farthest() float64 { return max(maxCoordinate, b.reach) }
 
-// inReach is [InReach] on the slide being drawn.
+// inReach reports whether a shape of the box r, at its place on the slide being
+// drawn, is drawn: one of no size or too far from its slide is left out with a
+// warning.
 func (b *builder) inReach(r typeset.Rect) bool { return within(r, b.farthest()) }
 
 // maxCoordinate bounds the coordinates of a box drawn, in points, on a slide

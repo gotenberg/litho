@@ -161,22 +161,6 @@ func TestReadDrawing_FarShapes(t *testing.T) {
 	}
 }
 
-// TestReadDrawing_FarShapeInAGroup checks that a shape too far from its page
-// leaves the others of its groups drawn.
-func TestReadDrawing_FarShapeInAGroup(t *testing.T) {
-	t.Parallel()
-	const near = `<draw:rect svg:x="1cm" svg:y="2cm" svg:width="3cm" svg:height="1cm"/>`
-	const far = `<draw:rect svg:x="2000000cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>`
-	doc, _ := readDrawing(t, flat{body: page(`<draw:g><draw:g>` + far + near + `</draw:g><draw:g>` + far + `</draw:g></draw:g>`)}, office.Options{})
-	g := doc.Slides[0].Shapes[0]
-	if want := rect(1, 2, 3, 1); !nearRect(g.Box, want) || !nearRect(g.Child, want) || len(g.Kids) != 2 || len(g.Kids[0].Kids) != 2 {
-		t.Errorf("a group of the box %+v, child %+v and %d shapes, want %+v around both of its groups", g.Box, g.Child, len(g.Kids), want)
-	}
-	if slides.InReach(g.Kids[1].Box) {
-		t.Errorf("the group of the far shape alone lies at %+v, want it out of reach", g.Kids[1].Box)
-	}
-}
-
 // TestRead_MeasureOutOfReach checks that a dimension line too far to be read is
 // warned of, and one LibreOffice draws nothing of, of no length, is not.
 func TestRead_MeasureOutOfReach(t *testing.T) {

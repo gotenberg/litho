@@ -3115,15 +3115,11 @@ func (b *builder) groupFits(shapes []*Shape) map[int]fit {
 	var walk func(shapes []*Shape)
 	walk = func(shapes []*Shape) {
 		for _, s := range shapes {
-			if s == nil || !b.inReach(s.Box) || b.ctx.Err() != nil {
+			if s == nil || !b.reached(s) || b.ctx.Err() != nil {
 				continue
 			}
 			if s.Kind == KindGroup {
-				child := s.Child
-				if !b.usable(child) {
-					child = s.Box
-				}
-				sx, sy := s.Box.Width/child.Width, s.Box.Height/child.Height
+				child, sx, sy := b.childSpace(s)
 				kids := make([]*Shape, 0, len(s.Kids))
 				for _, k := range s.Kids {
 					if k == nil {
