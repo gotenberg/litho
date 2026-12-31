@@ -273,15 +273,15 @@ func (b *builder) frameBox(g frameGeom) *css.Style {
 	return st
 }
 
-// pageFill gives st, the box of a frame of geometry g holding a text box,
-// the background of the page it is on, white when the page has none, when
-// its graphic style fills it with nothing: Writer paints a text frame
-// without a fill of its own, fo:background-color transparent and
-// draw:fill none included, in the page's background. A picture's frame
-// keeps no fill. ODF 1.3, Part 3,
-// 20.175 and 20.106 leave such a frame transparent; the fill is Writer's.
-// A gradient, hatch or bitmap fill keeps no page colour under it, nor does
-// a page filled with one, which the frame shows through.
+// pageFill gives st, the box of a frame of geometry g holding a text box, the
+// background of the page it is on, white when the page has none, when its
+// graphic style fills it with nothing: Writer paints a text frame without a
+// fill of its own, fo:background-color transparent and draw:fill none
+// included, in the page's background. A picture's frame keeps no fill. ODF
+// 1.3, Part 3, 20.175 and 20.106 leave such a frame transparent; the fill is
+// Writer's. A gradient, hatch or bitmap fill keeps no page color under it,
+// nor does a page filled with one, which the frame shows. A frame of no
+// common style is a drawing shape, which shows what lies under it.
 //
 // # Corpus evidence
 //
@@ -289,6 +289,14 @@ func (b *builder) frameBox(g frameGeom) *css.Style {
 //     whose style Frame sets no background, in white.
 //   - libreoffice/odt: odfimport/PageBackground.odt shows its page's
 //     bitmap through four frames without a fill.
+//   - probe, odt: a text frame of the style Frame, of no fill, of a draw:fill
+//     of none or of a transparent fo:background-color, shows the page's
+//     gradient and its hatch, from the page layout or from the drawing-page
+//     style, and is filled with the color of a drawing-page style over a
+//     gradient of the page layout. On a page of #4040ff of a draw:opacity of
+//     40% it paints that color once more, darker than the page, and its text of
+//     the automatic color prints black. A frame of no common style and a
+//     draw:fill of none paints nothing on such a page.
 //   - probe, odt: through gotenberg/gotenberg:9.4.1, a text frame of the
 //     style Frame prints filled in white, also with fo:background-color
 //     transparent or draw:fill none, under the style Graphics or a
@@ -296,7 +304,7 @@ func (b *builder) frameBox(g frameGeom) *css.Style {
 //     fo:background-color #ffff00; a picture frame of the style Graphics
 //     prints no fill.
 func (b *builder) pageFill(st *css.Style, g frameGeom) {
-	if st.BackgroundColor.A > 0 {
+	if g.bare || st.BackgroundColor.A > 0 {
 		return
 	}
 	switch g.props.Get("draw:fill") {

@@ -1055,6 +1055,44 @@ func TestPageBackground_Fill(t *testing.T) {
 	}
 }
 
+// TestPageFill checks the background a text frame without a fill takes from its
+// page.
+func TestPageFill(t *testing.T) {
+	const gradient = `draw:fill="gradient" draw:fill-gradient-name="g"`
+	for _, tt := range []struct {
+		name, layout, page string
+		want               css.Color
+	}{
+		{"none", "", "", css.Color{R: 1, G: 1, B: 1, A: 1}},
+		{"color", `fo:background-color="#0000ff"`, "", css.Color{B: 1, A: 1}},
+		{"half a color", `draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="50%"`, "", css.Color{B: 1, A: 0.5}},
+		{"gradient", gradient, "", css.Color{}},
+		{"gradient of the page style", "", gradient, css.Color{}},
+		{"color of the page style", gradient, `draw:fill="solid" draw:fill-color="#0000ff"`, css.Color{B: 1, A: 1}},
+	} {
+		b := newTestBuilder(t, doc{
+			styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#000000" draw:end-color="#ffffff"/>`,
+			autoStyles: `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" fo:page-height="10cm" ` + tt.layout + `/></style:page-layout>` +
+				`<style:style style:name="dp1" style:family="drawing-page"><style:drawing-page-properties ` + tt.page + `/></style:style>`,
+			masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1" draw:style-name="dp1"/>`,
+			body:    `<text:p>a</text:p>`,
+		})
+		st := baseStyle()
+		b.pageFill(st, frameGeom{})
+		if st.BackgroundColor != tt.want {
+			t.Errorf("%s: %+v, want %+v", tt.name, st.BackgroundColor, tt.want)
+		}
+		shape := baseStyle()
+		b.pageFill(shape, frameGeom{bare: true})
+		if shape.BackgroundColor.A != 0 {
+			t.Errorf("%s: a frame of no common style is filled with %+v", tt.name, shape.BackgroundColor)
+		}
+		if c := b.behindFrame(st, frameGeom{}); tt.want.A == 0.5 && c != (css.Color{R: 0.5, G: 0.5, B: 1, A: 1}) {
+			t.Errorf("%s: the text sits on %+v", tt.name, c)
+		}
+	}
+}
+
 // TestEmptyParagraphTakesLastSpan locks that an empty paragraph's line
 // is set in the text properties of the last empty span it holds, as
 // Writer sets it.

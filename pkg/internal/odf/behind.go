@@ -132,6 +132,15 @@ func (b Behind) Color(ctx context.Context, pictures *PictureColors) css.Color {
 	return blend(c, white, b.opacity)
 }
 
+// OverWhite returns the color that stands for the translucent color c behind
+// text of the automatic color, as [Behind.Color] does; none for none.
+func OverWhite(c css.Color) css.Color {
+	if c.A == 0 {
+		return c
+	}
+	return blend(c, white, c.A)
+}
+
 // white is the color a translucent fill is mixed with.
 var white = css.Color{R: 1, G: 1, B: 1, A: 1}
 

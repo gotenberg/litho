@@ -75,8 +75,8 @@ func (b *builder) behindShape(p odf.Props) css.Color {
 }
 
 // behindFrame returns the color the text of the text frame of geometry g, its
-// box st, sits on: that of its draw:fill, else its fo:background-color, else
-// none. A fill that st does not draw is none.
+// box st, sits on: that of its draw:fill, else its fo:background-color, or its
+// page's ([builder.pageFill]), else none. A fill that st does not draw is none.
 func (b *builder) behindFrame(st *css.Style, g frameGeom) css.Color {
 	if !filled(st) {
 		return css.Color{}
@@ -87,7 +87,7 @@ func (b *builder) behindFrame(st *css.Style, g frameGeom) css.Color {
 	if f := b.draws().BehindFrame(g.props); f.Paints() {
 		return f.Color(b.ctx, &b.pictureColors)
 	}
-	return st.BackgroundColor
+	return odf.OverWhite(st.BackgroundColor)
 }
 
 // filled reports whether the box of the style st has a background to draw.

@@ -181,9 +181,8 @@ type pageGeom struct {
 	// header and the body, and between the body and the footer, which one
 	// grown on its page takes first.
 	slack [2]float64
-	// pictureFill reports a page layout filled with a bitmap, a gradient
-	// or a hatch (draw:fill), which a frame without a fill shows through
-	// ([builder.pageFill]).
+	// pictureFill reports a page filled with a bitmap, a gradient or a hatch,
+	// which a frame without a fill shows ([builder.pageFill]).
 	pictureFill bool
 }
 
@@ -555,10 +554,6 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 		f.b.warn("page-writing-mode", warn.PageSetupUnsupported, warn.Approximated, "a page of writing mode "+cmp.Or(wm, "lr-tb")+" is laid out in the first page's")
 	}
 	g := &pageGeom{format: pp.Get("style:num-format"), mirrored: pl.PageUsage == "mirrored"}
-	switch pp.Get("draw:fill") {
-	case "bitmap", "gradient", "hatch":
-		g.pictureFill = true
-	}
 	if _, ok := pp.Lookup("style:num-format"); !ok {
 		g.format = "1"
 	}
@@ -596,6 +591,7 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	}
 	bg, fullFill := f.pageBackground(mp, pp, ps)
 	if bg != nil {
+		g.pictureFill = bg.BackgroundImage != ""
 		box.Background = bg
 		inset := margin
 		if fullFill {
