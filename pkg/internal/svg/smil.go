@@ -842,10 +842,13 @@ func matrixText(m typeset.Matrix) string {
 //
 //   - probe, html: Chromium 156 moves an element so along an mpath naming a
 //     path, whose path data it takes as they are animated and whose transform
-//     it ignores, and not along a circle. It turns it
-//     with rotate auto and auto-reverse, and not with a number. It counts the
-//     lengths of all subpaths, and reads keyPoints in any calcMode, with a
-//     keyTimes for each, and does not move the element by others.
+//     it ignores, and not along a circle. It turns it with rotate auto and
+//     auto-reverse, and not with a number. It counts the lengths of all
+//     subpaths, and reads keyPoints in any calcMode, with a keyTimes for each,
+//     and does not move the element by others.
+//   - probe, html: 5 of 24 prints at once of a path whose data an animate
+//     moves show the element on the path as written, a frame late, and none of
+//     12 where a set gives the data.
 func (a *animator) motion(n *html.Node, p, iteration float64) (typeset.Matrix, bool) {
 	points, keyed := attrOK(n, "keyPoints")
 	d, count := p, 0

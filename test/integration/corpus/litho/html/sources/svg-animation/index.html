@@ -41,6 +41,10 @@
     <svg viewBox="0 0 120 64"><title>G</title><linearGradient id="g"><stop stop-color="crimson"><animate attributeName="stop-color" values="teal;crimson" dur="6000s"/></stop><stop offset="1" stop-color="orange"/></linearGradient><rect x="10" y="12" width="100" height="40" fill="url(#g)"/></svg></div>
   <div>path data
     <svg viewBox="0 0 120 64"><title>H</title><path fill="teal"><animate attributeName="d" values="M10 54L60 10L110 54z;M10 10L60 54L110 10z" dur="6000s"/></path></svg></div>
+  <div>begun again
+    <svg viewBox="0 0 120 64"><title>Q</title><rect x="10" y="20" width="24" height="24" fill="teal"><animate attributeName="x" from="0" to="80" begin="-3000s;-1500s" dur="6000s"/></rect></svg></div>
+  <div>HTML in the drawing
+    <svg viewBox="0 0 120 64"><title>R</title><g color="orange"><set attributeName="color" to="teal"/><set attributeName="font-size" to="20px"/><foreignObject x="10" y="20" width="100" height="30"><div>Text</div></foreignObject></g></svg></div>
 </div>
 <h2>animateTransform and animateMotion</h2>
 <div class="cells">
@@ -50,6 +54,8 @@
     <svg viewBox="0 0 120 64"><title>J</title><rect x="10" y="20" width="24" height="24" fill="teal" transform="translate(60)"><animateTransform attributeName="transform" type="scale" values=".5;1" additive="sum" dur="6000s"/></rect></svg></div>
   <div>along a path
     <svg viewBox="0 0 120 64"><title>K</title><path id="m" d="M20 50Q60 -20 100 50" fill="none" stroke="#ccc"/><path d="M-8 -6L8 0L-8 6z" fill="teal"><animateMotion begin="-2000s" dur="6000s" rotate="auto"><mpath href="#m"/></animateMotion></path></svg></div>
+  <div>along a path set
+    <svg viewBox="0 0 120 64"><title>S</title><path id="n" d="M20 50H100" fill="none" stroke="#ccc"><set attributeName="d" to="M20 10L100 54"/></path><path d="M-8 -6L8 0L-8 6z" fill="teal"><animateMotion begin="-2000s" dur="6000s" rotate="auto"><mpath href="#n"/></animateMotion></path></svg></div>
 </div>
 <h2>The animations of a style sheet</h2>
 <div class="cells">

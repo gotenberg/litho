@@ -151,7 +151,8 @@
 // and path of textPath, scripting and external style sheets are
 // not supported, nor is a writing-mode on part of a text, with a warning. An
 // animation spaces the values of calcMode paced evenly, and leaves out min, the
-// events and the custom properties of a drawing's elements. The media queries of
+// events, repeat() among them, and the custom properties of a drawing's elements,
+// and an mpath reads the d attribute of its path, not that of a style sheet. The media queries of
 // the content of a foreignObject do not see the size a standalone drawing
 // is drawn at. Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG
