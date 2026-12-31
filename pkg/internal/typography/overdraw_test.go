@@ -115,7 +115,7 @@ func TestDropOverdrawn(t *testing.T) {
 func TestDropOverdrawnKeepsTheFirstCopy(t *testing.T) {
 	t.Parallel()
 	els := append(overdrawText(1, "Hi", 101, 499), overdrawText(2, "Hi", 100, 500)...)
-	kept, err := dropOverdrawn(context.Background(), els)
+	kept, err := dropOverdrawn(context.Background(), els, &overdrawScratch{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestDropOverdrawnKeepsTheFirstCopy(t *testing.T) {
 
 // keptOverdrawn returns the elements [dropOverdrawn] keeps.
 func keptOverdrawn(els []models.TextElement) ([]models.TextElement, error) {
-	kept, err := dropOverdrawn(context.Background(), els)
+	kept, err := dropOverdrawn(context.Background(), els, &overdrawScratch{})
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,8 @@ func TestCopiedInContextReadsNoGlyphBetween(t *testing.T) {
 		els[i] = overdrawText(i, "B", 103, 500)[0]
 	}
 	els[0], els[9] = overdrawText(0, "A", 100, 500)[0], overdrawText(9, "A", 100, 500)[0]
-	piece := overdrawPieceOf(els)
+	piece := make([]int, len(els))
+	overdrawPieceOf(els, piece)
 	if !copiedInContext(els, piece, 0, 0, 9) || !copiedInContext(els, piece, 1, 0, 9) {
 		t.Error("the run was read again")
 	}

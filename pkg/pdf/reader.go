@@ -1188,7 +1188,7 @@ func WithArtifacts() ExtractTextOption {
 // [WithHiddenText] read every copy, as [Reader.ExtractTextElements] returns
 // every glyph.
 func (r *Reader) ExtractText(ctx context.Context, pageNum int, opts ...ExtractTextOption) (_ string, err error) {
-	return r.extractText(ctx, pageNum, nil, opts...)
+	return r.extractText(ctx, pageNum, nil, nil, opts...)
 }
 
 // pageOperations returns the parsed operations of a page's content, as
@@ -1203,8 +1203,9 @@ func (r *Reader) parsePageOperations(ctx context.Context, page *document.Page) (
 
 // extractText is [Reader.ExtractText] with the page's operations read by
 // parse, the page's content parsed afresh when parse is nil. parse never
-// writes the operations it returns, and neither does the extraction.
-func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperations, opts ...ExtractTextOption) (_ string, err error) {
+// writes the operations it returns, and neither does the extraction. scratch,
+// when not nil, serves the pages an operation reads one after another.
+func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperations, scratch *typography.Scratch, opts ...ExtractTextOption) (_ string, err error) {
 	defer r.pageError(pageNum, &err)
 	defer recoverToError(r.logger(), "Reader.ExtractText", &err)
 	var o extractTextOpts
@@ -1232,6 +1233,7 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 	}
 
 	machine, config := r.textExtraction(targetPage, o)
+	config.Scratch = scratch
 	shown, err := typography.ExtractShownText(ctx, r.doc, machine, targetPage, ops, config)
 	if err != nil {
 		if errors.Is(err, typography.ErrFontNotFound) {
@@ -1378,12 +1380,20 @@ func (r *Reader) extractAllPages(ctx context.Context, keep func(error) bool, opt
 	if err != nil {
 		return nil, err
 	}
+	// The hold lasts as the scratch does: what a page asks for its glyphs stays
+	// counted for the next ones.
+	ctx, release, err := limits.HoldDocuments(ctx, 1, r.doc.Resident())
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	scratch := &typography.Scratch{}
 	out := make([]models.PageText, 0, len(pages))
 	for i := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		text, err := r.ExtractText(ctx, i+1, opts...)
+		text, err := r.extractText(ctx, i+1, nil, scratch, opts...)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr

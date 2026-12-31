@@ -865,6 +865,33 @@ type ExtractionConfig struct {
 	// annotation a viewer shows on the page, after the page's own content
 	// ([extractAnnotationText]). Unset, annotation appearances are left out.
 	Annotations bool
+	// Scratch, when not nil, is what the extraction works in, one extraction at
+	// a time: the [ShownText] it returns lies in it and stays as it is until the
+	// next one. Unset, each extraction works in slices of its own.
+	Scratch *Scratch
+}
+
+// Scratch holds the slices [ExtractShownText] fills for each glyph of a page,
+// so that a caller reading one page after another fills the same ones
+// ([ExtractionConfig.Scratch]). The zero value is ready to use. It keeps no slice
+// of more than [maxElementCapacity] glyphs between two pages, and what it holds
+// counts among what the operation on the pages holds for the glyphs of one
+// ([limits.HoldGlyphs]).
+type Scratch struct {
+	elements  []models.TextElement
+	pageOps   []int
+	runFonts  []*runFont
+	overdrawn overdrawScratch
+}
+
+// keep has s keep the slices of ex, which its next page overwrites, but for
+// what a page past [maxElementCapacity] made.
+func (s *Scratch) keep(ex extraction) {
+	if cap(ex.elements) > maxElementCapacity || cap(ex.pageOps) > maxElementCapacity || cap(ex.runFonts) > maxElementCapacity {
+		*s = Scratch{}
+		return
+	}
+	s.elements, s.pageOps, s.runFonts = ex.elements, ex.pageOps, ex.runFonts
 }
 
 // HasWhiteFillInvisible reports an element invisible by its white paint
@@ -920,7 +947,11 @@ func extractElements(ctx context.Context, doc *document.Document, machine *graph
 		return extraction{}, err
 	}
 	estimatedCap := elementCapacity(shown)
-	elements := make([]models.TextElement, 0, estimatedCap)
+	scratch := record.scratch
+	if scratch == nil {
+		scratch = &Scratch{}
+	}
+	elements := sized(scratch.elements, estimatedCap)[:0]
 	var origins []int
 	var originsPtr *[]int
 	if record.origins {
@@ -936,12 +967,12 @@ func extractElements(ctx context.Context, doc *document.Document, machine *graph
 	var pageOps []int
 	var pageOpsPtr *[]int
 	if record.pageOps {
-		pageOps = make([]int, 0, estimatedCap)
+		pageOps = sized(scratch.pageOps, estimatedCap)[:0]
 		pageOpsPtr = &pageOps
 	}
 	var runs *runRecorder
 	if record.runFonts {
-		runs = &runRecorder{fonts: make([]*runFont, 0, estimatedCap)}
+		runs = &runRecorder{fonts: sized(scratch.runFonts, estimatedCap)[:0]}
 	}
 	resources := page.DrawResources
 	if record.merged {
@@ -1065,6 +1096,11 @@ type extractionRecord struct {
 	// annotations also reads the annotations' normal appearances
 	// ([extractAnnotationText]).
 	annotations bool
+	// overdrawn counts what [dropOverdrawn] takes for each glyph with what the
+	// record does.
+	overdrawn bool
+	// scratch, when not nil, holds the slices the extraction fills.
+	scratch *Scratch
 }
 
 // glyphBytes returns what r records of one glyph takes.
@@ -1077,6 +1113,9 @@ func (r extractionRecord) glyphBytes() int64 {
 	}
 	if r.runFonts {
 		n += int64(unsafe.Sizeof((*runFont)(nil)))
+	}
+	if r.overdrawn {
+		n += overdrawGlyphBytes
 	}
 	return n
 }
@@ -1497,10 +1536,15 @@ func (s ShownText) TextOf(ctx context.Context, indices []int) string {
 func ExtractShownText(ctx context.Context, doc *document.Document, machine *graphics.Machine, page *document.Page, ops []content.Operation, config ExtractionConfig) (ShownText, error) {
 	machine.StripArtifacts = config.StripArtifacts
 
-	ex, err := extractElements(ctx, doc, machine, page, ops, extractionRecord{runFonts: true, pageOps: true, annotations: config.Annotations})
+	ex, err := extractElements(ctx, doc, machine, page, ops, extractionRecord{runFonts: true, pageOps: true, annotations: config.Annotations, overdrawn: config.DropOverdrawn, scratch: config.Scratch})
 	if err != nil {
 		return ShownText{}, err
 	}
+	scratch := config.Scratch
+	if scratch == nil {
+		scratch = &Scratch{}
+	}
+	scratch.keep(ex)
 	elements, runFonts := ex.elements, ex.runFonts
 	if config.StripInvisible && config.Reveal != nil && HasWhiteFillInvisible(elements, machine.WhiteFills()) {
 		if err := config.Reveal(ctx, elements, machine.WhiteFills()); err != nil {
@@ -1560,7 +1604,11 @@ func ExtractShownText(ctx context.Context, doc *document.Document, machine *grap
 	}
 
 	if config.DropOverdrawn {
-		survivors, err := dropOverdrawn(ctx, elements)
+		work := &scratch.overdrawn
+		if len(elements) > maxElementCapacity {
+			work = &overdrawScratch{} // the scratch keeps nothing of such a page
+		}
+		survivors, err := dropOverdrawn(ctx, elements, work)
 		if err != nil {
 			return ShownText{}, err
 		}

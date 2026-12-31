@@ -3405,7 +3405,7 @@ func probeIntegrityText(ctx context.Context, r *Reader, mode probeMode) (integri
 		case !mode.judged:
 			opts = append(opts, withWhiteTextApart(&white))
 		}
-		s, err := r.extractText(ctx, p, parse, opts...)
+		s, err := r.extractText(ctx, p, parse, nil, opts...)
 		if err != nil {
 			return 0, white
 		}

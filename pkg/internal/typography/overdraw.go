@@ -2,8 +2,11 @@ package typography
 
 import (
 	"context"
+	"hash/maphash"
 	"math"
+	"math/bits"
 	"strings"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -118,38 +121,92 @@ type overdrawCell struct {
 // overdrawIndex holds, for each [overdrawCell], the glyphs indexed in it in
 // the order they were added, at most [maxOverdrawCell] of them: the cell
 // keeps its first and last glyph, and next links each glyph to the one added
-// after it in its cell, -1 for the last.
+// after it in its cell, -1 for the last. It is a hash table whose slices serve
+// one page after another ([overdrawIndex.reset]).
 type overdrawIndex struct {
-	cells map[overdrawCell]overdrawCellList
+	// slots holds, for each hash of a cell, the number of the last cell added
+	// under it, from 1, and 0 for none. Its length is a power of two.
+	slots []int
+	cells []overdrawCellList
 	next  []int
+	// seed and the odd factors drawn from it hash the cells, so that no
+	// document can lay its glyphs in cells of one hash.
+	seed                maphash.Seed
+	bySize, byX, byY, m uint64
 }
 
-// overdrawCellList is the first and last glyph of one cell of an
-// [overdrawIndex], and how many it holds.
+// overdrawCellList is one cell of an [overdrawIndex]: its first and last
+// glyph, how many it holds, and the number, from 1, of the cell added before it
+// under the same hash.
 type overdrawCellList struct {
+	overdrawCell
 	first, last, count int
+	before             int
 }
 
-// newOverdrawIndex returns an empty [overdrawIndex] of n glyphs, sized for
-// the most cells n glyphs fill, one a glyph.
-func newOverdrawIndex(n int) *overdrawIndex {
-	return &overdrawIndex{cells: make(map[overdrawCell]overdrawCellList, n), next: make([]int, n)}
+// overdrawGlyphBytes is what an [overdrawIndex] and the lists beside it
+// ([overdrawScratch]) take for a glyph at most: a cell, two slots and four
+// indices.
+const overdrawGlyphBytes = int64(unsafe.Sizeof(overdrawCellList{})) + 6*int64(unsafe.Sizeof(int(0)))
+
+// reset empties x for n glyphs, with room for the most cells they fill, one
+// each.
+func (x *overdrawIndex) reset(n int) {
+	if x.m == 0 {
+		x.seed = maphash.MakeSeed()
+		odd := func(name string) uint64 { return maphash.String(x.seed, name) | 1 }
+		x.bySize, x.byX, x.byY, x.m = odd("size"), odd("x"), odd("y"), odd("mix")
+	}
+	x.slots = sized(x.slots, 1<<bits.Len(uint(n))) // fits int: at most twice n
+	clear(x.slots)
+	x.cells = sized(x.cells, n)[:0]
+	x.next = sized(x.next, n)
 }
 
-// first returns the first glyph indexed in c, -1 when none is.
-func (x *overdrawIndex) first(c overdrawCell) int {
-	if l, ok := x.cells[c]; ok {
+// sized returns a slice of n values, those of s when it has the room. The
+// values are whatever s left there.
+func sized[T any](s []T, n int) []T {
+	if cap(s) < n {
+		return make([]T, n)
+	}
+	return s[:n]
+}
+
+// hashText returns the part of the hash of c that its text and size give.
+func (x *overdrawIndex) hashText(c overdrawCell) uint64 {
+	return maphash.String(x.seed, c.text) + uint64(c.size)*x.bySize //nolint:gosec // hashes the bits
+}
+
+// find returns the cell c, whose text and size hash to text, nil when no glyph
+// is indexed in it, and the slot of its hash.
+func (x *overdrawIndex) find(c overdrawCell, text uint64) (l *overdrawCellList, slot *int) {
+	hi, lo := bits.Mul64(text+uint64(c.x)*x.byX+uint64(c.y)*x.byY, x.m) //nolint:gosec // hashes the bits
+	slot = &x.slots[(hi^lo)&uint64(len(x.slots)-1)]                     //nolint:gosec // a slice has a length
+	for k := *slot; k > 0; k = x.cells[k-1].before {
+		if l := &x.cells[k-1]; l.overdrawCell == c {
+			return l, slot
+		}
+	}
+	return nil, slot
+}
+
+// first returns the first glyph indexed in c, whose text and size hash to
+// text, -1 when none is.
+func (x *overdrawIndex) first(c overdrawCell, text uint64) int {
+	if l, _ := x.find(c, text); l != nil {
 		return l.first
 	}
 	return -1
 }
 
-// add indexes the glyph j in c, unless c holds [maxOverdrawCell] glyphs.
-func (x *overdrawIndex) add(c overdrawCell, j int) {
+// add indexes the glyph j in c, whose text and size hash to text, unless c
+// holds [maxOverdrawCell] glyphs.
+func (x *overdrawIndex) add(c overdrawCell, text uint64, j int) {
 	x.next[j] = -1
-	l, ok := x.cells[c]
-	if !ok {
-		x.cells[c] = overdrawCellList{first: j, last: j, count: 1}
+	l, slot := x.find(c, text)
+	if l == nil {
+		x.cells = append(x.cells, overdrawCellList{overdrawCell: c, first: j, last: j, count: 1, before: *slot})
+		*slot = len(x.cells)
 		return
 	}
 	if l.count >= maxOverdrawCell {
@@ -158,7 +215,12 @@ func (x *overdrawIndex) add(c overdrawCell, j int) {
 	x.next[l.last] = j
 	l.last = j
 	l.count++
-	x.cells[c] = l
+}
+
+// overdrawScratch is what [dropOverdrawn] works in, for one page after another.
+type overdrawScratch struct {
+	index                 overdrawIndex
+	piece, original, kept []int
 }
 
 // dropOverdrawn returns the indices, in order, of the elements left once the
@@ -211,30 +273,23 @@ func (x *overdrawIndex) add(c overdrawCell, j int) {
 //   - govdocs/pdf thread_000_000208.pdf: "Modified for the Web" drawn at the top
 //     of each page and again, at the same place, at the end of its stream;
 //     keeping the last copy read the header at the end of the page.
-func dropOverdrawn(ctx context.Context, elements []models.TextElement) ([]int, error) {
-	if len(elements) < 2 {
-		return allIndices(len(elements)), nil
-	}
-	dropped, _, err := overdrawCopies(ctx, elements)
-	if err != nil {
-		return nil, err
-	}
-	kept := make([]int, 0, len(elements))
-	for i := range elements {
-		if dropped == nil || !dropped[i] {
-			kept = append(kept, i)
+//
+// The indices lie in s, and stay as they are until its next use.
+func dropOverdrawn(ctx context.Context, elements []models.TextElement, s *overdrawScratch) ([]int, error) {
+	var dropped []bool
+	if len(elements) > 1 {
+		var err error
+		if dropped, _, err = overdrawCopies(ctx, elements, s); err != nil {
+			return nil, err
 		}
 	}
-	return kept, nil
-}
-
-// allIndices returns 0 to n-1.
-func allIndices(n int) []int {
-	out := make([]int, n)
-	for i := range out {
-		out[i] = i
+	s.kept = sized(s.kept, len(elements))[:0]
+	for i := range elements {
+		if dropped == nil || !dropped[i] {
+			s.kept = append(s.kept, i)
+		}
 	}
-	return out
+	return s.kept, nil
 }
 
 // OverdrawCopies returns, parallel to elements, the index of the earlier
@@ -252,7 +307,7 @@ func OverdrawCopies(ctx context.Context, elements []models.TextElement) ([]int, 
 	if len(elements) < 2 {
 		return copyOf, nil
 	}
-	_, found, err := overdrawCopies(ctx, elements)
+	_, found, err := overdrawCopies(ctx, elements, &overdrawScratch{})
 	if err != nil {
 		return nil, err
 	}
@@ -264,15 +319,19 @@ func OverdrawCopies(ctx context.Context, elements []models.TextElement) ([]int, 
 
 // overdrawCopies decides which glyphs [dropOverdrawn] drops, and the earlier
 // glyph each dropped glyph copies, -1 for white space dropped between
-// copies. Both are nil when no glyph copies another.
-func overdrawCopies(ctx context.Context, elements []models.TextElement) (dropped []bool, copyOf []int, err error) {
-	piece := overdrawPieceOf(elements)
+// copies. Both are nil when no glyph copies another. copyOf lies in s.
+func overdrawCopies(ctx context.Context, elements []models.TextElement, s *overdrawScratch) (dropped []bool, copyOf []int, err error) {
+	s.piece = sized(s.piece, len(elements))
+	piece := s.piece
+	overdrawPieceOf(elements, piece)
 	// original[j] is the glyph j draws again, -1 when it draws none.
-	original := make([]int, len(elements))
+	s.original = sized(s.original, len(elements))
+	original := s.original
 	for j := range original {
 		original[j] = -1
 	}
-	seen := newOverdrawIndex(len(elements))
+	seen := &s.index
+	seen.reset(len(elements))
 	found := false
 	// run is the first of the elements up to j, one after the other, that show
 	// j's character. Carried along, it tells two glyphs of one run without
@@ -292,12 +351,13 @@ func overdrawCopies(ctx context.Context, elements []models.TextElement) (dropped
 		if !ok {
 			continue
 		}
+		text := seen.hashText(key)
 	search:
 		for dx := int64(-1); dx <= 1; dx++ {
 			for dy := int64(-1); dy <= 1; dy++ {
 				c := key
 				c.x, c.y = c.x+dx, c.y+dy
-				for i := seen.first(c); i >= 0; i = seen.next[i] {
+				for i := seen.first(c, text); i >= 0; i = seen.next[i] {
 					if overdraws(elements, piece, i, j) && copiedInContext(elements, piece, run, i, j) {
 						original[j] = i
 						found = true
@@ -306,7 +366,7 @@ func overdrawCopies(ctx context.Context, elements []models.TextElement) (dropped
 				}
 			}
 		}
-		seen.add(key, j)
+		seen.add(key, text, j)
 	}
 	if !found {
 		return nil, nil, nil
@@ -316,11 +376,12 @@ func overdrawCopies(ctx context.Context, elements []models.TextElement) (dropped
 		if !ok {
 			return -1
 		}
+		text := seen.hashText(key)
 		for dx := int64(-1); dx <= 1; dx++ {
 			for dy := int64(-1); dy <= 1; dy++ {
 				c := key
 				c.x, c.y = c.x+dx, c.y+dy
-				for i := seen.first(c); i >= 0; i = seen.next[i] {
+				for i := seen.first(c, text); i >= 0; i = seen.next[i] {
 					if i < k && from[piece[i]] && overdraws(elements, piece, i, k) {
 						return i
 					}
@@ -402,17 +463,18 @@ func overdrawPieces(elements []models.TextElement, piece, original []int, lies f
 	return dropped
 }
 
-// overdrawPieceOf numbers the piece of text each glyph belongs to (see
-// [overdrawPieces]).
-func overdrawPieceOf(elements []models.TextElement) []int {
-	piece := make([]int, len(elements))
+// overdrawPieceOf writes in piece, parallel to elements, the number of the
+// piece of text each glyph belongs to (see [overdrawPieces]).
+func overdrawPieceOf(elements []models.TextElement, piece []int) {
+	if len(piece) > 0 {
+		piece[0] = 0
+	}
 	for k := 1; k < len(elements); k++ {
 		piece[k] = piece[k-1]
 		if !overdrawSameLine(elements[k-1], elements[k]) {
 			piece[k]++
 		}
 	}
-	return piece
 }
 
 // overdrawSameLine reports b, drawn right after a, on a's line and within
