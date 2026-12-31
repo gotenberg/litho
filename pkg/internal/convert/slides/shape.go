@@ -29,7 +29,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 	}
 	if !finite(s.Box) {
 		_, page := b.doc.nouns()
-		b.warn(warn.ContentUnsupported, warn.Omitted, "shape "+quote(s.Name)+" has no size or lies too far from its "+page+" and is left out")
+		b.warn(warn.ContentUnsupported, warn.Omitted, named("shape", s.Name)+" has no size or lies too far from its "+page+" and is left out")
 		return nil
 	}
 	if s.Decorative && parent != nil {
@@ -51,7 +51,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		return b.geometry(s, m, parent)
 	case KindPicture:
 		if s.Picture == nil || (s.Picture.Source == nil && s.Picture.Vector == nil) {
-			b.warn(warn.PictureMissing, warn.Omitted, "picture "+quote(s.Name)+" has nothing to draw")
+			b.warn(warn.PictureMissing, warn.Omitted, named("picture", s.Name)+" has nothing to draw")
 			return nil
 		}
 		fig := &typeset.StructElem{Role: "Figure", Alt: s.Alt}

@@ -43,3 +43,21 @@ func TestConvert_MessagesNameWhatTheDocumentIs(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_WarningsNameTheirShape checks how a warning names the shape it
+// tells of: by its name, and as unnamed when it has none.
+func TestConvert_WarningsNameTheirShape(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string][2]string{
+		"":     {"an unnamed shape has no size or lies too far from its slide and is left out", "an unnamed picture has nothing to draw"},
+		"Logo": {`shape "Logo" has no size or lies too far from its slide and is left out`, `picture "Logo" has nothing to draw`},
+	} {
+		out := convert(t, deck(&Slide{Shapes: []*Shape{
+			{Name: name, Kind: KindGeometry, Box: typeset.Rect{X: math.Inf(1), Width: 1, Height: 1}},
+			{Name: name, Kind: KindPicture, Box: typeset.Rect{Width: 1, Height: 1}},
+		}}), office.Options{})
+		if w := out.Warnings; len(w) != 2 || w[0].Message != want[0] || w[1].Message != want[1] {
+			t.Errorf("%q: warnings %+v, want %q", name, w, want)
+		}
+	}
+}

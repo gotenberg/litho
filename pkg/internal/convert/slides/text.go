@@ -1000,7 +1000,7 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	if err != nil {
 		if limits.Stops(err) && b.slide != nil {
 			_, page := b.doc.nouns()
-			err = fmt.Errorf("the text of shape %s on %s %d: %w", quote(b.holder), page, b.number, err)
+			err = fmt.Errorf("the text of %s on %s %d: %w", named("shape", b.holder), page, b.number, err)
 		}
 		if !limits.Stop(b.ctx, err) {
 			b.warn(warn.TextNotLaidOut, warn.Omitted, "a text body could not be laid out: "+err.Error())
@@ -3095,6 +3095,15 @@ func quote(s string) string {
 		s = string([]rune(s)[:64]) + "…"
 	}
 	return strconv.Quote(s)
+}
+
+// named names an object of a kind, "shape" or "picture", in a warning: its name
+// quoted, or as unnamed.
+func named(kind, name string) string {
+	if name == "" {
+		return "an unnamed " + kind
+	}
+	return kind + " " + quote(name)
 }
 
 // groupFits returns the scaling of each shrink group of the shapes, the

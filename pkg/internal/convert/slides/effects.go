@@ -365,7 +365,7 @@ func (b *builder) contentEffects(s *Shape, frags []typeset.Fragment, m typeset.M
 	t := *s
 	if s.Kind != KindPicture || b.doc.Effects == EffectsImpress {
 		if s.SoftEdge > 0 || (b.doc.Effects == EffectsPowerPoint && (s.Blur != nil || s.FillOverlay != nil)) {
-			b.warn(warn.ContentUnsupported, warn.Approximated, "the soft edge, blur or fill overlay of "+quote(s.Name)+" is not drawn")
+			b.warn(warn.ContentUnsupported, warn.Approximated, "the soft edge, blur or fill overlay of "+named("shape", s.Name)+" is not drawn")
 		}
 		t.SoftEdge, t.Blur, t.FillOverlay = 0, nil, nil
 	}
@@ -459,7 +459,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 		}
 		if s.Shadow != nil && s.Shadow.Blur > 0 {
 			if b.doc.Effects == EffectsImpress || s.Shadow.ShapeOnly {
-				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+named("shape", s.Name)+" is not drawn")
 			} else if img := p.textShadow(b.ctx, text, toSlide, typeset.Rect{}); img != nil {
 				top = append(top, img)
 			}
@@ -489,13 +489,13 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 		if img := p.contentBitmap(b.ctx, own, b.overlay(s, box), toSlide); img != nil {
 			drawn = []typeset.Fragment{img}
 		} else {
-			b.warn(warn.ContentUnsupported, warn.Omitted, "the blur, fill overlay or soft edge of "+quote(s.Name)+" is not drawn")
+			b.warn(warn.ContentUnsupported, warn.Omitted, "the blur, fill overlay or soft edge of "+named("shape", s.Name)+" is not drawn")
 		}
 	case s.SoftEdge > 0:
 		if img := p.softEdge(b.ctx); img != nil {
 			drawn = []typeset.Fragment{img}
 		} else {
-			b.warn(warn.ContentUnsupported, warn.Approximated, "the soft edge of "+quote(s.Name)+" is not drawn: its fill is not a single colour")
+			b.warn(warn.ContentUnsupported, warn.Approximated, "the soft edge of "+named("shape", s.Name)+" is not drawn: its fill is not a single colour")
 		}
 	}
 	var glows []typeset.Fragment
@@ -517,7 +517,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 			switch {
 			case len(text) == 0:
 			case p.impress:
-				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+named("shape", s.Name)+" is not drawn")
 			case !sh.ShapeOnly && (s.Text == nil || !s.Text.ShapeGlyphs):
 				if img := p.textShadow(b.ctx, text, toSlide, sil.bounds); img != nil {
 					top = append(top, img)
