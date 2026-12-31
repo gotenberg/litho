@@ -150,6 +150,17 @@ func (s *Shared) fill(ctx context.Context, p geom.Path, width, height int) (*ras
 	return cov, nil
 }
 
+// DropGlyphs lets go of the glyph coverages s holds and keeps the rest. A
+// caller that draws a page in windows calls it between them: a window seldom
+// draws a glyph where another one did. A render that runs meanwhile draws the
+// same page, rasterising again the glyphs it meets.
+func (s *Shared) DropGlyphs() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.glyphs)
+	s.pixels = 0
+}
+
 // key hashes a path and a raster size.
 func (s *Shared) key(p geom.Path, width, height int) uint64 {
 	var h maphash.Hash

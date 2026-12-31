@@ -117,6 +117,30 @@ func TestSharedRendersAlike(t *testing.T) {
 	}
 }
 
+// TestSharedDropGlyphs pins that [Shared.DropGlyphs] lets go of the glyph
+// coverages and of what they count in their bound, keeps the content of the
+// page and of its forms, and changes no pixel of the next render.
+func TestSharedDropGlyphs(t *testing.T) {
+	t.Parallel()
+	shared := NewShared(1 << 20)
+	first := renderClipped(t, "", Options{Shared: shared})
+	glyphs, pixels, operators := len(shared.glyphs), shared.pixels, shared.forms.count
+	if glyphs == 0 || pixels == 0 || operators == 0 {
+		t.Fatalf("a render shares %d glyph coverages of %d pixels and %d operators, want some of each", glyphs, pixels, operators)
+	}
+	shared.DropGlyphs()
+	if len(shared.glyphs) != 0 || shared.pixels != 0 {
+		t.Errorf("%d glyph coverages of %d pixels held, want none", len(shared.glyphs), shared.pixels)
+	}
+	if shared.forms.count != operators {
+		t.Errorf("%d operators held, want the %d of before", shared.forms.count, operators)
+	}
+	sameBits(t, first, renderClipped(t, "", Options{Shared: shared}), func(int, int) bool { return true })
+	if len(shared.glyphs) != glyphs || shared.pixels != pixels {
+		t.Errorf("the next render shares %d glyph coverages of %d pixels, want %d of %d", len(shared.glyphs), shared.pixels, glyphs, pixels)
+	}
+}
+
 // TestOmitGlyphLeavesOutTheGlyphsItNames renders the clipped page leaving out
 // every glyph by [Options.OmitGlyph], and none: the first matches the page
 // drawn without its text, the second the page drawn whole, bit for bit, and
