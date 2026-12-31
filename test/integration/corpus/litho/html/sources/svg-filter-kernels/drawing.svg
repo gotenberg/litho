@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90" height="50" viewBox="0 0 90 50">
+  <defs><circle id="dot" cx="8" cy="8" r="8" fill="crimson"/></defs>
+  <filter id="f" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".06" result="n"/><feImage href="#dot" x="30" y="17" result="d"/><feMerge><feMergeNode in="n"/><feMergeNode in="d"/></feMerge></filter>
+  <rect width="90" height="50" filter="url(#f)"/>
+</svg>

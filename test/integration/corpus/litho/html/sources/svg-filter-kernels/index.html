@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kernels and images in SVG filters</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 128px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+  .box { box-sizing: border-box; width: 90px; height: 50px; background: linear-gradient(90deg, orange, teal); border: 4px solid navy; }
+  img { display: block; }
+</style>
+</head>
+<body>
+<h1>Kernels and images in SVG filters</h1>
+<h2>Kernels</h2>
+<div class="cells">
+  <div>sharpen
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f37" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="0 -1 0 -1 5 -1 0 -1 0"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f37)"/></svg></div>
+  <div>edges
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f38" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f38)"/></svg></div>
+  <div>emboss
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f39" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="-2 -1 0 -1 1 1 0 1 2"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f39)"/></svg></div>
+  <div>nine by nine
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f40" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feConvolveMatrix order="9" kernelMatrix="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f40)"/></svg></div>
+  <div>fifteen by one
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f41" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feConvolveMatrix order="15 1" kernelMatrix="1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f41)"/></svg></div>
+  <div>a divisor of 2
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f42" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="0 0 0 0 1 0 0 0 0" divisor="2"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f42)"/></svg></div>
+  <div>a bias of .3
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f43" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="0 0 0 0 1 0 0 0 0" bias=".3"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f43)"/></svg></div>
+  <div>a bias, alpha kept
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f44" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="0 0 0 0 1 0 0 0 0" bias=".3" preserveAlpha="true"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f44)"/></svg></div>
+  <div>an order of 0
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f45" x="0" y="0" width="1" height="1"><feConvolveMatrix order="0" kernelMatrix="1"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f45)"/></svg></div>
+  <div>a value too few
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f46" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="1 1 1 1 1 1 1 1"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f46)"/></svg></div>
+</div>
+<h2>Images</h2>
+<div class="cells">
+  <div>an element
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark1"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f47" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="#mark1"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f47)"/></svg></div>
+  <div>in a subregion
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark2"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f48" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="#mark2" x="40" y="20"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f48)"/></svg></div>
+  <div>a file
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark3"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f49" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="picture.svg"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f49)"/></svg></div>
+  <div>a file, stretched
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark4"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f50" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="picture.svg" preserveAspectRatio="none"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f50)"/></svg></div>
+  <div>a file in a subregion
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark5"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f51" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="picture.svg" x="10" y="5" width="30" height="40"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f51)"/></svg></div>
+  <div>under the shape
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f52" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="picture.svg" result="i"/><feMerge><feMergeNode in="i"/><feMergeNode in="SourceGraphic"/></feMerge></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f52)"/></svg></div>
+  <div>blended with it
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f53" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="picture.svg" preserveAspectRatio="none"/><feComposite in2="SourceGraphic" operator="in"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f53)"/></svg></div>
+  <div>no such element
+    <svg aria-hidden="true" viewBox="0 0 90 50"><defs><g id="mark7"><rect width="16" height="12" fill="seagreen"/><circle cx="16" cy="12" r="6" fill="gold"/></g></defs><filter id="f54" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feImage href="#missing"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f54)"/></svg></div>
+</div>
+<h2>On HTML and in a file</h2>
+<svg aria-hidden="true" width="0" height="0" style="position: absolute"><filter id="noise" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".05"/></filter><filter id="light" x="0" y="0" width="1" height="1"><feDiffuseLighting lighting-color="gold"><fePointLight x="20" y="10" z="25"/></feDiffuseLighting></filter><filter id="edge" x="0" y="0" width="1" height="1"><feConvolveMatrix kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true"/></filter><filter id="wave"><feTurbulence baseFrequency=".04" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="image" x="0" y="0" width="1" height="1"><feImage href="picture.svg"/></filter></svg>
+<div class="cells">
+  <div>noise
+    <div class="box" style="filter: url(#noise)"></div></div>
+  <div>a light
+    <div class="box" style="filter: url(#light)"></div></div>
+  <div>a kernel
+    <div class="box" style="filter: url(#edge)"></div></div>
+  <div>a displacement
+    <div class="box" style="filter: url(#wave)"></div></div>
+  <div>an image
+    <div class="box" style="filter: url(#image)"></div></div>
+  <div>an SVG image
+    <img alt="Noise under a red dot" src="drawing.svg"></div>
+</div>
+</body>
+</html>

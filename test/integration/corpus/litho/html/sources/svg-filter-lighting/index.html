@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Light in SVG filters</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 128px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+  .lamp { lighting-color: mediumseagreen; }
+</style>
+</head>
+<body>
+<h1>Light in SVG filters</h1>
+<h2>Diffuse</h2>
+<div class="cells">
+  <div>a distant light
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f19" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f19)"/></svg></div>
+  <div>a point light
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f20" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" lighting-color="gold"><fePointLight x="20" y="10" z="20"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f20)"/></svg></div>
+  <div>a spot
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f21" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" lighting-color="gold"><feSpotLight x="10" y="5" z="30" pointsAtX="45" pointsAtY="25" specularExponent="8"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f21)"/></svg></div>
+  <div>a spot in a cone
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f22" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" lighting-color="gold"><feSpotLight x="10" y="5" z="30" pointsAtX="45" pointsAtY="25" limitingConeAngle="20"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f22)"/></svg></div>
+  <div>a deep surface
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f23" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="20"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f23)"/></svg></div>
+  <div>a hollow surface
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f24" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="-5"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f24)"/></svg></div>
+  <div>twice the light
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f25" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" diffuseConstant="2"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f25)"/></svg></div>
+</div>
+<h2>Specular</h2>
+<div class="cells">
+  <div>a distant light
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f26" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feSpecularLighting surfaceScale="5" specularExponent="8"><feDistantLight azimuth="235" elevation="45"/></feSpecularLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f26)"/></svg></div>
+  <div>a narrow highlight
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f27" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feSpecularLighting surfaceScale="5" specularExponent="40" lighting-color="crimson"><feDistantLight azimuth="235" elevation="45"/></feSpecularLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f27)"/></svg></div>
+  <div>a point light
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f28" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feSpecularLighting surfaceScale="5" specularExponent="12" lighting-color="crimson"><fePointLight x="20" y="10" z="20"/></feSpecularLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f28)"/></svg></div>
+  <div>a spot in a cone
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f29" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feSpecularLighting surfaceScale="5" specularExponent="2" lighting-color="crimson"><feSpotLight x="45" y="25" z="40" pointsAtX="45" pointsAtY="25" limitingConeAngle="25"/></feSpecularLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f29)"/></svg></div>
+  <div>a raised button
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f30" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2" result="b"/><feSpecularLighting in="b" surfaceScale="4" specularConstant=".8" specularExponent="15" lighting-color="white"><fePointLight x="-50" y="-100" z="200"/></feSpecularLighting><feComposite in2="SourceAlpha" operator="in" result="s"/><feComposite in="SourceGraphic" in2="s" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f30)"/></svg></div>
+</div>
+<h2>Color and units</h2>
+<div class="cells">
+  <div>currentColor
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f31" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" color="teal" lighting-color="currentColor"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f31)"/></svg></div>
+  <div>from a class
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f32" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" class="lamp"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f32)"/></svg></div>
+  <div>sRGB
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f33" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" lighting-color="orange" color-interpolation-filters="sRGB"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f33)"/></svg></div>
+  <div>in box units
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f34" primitiveUnits="objectBoundingBox"><feGaussianBlur in="SourceAlpha" stdDeviation=".04"/><feDiffuseLighting surfaceScale="5"><fePointLight x="0" y="0" z=".5"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f34)"/></svg></div>
+  <div>no light source
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f35" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5"></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f35)"/></svg></div>
+  <div>a negative constant
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f36" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feDiffuseLighting surfaceScale="5" diffuseConstant="-1"><feDistantLight azimuth="235" elevation="45"/></feDiffuseLighting></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f36)"/></svg></div>
+</div>
+</body>
+</html>

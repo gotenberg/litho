@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Noise and displacement in SVG filters</title>
+<style>
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 2px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cells { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cells > div { width: 128px; }
+  .cells > div > svg { display: block; width: 90px; height: 50px; outline: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Noise and displacement in SVG filters</h1>
+<h2>Noise</h2>
+<div class="cells">
+  <div>fractalNoise
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f1" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".05"/></filter><rect width="90" height="50" filter="url(#f1)"/></svg></div>
+  <div>turbulence
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f2" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence baseFrequency=".05"/></filter><rect width="90" height="50" filter="url(#f2)"/></svg></div>
+  <div>two frequencies
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f3" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".01 .2"/></filter><rect width="90" height="50" filter="url(#f3)"/></svg></div>
+  <div>four octaves
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f4" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="4"/></filter><rect width="90" height="50" filter="url(#f4)"/></svg></div>
+  <div>four octaves of ripples
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f5" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence baseFrequency=".03" numOctaves="4"/></filter><rect width="90" height="50" filter="url(#f5)"/></svg></div>
+  <div>seed 8
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f6" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".05" seed="8"/></filter><rect width="90" height="50" filter="url(#f6)"/></svg></div>
+  <div>stitchTiles
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f7" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".043" stitchTiles="stitch"/></filter><rect width="90" height="50" filter="url(#f7)"/></svg></div>
+  <div>sRGB
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f8" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".05" color-interpolation-filters="sRGB"/></filter><rect width="90" height="50" filter="url(#f8)"/></svg></div>
+  <div>no frequency
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f9" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise"/></filter><rect width="90" height="50" filter="url(#f9)"/></svg></div>
+  <div>a negative frequency
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f10" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency="-.05"/></filter><rect width="90" height="50" filter="url(#f10)"/></svg></div>
+  <div>no octave
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f11" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="0"/></filter><rect width="90" height="50" filter="url(#f11)"/></svg></div>
+</div>
+<h2>Noise in use</h2>
+<div class="cells">
+  <div>paper
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f12" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="5" result="n"/><feDiffuseLighting in="n" lighting-color="#fdf6e3" surfaceScale="2"><feDistantLight azimuth="45" elevation="60"/></feDiffuseLighting></filter><rect width="90" height="50" filter="url(#f12)"/></svg></div>
+  <div>grain in the shape
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f13" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 2 -.8"/><feComposite in2="SourceGraphic" operator="in" result="g"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="g"/></feMerge></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f13)"/></svg></div>
+  <div>in a subregion
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f14" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence type="fractalNoise" baseFrequency=".05" x="30" y="10" width="40" height="30"/></filter><rect width="90" height="50" filter="url(#f14)"/></svg></div>
+</div>
+<h2>Displacement</h2>
+<div class="cells">
+  <div>by noise
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f15" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feTurbulence baseFrequency=".05" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f15)"/></svg></div>
+  <div>by one color
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f16" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feFlood flood-color="red" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f16)"/></svg></div>
+  <div>the same, backwards
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f17" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feFlood flood-color="red" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="-16" xChannelSelector="R" yChannelSelector="G"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f17)"/></svg></div>
+  <div>no scale
+    <svg aria-hidden="true" viewBox="0 0 90 50"><filter id="f18" filterUnits="userSpaceOnUse" x="0" y="0" width="90" height="50"><feFlood flood-color="red" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" xChannelSelector="R" yChannelSelector="G"/></filter><rect x="20" y="12" width="50" height="26" rx="5" fill="orange" stroke="navy" stroke-width="2" filter="url(#f18)"/></svg></div>
+</div>
+</body>
+</html>
