@@ -1,10 +1,12 @@
 package odf
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -37,6 +39,105 @@ func Outline(mem *limits.Budget, el *Element) *shape.Geometry {
 		return nil
 	}
 	return &shape.Geometry{Custom: c}
+}
+
+// Ellipse returns the outline of a draw:ellipse or draw:circle (ODF 1.3, Part
+// 3, 10.3.8 and 10.3.9): the whole ellipse, or for a draw:kind (19.188) of
+// section, cut or arc the part between draw:start-angle and draw:end-angle,
+// counterclockwise from three o'clock, on the circle the ellipse is a scaled
+// copy of: a section closed through the center, a cut closed by its chord, an
+// arc open and unfilled. The line runs clockwise, from the end angle to the
+// start angle: an arc's draw:marker-start lies at its end angle. A part fills
+// its own box, which [ShapeBox] gives.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf99497_CircleKind.odp's arc prints its curve alone.
+//   - probe, odg, odp, odt, ods: an arc from 30 to 270 degrees prints its
+//     draw:marker-start at 270 degrees and its draw:marker-end at 30.
+//   - probe, odg, odp, odt, ods: a section from 90 to 90 degrees and one from 0
+//     to 360 print a line from the center to the ellipse, and an arc of those
+//     angles nothing.
+func Ellipse(el *Element) *shape.Geometry {
+	g, _ := ellipse(el)
+	return g
+}
+
+// ShapeBox returns the box a drawing shape fills, its own box being box: the
+// bounds of the part a draw:ellipse or draw:circle shows ([Ellipse]), box for
+// any other shape. LibreOffice places and turns a part, fills it and sets its
+// text by these bounds.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/shapes-hyperlink.odt prints its section from
+//     311.97 to 237.53 degrees as a pie missing its lower wedge, and the
+//     paragraph after it a line below the wedge's two lowest points, 7.8 points
+//     above the ellipse's bottom.
+//   - probe, odg, odp, odt, ods: sections, cuts and arcs of a 4 by 2.4 cm
+//     ellipse print a gradient from its first color to its last, a hatch from
+//     its first line and their text from its left edge across the bounds of the
+//     part, upright and turned.
+func ShapeBox(el *Element, box typeset.Rect) typeset.Rect {
+	if !el.Is(NSDraw, "ellipse") && !el.Is(NSDraw, "circle") {
+		return box
+	}
+	_, part := ellipse(el)
+	return typeset.Rect{
+		X: box.X + float64(part.X*box.Width), Y: box.Y + float64(part.Y*box.Height),
+		Width: part.Width * box.Width, Height: part.Height * box.Height,
+	}
+}
+
+// ellipse returns the outline of [Ellipse] and its bounds in a box of side 1.
+func ellipse(el *Element) (*shape.Geometry, typeset.Rect) {
+	kind := el.A(NSDraw, "kind")
+	if kind != "section" && kind != "cut" && kind != "arc" {
+		return &shape.Geometry{Preset: "ellipse"}, typeset.Rect{Width: 1, Height: 1}
+	}
+	start, _ := ParseAngle(el.A(NSDraw, "start-angle"), false)
+	end, _ := ParseAngle(el.A(NSDraw, "end-angle"), false)
+	lit := func(v ...float64) []shape.Arg {
+		out := make([]shape.Arg, len(v))
+		for i, x := range v {
+			out[i] = shape.Arg{Value: x}
+		}
+		return out
+	}
+	pd := shape.PathDef{Stroke: true}
+	add := func(k shape.CmdKind, v ...float64) { pd.Cmds = append(pd.Cmds, shape.Cmd{Kind: k, Args: lit(v...)}) }
+	switch curved := math.Mod(end-start, 360) != 0; {
+	case kind == "section":
+		add(shape.CmdMove, 0.5, 0.5)
+		if curved {
+			add(shape.CmdAngleEllipseTo, 0.5, 0.5, 0.5, 0.5, -end, -start)
+		} else {
+			s, c := detmath.SincosDegrees(start)
+			add(shape.CmdLine, 0.5+float64(c/2), 0.5-float64(s/2))
+		}
+		add(shape.CmdClose)
+	case kind == "cut" && curved:
+		add(shape.CmdAngleEllipse, 0.5, 0.5, 0.5, 0.5, -end, -start)
+		add(shape.CmdClose)
+	case curved:
+		add(shape.CmdAngleEllipse, 0.5, 0.5, 0.5, 0.5, -end, -start)
+		pd.Fill = shape.FillNone
+	}
+	c := &shape.Custom{View: &typeset.Rect{Width: 1, Height: 1}, Paths: []shape.PathDef{pd}}
+	g := &shape.Geometry{Custom: c}
+	var ops []typeset.PathOp
+	for _, p := range shape.Paths(g, *c.View) {
+		ops = append(ops, p.Ops...)
+	}
+	part, ok := typeset.OpsBounds(ops)
+	if !ok {
+		part = typeset.Rect{X: 0.5, Y: 0.5}
+	}
+	view := part
+	// A side of no length scales by any factor.
+	view.Width, view.Height = cmp.Or(part.Width, 1), cmp.Or(part.Height, 1)
+	c.View = &view
+	return g, part
 }
 
 // RoundRect returns the outline of the draw:rect el, w by h points, under its

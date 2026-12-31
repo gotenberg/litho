@@ -245,17 +245,17 @@ func (r *reader) placementOf(el *odf.Element, def *typeset.Rect) placement {
 	if def != nil && (!okW || !okH) {
 		x, y, w, h = def.X, def.Y, def.Width, def.Height
 	}
-	w, h = max(w, 0), max(h, 0)
+	box := odf.ShapeBox(el, typeset.Rect{X: x, Y: y, Width: max(w, 0), Height: max(h, 0)})
 	tr := el.A(odf.NSDraw, "transform")
 	if tr == "" {
-		return placement{box: typeset.Rect{X: x, Y: y, Width: w, Height: h}}
+		return placement{box: box}
 	}
 	m, ok := odf.ParseTransform(tr, odf.FarLength)
 	if !ok {
 		r.warn("transform", warn.ContentUnsupported, warn.Approximated, "a draw:transform that does not parse is not applied")
-		return placement{box: typeset.Rect{X: x, Y: y, Width: w, Height: h}}
+		return placement{box: box}
 	}
-	return place(typeset.Translate(x, y).Then(m), w, h)
+	return place(typeset.Translate(box.X, box.Y).Then(m), box.Width, box.Height)
 }
 
 // frame reads a draw:frame (ODF 1.3, Part 3, 10.4.2) from the first of
@@ -535,7 +535,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	case "rect":
 		s.Geometry = odf.RoundRect(el, s.Box.Width, s.Box.Height)
 	case "ellipse", "circle":
-		s.Geometry = ellipseGeometry(el)
+		s.Geometry = odf.Ellipse(el)
 	case "line", "connector":
 		x1, _ := odf.FarLength(el.A(odf.NSSVG, "x1"))
 		y1, _ := odf.FarLength(el.A(odf.NSSVG, "y1"))
@@ -885,53 +885,4 @@ func (r *reader) connectorRoute(el *odf.Element) (typeset.Rect, *shape.Geometry)
 	c.Paths[0].Fill = shape.FillNone
 	box := typeset.Rect{X: b.X / hundredthMM, Y: b.Y / hundredthMM, Width: b.Width / hundredthMM, Height: b.Height / hundredthMM}
 	return box, &shape.Geometry{Custom: c}
-}
-
-// ellipseGeometry returns the outline of a draw:ellipse or draw:circle
-// (ODF 1.3, Part 3, 10.3.8 and 10.3.9): the whole ellipse, or for a
-// draw:kind (19.188) of section, cut or arc the part between
-// draw:start-angle and draw:end-angle, counterclockwise from three
-// o'clock: a section closed through the centre, a cut closed by its
-// chord, an arc open and unfilled, as Impress draws them. The line runs
-// clockwise, from the end angle to the start angle: an arc's
-// draw:marker-start lies at its end angle. The ellipse is drawn in a 2 by 2
-// space fitted to the box.
-//
-// # Corpus evidence
-//
-//   - libreoffice/odp: sd/tdf99497_CircleKind.odp's arc prints its curve
-//     alone.
-//   - probe, odg, odp, odt, ods: an arc from 30 to 270 degrees prints its
-//     draw:marker-start at 270 degrees and its draw:marker-end at 30.
-func ellipseGeometry(el *odf.Element) *shape.Geometry {
-	kind := el.A(odf.NSDraw, "kind")
-	if kind != "section" && kind != "cut" && kind != "arc" {
-		return &shape.Geometry{Preset: "ellipse"}
-	}
-	start, _ := odf.ParseAngle(el.A(odf.NSDraw, "start-angle"), false)
-	end, ok := odf.ParseAngle(el.A(odf.NSDraw, "end-angle"), false)
-	if !ok {
-		end = 360
-	}
-	lit := func(v ...float64) []shape.Arg {
-		out := make([]shape.Arg, len(v))
-		for i, x := range v {
-			out[i] = shape.Arg{Value: x}
-		}
-		return out
-	}
-	var cmds []shape.Cmd
-	switch kind {
-	case "section":
-		cmds = []shape.Cmd{{Kind: shape.CmdMove, Args: lit(1, 1)}, {Kind: shape.CmdAngleEllipseTo, Args: lit(1, 1, 1, 1, -end, -start)}, {Kind: shape.CmdClose}}
-	case "cut":
-		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, -end, -start)}, {Kind: shape.CmdClose}}
-	default:
-		cmds = []shape.Cmd{{Kind: shape.CmdAngleEllipse, Args: lit(1, 1, 1, 1, -end, -start)}}
-	}
-	pd := shape.PathDef{Stroke: true, Cmds: cmds}
-	if kind == "arc" {
-		pd.Fill = shape.FillNone
-	}
-	return &shape.Geometry{Custom: &shape.Custom{View: &typeset.Rect{Width: 2, Height: 2}, Paths: []shape.PathDef{pd}}}
 }

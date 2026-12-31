@@ -244,6 +244,20 @@ func TestRead_ShapeBoxIsItsOutline(t *testing.T) {
 	}
 }
 
+// TestRead_EllipsePart checks that a part of an ellipse takes its own bounds on
+// the sheet.
+func TestRead_EllipsePart(t *testing.T) {
+	t.Parallel()
+	doc, warnings := read(t, flat{
+		auto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties draw:stroke="none"/></style:style>`,
+		body: `<table:table table:name="S"><table:shapes><draw:ellipse draw:style-name="s" svg:x="3cm" svg:y="1cm" svg:width="4cm" svg:height="2cm" draw:kind="section" draw:start-angle="0" draw:end-angle="90"/></table:shapes></table:table>`,
+	}.bytes())
+	d, cm := doc.Sheets[0].Drawings[0], 72/2.54
+	if !near(d.X, 5*cm) || !near(d.Y, cm) || !near(d.Width, 2*cm) || !near(d.Height, cm) || len(warnings) != 0 {
+		t.Errorf("box %g, %g, %g by %g, warnings %v; want the quarter's", d.X, d.Y, d.Width, d.Height, warnings)
+	}
+}
+
 // TestRead_ShapeHatch draws a shape's hatch as 0.1-point lines
 // draw:distance apart through its box's top-left corner, clipped to the
 // shape, and paints the fill colour under them only for a solid hatch.

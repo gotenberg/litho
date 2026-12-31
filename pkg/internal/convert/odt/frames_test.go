@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"errors"
 	"image"
 	"image/png"
 	"math"
@@ -927,20 +926,6 @@ func TestFrame_WithoutReplacement(t *testing.T) {
 	}
 }
 
-// TestShape_Refused ends the conversion at a shape the memory budget or
-// the caller's context refuses, where the shape would be missing.
-func TestShape_Refused(t *testing.T) {
-	t.Parallel()
-	b := newTestBuilder(t, doc{body: `<text:p><draw:ellipse svg:width="2cm" svg:height="2cm" draw:kind="section" draw:start-angle="0" draw:end-angle="90"/></text:p>`})
-	c := odfBody(b).Children[0].Children[0]
-	ctx, cancel := context.WithCancel(b.ctx)
-	cancel()
-	b.ctx = ctx
-	if n := b.shapeBody(c, b.geometry(c)); n != nil || !errors.Is(b.err, context.Canceled) {
-		t.Errorf("node %v, error %v: want the context's", n, b.err)
-	}
-}
-
 // TestGeometry_StackLevel orders the drawings by the whole of their
 // draw:z-index, up to the most a signed 32-bit integer holds.
 func TestGeometry_StackLevel(t *testing.T) {
@@ -974,8 +959,9 @@ func TestShape_PaintReported(t *testing.T) {
 		{"rect", `draw:fill="hatch"`, []string{fill}},
 		{"rect", `draw:fill="gradient" draw:fill-gradient-name="g"`, nil},
 		{"rect", `draw:fill="hatch" draw:fill-hatch-name="h"`, nil},
-		{part, `draw:fill="hatch" draw:fill-hatch-name="h"`, []string{fill}},
-		{part, `draw:fill="solid" draw:opacity-name="o"`, []string{"the transparency gradient of a part of an ellipse is not applied"}},
+		{part, `draw:fill="hatch" draw:fill-hatch-name="h"`, nil},
+		{part, `draw:fill="solid" draw:opacity-name="o"`, nil},
+		{part, `draw:fill="bitmap"`, []string{fill}},
 		{`path svg:d="?"`, `draw:fill="hatch" draw:opacity-name="o"`, []string{"the shape path is drawn as its empty box"}},
 		{"rect", `draw:fill="bitmap" draw:opacity="40%"`, []string{fill}},
 		{"rect", `draw:fill="none" draw:opacity="40%"`, nil},
@@ -1057,6 +1043,8 @@ func TestShape_Outlines(t *testing.T) {
 		{`polygon svg:viewBox="0 0 10 10" draw:points="0,0 10,0 10,10"`, true, 1},
 		{`polyline svg:viewBox="0 0 10 10" draw:points="0,0 10,0 10,10"`, false, 2},
 		{`rect draw:corner-radius="0.2cm"`, true, 1},
+		{`ellipse draw:kind="section" draw:start-angle="0" draw:end-angle="90"`, true, 1},
+		{`circle draw:kind="arc" draw:start-angle="0" draw:end-angle="90"`, false, 2},
 	} {
 		b := newTestBuilder(t, doc{
 			styles:      `<draw:gradient draw:name="g"/><draw:marker draw:name="m" svg:viewBox="0 0 20 30" svg:d="M10 0L0 30H20Z"/>`,

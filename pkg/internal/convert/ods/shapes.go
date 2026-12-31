@@ -471,6 +471,8 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	if !okW || !okH || w < 0 || h < 0 || (w == 0 && h == 0) {
 		return shapeArt{}, false
 	}
+	box := odf.ShapeBox(el, typeset.Rect{X: x, Y: y, Width: w, Height: h})
+	x, y, w, h = box.X, box.Y, box.Width, box.Height
 	var g *shape.Geometry
 	switch el.Name.Local {
 	case "custom-shape":
@@ -487,10 +489,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 		// A callout: its box and the line to its caption point.
 		g = odf.CaptionGeometry(limits.BudgetFrom(r.ctx), el, w, h, odf.Length)
 	case "ellipse", "circle":
-		if k := el.A(odf.NSDraw, "kind"); k != "" && k != "full" {
-			r.warn("approximated", warn.ContentUnsupported, warn.Approximated, "ellipse sections, cuts and arcs are drawn as whole ellipses")
-		}
-		g = &shape.Geometry{Preset: "ellipse"}
+		g = odf.Ellipse(el)
 	case "polyline", "polygon", "path", "regular-polygon":
 		g = odf.Outline(limits.BudgetFrom(r.ctx), el)
 		if g == nil {

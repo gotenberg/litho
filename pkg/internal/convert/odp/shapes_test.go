@@ -386,41 +386,27 @@ func TestRead_OpenFreeformFilled(t *testing.T) {
 	}
 }
 
-func TestRead_EllipseKinds(t *testing.T) {
-	// A quarter from twelve o'clock to three, in a 2 cm square.
-	tests := []struct {
-		kind  string
-		fill  bool
-		first [2]float64
-		last  [2]float64
+// TestRead_EllipsePart checks that a part of an ellipse is a shape of its own
+// bounds, turned about the corner of the whole.
+func TestRead_EllipsePart(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, place string
+		center      typeset.Point
+		rotation    float64
 	}{
-		{"section", true, [2]float64{1, 1}, [2]float64{2, 1}},
-		{"cut", true, [2]float64{1, 0}, [2]float64{2, 1}},
-		{"arc", false, [2]float64{1, 0}, [2]float64{2, 1}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.kind, func(t *testing.T) {
-			s := firstShape(t, flat{body: page(`<draw:ellipse draw:kind="` + tt.kind + `" draw:start-angle="0" draw:end-angle="90" svg:width="2cm" svg:height="2cm"/>`)})
-			paths := shape.Paths(s.Geometry, typeset.Rect{Width: 2, Height: 2})
-			if len(paths) != 1 || paths[0].Fill != tt.fill {
-				t.Fatalf("paths = %+v", paths)
-			}
-			ops := paths[0].Ops
-			first := ops[0].P[0]
-			var last typeset.Point
-			for _, op := range ops {
-				switch op.Kind {
-				case typeset.MoveTo, typeset.LineTo:
-					last = op.P[0]
-				case typeset.CurveTo:
-					last = op.P[2]
-				case typeset.ClosePath:
-				}
-			}
-			if math.Abs(first.X-tt.first[0]) > 1e-6 || math.Abs(first.Y-tt.first[1]) > 1e-6 || math.Abs(last.X-tt.last[0]) > 1e-6 || math.Abs(last.Y-tt.last[1]) > 1e-6 {
-				t.Errorf("from %+v to %+v, want %v to %v", first, last, tt.first, tt.last)
-			}
-		})
+		{"upright", `svg:x="3cm" svg:y="1cm"`, typeset.Point{X: 6, Y: 1.5}, 0},
+		{"turned", `draw:transform="rotate (1.5707963267949) translate (3cm 6cm)"`, typeset.Point{X: 3.5, Y: 3}, 270},
+	} {
+		// The quarter from twelve o'clock to three of a 4 by 2 cm ellipse.
+		s := firstShape(t, flat{body: page(`<draw:ellipse draw:kind="arc" draw:start-angle="0" draw:end-angle="90" svg:width="4cm" svg:height="2cm" ` + tt.place + `/>`)})
+		x, y := s.Box.X+s.Box.Width/2, s.Box.Y+s.Box.Height/2
+		if !near(s.Box.Width, cm(2)) || !near(s.Box.Height, cm(1)) || !near(x, cm(tt.center.X)) || !near(y, cm(tt.center.Y)) || !near(s.Rotation, tt.rotation) {
+			t.Errorf("%s: %+v turned %g, want 2 by 1 cm about %+v turned %g", tt.name, s.Box, s.Rotation, tt.center, tt.rotation)
+		}
+		if ps := shape.Paths(s.Geometry, s.Box); len(ps) != 1 || ps[0].Fill {
+			t.Errorf("%s: paths %+v, want the arc unfilled", tt.name, ps)
+		}
 	}
 }
 

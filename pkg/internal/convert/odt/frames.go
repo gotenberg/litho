@@ -16,7 +16,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
-	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -185,11 +184,8 @@ func (b *builder) geometry(c *odf.Element) frameGeom {
 			g.x, g.y, g.w, g.h, g.hasW, g.hasH = box.X, box.Y, box.Width, box.Height, true, true
 		}
 	}
-	if (c.Is(odf.NSDraw, "ellipse") || c.Is(odf.NSDraw, "circle")) && g.hasW && g.hasH {
-		if d, _, r := ellipsePart(c, g.w, g.h); d != "" {
-			g.x, g.y, g.w, g.h = g.x+r.X, g.y+r.Y, r.Width, r.Height
-		}
-	}
+	box := odf.ShapeBox(c, typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h})
+	g.x, g.y, g.w, g.h = box.X, box.Y, box.Width, box.Height
 	// LibreOffice writes a position against the page's top or bottom
 	// margin area, which ODF 1.3 does not name, as loext:vertical-rel
 	// beside a style:vertical-rel ODF 1.3 knows.
@@ -1904,40 +1900,6 @@ func (b *builder) textAreaAlign(n *layout.Node, g frameGeom) {
 	n.Children = []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: body, Children: n.Children})}
 }
 
-// ellipsePartSVG returns an SVG drawing of the section, the cut or the arc a
-// draw:ellipse or draw:circle shows (ODF 1.3, Part 3, 10.3.8 and 10.3.9) in the
-// box of the part ([ellipsePart]); "" for any other shape.
-func ellipsePartSVG(c *odf.Element, g frameGeom, alpha float64) string {
-	fw, okW := odf.Length(c.A(odf.NSSVG, "width"))
-	fh, okH := odf.Length(c.A(odf.NSSVG, "height"))
-	if !c.Is(odf.NSDraw, "ellipse") && !c.Is(odf.NSDraw, "circle") || !okW || !okH {
-		return ""
-	}
-	d, open, r := ellipsePart(c, fw, fh)
-	if d == "" {
-		return ""
-	}
-	paint := func(property, kind string, col odf.Color) string {
-		if g.props.Get(kind) == "none" {
-			return "none"
-		}
-		if own, ok := odf.ParseColor(g.props.Get(property)); ok {
-			col = own
-		}
-		return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
-	}
-	fill, stroke := paint("draw:fill-color", "draw:fill", odf.ShapeFill), paint("svg:stroke-color", "draw:stroke", odf.ShapeStroke)
-	if open {
-		fill = "none"
-	}
-	sw, ok := odf.Length(g.props.Get("svg:stroke-width"))
-	if !ok || sw <= 0 {
-		sw = 0.75
-	}
-	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%gpt" height="%gpt" viewBox="%g %g %g %g" preserveAspectRatio="none" overflow="visible"><path d="%s" fill="%s" fill-opacity="%g" stroke="%s" stroke-width="%g"/></svg>`,
-		math.Max(g.w, 1), math.Max(g.h, 1), r.X, r.Y, math.Max(r.Width, 1), math.Max(r.Height, 1), d, fill, alpha, stroke, sw)
-}
-
 // shape builds a drawing shape ([builder.shapeBody]), its text laid over it
 // ([builder.withText]).
 //
@@ -2106,7 +2068,7 @@ func (b *builder) customGeometry(c *odf.Element) *shape.Geometry {
 }
 
 // geometryOf returns the geometry of a drawing shape w by h points (ODF 1.3,
-// Part 3, 10.3): a rectangle, a whole ellipse or circle, a path, a polygon, a
+// Part 3, 10.3): a rectangle, an ellipse or its part, a path, a polygon, a
 // polyline or a custom shape; nil for any other, and for one whose outline does
 // not parse. The engine strokes its outline on the edge of its box, half the
 // line outside it, as LibreOffice draws it.
@@ -2128,9 +2090,7 @@ func (b *builder) geometryOf(c *odf.Element, w, h float64) *shape.Geometry {
 		}
 		return &shape.Geometry{Preset: "rect"}
 	case "ellipse", "circle":
-		if k := c.A(odf.NSDraw, "kind"); k == "" || k == "full" {
-			return &shape.Geometry{Preset: "ellipse"}
-		}
+		return odf.Ellipse(c)
 	case "path", "polygon", "polyline", "regular-polygon":
 		return odf.Outline(limits.BudgetFrom(b.ctx), c)
 	}
@@ -2253,12 +2213,13 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 		fill := b.geometryFill(g.props)
 		if c.Is(odf.NSDraw, "polyline") {
 			fill = shapeFill{}
+			b.warnShapePaint(g.props, nil)
+		} else {
+			b.warnShapePaint(g.props, &fill)
 		}
-		b.warnShapePaint(c, g.props, &fill)
 		return b.shapeNode(c, b.geometryPicture(geom, fill, g))
 	}
-	b.warnShapePaint(c, g.props, nil)
-	alpha, _ := b.fillAlpha(g.props)
+	b.warnShapePaint(g.props, nil)
 	if c.Is(odf.NSDraw, "line") {
 		return b.shapeNode(c, b.lineOf(c, g).picture())
 	}
@@ -2269,48 +2230,28 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 		}
 		return b.shapeNode(c, measurePicture(m))
 	}
-	if src := ellipsePartSVG(c, g, alpha); src != "" {
-		doc, err := svg.Parse(b.ctx, []byte(src), svg.Options{})
-		if err == nil {
-			return b.shapeNode(c, &layout.Picture{Width: math.Max(g.w, 1), Height: math.Max(g.h, 1), Vector: doc.Draw})
-		}
-		// The SVG is the converter's own, its path data and viewBox the
-		// document's: one that does not parse draws its box.
-		if b.stop(err) {
-			return nil
-		}
-	}
 	b.warnEach("shape-box", c.Name.Local, warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the shape %s is drawn as its empty box", warn.Shown(c.Name.Local)))
 	st := b.frameBox(g)
 	st.Display = css.InlineBlock
 	return b.node(&layout.Node{Kind: layout.Element, Style: st})
 }
 
-// warnShapePaint reports what the graphic properties p ask of the drawing of
-// the shape c and its picture leaves out; fill is what the picture fills it
-// with, nil for a line, for a part of an ellipse, drawn in plain colors
-// alone, and for a shape drawn as its box, which is filled as a frame's is
+// warnShapePaint reports what the graphic properties p ask of the drawing of a
+// shape and its picture leaves out; fill is what the picture fills it with, nil
+// for a line and for a shape drawn as its box, which is filled as a frame's is
 // ([builder.frameFill]).
-func (b *builder) warnShapePaint(c *odf.Element, p odf.Props, fill *shapeFill) {
+func (b *builder) warnShapePaint(p odf.Props, fill *shapeFill) {
 	if p.Get("draw:stroke") == "dash" {
 		b.warn("shape-dash", warn.ContentUnsupported, warn.Approximated, "a dashed line is drawn solid")
 	}
 	if p.Get("draw:shadow") == "visible" {
 		b.warn("shape-shadow", warn.ContentUnsupported, warn.Omitted, "the shadow of a shape is not drawn")
 	}
-	if c.Is(odf.NSDraw, "polyline") || fill == nil && !c.Is(odf.NSDraw, "ellipse") && !c.Is(odf.NSDraw, "circle") {
-		return
-	}
 	switch p.Get("draw:fill") {
-	case "none":
-		return
 	case "gradient", "hatch", "bitmap":
-		if fill == nil || fill.hatch == nil && (fill.paint == nil || fill.paint.Kind != shape.PaintGradient) {
+		if fill != nil && fill.hatch == nil && (fill.paint == nil || fill.paint.Kind != shape.PaintGradient) {
 			b.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "a shape's gradient, hatch or picture is drawn as a plain colour")
 		}
-	}
-	if _, fade := b.fillAlpha(p); fade != nil && fill == nil {
-		b.warn("shape-opacity", warn.ContentUnsupported, warn.Approximated, "the transparency gradient of a part of an ellipse is not applied")
 	}
 }
 
