@@ -280,31 +280,56 @@ func (a *animator) times(an *animation, v string, ends bool) ([]float64, bool) {
 }
 
 // syncBase parses a moment that names another animation, id.begin or id.end,
-// with an offset (SVG Animations 2, 2.4.4).
+// with an offset (SVG Animations 2, 2.4.4): the animation, nil for one there is
+// not. known reports a moment that is one, as that of an event is, and that
+// does not come.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 takes what precedes the first + or, without
+//     one, the first - for the moment, and what precedes its first dot for the
+//     id, a backslash before a character making it one of the id: a-b.begin
+//     names nothing, and a\-b.begin+0s the animation a-b.
 func (a *animator) syncBase(v string) (base *animation, f follower, known bool) {
-	v = strings.TrimSpace(v)
-	i := strings.LastIndex(v, ".begin")
-	if j := strings.LastIndex(v, ".end"); j > i {
-		i, f.atEnd = j, true
+	sign := 1.0
+	v, shift, shifted := strings.Cut(v, "+")
+	if !shifted {
+		sign = -1
+		v, shift, shifted = strings.Cut(v, "-")
 	}
-	if i <= 0 {
-		return nil, f, strings.TrimSpace(v) != ""
-	}
-	rest := strings.TrimPrefix(strings.TrimPrefix(v[i:], ".begin"), ".end")
-	if rest = strings.TrimSpace(rest); rest != "" {
-		var ok bool
-		if f.shift, ok = offset(rest); !ok || rest[0] != '+' && rest[0] != '-' {
+	if shifted {
+		t, ok := offset(shift)
+		if !ok || strings.Contains(shift, ":") {
 			return nil, f, false
 		}
+		f.shift = sign * t
 	}
+	v = strings.TrimSpace(v)
+	id, event := make([]byte, 0, 32), ""
+	for i := 0; i < len(v) && event == ""; i++ {
+		switch {
+		case v[i] == '.':
+			event = v[i+1:]
+			if event == "" {
+				return nil, f, false
+			}
+			continue
+		case v[i] == '\\' && i+1 < len(v):
+			i++
+		}
+		id = append(id, v[i])
+	}
+	if event != "begin" && event != "end" {
+		return nil, f, v != ""
+	}
+	f.atEnd = event == "end"
 	if a.byNode == nil {
 		a.byNode = make(map[*html.Node]*animation, len(a.list))
 		for _, an := range a.list {
 			a.byNode[an.n] = an
 		}
 	}
-	base = a.byNode[a.byID(v[:i])]
-	return base, f, false
+	return a.byNode[a.byID(string(id))], f, false
 }
 
 // clockwork goes through the moments of a group of animations.

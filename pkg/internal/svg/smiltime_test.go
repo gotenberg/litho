@@ -75,6 +75,40 @@ func TestAnimate_Times(t *testing.T) {
 	}
 }
 
+// TestAnimate_Names checks which animation the begin of another names, as
+// Chromium reads it.
+func TestAnimate_Names(t *testing.T) {
+	for _, tt := range []struct {
+		id, begin string
+		begins    bool
+	}{
+		{"b", "b.begin", true},
+		{"b", " b.begin + 0s ", true},
+		{"b", "b.begin -0s", true},
+		{"b", "b.begin+-0s", true},
+		{"b", "b.begin+00:00", false},
+		{"b", "b.begin+", false},
+		{"b", "b.begin+x", false},
+		{"b", "b .begin", false},
+		{"b", "b. begin", false},
+		{"b", "b.BEGIN", false},
+		{"b", "b.c.begin", false},
+		{"b", `\b.begin`, true},
+		{"b.c", "b.c.begin", false},
+		{"b.c", `b\.c.begin`, true},
+		{"b-c", "b-c.begin", false},
+		{"b-c", `b\-c.begin`, false},
+		{"b-c", "b-c.begin+0s", true},
+		{"b+c", `b\+c.begin`, false},
+		{`b\c`, `b\\c.begin`, true},
+	} {
+		src := `<text><tspan id="t" x="10"><set attributeName="x" to="60" begin="` + tt.begin + `"/><set href="#n" id="` + tt.id + `"/></tspan></text>`
+		if got := animatedAttrs(t, src, css.AnimationsAtStart); got == "x=60" != tt.begins {
+			t.Errorf("%s names %s: %q", tt.begin, tt.id, got)
+		}
+	}
+}
+
 // parsed returns the tree of an svg element that holds src.
 func parsed(t *testing.T, src string) *html.Node {
 	t.Helper()
