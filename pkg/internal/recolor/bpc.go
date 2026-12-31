@@ -268,7 +268,8 @@ func (cr *contentRewriter) setAgain(ctx context.Context, stroke bool) ([]byte, b
 			}
 			return cr.counted(cr.write(stroke, p, p.initial, ""))
 		}
-		return cr.counted(cr.convert(stroke, p, set.space.Operands))
+		comps, ok := operandsOf(set.space.Operands, p.n)
+		return cr.counted(cr.convert(stroke, p, comps, ok))
 	}
 	operands := set.colour.Operands
 	if p.kind == planPattern {
@@ -281,7 +282,8 @@ func (cr *contentRewriter) setAgain(ctx context.Context, stroke bool) ([]byte, b
 		}
 		return cr.counted(cr.convertPattern(stroke, cr.s.solidPlan(p.base), operands[:len(operands)-1], pattern))
 	}
-	return cr.counted(cr.convert(stroke, p, operands))
+	comps, ok := operandsOf(operands, p.n)
+	return cr.counted(cr.convert(stroke, p, comps, ok))
 }
 
 // counted counts a colour operator written under a black point compensation

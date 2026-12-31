@@ -80,6 +80,8 @@ type contentRewriter struct {
 	// dry marks a read for the colour state alone ([contentRewriter.advance]),
 	// which converts no inline image.
 	dry bool
+	// converted holds the colour [contentRewriter.write] is spelling.
+	converted []float64
 	// id names the stream in the session's overprint judgements, "" for a
 	// stream whose overprinting is judged where it is painted, a form's or a
 	// Type 3 glyph's. depth is the form nesting a judgement reads.
@@ -417,9 +419,9 @@ func (cr *contentRewriter) operation(ctx context.Context, index int, op *content
 		stroke := op.Operator[0] < 'a'
 		p := cr.spacePlan(ctx, *op)
 		cr.set(stroke, p)
-		cr.setComps(stroke, p, op.Operands)
+		comps, ok := cr.setComps(stroke, p, op.Operands)
 		cr.setOperators(stroke, colourSet{space: op})
-		return cr.counted(cr.convert(stroke, p, op.Operands))
+		return cr.counted(cr.convert(stroke, p, comps, ok))
 	case "cs", "CS":
 		stroke := op.Operator == "CS"
 		if len(op.Operands) != 1 {
@@ -466,8 +468,8 @@ func (cr *contentRewriter) operation(ctx context.Context, index int, op *content
 			}
 			return cr.counted(cr.convertPattern(stroke, s.solidPlan(p.base), op.Operands[:len(op.Operands)-1], name))
 		}
-		cr.setComps(stroke, p, op.Operands)
-		return cr.counted(cr.convert(stroke, p, op.Operands))
+		comps, ok := cr.setComps(stroke, p, op.Operands)
+		return cr.counted(cr.convert(stroke, p, comps, ok))
 	}
 	return nil, false, nil
 }
@@ -576,8 +578,9 @@ func (cr *contentRewriter) inlineImage(ctx context.Context, op content.Operation
 }
 
 // setComps records the colour operands set in p, the space's initial colour
-// when operands is nil or not its component count of numbers.
-func (cr *contentRewriter) setComps(stroke bool, p *spacePlan, operands []ast.PdfObject) {
+// when operands is nil or not its component count of numbers, and returns what
+// it recorded and whether operands gave it.
+func (cr *contentRewriter) setComps(stroke bool, p *spacePlan, operands []ast.PdfObject) ([]float64, bool) {
 	comps, ok := operandsOf(operands, p.n)
 	if !ok {
 		comps = p.initial
@@ -587,6 +590,7 @@ func (cr *contentRewriter) setComps(stroke bool, p *spacePlan, operands []ast.Pd
 	} else {
 		cr.state.fillComps = comps
 	}
+	return comps, ok
 }
 
 func (cr *contentRewriter) set(stroke bool, p *spacePlan) {
@@ -613,15 +617,11 @@ func operandsOf(operands []ast.PdfObject, n int) ([]float64, bool) {
 	return out, true
 }
 
-// convert writes the colour operands of a set-colour operator in the
-// target. An operator whose operands are not the space's component count of
-// numbers is left as it is.
-func (cr *contentRewriter) convert(stroke bool, p *spacePlan, operands []ast.PdfObject) ([]byte, bool, error) {
-	if !p.convertible() {
-		return nil, false, nil
-	}
-	comps, ok := operandsOf(operands, p.n)
-	if !ok {
+// convert writes the colour comps a set-colour operator sets in the target,
+// read by [operandsOf]. An operator whose operands are not the space's
+// component count of numbers, ok false, is left as it is.
+func (cr *contentRewriter) convert(stroke bool, p *spacePlan, comps []float64, ok bool) ([]byte, bool, error) {
+	if !ok || !p.convertible() {
 		return nil, false, nil
 	}
 	return cr.write(stroke, p, comps, "")
@@ -641,55 +641,69 @@ func (cr *contentRewriter) convertPattern(stroke bool, base *spacePlan, operands
 // target's device operator, or, for an ICCBased target, cs and sc on its
 // resource, or scn after an uncoloured pattern's components.
 func (cr *contentRewriter) write(stroke bool, p *spacePlan, comps []float64, pattern ast.PdfName) ([]byte, bool, error) {
-	t := cr.s.t
-	out := make([]float64, t.n)
+	t := &cr.s.t
+	if len(cr.converted) != t.n {
+		cr.converted = make([]float64, t.n)
+	}
+	out := cr.converted
+	clear(out)
 	p.conv.Convert(comps, out)
 	if p.kOnlyWritten(comps) && !cr.dry {
 		cr.pendingKOnly++
 	}
-	var b bytes.Buffer
+	// Each component takes a digit, a point, componentDigits digits and a
+	// space at most.
+	text := make([]byte, 0, len(cr.name)+len(pattern)+(componentDigits+3)*t.n+len(" / cs SCN"))
+	var err error
 	if pattern == "" && !t.device() {
-		if _, err := writer.SerializeName(&b, cr.name); err != nil {
+		if text, err = appendName(text, cr.name); err != nil {
 			return nil, false, fmt.Errorf("writing the target's name: %w", err)
 		}
-		b.WriteString(map[bool]string{false: " cs ", true: " CS "}[stroke])
+		text = append(text, cased(" cs ", " CS ", stroke)...)
 	}
 	for i, v := range out {
 		if i > 0 {
-			b.WriteByte(' ')
+			text = append(text, ' ')
 		}
-		b.WriteString(writer.FormatReal(float64(roundComponent(v))))
+		text = writer.AppendReal(text, roundComponent(v))
 	}
 	if pattern != "" {
-		b.WriteByte(' ')
-		if _, err := writer.SerializeName(&b, pattern); err != nil {
+		text = append(text, ' ')
+		if text, err = appendName(text, pattern); err != nil {
 			return nil, false, fmt.Errorf("writing a pattern name: %w", err)
 		}
-		b.WriteString(map[bool]string{false: " scn", true: " SCN"}[stroke])
-		return b.Bytes(), true, nil
+		return append(text, cased(" scn", " SCN", stroke)...), true, nil
 	}
-	b.WriteByte(' ')
-	b.WriteString(cr.s.setOperator(stroke))
-	return b.Bytes(), true, nil
+	text = append(text, ' ')
+	return append(text, cr.s.setOperator(stroke)...), true, nil
+}
+
+// appendName appends name to b as [writer.SerializeName] writes it.
+func appendName(b []byte, name ast.PdfName) ([]byte, error) {
+	w := bytes.NewBuffer(b)
+	_, err := writer.SerializeName(w, name)
+	return w.Bytes(), err
+}
+
+// cased returns the operator that fills, or the one that strokes.
+func cased(fill, stroking string, stroke bool) string {
+	if stroke {
+		return stroking
+	}
+	return fill
 }
 
 // setOperator returns the operator that sets a colour in the target.
 func (s *session) setOperator(stroke bool) string {
-	var op string
 	switch s.t.Family {
 	case graphics.FamilyDeviceGray:
-		op = "g"
+		return cased("g", "G", stroke)
 	case graphics.FamilyDeviceRGB:
-		op = "rg"
+		return cased("rg", "RG", stroke)
 	case graphics.FamilyDeviceCMYK:
-		op = "k"
-	default:
-		op = "sc"
+		return cased("k", "K", stroke)
 	}
-	if stroke {
-		return string(bytes.ToUpper([]byte(op)))
-	}
-	return op
+	return cased("sc", "SC", stroke)
 }
 
 // roundComponent clips a target component to [0, 1] and rounds it to

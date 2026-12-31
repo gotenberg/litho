@@ -144,8 +144,8 @@ func TestRewrite_SeveralOperatorsForOne(t *testing.T) {
 
 // TestRewriteContents_ReadsAStreamOnce pins what converting a page whose
 // stream sets many colours allocates: the stream is read once and its result
-// once, no operator is copied or spelled to be compared, and the texts of the
-// colours are read together.
+// once, no operator is copied or spelled to be compared, the text of a colour
+// is built in one piece, and the texts are read together.
 func TestRewriteContents_ReadsAStreamOnce(t *testing.T) {
 	const colours = 8000
 	page := strings.Repeat("1 0 0 rg 10.5 20.5 m 30.5 40.5 l S\n", colours)
@@ -173,13 +173,13 @@ func TestRewriteContents_ReadsAStreamOnce(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	// A second reading of the page's operations and operands takes more than
 	// what the bound leaves.
-	if per := (after.TotalAlloc - before.TotalAlloc) / colours; per > 1750 {
-		t.Errorf("%d bytes for each colour and its path, want 1,750 at most", per)
+	if per := (after.TotalAlloc - before.TotalAlloc) / colours; per > 1400 {
+		t.Errorf("%d bytes for each colour and its path, want 1,400 at most", per)
 	} else {
 		t.Logf("%d bytes for each colour and its path", per)
 	}
-	if per := allocations / colours; per > 11 {
-		t.Errorf("%.1f allocations for each colour and its path, want 11 at most", per)
+	if per := allocations / colours; per > 6 {
+		t.Errorf("%.1f allocations for each colour and its path, want 6 at most", per)
 	} else {
 		t.Logf("%.1f allocations for each colour and its path", per)
 	}
