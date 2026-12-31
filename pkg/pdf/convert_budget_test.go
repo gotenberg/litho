@@ -336,42 +336,51 @@ func TestConvert_RefusedPeakWithinTwiceTheBudget(t *testing.T) {
 		"html of nested boxes": {formatHTML, spans},
 	} {
 		long.Reset()
-		runtime.GC()
-		sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
-		metrics.Read(sample)
-		before := sample[0].Value.Uint64()
-		var peak atomic.Uint64
-		done := make(chan struct{})
-		sampled := make(chan struct{})
-		go func() {
-			defer close(sampled)
-			s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
-			tick := time.NewTicker(time.Millisecond / 2)
-			defer tick.Stop()
-			for {
-				select {
-				case <-done:
-					return
-				case <-tick.C:
-					metrics.Read(s)
-					if v := s[0].Value.Uint64(); v > peak.Load() {
-						peak.Store(v)
-					}
-				}
-			}
-		}()
-		opts := []ConvertOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: budget})}
-		_, err := fromFormat(tc.format, strings.NewReader(tc.src), opts...).WriteTo(context.Background(), io.Discard)
-		close(done)
-		<-sampled
+		var err error
+		grown := heapGrowth(func() {
+			opts := []ConvertOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: budget})}
+			_, err = fromFormat(tc.format, strings.NewReader(tc.src), opts...).WriteTo(context.Background(), io.Discard)
+		})
 		if !errors.Is(err, ErrConvertInputTooLarge) {
 			t.Fatalf("%s: %v, want ErrConvertInputTooLarge", name, err)
 		}
 		bound := uint64(2*budget + 3*len(tc.src) + 16<<20)
-		grown := peak.Load() - min(before, peak.Load())
 		t.Logf("%s: the heap grew %d MiB under a budget of %d MiB", name, grown>>20, budget>>20)
 		if grown > bound {
 			t.Errorf("%s: the heap grew %d MiB under a budget of %d MiB, past %d MiB", name, grown>>20, budget>>20, bound>>20)
 		}
 	}
+}
+
+// heapGrowth returns how far past its size before run the heap grows while run
+// runs, in bytes.
+func heapGrowth(run func()) uint64 {
+	runtime.GC()
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(sample)
+	before := sample[0].Value.Uint64()
+	var peak atomic.Uint64
+	done := make(chan struct{})
+	sampled := make(chan struct{})
+	go func() {
+		defer close(sampled)
+		s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+		tick := time.NewTicker(time.Millisecond / 2)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				metrics.Read(s)
+				if v := s[0].Value.Uint64(); v > peak.Load() {
+					peak.Store(v)
+				}
+			}
+		}
+	}()
+	run()
+	close(done)
+	<-sampled
+	return peak.Load() - min(before, peak.Load())
 }

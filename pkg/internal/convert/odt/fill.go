@@ -151,7 +151,7 @@ func (b *builder) hatchPicture(u string) *layout.Picture {
 // draws returns the document's drawing styles, indexed on first use.
 func (b *builder) draws() *odf.DrawStyles {
 	if b.drawStyles == nil {
-		b.drawStyles = odf.NewDrawStyles(b.pkg)
+		b.drawStyles = odf.NewDrawStyles(limits.BudgetFrom(b.ctx), b.pkg)
 	}
 	return b.drawStyles
 }

@@ -461,9 +461,7 @@ func measureStroke(p Props, ds *DrawStyles, kind string) measureLine {
 		l.Width, l.hairline = hairlineDashWidth, true
 	}
 	if kind == "dash" && ds != nil {
-		if d := ds.Dashes[p.Get("draw:stroke-dash")]; d != nil {
-			l.Dash = d.DashArray(l.Width)
-		}
+		l.Dash = ds.DashArray(p.Get("draw:stroke-dash"), l.Width)
 	}
 	switch p.Get("svg:stroke-linecap") {
 	case "round":

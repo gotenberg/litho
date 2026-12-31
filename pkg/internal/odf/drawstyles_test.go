@@ -28,7 +28,7 @@ func TestDrawStyles_Read(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := NewDrawStyles(p)
+	d := NewDrawStyles(nil, p)
 	g := d.Gradients["g"]
 	if g == nil || g.Style != "axial" || g.CX != 0.2 || g.CY != 0.5 || g.Start != (Color{R: 128}) || g.End != (Color{B: 255}) || g.Angle != 30 || g.Border != 0.1 || len(g.Stops) != 3 {
 		t.Errorf("gradient = %+v", g)
@@ -55,7 +55,7 @@ func TestDrawStyles_Read(t *testing.T) {
 	}
 }
 
-func TestStrokeDash_DashArray(t *testing.T) {
+func TestDrawStyles_DashArray(t *testing.T) {
 	const cm = 72 / 2.54
 	tests := []struct {
 		name  string
@@ -82,9 +82,14 @@ func TestStrokeDash_DashArray(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := tt.dash.DashArray(tt.width)
+			d := NewDrawStyles(nil, &Package{Flat: true})
+			d.Dashes["d"] = &tt.dash
+			got := d.DashArray("d", tt.width)
 			if !slices.EqualFunc(got, tt.want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
 				t.Errorf("DashArray = %v, want %v", got, tt.want)
+			}
+			if d.DashArray("other", tt.width) != nil {
+				t.Error("a dash the document lacks draws dots")
 			}
 		})
 	}

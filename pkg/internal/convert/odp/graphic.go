@@ -220,11 +220,10 @@ func (r *reader) line(p odf.Props) slides.Line {
 		ln.Color.A = math.Max(0, math.Min(1, v))
 	}
 	if stroke == "dash" {
-		if d := r.draw.Dashes[p.Get("draw:stroke-dash")]; d != nil {
-			ln.Dash = r.dashArray(d, w)
-			if d.Style == "round" {
-				ln.Cap = slides.CapRound
-			}
+		name := p.Get("draw:stroke-dash")
+		ln.Dash = r.draw.DashArray(name, w)
+		if d := r.draw.Dashes[name]; d != nil && d.Style == "round" {
+			ln.Cap = slides.CapRound
 		}
 	}
 	if w == 0 {
@@ -247,30 +246,6 @@ func (r *reader) line(p odf.Props) slides.Line {
 	ln.Head = r.arrow(p, "start", ln.Width)
 	ln.Tail = r.arrow(p, "end", ln.Width)
 	return ln
-}
-
-// dashKey names the dash array of a stroke dash for a line width.
-type dashKey struct {
-	dash  *odf.StrokeDash
-	width float64
-}
-
-// dashArray returns the dash array of d for a line width wide, made once for
-// the lines that share it, which only read it. A refusal of its bytes stops
-// the conversion, which reports it.
-func (r *reader) dashArray(d *odf.StrokeDash, width float64) []float64 {
-	key := dashKey{dash: d, width: width}
-	if dash, ok := r.dashes[key]; ok {
-		return dash
-	}
-	if !r.model.Take(2*(d.Dots1+d.Dots2), slides.DashSize, "line dashes") { // fits int: a dash is read with 10,000 dots of each length at most
-		return nil
-	}
-	if r.dashes == nil {
-		r.dashes = map[dashKey][]float64{}
-	}
-	r.dashes[key] = d.DashArray(width)
-	return r.dashes[key]
 }
 
 // arrow reads a line end, draw:marker-start or draw:marker-end with its

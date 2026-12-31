@@ -91,8 +91,6 @@ type reader struct {
 	base       *layer
 	// tabs holds the positions each style:tab-stops read lists.
 	tabs map[*odf.Element][]css.TabStop
-	// dashes holds the dash arrays made so far ([reader.dashArray]).
-	dashes map[dashKey][]float64
 	// layers maps a draw:layer name to its draw:display (ODF 1.3, Part 3,
 	// 10.2.3 and 19.153): always, screen, printer or none.
 	layers map[string]string
@@ -152,7 +150,7 @@ func (r *reader) nameShapes(el *odf.Element, n int) {
 func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts) *reader {
 	r := &reader{
 		ctx: ctx, mem: limits.BudgetFrom(ctx), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts,
-		styles: odf.NewStyles(limits.BudgetFrom(ctx), pkg), draw: odf.NewDrawStyles(pkg), data: odf.NewDataStyles(pkg),
+		styles: odf.NewStyles(limits.BudgetFrom(ctx), pkg), draw: odf.NewDrawStyles(limits.BudgetFrom(ctx), pkg), data: odf.NewDataStyles(pkg),
 		builtin: builtinStyles(ctx), absoluteAlign: odf.AbsoluteStartEnd(pkg),
 		warned: map[string]bool{}, pics: map[string]*picResult{}, layers: map[string]string{},
 		footers: map[string]string{}, headers: map[string]string{}, dates: map[string]*odf.Element{},

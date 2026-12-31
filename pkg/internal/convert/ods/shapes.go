@@ -389,9 +389,7 @@ func (r *reader) shapeLine(p odf.Props) *shapeStroke {
 		s.line.Width, s.hairline = hairlineWidth, true
 	}
 	if stroke == "dash" {
-		if d := r.drawStyles().Dashes[p.Get("draw:stroke-dash")]; d != nil {
-			s.line.Dash = d.DashArray(s.line.Width)
-		}
+		s.line.Dash = r.drawStyles().DashArray(p.Get("draw:stroke-dash"), s.line.Width)
 	}
 	switch p.Get("svg:stroke-linecap") {
 	case "round":
@@ -704,7 +702,7 @@ func (r *reader) outline(el *odf.Element) *shape.Geometry {
 // once.
 func (r *reader) drawStyles() *odf.DrawStyles {
 	if r.draw == nil {
-		r.draw = odf.NewDrawStyles(r.pkg)
+		r.draw = odf.NewDrawStyles(limits.BudgetFrom(r.ctx), r.pkg)
 	}
 	return r.draw
 }

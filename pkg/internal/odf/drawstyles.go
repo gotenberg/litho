@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 )
 
 // DrawStyles indexes the drawing styles of a document (ODF 1.3, Part 3,
@@ -30,6 +32,8 @@ type DrawStyles struct {
 	// Dashes are the draw:stroke-dash elements, by draw:name.
 	Dashes map[string]*StrokeDash
 
+	// arrays holds the arrays of Dashes ([DrawStyles.DashArray]).
+	arrays *shape.Dashes
 	legacy bool
 }
 
@@ -126,11 +130,13 @@ const maxDashDots = 10_000
 // NewDrawStyles indexes the drawing styles of p: those of the
 // office:styles and office:automatic-styles of styles.xml, then of
 // content.xml, where LibreOffice never writes any; a flat document's one
-// tree is read once.
-func NewDrawStyles(p *Package) *DrawStyles {
+// tree is read once. mem charges the dash arrays of its stroke dashes
+// ([DrawStyles.DashArray]).
+func NewDrawStyles(mem *limits.Budget, p *Package) *DrawStyles {
 	d := &DrawStyles{
 		Gradients: map[string]*Gradient{}, Opacities: map[string]*Gradient{}, Hatches: map[string]*Hatch{},
 		FillImages: map[string]*Element{}, Markers: map[string]*Marker{}, Dashes: map[string]*StrokeDash{},
+		arrays: shape.NewDashes(mem),
 		legacy: LegacyAngles(p),
 	}
 	parts := []*Element{p.Styles, p.Content}
@@ -437,15 +443,18 @@ func ParseViewBox(s string) ([4]float64, bool) {
 // hundredths of a millimetre (svx's SMALLEST_DASH_WIDTH), 0.764 points.
 const smallestDash = 0.2695 * 72 / 25.4
 
-// DashArray returns the dash pattern of s for a stroke width in points,
-// dash then gap, repeated, as LibreOffice draws it (svx's
-// XDash::CreateDotDashArray): the Dots1 dots, each followed by the
-// distance, then the Dots2 dots. A relative length is a fraction of the
-// width, a zero one the width itself; an absolute length is at least
-// [smallestDash], a zero one at least the width; a hairline counts as
-// [smallestDash] wide. nil when s draws no dot.
-func (s *StrokeDash) DashArray(width float64) []float64 {
-	if s == nil || s.Dots1+s.Dots2 == 0 {
+// DashArray returns the dash pattern of the stroke dash called name (ODF 1.3,
+// Part 3, 20.168 draw:stroke-dash) for a stroke width in points, dash then
+// gap, repeated, as LibreOffice draws it (svx's XDash::CreateDotDashArray):
+// the Dots1 dots, each followed by the distance, then the Dots2 dots. A
+// relative length is a fraction of the width, a zero one the width itself; an
+// absolute length is at least [smallestDash], a zero one at least the width; a
+// hairline counts as [smallestDash] wide. It is nil without such a dash, or
+// for one that draws no dot. The lines of one dash and one width share the
+// array ([shape.Dashes]).
+func (d *DrawStyles) DashArray(name string, width float64) []float64 {
+	s := d.Dashes[name]
+	if s == nil {
 		return nil
 	}
 	if width <= 0 {
@@ -460,13 +469,15 @@ func (s *StrokeDash) DashArray(width float64) []float64 {
 		}
 		return max(v, smallestDash)
 	}
-	d1, d2, gap := resolve(s.Dots1Length), resolve(s.Dots2Length), resolve(s.Distance)
-	out := make([]float64, 0, 2*(s.Dots1+s.Dots2))
-	for range s.Dots1 {
-		out = append(out, d1, gap)
-	}
-	for range s.Dots2 {
-		out = append(out, d2, gap)
-	}
-	return out
+	n := 2 * (s.Dots1 + s.Dots2) // fits int: each count is at most maxDashDots
+	return d.arrays.Array(s, width, n, func(out []float64) []float64 {
+		d1, d2, gap := resolve(s.Dots1Length), resolve(s.Dots2Length), resolve(s.Distance)
+		for range s.Dots1 {
+			out = append(out, d1, gap)
+		}
+		for range s.Dots2 {
+			out = append(out, d2, gap)
+		}
+		return out
+	})
 }
