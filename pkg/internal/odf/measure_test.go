@@ -285,3 +285,33 @@ func TestLayMeasure_Outside(t *testing.T) {
 		}
 	}
 }
+
+// TestMeasure_DrawsItsOwn checks that a dimension line drawn twice, as that of a
+// master page is, shares no fragment between the two, its value's among them.
+func TestMeasure_DrawsItsOwn(t *testing.T) {
+	m := &Measure{frags: []typeset.Fragment{&typeset.Path{}, &typeset.Group{Content: []typeset.Fragment{&typeset.Text{Size: 9}}}}}
+	seen := map[typeset.Fragment]bool{}
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			if seen[f] {
+				t.Errorf("%T is drawn twice", f)
+			}
+			seen[f] = true
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Text:
+				if v.Size != 9 {
+					t.Errorf("text %+v", v)
+				}
+			}
+		}
+	}
+	walk(m.Draw(0, 0))
+	walk(m.Draw(3, 4))
+	// The second is moved by a group of its own.
+	if len(seen) != 7 {
+		t.Errorf("%d fragments, want 7", len(seen))
+	}
+}

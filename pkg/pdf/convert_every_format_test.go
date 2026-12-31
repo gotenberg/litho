@@ -1000,3 +1000,29 @@ func inkBox(img image.Image) image.Rectangle {
 	}
 	return box
 }
+
+// TestConvert_DimensionLineReadsAsItsValue checks how a dimension line of a
+// presentation and of a drawing is tagged: one nothing describes is a paragraph
+// of its value, one with a title a Figure of that title, and neither leaves a
+// residual for PDF/UA-1.
+func TestConvert_DimensionLineReadsAsItsValue(t *testing.T) {
+	t.Parallel()
+	const style = `<style:style style:name="m" style:family="graphic"><style:graphic-properties draw:stroke="solid" draw:show-unit="true" draw:unit="cm"/></style:style>`
+	line := func(y, title string) string {
+		return `<draw:measure draw:style-name="m" svg:x1="2cm" svg:y1="` + y + `" svg:x2="8cm" svg:y2="` + y + `">` + title + `<text:p><text:measure text:kind="value"/></text:p></draw:measure>`
+	}
+	presentation := flatODF("presentation", style+pageLayout("p", "20cm", "20cm", ""), `<style:master-page style:name="M" style:page-layout-name="p"/>`,
+		`<office:presentation><draw:page draw:master-page-name="M">`+line("4cm", "")+line("8cm", `<svg:title>Width of the door</svg:title>`)+`</draw:page></office:presentation>`)
+	for format, src := range map[testFormat]string{formatODP: presentation, formatODG: asDrawing(presentation)} {
+		out, rep, err := convertAndRemediate(t.Context(), fromFormat(format, strings.NewReader(src), WithConvertFontDirs(convertFontDir(t))), "1.4", "", models.PDFUA1, "en", "Door")
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		if len(rep.Residual) > 0 {
+			t.Errorf("%s: residual %v", format, rep.Residual)
+		}
+		if figures, titles := bytes.Count(out, []byte("/S /Figure")), bytes.Count(out, []byte("/Alt (Width of the door)")); figures != 1 || titles != 1 {
+			t.Errorf("%s: %d figures, %d of them titled; want 1 and 1", format, figures, titles)
+		}
+	}
+}

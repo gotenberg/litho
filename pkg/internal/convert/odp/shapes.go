@@ -532,7 +532,7 @@ func (r *reader) measure(el *odf.Element, ss *shapeStyle, pc *pageCtx) *slides.S
 	pic.Vector = func(_ context.Context, box typeset.Rect) []typeset.Fragment {
 		return m.Draw(box.X-b.X, box.Y-b.Y)
 	}
-	s := &slides.Shape{Kind: slides.KindPicture, Box: b, Picture: pic}
+	s := &slides.Shape{Kind: slides.KindPicture, Box: b, Picture: pic, Lettered: true}
 	s.Alt, s.Decorative = odf.Describe(el), odf.Decorative(ss.graphic)
 	return s
 }

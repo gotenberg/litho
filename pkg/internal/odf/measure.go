@@ -401,13 +401,37 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 // quarter turn it lies on.
 const turnEpsilon = 1e-9
 
-// Draw returns the fragments of m moved by (dx, dy). Every call shares
-// the fragments m holds: don't change them.
+// Draw returns the fragments of m moved by (dx, dy), those of each call its own:
+// a dimension line of a master page hangs from another structure element on
+// every page that shows it.
 func (m *Measure) Draw(dx, dy float64) []typeset.Fragment {
+	own := measureCopy(m.frags)
 	if dx == 0 && dy == 0 {
-		return m.frags
+		return own
 	}
-	return []typeset.Fragment{&typeset.Group{Transform: typeset.Translate(dx, dy), Opacity: 1, Content: m.frags}}
+	return []typeset.Fragment{&typeset.Group{Transform: typeset.Translate(dx, dy), Opacity: 1, Content: own}}
+}
+
+// measureCopy returns a copy of frags, the paths and texts of a dimension line,
+// that shares their outlines and glyphs.
+func measureCopy(frags []typeset.Fragment) []typeset.Fragment {
+	out := make([]typeset.Fragment, len(frags))
+	for i, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Path:
+			c := *v
+			f = &c
+		case *typeset.Text:
+			c := *v
+			f = &c
+		case *typeset.Group:
+			c := *v
+			c.Content = measureCopy(v.Content)
+			f = &c
+		}
+		out[i] = f
+	}
+	return out
 }
 
 // measureBounds returns the box of pts grown by pad.

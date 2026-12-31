@@ -286,6 +286,10 @@ type Shape struct {
 	Line Line
 	// Text is the text body of a KindGeometry shape, nil for none.
 	Text *TextBody
+	// Lettered marks the picture of a KindPicture shape as line art about a
+	// text, as a dimension line is: without an Alt its text is a paragraph and
+	// the rest decorates the page.
+	Lettered bool
 	// Picture is the picture of a KindPicture shape.
 	Picture *layout.Picture
 	// Chart is the chart of a KindChart shape.

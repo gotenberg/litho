@@ -60,10 +60,17 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		}
 		// Everything the picture draws is the Figure's content: the image,
 		// the clip that crops it, the paths and text of a vector picture
-		// (ISO 32000-1, 14.8.4.5, Table 340; ISO 14289-1, 7.1 and 7.3).
+		// (ISO 32000-1, 14.8.4.5, Table 340; ISO 14289-1, 7.1 and 7.3), but
+		// for a lettered one nothing describes.
 		frags := b.picture(s.Picture, box)
-		adopt(frags, fig)
-		if len(frags) > 0 {
+		told := len(frags) > 0
+		if s.Lettered && s.Alt == "" {
+			fig.Role = "P"
+			told = adopted(frags, fig)
+		} else {
+			adopt(frags, fig)
+		}
+		if told {
 			parent.Kids = append(parent.Kids, fig)
 		}
 		// The picture's own fill paints under it and its line over it, the
