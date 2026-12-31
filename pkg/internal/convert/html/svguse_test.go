@@ -90,7 +90,7 @@ func TestUse_PaintServersStayInTheirDocument(t *testing.T) {
 	grad := func(id, color string) string {
 		return `<linearGradient id="` + id + `"><stop stop-color="` + color + `"/><stop offset="1" stop-color="` + color + `"/></linearGradient>`
 	}
-	fsys := fstest.MapFS{"a.svg": {Data: []byte(svgNS + grad("g", "red") + grad("only", "red") + `<rect id="plain" width="10" height="10"/><rect id="grad" width="10" height="10" fill="url(#g)"/></svg>`)}}
+	fsys := fstest.MapFS{"a.svg": {Data: []byte(svgNS + grad("g", "red") + grad("only", "red") + `<rect id="plain" width="10" height="10"/><rect id="grad" width="10" height="10" fill="url(#g)"/><text id="lines" y="20" fill="none">H</text></svg>`)}}
 	for _, tc := range []struct {
 		use  string
 		want *typeset.Color
@@ -98,6 +98,7 @@ func TestUse_PaintServersStayInTheirDocument(t *testing.T) {
 		{`href="a.svg#plain" fill="url(#g)"`, &typeset.Color{B: 1, A: 1}},
 		{`href="a.svg#grad" fill="url(#g)"`, &typeset.Color{R: 1, A: 1}},
 		{`href="a.svg#plain" fill="url(#only)"`, nil},
+		{`href="a.svg#lines" fill="url(#g)" text-decoration="underline"`, &typeset.Color{B: 1, A: 1}},
 	} {
 		doc := svgPage(t, `<svg width="100" height="100">`+grad("g", "blue")+`<rect y="50" width="1" height="1" fill="url(#g)"/><use `+tc.use+`/></svg>`, fsys)
 		var got []typeset.Color

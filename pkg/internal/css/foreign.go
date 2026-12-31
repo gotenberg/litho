@@ -1,6 +1,9 @@
 package css
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // This file exposes the parsers of values to the converters of foreign
 // content, SVG, whose properties the cascade does not compute.
@@ -85,6 +88,31 @@ func ParseLength(s string) (*Length, bool) {
 		return nil, false
 	}
 	return &Length{l}, true
+}
+
+// LengthOf returns d, a length or a keyword that stands for 0, as a [Length].
+func LengthOf(d Dimension) *Length {
+	l := length{expr: d.expr, hasPct: d.HasPercent(), hasLen: d.Kind != Percent, pct: d.Fraction * 100}
+	if d.Kind == Percent {
+		l.pct = d.Value * 100
+	} else {
+		l.u[uPt] = d.Value
+	}
+	return &Length{l}
+}
+
+// ParseDecorationLine parses the value of text-decoration-line.
+func ParseDecorationLine(s string) (TextDecoration, bool) {
+	toks, _ := parseComponentValues(s, nil)
+	v, ok := parseDecorationLine(significant(toks), nil)
+	d, _ := v.(TextDecoration)
+	return d, ok
+}
+
+// ParseDecorationStyle parses the value of text-decoration-style.
+func ParseDecorationStyle(s string) (DecorationStyle, bool) {
+	d, ok := decorationStyles[lower(strings.TrimSpace(s))]
+	return d, ok
 }
 
 // ParseLengths parses a list of CSS <length-percentage> values separated by

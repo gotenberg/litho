@@ -104,6 +104,15 @@ type values struct {
 	// the alignment-baseline and the baseline-shift, are not.
 	dominant, alignment baseline
 	shift               baselineShift
+	// letterSpacing and wordSpacing are added to the advances of the
+	// text, inherited; a percentage is of the font size of the element
+	// that takes it (CSS Text 4, 8).
+	letterSpacing, wordSpacing length
+	// decoration is what the text-decoration of the element adds to its
+	// text, not inherited, and decorations what that text shows, its
+	// ancestors' too, nil for none.
+	decoration  decoration
+	decorations *decorations
 
 	// background is the CSS background-color of the root element, which
 	// paints its viewport (CSS Backgrounds 3, 3.2); it is not inherited.
@@ -205,6 +214,7 @@ func initialStyle(ctx Context) *style {
 		st.weight = ctx.Weight
 	}
 	st.italic, st.visible = ctx.Italic, !ctx.Hidden
+	st.letterSpacing, st.wordSpacing = spacingOf(ctx.LetterSpacing), spacingOf(ctx.WordSpacing)
 	return st
 }
 
@@ -214,6 +224,9 @@ func (st *values) embed(ctx Context) {
 	c := initialStyle(ctx)
 	st.color, st.families, st.fontSize, st.weight = c.color, c.families, c.fontSize, c.weight
 	st.italic, st.visible, st.lang = c.italic, c.visible, c.lang
+	st.letterSpacing, st.wordSpacing = c.letterSpacing, c.wordSpacing
+	// The lines of an HTML element do not cross into a drawing.
+	st.decoration, st.decorations = decoration{}, nil
 }
 
 // lc returns the length context of an element styled st in a viewport of vw
@@ -243,6 +256,11 @@ func (st *style) settle() {
 			st.dashArray[i] = settled(l)
 		}
 	}
+	st.letterSpacing, st.wordSpacing = settled(st.letterSpacing), settled(st.wordSpacing)
+	if st.decoration.lines != 0 {
+		st.decoration.thick = settled(st.decoration.thick)
+		st.decorations = &decorations{decoration: st.decoration, by: st.values, up: st.decorations}
+	}
 }
 
 // inherit returns the style an element starts from: its parent's
@@ -262,6 +280,7 @@ func (p *values) inherit() *values {
 	st.background, st.backgroundImage = typeset.Color{}, false
 	st.nonScalingStroke = false
 	st.alignment, st.shift = baselineAuto, baselineShift{}
+	st.decoration = decoration{}
 	return &st
 }
 
@@ -631,6 +650,19 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		return ok
 	case "dominant-baseline", "alignment-baseline", "baseline-shift":
 		return st.applyBaseline(d.Property, v, parent)
+	case "letter-spacing", "word-spacing":
+		l, ok := length{}, strings.EqualFold(v, "normal")
+		if !ok {
+			l, ok = parseCSSLength(v)
+		}
+		if ok && d.Property == "letter-spacing" {
+			st.letterSpacing = l
+		} else if ok {
+			st.wordSpacing = l
+		}
+		return ok
+	case "text-decoration-line", "text-decoration-style", "text-decoration-thickness":
+		return st.decoration.apply(d.Property, v)
 	case "transform", "transform-origin", "transform-box", "translate", "rotate", "scale":
 		return st.applyTransform(d)
 	}
@@ -656,7 +688,7 @@ func (st *style) copyFrom(prop string, parent *style) {
 	switch prop {
 	case "all":
 		c := *parent.values
-		c.lang, c.units = st.lang, st.units
+		c.lang, c.units, c.decorations = st.lang, st.units, st.decorations
 		*st.values, st.transforms = c, parent.transforms
 	case "display":
 		st.displayed = parent.displayed
@@ -736,6 +768,16 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.alignment = parent.alignment
 	case "baseline-shift":
 		st.shift = parent.shift
+	case "letter-spacing":
+		st.letterSpacing = parent.letterSpacing
+	case "word-spacing":
+		st.wordSpacing = parent.wordSpacing
+	case "text-decoration-line":
+		st.decoration.lines = parent.decoration.lines
+	case "text-decoration-style":
+		st.decoration.style = parent.decoration.style
+	case "text-decoration-thickness":
+		st.decoration.kind, st.decoration.thick = parent.decoration.kind, parent.decoration.thick
 	case "overflow":
 		st.overflowOK = parent.overflowOK
 	case "paint-order":

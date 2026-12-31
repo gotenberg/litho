@@ -38,6 +38,10 @@ func TestClipPath_UnitesOverlappingChildren(t *testing.T) {
 			`<text y="60" font-size="50" font-family="Ahem">x</text><path d="M30 30V90H90V30Z"/><path d="M20 5H95V50H20Z"/>`,
 			[][2]int{{40, 40}, {10, 40}, {80, 80}, {80, 40}}, nil,
 		},
+		"decorated text": {
+			`<text y="60" font-size="50" font-family="Ahem" text-decoration="line-through">x</text><path d="M30 30V90H90V30Z"/>`,
+			[][2]int{{10, 40}, {25, 40}, {40, 40}, {80, 80}}, nil,
+		},
 		"hole": {
 			`<path d="M10 10H70V70H10ZM20 20V60H60V20Z"/><path d="M50 30V40H95V30Z"/>`,
 			[][2]int{{15, 40}, {55, 35}, {65, 35}, {90, 35}}, [][2]int{{30, 35}, {55, 50}},

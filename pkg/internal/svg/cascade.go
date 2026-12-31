@@ -278,11 +278,9 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 // it warns of them on.
 var (
 	textProperties = map[string]bool{
-		"letter-spacing": true, "word-spacing": true, "text-decoration": true, "text-decoration-line": true,
 		"writing-mode": true,
 	}
 	plainText = map[string]bool{
-		"normal": true, "none": true, "0": true, "0px": true, "0em": true,
 		"horizontal-tb": true, "lr": true, "lr-tb": true,
 	}
 	textElements = map[string]bool{"g": true, "text": true, "tspan": true, "textPath": true}

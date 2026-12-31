@@ -69,6 +69,9 @@ type Context struct {
 	Lang string
 	// Hidden reports a visibility other than visible.
 	Hidden bool
+	// LetterSpacing and WordSpacing are the properties of these names. The
+	// zero value adds nothing.
+	LetterSpacing, WordSpacing css.Dimension
 }
 
 // Options parametrises [Parse] and [FromNode].

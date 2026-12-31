@@ -550,6 +550,19 @@ var decorationStyles = map[string]DecorationStyle{
 // 2.4, with the thickness of level 4) onto its line, style, colour and
 // thickness.
 func expandTextDecoration(v []token, c *declCtx) ([]entry, bool) {
+	out, _, ok := readTextDecoration(v, c)
+	return out, ok
+}
+
+// decorationTexts are the values a text-decoration shorthand states for
+// text-decoration-line, text-decoration-style and text-decoration-thickness,
+// nil for those it resets.
+type decorationTexts [3][]token
+
+// readTextDecoration is [expandTextDecoration] with the values as they are
+// written.
+func readTextDecoration(v []token, c *declCtx) ([]entry, decorationTexts, bool) {
+	var texts decorationTexts
 	var lines []token
 	var style, colour, thick any = wideInitial, wideInitial, wideInitial
 	seenStyle, seenColour, seenThick := false, false, false
@@ -557,6 +570,7 @@ func expandTextDecoration(v []token, c *declCtx) ([]entry, bool) {
 		switch {
 		case t.typ == tIdent && !seenStyle && hasKey(decorationStyles, lower(t.value)):
 			style, seenStyle = decorationStyles[lower(t.value)], true
+			texts[1] = []token{t}
 		case t.typ == tIdent && (lower(t.value) == "underline" || lower(t.value) == "overline" ||
 			lower(t.value) == "line-through" || lower(t.value) == "blink" || lower(t.value) == "none"):
 			lines = append(lines, t)
@@ -567,20 +581,27 @@ func expandTextDecoration(v []token, c *declCtx) ([]entry, bool) {
 			}
 			if d, ok := parseDim([]token{t}, allowPct|allowMixed, kwThickness, false); ok && !seenThick {
 				thick, seenThick = d, true
+				texts[2] = []token{t}
 				continue
 			}
-			return nil, false
+			return nil, texts, false
 		}
 	}
 	var line any = wideInitial
 	if len(lines) > 0 {
 		d, ok := parseDecorationLine(lines, c)
 		if !ok {
-			return nil, false
+			return nil, texts, false
 		}
 		line = d
+		for i, t := range lines {
+			if i > 0 {
+				texts[0] = append(texts[0], token{typ: tWhitespace, value: " "})
+			}
+			texts[0] = append(texts[0], t)
+		}
 	}
-	return []entry{{pTextDecoration, line}, {pTextDecorationStyle, style}, {pTextDecorationColor, colour}, {pTextDecorationThickness, thick}}, true
+	return []entry{{pTextDecoration, line}, {pTextDecorationStyle, style}, {pTextDecorationColor, colour}, {pTextDecorationThickness, thick}}, texts, true
 }
 
 // hasKey reports whether m holds k.

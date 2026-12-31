@@ -45,3 +45,13 @@ func TestDashes(t *testing.T) {
 		t.Errorf("Dashes(10px, 4px) = %v, want a solid line", got)
 	}
 }
+
+// The round dots of a dotted line stand a thickness apart, the gap fitted so
+// that the first and the last lie at its ends.
+func TestDots(t *testing.T) {
+	for _, tc := range []struct{ w, thick, apart float64 }{{43, 5, 9.49}, {75, 4, 71.0/9 - 0.01}, {8, 5, 16}} {
+		if got := Dots(px(tc.w), px(tc.thick)); !near(got, px(tc.apart)) {
+			t.Errorf("Dots(%vpx, %vpx) = %vpx, want %vpx", tc.w, tc.thick, got/css.Pt, tc.apart)
+		}
+	}
+}

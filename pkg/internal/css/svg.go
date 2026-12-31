@@ -113,16 +113,28 @@ type svgPending struct {
 var svgLonghands = map[string][]string{
 	"marker": {"marker-end", "marker-mid", "marker-start"},
 	"font":   {"font-style", "font-weight", "font-size", "font-family"},
+	// text-decoration-color is left out: it changes nothing in SVG.
+	"text-decoration": {"text-decoration-line", "text-decoration-style", "text-decoration-thickness"},
 }
 
 // svgText returns the text of the value v of the property name for package
-// svg: for a font shorthand, those of its longhands ([svgPart]), "" when it is
-// not valid.
+// svg: for a font or a text-decoration shorthand, those of its longhands
+// ([svgPart]), "" when it is not valid.
 func svgText(name string, v []token) string {
-	if _, wide := wideKeyword(significant(v)); name != "font" || wide {
+	if _, wide := wideKeyword(significant(v)); name != "font" && name != "text-decoration" || wide {
 		return tokenText(v)
 	}
-	_, texts, ok := readFont(significant(v), &declCtx{quiet: true})
+	var texts [][]token
+	var ok bool
+	if c := (&declCtx{quiet: true}); name == "font" {
+		var t fontTexts
+		_, t, ok = readFont(significant(v), c)
+		texts = t[:]
+	} else {
+		var t decorationTexts
+		_, t, ok = readTextDecoration(significant(v), c)
+		texts = t[:]
+	}
 	if !ok {
 		return ""
 	}
@@ -303,6 +315,10 @@ func svgHints(n *html.Node, out []Declaration) []Declaration {
 			continue
 		}
 		d := Declaration{Property: a.Key, text: a.Val}
+		if _, shorthand := svgLonghands[a.Key]; shorthand && !WideKeyword(a.Val) && !mayCall(a.Val) {
+			v, _ := parseComponentValues(a.Val, nil)
+			d.text = svgText(a.Key, v)
+		}
 		if mayCall(a.Val) {
 			if v, ok := parseComponentValues(a.Val, nil); ok && (containsVar(v) || containsSubstitution(v)) {
 				if !declarationValue(v) {
@@ -430,7 +446,7 @@ func (s *SVGStyles) attributesAlone(n *html.Node, buf []SVGDeclaration) ([]SVGDe
 		if !drawn && !SVGGeometry(n.Data, a.Key) {
 			continue
 		}
-		if mayCall(a.Val) || WideKeyword(a.Val) {
+		if _, shorthand := svgLonghands[a.Key]; shorthand || mayCall(a.Val) || WideKeyword(a.Val) {
 			return nil, false
 		}
 		if drawn {

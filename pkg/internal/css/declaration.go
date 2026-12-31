@@ -298,6 +298,7 @@ var svgShared = map[string]bool{
 	"paint-order": true, "width": true, "height": true, "transform": true, "transform-origin": true,
 	"transform-box": true, "translate": true, "rotate": true, "scale": true,
 	"letter-spacing": true, "word-spacing": true, "text-decoration": true, "text-decoration-line": true,
+	"text-decoration-style": true, "text-decoration-thickness": true,
 	"dominant-baseline": true, "alignment-baseline": true, "baseline-shift": true, "writing-mode": true,
 }
 

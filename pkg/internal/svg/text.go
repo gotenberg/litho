@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -76,7 +77,7 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 	// The box of the whole element is the one the paint servers of its
 	// tspans resolve in too (SVG 1.1, 7.11).
 	var box bbox
-	if grouped || slices.ContainsFunc(pieces, func(p *piece) bool { return p.st.fill.kind == paintURL || p.st.stroke.kind == paintURL }) {
+	if grouped || slices.ContainsFunc(pieces, (*piece).serverPaints) {
 		box = r.textBBox(pieces, identity)
 	}
 	if grouped {
@@ -135,7 +136,7 @@ func (r *renderer) textPieces(n *html.Node, st *style, m typeset.Matrix) ([]*pie
 	tc := &textCtx{line: textLine{root: st, unit: r.unitOf(m)}}
 	r.collectText(n, st, nil, tc, attrNS(n, "xml", "space") == "preserve", 0, nil)
 	collapseSpaces(tc.chars)
-	return r.layoutText(tc.chars), len(tc.chars)
+	return r.layoutText(tc), len(tc.chars)
 }
 
 // textOutline returns the outlines of the glyphs of the text element n
@@ -160,6 +161,9 @@ func (r *renderer) textOutline(n *html.Node, st *style, m typeset.Matrix) []type
 		if p.path != nil {
 			for _, g := range r.pathGlyphs(p) {
 				runs = append(runs, typeset.MapOps(r.scaledOutline(g.run, p.scale), g.m))
+				for _, line := range r.decorationOutlines(p, &g) {
+					runs = append(runs, typeset.MapOps(line, g.m))
+				}
 			}
 			continue
 		}
@@ -167,11 +171,13 @@ func (r *renderer) textOutline(n *html.Node, st *style, m typeset.Matrix) []type
 			c := p.placed(t)
 			runs = append(runs, r.scaledOutline(&c, p.scale))
 		}
+		runs = append(runs, r.decorationOutlines(p, nil)...)
 	}
 	if len(runs) == 1 {
 		return runs[0]
 	}
-	// The glyphs of two fonts may turn opposite ways, and overlap.
+	// The glyphs of two fonts may turn opposite ways, and overlap, as a glyph
+	// and a line of its decorations do.
 	var out uniter
 	for _, ops := range runs {
 		out.add(ops, r.turnOf(ops))
@@ -324,11 +330,22 @@ type piece struct {
 	link            *region
 	// rise is that of its characters, which y holds already.
 	rise float64
+	// unit is that of its [textLine], and underline the thickness its font
+	// gives an underline, 0 for none.
+	unit, underline float64
 }
 
-// layoutText positions and shapes the kept characters and returns their
+// serverPaints reports a piece a paint server fills or strokes, or the lines
+// of whose decorations one does.
+func (p *piece) serverPaints() bool {
+	of := func(v *values) bool { return v.fill.kind == paintURL || v.stroke.kind == paintURL }
+	return of(p.st.values) || p.st.decorations != nil && of(p.st.decorations.by)
+}
+
+// layoutText positions and shapes the kept characters of tc and returns their
 // pieces anchored.
-func (r *renderer) layoutText(chars []textChar) []*piece {
+func (r *renderer) layoutText(tc *textCtx) []*piece {
+	chars := tc.chars
 	var pieces []*piece
 	var cur *piece
 	x, y := 0.0, 0.0
@@ -416,7 +433,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		x += v[2]
 		y += v[3]
 		if cur == nil {
-			cur = &piece{st: c.st, x: x, y: y + c.rise, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise}
+			cur = &piece{st: c.st, x: x, y: y + c.rise, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link, rise: c.rise, unit: tc.line.unit}
 		}
 		cur.text = append(cur.text, c.r)
 	}
@@ -435,7 +452,8 @@ func sameText(a, b *style) bool {
 	return slices.Equal(a.families, b.families) && a.fontSize == b.fontSize && a.weight == b.weight &&
 		a.italic == b.italic && a.lang == b.lang && samePaint(a.fill, b.fill) && samePaint(a.stroke, b.stroke) &&
 		a.fillOpacity == b.fillOpacity && a.strokeOpacity == b.strokeOpacity && a.strokeWidth == b.strokeWidth &&
-		a.visible == b.visible && a.color == b.color && a.opacity == b.opacity
+		a.visible == b.visible && a.color == b.color && a.opacity == b.opacity &&
+		a.letterSpacing == b.letterSpacing && a.wordSpacing == b.wordSpacing && a.decorations == b.decorations
 }
 
 // samePaint reports whether two paints are the same.
@@ -481,7 +499,12 @@ func textStyle(st *style, fonts *text.Fonts, fb text.Fallback) text.Style {
 	if fb == text.FallbackChromium {
 		familyLang = st.lang
 	}
-	return text.Style{
+	k := max(st.fontSize/maxFontSize, 1)
+	lc := st.lc(st.fontSize, 0)
+	spacing := func(l length) float64 {
+		return min(max(l.resolve(lc, axisX)/k, -maxFontSize), maxFontSize)
+	}
+	ts := text.Style{
 		Families: text.BrowserFamilies(fonts.OwnFacesFirst(st.families), familyLang),
 		Weight:   st.weight,
 		Italic:   st.italic,
@@ -489,8 +512,19 @@ func textStyle(st *style, fonts *text.Fonts, fb text.Fallback) text.Style {
 		Lang:     st.lang,
 		Fallback: fb,
 		Color:    typeset.Black,
+
+		LetterSpacing: spacing(st.letterSpacing),
+		WordSpacing:   spacing(st.wordSpacing),
 	}
+	if ts.LetterSpacing != 0 {
+		ts.Settings = noOptionalLigatures
+	}
+	return ts
 }
+
+// noOptionalLigatures are the font settings of spaced letters, as those of
+// HTML text (CSS Text 3, 8.2).
+var noOptionalLigatures = &text.FontSettings{Features: []text.Feature{{Tag: "liga"}, {Tag: "clig"}, {Tag: "calt"}}}
 
 // placed returns the run t of p at its place in the drawing, in the units of
 // p's runs.
@@ -526,6 +560,9 @@ func (r *renderer) shapePiece(p *piece) {
 	line := para.Line(0, para.Len(), false)
 	for _, sp := range line.Spans {
 		p.ascent, p.descent = max(p.ascent, sp.Ascent*p.scale), max(p.descent, sp.Descent*p.scale)
+		if p.underline == 0 {
+			p.underline = sp.UnderlineThickness * p.scale
+		}
 		if sp.Text != nil {
 			t := *sp.Text
 			p.runs = append(p.runs, &t)
@@ -566,7 +603,8 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	if ok && stroke != nil && strokeSh == nil && len(stroke.Dash) == 0 && stroke.Color == fill {
 		strokeW, stroke = stroke.Width, nil
 	}
-	if !ok && stroke == nil {
+	lines := r.decorationPaint(st, box, s.alpha)
+	if !ok && stroke == nil && lines == nil {
 		return false
 	}
 	paint := func(c typeset.Text, s sink) {
@@ -592,14 +630,18 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 		for _, g := range r.pathGlyphs(p) {
 			gs := s.with(g.m)
 			r.mark(gs, bbox{x0: -g.half, y0: -p.ascent, x1: g.half, y1: p.descent, ok: true}, p.link)
+			r.decorate(p, &g, lines, css.Underline|css.Overline, gs)
 			paint(*g.run, gs)
+			r.decorate(p, &g, lines, css.LineThrough, gs)
 		}
 		return true
 	}
 	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.width, y1: p.y + p.descent, ok: true}, p.link)
+	r.decorate(p, nil, lines, css.Underline|css.Overline, s)
 	for _, t := range p.runs {
 		paint(p.placed(t), s)
 	}
+	r.decorate(p, nil, lines, css.LineThrough, s)
 	return true
 }
 

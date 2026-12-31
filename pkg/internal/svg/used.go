@@ -100,20 +100,30 @@ func (r *renderer) handed(st *style, d *Document) *style {
 	}
 	own := func(p paint) bool { return p.kind == paintURL && p.doc == nil }
 	marked := st.markerStart != "" || st.markerMid != "" || st.markerEnd != ""
-	if !own(st.fill) && !own(st.stroke) && !marked {
+	decorated := st.decorations != nil && (own(st.decorations.by.fill) || own(st.decorations.by.stroke))
+	if !own(st.fill) && !own(st.stroke) && !marked && !decorated {
 		return &out
 	}
-	values := *st.values
-	for _, p := range [2]*paint{&values.fill, &values.stroke} {
-		if own(*p) {
-			p.doc = r.d
+	vals := *st.values
+	bind := func(v *values) {
+		for _, p := range [2]*paint{&v.fill, &v.stroke} {
+			if own(*p) {
+				p.doc = r.d
+			}
 		}
 	}
-	for i := range values.markerDocs {
-		if values.markerDocs[i] == nil {
-			values.markerDocs[i] = r.d
+	bind(&vals)
+	if decorated {
+		lines, by := *st.decorations, *st.decorations.by
+		bind(&by)
+		lines.by = &by
+		vals.decorations = &lines
+	}
+	for i := range vals.markerDocs {
+		if vals.markerDocs[i] == nil {
+			vals.markerDocs[i] = r.d
 		}
 	}
-	out.values = &values
+	out.values = &vals
 	return &out
 }

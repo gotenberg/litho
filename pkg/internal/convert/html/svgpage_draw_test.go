@@ -77,6 +77,46 @@ func TestDraw_InlineSVGStyledAsHTML(t *testing.T) {
 	}
 }
 
+// TestConvert_InlineSVGTextInheritsSpacing checks that the text of an inline SVG
+// takes the spacing of the document around it, and none of its decorations,
+// which Chromium keeps to HTML text.
+func TestConvert_InlineSVGTextInheritsSpacing(t *testing.T) {
+	t.Parallel()
+	// places returns the distance of each character from the first, in pixels,
+	// and the number of paths painted.
+	places := func(style string) (xs []float64, paths int) {
+		var walk func(fs []typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch f := f.(type) {
+				case *typeset.Group:
+					walk(f.Content)
+				case *typeset.Path:
+					paths++
+				case *typeset.Text:
+					for _, g := range f.Glyphs {
+						xs = append(xs, g.X)
+					}
+				}
+			}
+		}
+		for _, pg := range conv(t, `<body style="font-size:10px;`+style+`"><svg width="100" height="40"><text y="20">HH H</text></svg>`, Options{}).Pages {
+			walk(pg.Content)
+		}
+		return xs, paths
+	}
+	plain, _ := places("")
+	spaced, paths := places("letter-spacing:.5em;word-spacing:20px;text-decoration:underline")
+	if len(plain) != 4 || len(spaced) != 4 || paths != 0 {
+		t.Fatalf("characters at %v and %v, and %d paths, want 4 of each and none", plain, spaced, paths)
+	}
+	for i, want := range map[int]float64{0: 0, 1: 5, 3: 35} {
+		if got := spaced[i] - plain[i]; got < want-1e-6 || got > want+1e-6 {
+			t.Errorf("character %d moved by %v, want %v", i, got, want)
+		}
+	}
+}
+
 // TestDraw_SVGStylesTheBoxOnce checks that the svg element's own box alone
 // takes the properties of a box, and that a font size in em is of the element
 // around it.

@@ -74,7 +74,7 @@ func treeCost(data []byte) int64 {
 // bytes on a 64-bit platform with the room growing slices leave.
 const (
 	// styleCost is one computed style a [Document] keeps, and its map entry.
-	styleCost = 800
+	styleCost = 960
 	// styleEntryCost is the map entry of an element that has its parent's.
 	styleEntryCost = 64
 	// lengthCost is what a byte of a list of lengths costs at most: a length

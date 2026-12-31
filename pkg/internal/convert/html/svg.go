@@ -345,6 +345,9 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 				Italic:   st.FontStyle != css.FontNormal,
 				Lang:     b.langOf(n),
 				Hidden:   st.Visibility != css.Visible,
+
+				LetterSpacing: st.LetterSpacing,
+				WordSpacing:   st.WordSpacing,
 			}
 		},
 		Hidden: func(n *dom.Node) bool {

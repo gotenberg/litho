@@ -42,15 +42,42 @@ func Dashes(w, thick float64) []float64 {
 		k := n / (float64(2*length) + gap)
 		return []float64{float64(length*k) * css.Pt, float64(gap*k) * css.Pt}
 	}
+	return []float64{length * css.Pt, fitGap(n, length, gap) * css.Pt}
+}
+
+// fitGap returns the gap nearest to gap that starts and ends a line of n on
+// a whole dash of length.
+func fitGap(n, length, gap float64) float64 {
 	fewer := math.Floor((n + gap) / (length + gap))
 	shortGap := (n - float64(fewer*length)) / (fewer - 1)
 	longGap := (n - float64((fewer+1)*length)) / fewer
-	g := longGap
 	if longGap <= 0 || math.Abs(shortGap-gap) < math.Abs(longGap-gap) {
-		g = shortGap
+		return shortGap
 	}
-	return []float64{length * css.Pt, g * css.Pt}
+	return longGap
 }
+
+// Dots returns the distance between the centers of the round dots of a dotted
+// line w long and thick thick, of more than 3px, as Blink strokes it: the dots
+// stand a thickness apart, the gap fitted as that of [Dashes] is. A line too
+// short for two holds one.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws a dotted underline 43px long and 5px
+//     thick as 5 discs 9.49px apart, and one 75px long and 4px thick as 10
+//     discs 7.88px apart, the first and last at the ends.
+func Dots(w, thick float64) float64 {
+	n, t := w/css.Pt, thick/css.Pt
+	if n < float64(2*t) {
+		return 2 * w
+	}
+	return (fitGap(n, t, t) + t - dotSlack) * css.Pt
+}
+
+// dotSlack is what Blink takes off the distance of two dots, in pixels, for
+// the last one not to be lost to rounding.
+const dotSlack = 0.01
 
 // Wave is the curve of a wavy decoration line: one cubic Bézier a
 // wavelength, both control points at its middle, Control above and below

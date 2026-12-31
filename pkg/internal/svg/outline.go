@@ -205,31 +205,40 @@ func (r *renderer) outlineFace(face *typeset.Face) *outlineFont {
 // slanted by the run's skew. The synthetic emboldening stroke is left
 // out.
 func (r *renderer) runOutline(t *typeset.Text) []typeset.PathOp {
-	f := r.outlineFace(t.Face)
-	if f == nil {
+	if r.outlineFace(t.Face) == nil {
 		return nil
 	}
 	var out []typeset.PathOp
 	charged := 0
-	for i, g := range t.Glyphs {
+	for i := range t.Glyphs {
 		if n := len(out) - charged; n >= chargeStep {
 			if !r.pass(n, typeset.PathOpsCost(1)) {
 				return nil
 			}
 			charged += n
 		}
-		p, fm, err := f.glyph(r.ctx, int(g.GID))
+		ops, err := r.glyphOutline(t, i)
 		if err != nil {
 			r.d.warn(warn.TextNotLaidOut, warn.Omitted, fmt.Sprintf("a glyph drawn as an outline was left out: %v", err))
 			continue
 		}
-		if p.Empty() {
-			continue
-		}
-		// Text space is y upward at one unit per em; the run's space is y
-		// downward in points (ISO 32000-1, 9.4.2).
-		place := geom.Matrix{t.Size, 0, t.Skew * t.Size, -t.Size, t.Origin.X + g.X, t.Origin.Y + t.GlyphY(i)}
-		out = append(out, fromGeom(p, fm.Mul(place))...)
+		out = append(out, ops...)
 	}
 	return out
+}
+
+// glyphOutline is [renderer.runOutline] for the glyph i of t alone.
+func (r *renderer) glyphOutline(t *typeset.Text, i int) ([]typeset.PathOp, error) {
+	f := r.outlineFace(t.Face)
+	if f == nil {
+		return nil, nil
+	}
+	p, fm, err := f.glyph(r.ctx, int(t.Glyphs[i].GID))
+	if err != nil || p.Empty() {
+		return nil, err
+	}
+	// Text space is y upward at one unit per em; the run's space is y
+	// downward in points (ISO 32000-1, 9.4.2).
+	place := geom.Matrix{t.Size, 0, t.Skew * t.Size, -t.Size, t.Origin.X + t.Glyphs[i].X, t.Origin.Y + t.GlyphY(i)}
+	return fromGeom(p, fm.Mul(place)), nil
 }

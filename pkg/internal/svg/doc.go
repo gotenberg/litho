@@ -95,7 +95,11 @@
 //     the fill strokes the glyphs' outlines. dominant-baseline,
 //     alignment-baseline and baseline-shift (SVG 2, 11.10) move each element
 //     inside a text by the metrics of its font, rounded as Chromium rounds
-//     them. textPath sets its glyphs along a path element, its transform
+//     them. letter-spacing and word-spacing (CSS Text 3, 8) add to the
+//     advances. The lines of text-decoration, their style and their
+//     thickness (CSS Text Decoration 3, 2) run under, over and through the
+//     text of the element and of those inside it, filled and stroked as the
+//     element is. textPath sets its glyphs along a path element, its transform
 //     applied, from startOffset, scaled by pathLength, anchored by
 //     text-anchor, each glyph's middle on the path and turned with it,
 //     those past its end left out (SVG 2, 11.8); a textPath naming
@@ -132,10 +136,9 @@
 // gradient text fill in the gradient's middle colour, each with a
 // warning, as a text with a textLength or a rotate is drawn without it. The
 // method, spacing, side and path of textPath, animation, scripting and
-// external style sheets are not supported, nor are letter-spacing,
-// word-spacing, text-decoration and writing-mode, each with a warning. The
-// media queries of the content of a foreignObject do not see the size a
-// standalone drawing is drawn at.
+// external style sheets are not supported, nor is writing-mode, with a
+// warning. The media queries of the content of a foreignObject do not see the
+// size a standalone drawing is drawn at.
 // Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG elements
 // only when the prefix is bound to the SVG namespace. Of a standalone
