@@ -190,6 +190,9 @@ func TestAnimate_Attributes(t *testing.T) {
 		{"motions added", `<g id="t"><animateMotion path="M10 0" begin="-1s" dur="2s"/><animateMotion from="0,0" by="0,40" additive="sum" begin="-1s" dur="2s"/></g>`, "motion=matrix(1 0 0 1 10 20)"},
 		{"motion through values, turned", `<g id="t"><animateMotion values="0,0;0,0;0,20;0,20" calcMode="discrete" rotate="auto-reverse" begin="-1s" dur="2s"/></g>`, "motion=matrix(-1.8369701987210272e-16 -1 1 -1.8369701987210272e-16 0 20)"},
 		{"mpath", `<path id="p" d="M10 20H50"/><g id="t"><animateMotion path="M0 0" dur="2s"><mpath href="#p"/></animateMotion></g>`, "motion=matrix(1 0 0 1 10 20)"},
+		{"mpath of an animated path", `<g id="t"><animateMotion begin="-1s" dur="2s"><mpath href="#p"/></animateMotion></g><path id="p" d="M10 20H50"><set attributeName="d" to="M10 20V100"/></path>`, "motion=matrix(1 0 0 1 10 60)"},
+		{"mpath of a path on its way", `<path id="p" d="M10 20H50"><animate attributeName="d" to="M10 20H90" begin="-1s" dur="2s"/></path><g id="t"><animateMotion begin="-1s" dur="2s"><mpath href="#p"/></animateMotion></g>`, "motion=matrix(1 0 0 1 40 20)"},
+		{"mpath of a path left alone", `<path id="p" d="M10 20H50"><set attributeName="d" to="bad"/></path><g id="t"><animateMotion begin="-1s" dur="2s"><mpath href="#p"/></animateMotion></g>`, "motion=matrix(1 0 0 1 30 20)"},
 		{"mpath of a circle", `<circle id="p" r="5"/><g id="t"><animateMotion dur="2s"><mpath href="#p"/></animateMotion></g>`, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

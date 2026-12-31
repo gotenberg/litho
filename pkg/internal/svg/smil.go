@@ -117,6 +117,8 @@ type animator struct {
 	ids    map[string]*html.Node
 	byNode map[*html.Node]*animation
 	paths  map[*html.Node]*textPath
+	// values are what the animations met so far give their targets.
+	values map[targetKey]*animatedValue
 	// around is the element [animator.drawn] was asked for last, and passed
 	// its answer; checked is a style the values are tried on.
 	around  *html.Node
@@ -177,10 +179,19 @@ type animatedValue struct {
 // apply notes what the animations of a give the elements.
 func (a *animator) apply() {
 	// Those that begin later take precedence, then those that come later
-	// (SVG Animations 2, 2.10).
+	// (SVG Animations 2, 2.10). The motions follow the paths the others leave.
 	order := slices.Clone(a.list)
-	slices.SortStableFunc(order, func(x, y *animation) int { return cmp.Compare(x.taken.begin, y.taken.begin) })
+	moves := func(an *animation) int {
+		if an.n.Data == "animateMotion" {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(order, func(x, y *animation) int {
+		return cmp.Or(moves(x)-moves(y), cmp.Compare(x.taken.begin, y.taken.begin))
+	})
 	values := map[targetKey]*animatedValue{}
+	a.values = values
 	var keys []targetKey
 	for _, an := range order {
 		p, iteration, ok := a.progress(an)
@@ -804,7 +815,8 @@ func matrixText(m typeset.Matrix) string {
 // # Corpus evidence
 //
 //   - probe, html: Chromium 156 moves an element so along an mpath naming a
-//     path, whose transform it ignores, and not along a circle. It turns it
+//     path, whose path data it takes as they are animated and whose transform
+//     it ignores, and not along a circle. It turns it
 //     with rotate auto and auto-reverse, and not with a number. It counts the
 //     lengths of all subpaths, and reads keyPoints in any calcMode, with a
 //     keyTimes for each, and does not move the element by others.
@@ -979,7 +991,11 @@ func (a *animator) motionPath(n *html.Node) (tp *textPath, along bool) {
 			if a.paths == nil {
 				a.paths = map[*html.Node]*textPath{}
 			}
-			tp = a.path(attrOf(el, "d"))
+			d := attrOf(el, "d")
+			if v := a.values[targetKey{el, "d"}]; v != nil {
+				d = v.value
+			}
+			tp = a.path(d)
 			a.paths[el] = tp
 		}
 		return tp, false
