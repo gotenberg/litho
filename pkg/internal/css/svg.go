@@ -291,9 +291,9 @@ func (s *complexSel) placed() bool {
 }
 
 // at returns the element n in the tree of top, in the document where no rule
-// tells the two apart.
+// and no step tells the two apart.
 func (s *SVGStyles) at(n, top *html.Node) svgNode {
-	if top != nil && (s.placed.names(n) || s.cs.opts.Shadows != nil && !s.placed.empty()) {
+	if top != nil && (SVGMoved(n) || s.placed.names(n) || s.cs.opts.Shadows != nil && !s.placed.empty()) {
 		return svgNode{n, top}
 	}
 	return svgNode{n: n}
@@ -400,7 +400,8 @@ func (s *SVGStyles) mayDeclare(n *html.Node, x *selIndex) bool {
 // for any other. vars are its custom properties, nil for those it takes in
 // the document. top is the element a use element draws that n is, or is under,
 // nil for an element drawn where it stands: the selectors match n in the tree
-// of top alone (SVG 2, 5.6). The declarations are appended to buf where nothing
+// of top alone (SVG 2, 5.6), and the steps of its animation elements are left
+// to the element in the document. The declarations are appended to buf where nothing
 // keeps them.
 func (s *SVGStyles) Declarations(ctx context.Context, n, top *html.Node, vars *SVGVars, buf []SVGDeclaration) SVGDeclared {
 	if list, ok := s.attributesAlone(n, buf); ok {
@@ -431,6 +432,9 @@ func (s *SVGStyles) Declarations(ctx context.Context, n, top *html.Node, vars *S
 		}
 	}
 	for i := range out.Declarations {
+		if len(kept.pending) == 0 {
+			break
+		}
 		pending, ok := kept.pending[i]
 		if !ok {
 			continue
@@ -646,7 +650,9 @@ func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
 		out.pending = turned
 	}
 	if drawn {
-		out.addSteps(n, moved)
+		if at.top == nil {
+			out.addSteps(n, moved)
+		}
 	}
 	if len(moved) > len(cands) {
 		s.animate(at, moved, &out)

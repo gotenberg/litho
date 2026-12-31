@@ -26,6 +26,8 @@ type sharedValues struct {
 	name   string
 	decls  []css.SVGDeclaration
 	values *values
+	// given is the [style.given] of the element that holds them.
+	given []css.SVGDeclaration
 	// slot is the first of the places in [Page.recent], -1 for none.
 	slot int
 }
@@ -78,7 +80,7 @@ func (p *Page) shared(n *html.Node, parent *values, list []css.SVGDeclaration) s
 	p.mu.Unlock()
 	for i := range kept {
 		if kept[i].of(n.Data, parent, list) {
-			key.values = kept[i].values
+			key.values, key.given = kept[i].values, kept[i].given
 			break
 		}
 	}
@@ -104,13 +106,13 @@ func (v *sharedValues) of(name string, parent *values, list []css.SVGDeclaration
 	return i == len(v.decls)
 }
 
-// share keeps v, which list computes, under the key [Page.shared] returned, in
+// share keeps the values of st, which list computes, under the key [Page.shared] returned, in
 // place of the older of the values of its hash.
-func (p *Page) share(key sharedValues, v *values, list []css.SVGDeclaration) {
+func (p *Page) share(key sharedValues, st *style, list []css.SVGDeclaration) {
 	if key.slot < 0 {
 		return
 	}
-	key.values = v
+	key.values, key.given = st.values, slices.Clip(st.given)
 	key.decls = slices.DeleteFunc(slices.Clone(list), ofElement)
 	p.mu.Lock()
 	slots := p.recent[key.slot : key.slot+slotsPerHash]

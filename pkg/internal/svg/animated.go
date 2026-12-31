@@ -23,12 +23,25 @@ import (
 //     declaration. From a fill of none or of a gradient to a color, an animate
 //     element starts from black. A sum below zero of a length that takes none
 //     changes nothing.
+//   - probe, html: a copy a use element draws of an animated shape takes the
+//     color, the opacity and the width the shape has where it stands, whatever
+//     currentColor, inherit, a var() or a sum came to there, and reads a length
+//     in em by its own font.
 func (d *Document) move(st, parent *style, decls, steps []css.SVGDeclaration, own bool) {
 	// texts are the values met of the properties [style.text] has no text of.
 	texts := map[string]string{}
 	// The lengths and the colors of the others are relative to the first ones.
 	ranks := map[string]int{"font-family": 1, "font-size": 1, "color": 2}
 	for _, rank := range [...]int{1, 2, 0} {
+		var moved []string
+		give := func() {
+			for _, prop := range moved {
+				if v, ok := texts[prop]; ok {
+					st.given = append(st.given, st.givenBy(prop, v))
+				}
+			}
+			moved = nil
+		}
 		for _, dc := range steps {
 			if ranks[dc.Property] != rank || ofElement(dc) != own {
 				continue
@@ -36,14 +49,32 @@ func (d *Document) move(st, parent *style, decls, steps []css.SVGDeclaration, ow
 			if len(dc.Value) > chargeStep {
 				d.hold(int64(len(dc.Value)) * lengthCost)
 			}
+			if !dc.Attribute {
+				give() // A CSS animation follows, which a copy runs itself.
+			}
 			if !st.step(dc, parent, decls, texts) {
 				d.warn(warn.CSSUnsupported, warn.Approximated, "\""+dc.Property+"\" is animated in discrete steps: litho does not interpolate its values")
 			}
 			if rank == 1 {
 				st.sizeFont()
 			}
+			if dc.Attribute && !slices.Contains(moved, dc.Property) {
+				moved = append(moved, dc.Property)
+			}
+		}
+		give()
+	}
+}
+
+// givenBy returns the declaration the copies of the element take for the value
+// v its animation elements give its property prop.
+func (st *style) givenBy(prop, v string) css.SVGDeclaration {
+	if kind := typed[prop]; kind == "color" || kind == "number" || strings.EqualFold(v, "inherit") {
+		if text, ok := st.text(prop, false); ok {
+			v = text
 		}
 	}
+	return css.SVGDeclaration{Property: prop, Value: v, Weight: 1, Attribute: true, Geometry: css.SVGGeometry(st.node.Data, prop)}
 }
 
 // step applies to st the step dc of an animation. It reports false for one

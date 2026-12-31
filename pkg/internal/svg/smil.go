@@ -246,9 +246,7 @@ func (a *animator) apply() {
 		case k.name == motionKey:
 			add(css.SVGAnimatedSpace, matrixText(v.motion))
 		case css.SVGAnimated(k.n.Data, k.name):
-			for _, s := range v.steps {
-				add(css.SVGStepSpace, s.String())
-			}
+			add(css.SVGStepSpace, css.SVGSteps(v.steps))
 		default:
 			if len(v.more) > 0 {
 				v.value += " " + strings.Join(v.more, " ")
@@ -256,7 +254,7 @@ func (a *animator) apply() {
 			add(css.SVGAnimatedSpace, v.value)
 			if k.n.Data == "svg" && (k.name == "width" || k.name == "height") {
 				// Its box takes them over its declarations.
-				add(css.SVGStepSpace, css.SVGStep{Weight: 1, Value: v.value}.String())
+				add(css.SVGStepSpace, css.SVGSteps([]css.SVGStep{{Weight: 1, Value: v.value}}))
 			}
 		}
 	}

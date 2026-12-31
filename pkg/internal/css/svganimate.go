@@ -1,6 +1,7 @@
 package css
 
 import (
+	"iter"
 	"math"
 	"slices"
 	"strconv"
@@ -194,8 +195,8 @@ func importantOf(cands []cand) map[string]bool {
 
 // The namespaces of the attributes an animation element adds to the element it
 // animates, no name of XML: in SVGAnimatedSpace the value of an attribute, over
-// the one of the document, and in SVGStepSpace the steps of a property, in
-// order ([SVGStep.String]).
+// the one of the document, and in SVGStepSpace the steps of a property
+// ([SVGSteps]).
 const (
 	SVGAnimatedSpace = " animated"
 	SVGStepSpace     = " step"
@@ -211,19 +212,37 @@ type SVGStep struct {
 	Under, Weight float64
 }
 
-// String returns the text an attribute of [SVGStepSpace] holds.
-func (s SVGStep) String() string {
-	return strconv.FormatFloat(s.Under, 'g', -1, 64) + " " + strconv.FormatFloat(s.Weight, 'g', -1, 64) + " " + s.Value
+// SVGSteps returns the text the attribute of [SVGStepSpace] of a property holds
+// for its steps, in order: the attributes of an element are as few as its
+// properties, whatever the number of its steps.
+func SVGSteps(steps []SVGStep) string {
+	var b []byte
+	for i, s := range steps {
+		if i > 0 {
+			b = append(b, 0)
+		}
+		b = append(strconv.AppendFloat(b, s.Under, 'g', -1, 64), ' ')
+		b = append(strconv.AppendFloat(b, s.Weight, 'g', -1, 64), ' ')
+		b = append(b, s.Value...)
+	}
+	return string(b)
 }
 
-// parseSVGStep parses the text of [SVGStep.String].
-func parseSVGStep(v string) (s SVGStep) {
-	under, v, _ := strings.Cut(v, " ")
-	weight, v, _ := strings.Cut(v, " ")
-	s.Under, _ = strconv.ParseFloat(under, 64)
-	s.Weight, _ = strconv.ParseFloat(weight, 64)
-	s.Value = v
-	return s
+// eachSVGStep iterates the steps of a text of [SVGSteps].
+func eachSVGStep(text string) iter.Seq[SVGStep] {
+	return func(yield func(SVGStep) bool) {
+		for v := range strings.SplitSeq(text, "\x00") {
+			var s SVGStep
+			under, v, _ := strings.Cut(v, " ")
+			weight, v, _ := strings.Cut(v, " ")
+			s.Under, _ = strconv.ParseFloat(under, 64)
+			s.Weight, _ = strconv.ParseFloat(weight, 64)
+			s.Value = v
+			if !yield(s) {
+				return
+			}
+		}
+	}
 }
 
 // Over returns the value of the step over the text base, in discrete steps
@@ -279,10 +298,16 @@ func SVGAnimated(el, name string) bool {
 	return name != "transform" && name != "d" && (svgAttributes[name] || SVGGeometry(el, name))
 }
 
+// SVGMoved reports whether animation elements give the element n a value of a
+// property.
+func SVGMoved(n *html.Node) bool {
+	return slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace })
+}
+
 // addSteps appends to out the steps of the animation elements of n, whose
 // declarations are cands.
 func (out *svgDecls) addSteps(n *html.Node, cands []cand) {
-	if !slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace }) {
+	if !SVGMoved(n) {
 		return
 	}
 	important := importantOf(cands)
@@ -290,25 +315,26 @@ func (out *svgDecls) addSteps(n *html.Node, cands []cand) {
 		if a.Namespace != SVGStepSpace || important[a.Key] || important["all"] {
 			continue
 		}
-		s := parseSVGStep(a.Val)
-		var v []token
-		parts := svgLonghands[a.Key]
-		if parts != nil || mayCall(s.Value) {
-			v, _ = parseComponentValues(s.Value, nil)
-		}
-		waits := containsVar(v) || containsSubstitution(v)
-		if parts == nil {
-			parts = []string{a.Key}
-		} else if !waits {
-			s.Value = svgText(a.Key, v)
-		}
-		text := s.Value
-		for i, part := range parts {
-			if waits {
-				out.wait(svgPending{v: v, declared: a.Key, part: i})
+		for s := range eachSVGStep(a.Val) {
+			var v []token
+			parts := svgLonghands[a.Key]
+			if parts != nil || mayCall(s.Value) {
+				v, _ = parseComponentValues(s.Value, nil)
 			}
-			s.Value = svgPart(text, i)
-			out.step(n, part, s, true)
+			waits := containsVar(v) || containsSubstitution(v)
+			if parts == nil {
+				parts = []string{a.Key}
+			} else if !waits {
+				s.Value = svgText(a.Key, v)
+			}
+			text := s.Value
+			for i, part := range parts {
+				if waits {
+					out.wait(svgPending{v: v, declared: a.Key, part: i})
+				}
+				s.Value = svgPart(text, i)
+				out.step(n, part, s, true)
+			}
 		}
 	}
 }
@@ -318,8 +344,7 @@ func (out *svgDecls) addSteps(n *html.Node, cands []cand) {
 // other. only is that of [computeState.cascade].
 func (cs *computeState) animatedDrawing(only *[numProps]bool) *html.Node {
 	n := cs.node
-	if only != nil || cs.inPseudo || n == nil || n.Namespace != "svg" ||
-		!slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Namespace == SVGStepSpace }) {
+	if only != nil || cs.inPseudo || n == nil || n.Namespace != "svg" || !SVGMoved(n) {
 		return nil
 	}
 	return n
@@ -391,19 +416,20 @@ func (cs *computeState) moveBox(n *html.Node, winners *[numProps]any, imp *[numP
 		if a.Namespace != SVGStepSpace {
 			continue
 		}
-		s := parseSVGStep(a.Val)
-		if s.Under != 0 || s.Weight != 1 {
-			base := ""
-			if v, ok := attr(n, a.Key); ok {
-				if ids := longhandsOf(a.Key); len(ids) > 0 && winners[ids[0]] == nil {
-					base = v
+		for s := range eachSVGStep(a.Val) {
+			if s.Under != 0 || s.Weight != 1 {
+				base := ""
+				if v, ok := attr(n, a.Key); ok {
+					if ids := longhandsOf(a.Key); len(ids) > 0 && winners[ids[0]] == nil {
+						base = v
+					}
 				}
+				s = SVGStep{Value: SVGStep{Value: text(a.Key, s.Value), Under: s.Under, Weight: s.Weight}.Over(text(a.Key, base))}
 			}
-			s = SVGStep{Value: SVGStep{Value: text(a.Key, s.Value), Under: s.Under, Weight: s.Weight}.Over(text(a.Key, base))}
-		}
-		for _, e := range expand(a.Key, s.Value) {
-			if !imp[e.id] {
-				winners[e.id] = e.v
+			for _, e := range expand(a.Key, s.Value) {
+				if !imp[e.id] {
+					winners[e.id] = e.v
+				}
 			}
 		}
 	}

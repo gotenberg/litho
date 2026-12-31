@@ -147,6 +147,20 @@ const (
 //     carries markers; an element that paints nothing takes 330.
 const opsPerVisit = 4
 
+// visitsPerStep is how many elements visited a step of a CSS animation counts
+// as, past the first [freeSteps] of an element, in each copy use elements draw
+// of it.
+//
+// # Corpus evidence
+//
+//   - probe, svg: adding a color to the one below takes 6 microseconds, and 20
+//     with the memory it lets go; an element that paints nothing takes 330
+//     nanoseconds.
+const (
+	visitsPerStep = 16
+	freeSteps     = 16
+)
+
 // sourceVisits returns how many elements the drawings of the document that
 // holds root may visit before they are charged.
 func sourceVisits(root *html.Node) int64 {

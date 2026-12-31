@@ -2,6 +2,8 @@ package svg
 
 import (
 	"context"
+	"fmt"
+	"image"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +37,9 @@ func animatedAttrs(t *testing.T, src string, at css.AnimationTime) string {
 		for _, a := range n.Attr {
 			switch {
 			case a.Namespace == css.SVGStepSpace:
-				out = append(out, a.Key+":"+a.Val)
+				for v := range strings.SplitSeq(a.Val, "\x00") {
+					out = append(out, a.Key+":"+v)
+				}
 			case a.Key == motionKey:
 				out = append(out, a.Key+"="+a.Val)
 			case a.Key != "id":
@@ -306,6 +310,66 @@ func TestDraw_Animated(t *testing.T) {
 		<rect x="40" width="20" height="20" class="k" fill="red"><set attributeName="fill" to="red"/></rect>
 		<g class="m"><rect x="40" width="20" height="20" fill="lime"/></g></svg>`, 80, 20)
 	checkProbes(t, img, 2, []probe{{10, 10, white}, {30, 10, lime}, {50, 10, blue}, {70, 10, lime}})
+}
+
+// TestDraw_AnimatedCopies checks what use elements draw of an animated shape: the
+// values its animation elements give it where it stands, an em of each copy's
+// own font, and the CSS animations of each copy.
+func TestDraw_AnimatedCopies(t *testing.T) {
+	t.Parallel()
+	const slow = ` dur="90000s"/>`
+	teal := [3]uint8{0, 128, 128}
+	for _, tt := range []struct {
+		name, shape, use string
+		at               image.Point
+		want             [3]uint8
+	}{
+		{"currentColor", `<g color="teal"><rect id="a" width="10" height="10"><animate attributeName="fill" values="currentColor;red"` + slow + `</rect></g>`, `color="lime"`, image.Pt(5, 5), teal},
+		{"inherit", `<g fill="teal"><rect id="a" width="10" height="10"><set attributeName="fill" to="inherit"/></rect></g>`, `fill="lime"`, image.Pt(5, 5), teal},
+		{"a sum over what it inherits", `<rect id="a" width="10" height="10"><animate attributeName="fill" values="teal;red" additive="sum"` + slow + `</rect>`, `fill="lime"`, image.Pt(5, 5), teal},
+		{"a color of its own", `<g color="teal"><rect id="a" width="10" height="10" fill="currentColor"/></g>`, `color="lime"`, image.Pt(5, 5), lime},
+		{"a width in em", `<rect id="a" width="1" height="10" fill="lime"><set attributeName="width" to="2em"/></rect>`, `font-size="15"`, image.Pt(28, 5), lime},
+		{"a stroke in em", `<path id="a" d="M0 10H40" stroke="lime"><set attributeName="stroke-width" to="1em"/></path>`, `font-size="30"`, image.Pt(5, 0), lime},
+		{"a shape as another", `</defs><g color="teal"><rect width="10" height="10"><set attributeName="fill" to="currentColor"/></rect><rect id="a" width="10" height="10"><set attributeName="fill" to="currentColor"/></rect></g><defs>`, `color="lime"`, image.Pt(5, 5), teal},
+		{"a CSS animation", `<style>@keyframes k{from{fill:currentColor}to{fill:red}}</style><rect id="a" width="10" height="10" style="animation:k 90000s"><set attributeName="fill" to="red"/></rect>`, `color="lime"`, image.Pt(5, 5), lime},
+		{"a CSS animation over the elements", `<style>@keyframes k{to{fill:lime}}</style><rect id="a" width="10" height="10" style="animation:k 90000s linear -45000s"><set attributeName="fill" to="blue"/></rect>`, ``, image.Pt(5, 5), teal},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			img := draw(t, `<svg width="40" height="20"><defs>`+tt.shape+`</defs><use href="#a" `+tt.use+`/></svg>`, 40, 20)
+			checkProbes(t, img, 2, []probe{{tt.at.X, tt.at.Y, tt.want}})
+		})
+	}
+}
+
+// TestDraw_CopiesOfManySteps checks a shape of many steps that many use elements
+// draw: they share the steps of its animation elements, and those of its CSS
+// animations, which each runs, count as the elements it repeats.
+func TestDraw_CopiesOfManySteps(t *testing.T) {
+	t.Parallel()
+	const n = 3000
+	for name, tt := range map[string]struct {
+		style, steps string
+		fits         bool
+	}{
+		"animation elements": {"", strings.Repeat(`<animate attributeName="fill" values="currentColor;black" additive="sum" dur="9s"/>`, n), true},
+		"CSS animations":     {"animation:k 9s" + strings.Repeat(",k 9s", n), "", false},
+	} {
+		var uses strings.Builder
+		for i := range n {
+			fmt.Fprintf(&uses, `<use href="#a" stroke-width="%d"/>`, i)
+		}
+		ctx, _, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 256 << 20})
+		_, err := Parse(ctx, []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><style>@keyframes k{from{fill:teal}}</style><defs><rect id="a" width="10" height="10" style="`+
+			tt.style+`">`+tt.steps+`</rect></defs>`+uses.String()+`</svg>`), Options{})
+		if err == nil {
+			err = context.Cause(ctx)
+		}
+		if (err == nil) != tt.fits {
+			t.Errorf("%s: %v", name, err)
+		}
+		done()
+	}
 }
 
 // TestAnimate_Ends checks that animations of hostile numbers end: many on one

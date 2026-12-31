@@ -60,6 +60,9 @@ type style struct {
 	node, top *html.Node
 	geometry  []css.SVGDeclaration
 	vars      *css.SVGVars
+	// given are the values the animation elements of node give its
+	// properties, each the declaration a copy a use element draws takes.
+	given []css.SVGDeclaration
 }
 
 // values are the computed values of an element: the properties of SVG 1.1,

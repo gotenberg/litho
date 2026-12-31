@@ -232,13 +232,21 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 	for first > 0 && list[first-1].Weight != 0 {
 		first--
 	}
+	if top != nil {
+		if n := len(list) - first - freeSteps; n > 0 {
+			d.repeats(n * visitsPerStep)
+		}
+		if css.SVGMoved(n) {
+			list = slices.Insert(slices.Clip(list), first, d.styleOf(ctx, n).given...)
+		}
+	}
 	all := list
 	list, steps := all[:first], all[first:]
-	if res.Geometry {
+	if res.Geometry || slices.ContainsFunc(steps, func(dc css.SVGDeclaration) bool { return dc.Geometry }) {
 		st.geometry = slices.DeleteFunc(slices.Clone(list), func(dc css.SVGDeclaration) bool { return !dc.Geometry && dc.Property != "all" })
 	}
 	key := d.page.shared(n, parent.values, all)
-	st.values = key.values
+	st.values, st.given = key.values, key.given
 	shared, plain := st.values != nil, true
 	if !shared {
 		st.values = parent.inherit()
@@ -276,7 +284,7 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 		}
 		st.settle()
 		if plain {
-			d.page.share(key, st.values, all)
+			d.page.share(key, st, all)
 		}
 	}
 	if len(steps) > 0 {
