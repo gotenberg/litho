@@ -136,7 +136,7 @@ func TestFromODG_Hostile(t *testing.T) {
 		name, src string
 		// pages is how many print, 0 for a drawing refused with err.
 		pages int
-		// says is what the first warning, or the error, says, "" for no
+		// says is what one of the warnings, or the error, says, "" for no
 		// warning.
 		says string
 		err  error
@@ -186,7 +186,7 @@ func TestFromODG_Hostile(t *testing.T) {
 				t.Errorf("%s, %s: %v", tc.name, form, err)
 				continue
 			}
-			if rep.Pages != tc.pages || (tc.says == "") != (len(rep.Warnings) == 0) || tc.says != "" && !strings.Contains(rep.Warnings[0].Message, tc.says) {
+			if rep.Pages != tc.pages || (tc.says == "") != (len(rep.Warnings) == 0) || tc.says != "" && !slices.ContainsFunc(rep.Warnings, func(w models.ConvertWarning) bool { return strings.Contains(w.Message, tc.says) }) {
 				t.Errorf("%s, %s: %d pages, warnings %+v; want %d and %q", tc.name, form, rep.Pages, rep.Warnings, tc.pages, tc.says)
 			}
 			r := openBytes(t, out.Bytes())

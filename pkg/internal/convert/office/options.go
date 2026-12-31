@@ -19,6 +19,10 @@ import (
 // C.2).
 const MaxPageSide = 14400
 
+// MinPageSide is the shortest page side in points: Annex C.2, Table C.1 gives
+// 3 units as the minimum page size.
+const MinPageSide = 3
+
 // Options parametrises an Office conversion. The document's own page
 // setup, sections or sheets, margins, headers and footers apply; the
 // options override or select among them.

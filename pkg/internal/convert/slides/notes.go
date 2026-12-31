@@ -142,6 +142,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		adopt(content, fig)
 		sect = &typeset.StructElem{Role: "Sect", Kids: []*typeset.StructElem{fig}}
 	}
+	pw, ph = b.grown(pw, ph)
 	pg := &typeset.Page{Width: pw, Height: ph}
 	place := typeset.Matrix{A: k, D: k, E: img.X, F: img.Y}
 	if b.opts.Notes == models.NotesOnly {

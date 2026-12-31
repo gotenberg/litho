@@ -220,6 +220,38 @@ func TestConvert_EffectsOnASlideOfItsOwnSize(t *testing.T) {
 	}
 }
 
+// TestConvert_PageUnderTheShortest checks that a page shorter or narrower than
+// 3 points is grown to them, with what it holds in its middle and a warning: a
+// slide's, a notes page's, a handout's, and the blank page of a show of no
+// slide.
+func TestConvert_PageUnderTheShortest(t *testing.T) {
+	t.Parallel()
+	const warning = "is grown to 3 points a side, the PDF minimum"
+	painted := Fill{Kind: FillSolid, Color: sizedColors[0]}
+	doc := deck(&Slide{Width: 1, Height: 700, Background: painted})
+	out := convert(t, doc, office.Options{})
+	pg := out.Pages[0]
+	if got, want := slidePicture(t, pg, 0), (typeset.Rect{X: 1, Width: 1, Height: 700}); pg.Width != 3 || pg.Height != 700 || !rectNear(got, want, 1e-9) || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0].Message, "a page of 1.00 by 700.00 points "+warning) {
+		t.Errorf("a page of %v by %v painted %+v, warnings %+v; want 3 by 700 painted %+v", pg.Width, pg.Height, got, out.Warnings, want)
+	}
+	doc.NotesWidth, doc.NotesHeight, doc.HandoutWidth, doc.HandoutHeight = 500, 1e-9, 500, 1e-9
+	hidden := deck(&Slide{Hidden: true})
+	hidden.Width, hidden.Height = 500, 1e-9
+	for name, tc := range map[string]struct {
+		doc  *Document
+		opts office.Options
+	}{
+		"notes":    {doc, office.Options{Notes: models.NotesOnly}},
+		"handouts": {doc, office.Options{Handouts: 2}},
+		"no slide": {hidden, office.Options{}},
+	} {
+		out := convert(t, tc.doc, tc.opts)
+		if pg := out.Pages[0]; pg.Width != 500 || pg.Height != 3 || !slices.ContainsFunc(out.Warnings, func(w typeset.Warning) bool { return strings.Contains(w.Message, warning) }) {
+			t.Errorf("%s: a page of %v by %v, warnings %+v; want 500 by 3 and one", name, pg.Width, pg.Height, out.Warnings)
+		}
+	}
+}
+
 // TestConvert_ShapesOfALongSlide checks that a slide longer than coordinates go
 // on others draws what lies on it, its shapes, its text, its tables and its
 // links, and that a slide after it leaves out what lies as far.

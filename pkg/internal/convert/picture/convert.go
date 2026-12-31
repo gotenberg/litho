@@ -30,10 +30,6 @@ import (
 // implementation limit, not a litho guard.
 const maxPageSide = office.MaxPageSide
 
-// minPageSide is the smallest page side in points: Annex C.2, Table C.1
-// gives 3 units as the minimum page size.
-const minPageSide = 3
-
 // pointsPerInch is the PDF's unit, 1/72 inch (ISO 32000-1, 8.3.2.3).
 const pointsPerInch = 72
 
@@ -242,9 +238,9 @@ func (c *converter) pageFor(w, h float64) (float64, float64, typeset.Rect) {
 		c.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a page of %.0f by %.0f points is cut to %.0f points a side, the page limit, and the picture scaled down to fit it", pw, ph, limit))
 		pw, ph = min(pw, limit), min(ph, limit)
 	}
-	if pw < minPageSide || ph < minPageSide {
-		c.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("a page of %.2f by %.2f points is grown to %d points a side, the PDF minimum, the picture centred on it", pw, ph, minPageSide))
-		pw, ph = max(pw, minPageSide), max(ph, minPageSide)
+	if pw < office.MinPageSide || ph < office.MinPageSide {
+		c.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("a page of %.2f by %.2f points is grown to %d points a side, the PDF minimum, the picture centred on it", pw, ph, office.MinPageSide))
+		pw, ph = max(pw, office.MinPageSide), max(ph, office.MinPageSide)
 	}
 	s := min(pw/w, ph/h, 1)
 	dw, dh := float64(w*s), float64(h*s)

@@ -171,9 +171,10 @@ const (
 	// source asks: an @page size past the PDF page limit, margins that
 	// leave no room, a vertical alignment, a fit to a page count, the
 	// borders of a header, a header, footer or page-margin box that does
-	// not lay out, an image whose page would be smaller than a PDF page may
-	// be. The message says what printed instead. HTML, Markdown, DOCX, ODT,
-	// RTF, XLSX, ODS, CSV and images report it.
+	// not lay out, an image, a slide or a drawing whose page would be smaller
+	// than a PDF page may be. The message says what printed instead. HTML,
+	// Markdown, DOCX, ODT, RTF, XLSX, ODS, CSV, PPTX, ODP, ODG and images
+	// report it.
 	//
 	// Its effect is [EffectApproximated] for a page size, margins, an
 	// alignment, a fit or a decoration printed otherwise, and

@@ -581,7 +581,16 @@ func (b *builder) slideSize(s *Slide) (float64, float64) {
 // options' paper, else the slide's, turned as the options ask
 // ([office.Options.Paper]).
 func (b *builder) pageSize(w, h float64) (float64, float64) {
-	return b.opts.Paper(w, h)
+	return b.grown(b.opts.Paper(w, h))
+}
+
+// grown returns the size of a page of w by h points, a side under the shortest
+// a page has grown to it, with a warning.
+func (b *builder) grown(w, h float64) (float64, float64) {
+	if w < office.MinPageSide || h < office.MinPageSide {
+		b.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("a page of %.2f by %.2f points is grown to %d points a side, the PDF minimum, what it holds centered on it", w, h, office.MinPageSide))
+	}
+	return max(w, office.MinPageSide), max(h, office.MinPageSide)
 }
 
 // fitMatrix returns the transform that places a sheet of size w by h on a
