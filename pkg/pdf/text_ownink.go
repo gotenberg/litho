@@ -214,14 +214,19 @@ func (o *glyphOmitter) misranked(i int) bool {
 	return n > 1 && o.drawn[c] == n && o.shown[c] != n
 }
 
+// rasterPixelBytes is what a pixel of the raster a page is drawn on takes: a
+// float32 for each channel and its alpha.
+const rasterPixelBytes = 4 * 4
+
 // glyphDrawing is what the drawings of one [textScene.judgeOwnInk] share: the
 // places of the scene's glyphs, the count of glyphs the drawing of the whole
-// page showed at each, the decoded resources, the pixel budget, and the work of
-// the drawings so far.
+// page showed at each, the decoded resources, the raster they draw on one after
+// another, the pixel budget, and the work of the drawings so far.
 type glyphDrawing struct {
 	places *glyphPlaces
 	drawn  []int
 	shared *page.Shared
+	pool   *surface.Pool
 	budget int64
 	spent  *int64
 }
@@ -298,10 +303,15 @@ func (s *textScene) judgeOwnInk(ctx context.Context, r *Reader, pg *document.Pag
 	if err != nil {
 		return nil, err
 	}
-	shared, spent := page.NewShared(budget), new(int64)
+	shared, spent, pool := page.NewShared(budget), new(int64), &surface.Pool{}
+	raster := int64(s.geo.Width) * int64(s.geo.Height) * rasterPixelBytes
+	if err := limits.HoldMore(ctx, raster); err != nil {
+		return nil, err
+	}
+	defer limits.GiveBack(ctx, raster)
 	places := s.places()
 	drawn := make([]int, len(places.members))
-	if s.with, err = s.render(ctx, r, pg, box, page.Options{Omit: o.omit, Within: within, Shared: shared, Spent: spent, OmitGlyph: places.counter(drawn)}); err != nil {
+	if s.with, err = s.render(ctx, r, pg, box, page.Options{Omit: o.omit, Within: within, Shared: shared, Pool: pool, Spent: spent, OmitGlyph: places.counter(drawn)}); err != nil {
 		return nil, fmt.Errorf("drawing the page: %w", err)
 	}
 	if b := s.with.Bounds(); b.Dx() != s.geo.Width || b.Dy() != s.geo.Height {
@@ -312,7 +322,7 @@ func (s *textScene) judgeOwnInk(ctx context.Context, r *Reader, pg *document.Pag
 	hits := make([]bool, len(s.elements))
 	omitter := newGlyphOmitter(places, drawn, all, hits)
 	without, err := s.render(ctx, r, pg, box, page.Options{
-		Omit: o.omit, Within: within, Shared: shared, Spent: spent, OmitGlyphClip: o.omitClip,
+		Omit: o.omit, Within: within, Shared: shared, Pool: pool, Spent: spent, OmitGlyphClip: o.omitClip,
 		OmitGlyph: omitter.omitGlyph,
 	})
 	if err != nil {
@@ -349,7 +359,7 @@ func (s *textScene) judgeOwnInk(ctx context.Context, r *Reader, pg *document.Pag
 		if err != nil {
 			return nil, err
 		}
-		if err := s.groupDrawing(ctx, r, pg, box, runs, group, o, glyphDrawing{places, drawn, shared, budget, spent}, verdicts); err != nil {
+		if err := s.groupDrawing(ctx, r, pg, box, runs, group, o, glyphDrawing{places, drawn, shared, pool, budget, spent}, verdicts); err != nil {
 			return nil, err
 		}
 	}
@@ -523,7 +533,7 @@ func (s *textScene) groupDrawing(ctx context.Context, r *Reader, pg *document.Pa
 	}
 	omitter := newGlyphOmitter(d.places, d.drawn, inked, nil)
 	without, err := s.render(ctx, r, pg, box, page.Options{
-		Omit: o.omit, Within: within, Shared: d.shared, Spent: d.spent, OmitGlyphClip: o.omitClip,
+		Omit: o.omit, Within: within, Shared: d.shared, Pool: d.pool, Spent: d.spent, OmitGlyphClip: o.omitClip,
 		OmitGlyph: omitter.omitGlyph,
 	})
 	if err != nil {

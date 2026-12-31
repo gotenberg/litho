@@ -465,7 +465,8 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, use func(image.Ima
 
 // renderImage draws pg with opts and calls use with it in the colour model m:
 // the page group's sRGB canvas as an *image.NRGBA, or its inks as an
-// *image.CMYK. It holds the page's memory until use returns.
+// *image.CMYK. It holds the page's memory until use returns, and hands the page
+// group's raster back to [page.Options.Pool] then.
 func renderImage(ctx context.Context, doc *document.Document, pg *document.Page, m models.RenderColorModel, opts page.Options, use func(image.Image) error) (page.Report, error) {
 	// A page of no geometry draws nothing: drawing it reports why.
 	if g, err := page.BoxGeometry(pg, opts.Box, opts.DPI); err == nil && limits.PoolFrom(ctx) != nil {
@@ -480,6 +481,7 @@ func renderImage(ctx context.Context, doc *document.Document, pg *document.Page,
 	if err != nil {
 		return report, limitError(err, doc.Limits())
 	}
+	defer res.Release(opts.Pool)
 	var img image.Image
 	if m == models.RenderCMYK {
 		img, err = res.CMYK(ctx)
