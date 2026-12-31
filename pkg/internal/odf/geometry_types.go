@@ -1,5 +1,12 @@
 package odf
 
+import (
+	"slices"
+	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/shape"
+)
+
 // presetTypes maps the draw:type names of OpenDocument's custom shapes
 // (ODF 1.3 Part 3, 19.145 draw:type: LibreOffice's own names and the
 // "mso-spt" numbers of the binary format's shape types) onto the
@@ -207,4 +214,110 @@ var presetTypes = map[string]string{
 	"mso-spt200":                      "actionButtonMovie",
 	"mso-spt201":                      "hostControl",
 	"mso-spt202":                      "rect",
+}
+
+// buttonShades are the shades every action button has, in tenths: its face, its
+// four edges and the first part of its symbol.
+var buttonShades = []shape.FillMode{0, 2, -4, -2, 4, -4}
+
+// partShades holds the shade of each filled part of the draw:type names whose
+// parts LibreOffice paints lighter or darker than the fill, the last one that
+// of the parts after it. A type "col-" followed by hexadecimal digits spells
+// its own out ([spelledShades]).
+//
+// # Corpus evidence
+//
+//   - probe, odp, ods, odt: each type of [presetTypes] fills eleven bars, one
+//     a part, in the shades of this table, and any other type in one color. A
+//     type of the table does so whatever shade commands its path holds, and
+//     counts no part that F leaves unfilled.
+//   - libreoffice/odp: preset-shapes-export.odp shades its can, cube, paper and
+//     scrolls.
+//   - libreoffice/odp: tdf109169_Diamond.odp and tdf109169_Octagon.odp shade
+//     the facets of the bevels col-502ad400 and col-60da8460.
+var partShades = map[string][]shape.FillMode{
+	"can":               {0, 4},
+	"cube":              {0, 2, -2},
+	"paper":             {0, -2},
+	"smiley":            {0, -2},
+	"vertical-scroll":   {0, -2},
+	"horizontal-scroll": {0, -2},
+	"quad-bevel":        {0, 2, -4, -2, 4},
+	"mso-spt53":         {0, -2},
+	"mso-spt54":         {0, -2},
+	"mso-spt102":        {0, -3},
+	"mso-spt103":        {0, -3},
+	"mso-spt104":        {0, -3},
+	"mso-spt105":        {0, -3},
+	"mso-spt107":        {0, -2},
+	"mso-spt108":        {0, -2},
+	"mso-spt189":        buttonShades[:5],
+	"mso-spt190":        {0, 2, -4, -2, 4, -4, -2},
+	"mso-spt191":        buttonShades,
+	"mso-spt192":        {0, 2, -4, -2, 4, -4, 5},
+	"mso-spt193":        buttonShades,
+	"mso-spt194":        buttonShades,
+	"mso-spt195":        buttonShades,
+	"mso-spt196":        buttonShades,
+	"mso-spt197":        buttonShades,
+	"mso-spt198":        {0, 2, -4, -2, 4, -2, -4},
+	"mso-spt199":        buttonShades,
+	"mso-spt200":        buttonShades,
+	"col-502ad400":      {0, 2, -4, -2, 4},
+	"col-60da8460":      {0, -2, -4, -4, 2, 4},
+}
+
+// spelledShades returns the shades the draw:type typ spells out after "col-":
+// eight hexadecimal digits, the number of shades, at most seven, then each in
+// tenths, from 8 on less sixteen; nil for any other name.
+//
+// # Corpus evidence
+//
+//   - probe, odp: a type of col-70123456 fills its parts from the fill to 60%
+//     lighter, col-789abcde from 80% to 20% darker, and col-2468ace1 its first
+//     part 40% and the others 60% lighter; one of fewer digits shades none.
+func spelledShades(typ string) []shape.FillMode {
+	digits, ok := strings.CutPrefix(typ, "col-")
+	if !ok || len(digits) != 8 {
+		return nil
+	}
+	var out []shape.FillMode
+	for i, c := range []byte(digits) {
+		v := strings.IndexByte("0123456789abcdef", c|0x20)
+		if c <= '9' {
+			v = int(c) - '0'
+		}
+		if v < 0 {
+			return nil
+		}
+		switch {
+		case i == 0:
+			out = make([]shape.FillMode, min(v, 7))
+		case i <= len(out) && v >= 8:
+			out[i-1] = shape.FillMode(v - 16) //nolint:gosec // -8 to -1
+		case i <= len(out):
+			out[i-1] = shape.FillMode(v) //nolint:gosec // 0 to 7
+		}
+	}
+	return out
+}
+
+// shadeParts makes the filled paths of c as much lighter or darker than the
+// fill as LibreOffice does for the draw:type typ ([partShades]).
+func shadeParts(c *shape.Custom, typ string) {
+	shades := partShades[typ]
+	if shades == nil {
+		shades = spelledShades(typ)
+	}
+	if len(shades) == 0 || !slices.ContainsFunc(shades, func(m shape.FillMode) bool { return m != shape.FillNorm }) {
+		return
+	}
+	n := 0
+	for i := range c.Paths {
+		if c.Paths[i].Fill == shape.FillNone {
+			continue
+		}
+		c.Paths[i].Fill = shades[min(n, len(shades)-1)]
+		n++
+	}
 }

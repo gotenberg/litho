@@ -816,24 +816,15 @@ func (p Paint) Shaded(m FillMode) Paint {
 	return p
 }
 
-// Shade returns the colour c as a path's fill mode m paints it: darker or
-// lighter by the shares LibreOffice's custom shape engine uses (darken
-// 40%, darkenLess 20% toward black; lighten 40%, lightenLess 20% toward
-// white); c itself for the other modes.
+// Shade returns the color c as a path's fill mode m paints it: as many tenths
+// of the way to white or to black, or c itself for the modes that say neither.
 func Shade(c typeset.Color, m FillMode) typeset.Color {
-	toward := func(t, f float64) typeset.Color {
-		return typeset.Color{R: c.R + float64((t-c.R)*f), G: c.G + float64((t-c.G)*f), B: c.B + float64((t-c.B)*f), A: c.A}
+	if m == FillNorm || m == FillNone {
+		return c
 	}
-	switch m {
-	case FillDarken:
-		return toward(0, 0.4)
-	case FillDarkenLess:
-		return toward(0, 0.2)
-	case FillLighten:
-		return toward(1, 0.4)
-	case FillLightenLess:
-		return toward(1, 0.2)
-	case FillNorm, FillNone:
+	t, f := 1.0, float64(m)/10
+	if m < 0 {
+		t, f = 0, -f
 	}
-	return c
+	return typeset.Color{R: c.R + float64((t-c.R)*f), G: c.G + float64((t-c.G)*f), B: c.B + float64((t-c.B)*f), A: c.A}
 }

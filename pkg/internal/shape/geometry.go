@@ -1,6 +1,7 @@
 package shape
 
 import (
+	"math"
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -89,22 +90,23 @@ type TextBox struct {
 }
 
 // FillMode is how a path's interior is painted (ECMA-376 Part 1,
-// 20.1.10.37 ST_PathFillMode).
-type FillMode uint8
+// 20.1.10.37 ST_PathFillMode): with the shape's fill, made lighter by as many
+// tenths of the way to white, or darker by as many to black when below zero.
+type FillMode int8
 
 // The fill modes.
 const (
 	// FillNorm fills with the shape's fill.
-	FillNorm FillMode = iota
+	FillNorm FillMode = 0
 	// FillNone does not fill.
-	FillNone
+	FillNone FillMode = math.MaxInt8
 	// FillLighten, FillLightenLess, FillDarken and FillDarkenLess fill
 	// with the shape's fill made lighter or darker, as the outline of a
 	// 3D-looking preset asks.
-	FillLighten
-	FillLightenLess
-	FillDarken
-	FillDarkenLess
+	FillLighten     FillMode = 4
+	FillLightenLess FillMode = 2
+	FillDarken      FillMode = -4
+	FillDarkenLess  FillMode = -2
 )
 
 // PathDef is one outline of a [Custom] geometry in its own coordinate

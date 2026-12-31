@@ -30,19 +30,21 @@ const defaultViewBox = 21600
 // draw:enhanced-geometry (ODF 1.3 Part 3, 10.6.2) or the draw:custom-shape
 // holding one. A geometry that spells out its outline (draw:enhanced-path,
 // 19.145) is read in full as a custom geometry: its svg:viewBox, its
-// draw:modifiers as the adjustments $0, $1, ..., its draw:equation
-// formulas (10.6.3), its first draw:text-areas rectangle and its path,
-// cut into paths at its N commands; draw:glue-points and draw:handle are
-// ignored. LibreOffice's drawooo:enhanced-path, when present, is read
-// instead of draw:enhanced-path, with its commands G (an arc by radii and
-// angles in degrees, DrawingML's arcTo) and H, I, J, K (the darken,
-// darkenLess, lighten and lightenLess fills), and drawooo:sub-view-size
-// sets each path's coordinate space. One that only names a draw:type is mapped onto the DrawingML
-// preset of the same shape, LibreOffice's mapping, with its default
+// draw:modifiers as the adjustments $0, $1, ..., its draw:equation formulas
+// (10.6.3), its first draw:text-areas rectangle and its path, cut into paths
+// at its N commands; draw:glue-points and draw:handle are ignored.
+// LibreOffice's drawooo:enhanced-path, when present, is read instead of
+// draw:enhanced-path, with its commands G (an arc by radii and angles in
+// degrees, DrawingML's arcTo) and H, I, J, K (the darken, darkenLess, lighten
+// and lightenLess fills), which a type of lighter or darker parts of its own
+// overrides ([shadeParts]), and drawooo:sub-view-size sets each path's
+// coordinate space. One that only names a draw:type is mapped onto the
+// DrawingML preset of the same shape, LibreOffice's mapping, with its default
 // adjustments; an unmapped type is kept as Preset, which [shape.Known]
-// reports. draw:mirror-horizontal and draw:mirror-vertical set the
-// mirroring. An open subpath of a geometry of LibreOffice's own types is
-// stroked, not filled, as LibreOffice draws it. It returns nil for a nil el or one without a geometry.
+// reports. draw:mirror-horizontal and draw:mirror-vertical set the mirroring.
+// An open subpath of a geometry of LibreOffice's own types is stroked, not
+// filled, as LibreOffice draws it. It returns nil for a nil el or one without
+// a geometry.
 //
 // What the geometry holds is charged to mem. A formula nested deeper than the
 // conversion allows fails the conversion.
@@ -64,6 +66,7 @@ func ParseGeometry(mem *limits.Budget, el *Element) *shape.Geometry {
 	}
 	if strings.TrimSpace(path) != "" {
 		g.Custom = parseEnhanced(mem, el, path)
+		shadeParts(g.Custom, typ)
 		// LibreOffice fills the open subpaths of a DrawingML geometry it
 		// wrote ("ooxml-" types) and leaves its own shapes' unfilled.
 		g.Custom.OpenUnfilled = !strings.HasPrefix(typ, "ooxml-")

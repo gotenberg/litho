@@ -3,6 +3,7 @@ package odf
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,6 +154,36 @@ func TestParseGeometry_Types(t *testing.T) {
 	}
 	if ParseGeometry(nil, nil) != nil {
 		t.Error("a nil element has a geometry")
+	}
+}
+
+// TestParseGeometry_Shades checks which filled parts of a type are lighter or
+// darker than the fill, over the shade commands of its path.
+func TestParseGeometry_Shades(t *testing.T) {
+	const none = shape.FillNone
+	for _, tt := range []struct {
+		typ, path string
+		want      []shape.FillMode
+	}{
+		{"cube", "M 0 0 N M 0 0 N M 0 0 N M 0 0 N", []shape.FillMode{0, 2, -2, -2}},
+		{"cube", "M 0 0 J N M 0 0 H N", []shape.FillMode{0, 2}},
+		{"smiley", "M 0 0 F N M 0 0 N M 0 0 S N", []shape.FillMode{none, 0, -2}},
+		{"rectangle", "M 0 0 N M 0 0 H N", []shape.FillMode{0, -4}},
+		{"col-502ad400", "M 0 0 N M 0 0 N M 0 0 N M 0 0 N M 0 0 N", []shape.FillMode{0, 2, -4, -2, 4}},
+		{"col-302D0000", "M 0 0 N M 0 0 N M 0 0 N M 0 0 N", []shape.FillMode{0, 2, -3, -3}},
+		{"col-90000001", "M 0 0 N M 0 0 N M 0 0 N M 0 0 N M 0 0 N M 0 0 N M 0 0 N", []shape.FillMode{0, 0, 0, 0, 0, 0, 1}},
+		{"col-00000000", "M 0 0 K N", []shape.FillMode{2}},
+		{"col-302d000", "M 0 0 N M 0 0 K N", []shape.FillMode{0, 2}},
+		{"col-302d000g", "M 0 0 N M 0 0 K N", []shape.FillMode{0, 2}},
+	} {
+		g := parseGeometryXML(t, geometryXML(`draw:type="`+tt.typ+`" xmlns:drawooo="http://openoffice.org/2010/draw" drawooo:enhanced-path="`+tt.path+`"`, ""))
+		got := make([]shape.FillMode, len(g.Custom.Paths))
+		for i, p := range g.Custom.Paths {
+			got[i] = p.Fill
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s %s: %v, want %v", tt.typ, tt.path, got, tt.want)
+		}
 	}
 }
 
