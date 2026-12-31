@@ -61,6 +61,41 @@ func (b *builder) frameFill(st *css.Style, p odf.Props, w, h float64) bool {
 	return true
 }
 
+// on makes c the color the text built next sits on ([builder.autoColor]), that
+// of the text around it when c is none, and returns what puts that back.
+func (b *builder) on(c css.Color) func() {
+	back := b.backdrop
+	if c.A > 0 {
+		b.backdrop = c
+	}
+	return func() { b.backdrop = back }
+}
+
+// behindShape returns the color the text of a drawing shape of the graphic
+// properties p sits on ([odf.DrawStyles.Behind]), none for a shape without a
+// fill.
+func (b *builder) behindShape(p odf.Props) css.Color {
+	if b.pictureColors.Picture == nil {
+		b.pictureColors = odf.PictureColors{Warn: b.warn, Picture: func(img *odf.Element) *layout.Picture {
+			return b.picture(img.A(odf.NSXLink, "href"), img.Child(odf.NSOffice, "binary-data"))
+		}}
+	}
+	return b.draws().Behind(p, "solid").Color(b.ctx, &b.pictureColors)
+}
+
+// behindFrame returns the color the text of the text frame of geometry g, its
+// box st, sits on: that of its draw:fill, else its fo:background-color, else
+// none.
+func (b *builder) behindFrame(st *css.Style, g frameGeom) css.Color {
+	if g.bare {
+		return b.behindShape(g.props)
+	}
+	if f := b.draws().BehindFrame(g.props); f.Paints() {
+		return f.Color(b.ctx, &b.pictureColors)
+	}
+	return st.BackgroundColor
+}
+
 // fillColor sets the background of st, a w by h box, to the draw:fill-color
 // of the graphic properties p, alpha opaque, or as opaque as the opacity
 // gradient fade is at each point.

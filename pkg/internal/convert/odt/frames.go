@@ -1837,7 +1837,7 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 			b.captions[frame] = caption
 		}
 	}
-	restore := b.comments.apart()
+	restore, uncover := b.comments.apart(), b.on(b.behindFrame(st, g))
 	b.boxed++
 	b.textBoxes++
 	cell, inCell, boxW := b.cellStyle, b.inCell, b.boxW
@@ -1846,6 +1846,7 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	b.cellStyle, b.inCell, b.boxW = cell, inCell, boxW
 	b.textBoxes--
 	b.boxed--
+	uncover()
 	restore()
 	b.textAreaAlign(n, g)
 	return n
@@ -1922,7 +1923,13 @@ func (b *builder) shape(c *odf.Element, g frameGeom, depth int) *layout.Node {
 		}
 		return n
 	}
-	if text := b.shapeText(c, depth); text != nil && n != nil {
+	uncover := func() {}
+	if strings.TrimSpace(c.TextContent()) != "" {
+		uncover = b.on(b.behindShape(g.props))
+	}
+	text := b.shapeText(c, depth)
+	uncover()
+	if text != nil && n != nil {
 		if n.Role, n.Alt = "Figure", alt; alt == "" {
 			n.Role, n.Decorative = "", true
 		}

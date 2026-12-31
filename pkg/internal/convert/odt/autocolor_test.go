@@ -24,6 +24,16 @@ func TestAutoColor(t *testing.T) {
 	pg := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0]
 	white, black, red := typeset.Color{R: 1, G: 1, B: 1, A: 1}, typeset.Color{A: 1}, typeset.Color{R: 1, A: 1}
 	want := map[string]typeset.Color{"DARK": white, "RED": red, "LIGHT": black, "HIGH": white, "PLAIN": black, "CELL": white}
+	got := wordColors(pg.Content)
+	for word, c := range want {
+		if g, ok := got[word]; !ok || g != c {
+			t.Errorf("%s: color %+v (found %v), want %+v", word, g, ok, c)
+		}
+	}
+}
+
+// wordColors returns the color of each run of text of frags, by its text.
+func wordColors(frags []typeset.Fragment) map[string]typeset.Color {
 	got := map[string]typeset.Color{}
 	var walk func([]typeset.Fragment)
 	walk = func(frags []typeset.Fragment) {
@@ -40,10 +50,47 @@ func TestAutoColor(t *testing.T) {
 			}
 		}
 	}
-	walk(pg.Content)
-	for word, c := range want {
-		if g, ok := got[word]; !ok || g != c {
-			t.Errorf("%s: colour %+v (found %v), want %+v", word, g, ok, c)
+	walk(frags)
+	return got
+}
+
+// TestAutoColor_Filled checks that text of the automatic color prints white in
+// a text frame and in a drawing shape of a dark fill, black in one of a light
+// fill inside a dark cell, and in the color of the text around it in one
+// without a fill.
+func TestAutoColor_Filled(t *testing.T) {
+	t.Parallel()
+	const (
+		frame = `<draw:frame draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><draw:text-box><text:p>WORD</text:p></draw:text-box></draw:frame>`
+		rect  = `<draw:rect draw:style-name="s" text:anchor-type="as-char" svg:width="4cm" svg:height="1cm"><text:p>WORD</text:p></draw:rect>`
+	)
+	white, black := typeset.Color{R: 1, G: 1, B: 1, A: 1}, typeset.Color{A: 1}
+	for _, tt := range []struct {
+		name, box, fill string
+		cell            bool
+		want            typeset.Color
+	}{
+		{"dark frame", frame, `draw:fill="solid" draw:fill-color="#202020"`, false, white},
+		{"frame of a dark background", frame, `fo:background-color="#202020"`, false, white},
+		{"dark gradient", frame, `draw:fill="gradient" draw:fill-gradient-name="g"`, false, white},
+		{"faint frame", frame, `draw:fill="solid" draw:fill-color="#202020" draw:opacity="10%"`, false, black},
+		{"light frame in a dark cell", frame, `draw:fill="solid" draw:fill-color="#ffff00"`, true, black},
+		{"dark shape", rect, `draw:fill="solid" draw:fill-color="#202020"`, false, white},
+		{"shape of the default color", rect, "", true, black},
+		{"shape without a fill in a dark cell", rect, `draw:fill="none"`, true, white},
+	} {
+		body := `<text:p>` + tt.box + `</text:p>`
+		if tt.cell {
+			body = `<table:table><table:table-column/><table:table-row><table:table-cell table:style-name="C">` + body + `</table:table-cell></table:table-row></table:table>`
+		}
+		pg := convertDoc(t, doc{
+			styles: `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#000000" draw:end-color="#808080"/><style:style style:name="Frame" style:family="graphic"/>`,
+			contentAuto: `<style:style style:name="s" style:family="graphic" style:parent-style-name="Frame"><style:graphic-properties ` + tt.fill + `/></style:style>` +
+				`<style:style style:name="C" style:family="table-cell"><style:table-cell-properties fo:background-color="#333333"/></style:style>`,
+			body: body,
+		}.pack(t), office.Options{}).Pages[0]
+		if got, ok := wordColors(pg.Content)["WORD"]; !ok || got != tt.want {
+			t.Errorf("%s: color %v (found %v), want %v", tt.name, got, ok, tt.want)
 		}
 	}
 }

@@ -157,3 +157,29 @@ func TestBehind_ColorUnread(t *testing.T) {
 		done()
 	}
 }
+
+// TestDrawStyles_BehindFrame checks what a Writer text frame counts apart: a
+// picture as white, an opacity gradient as the mean of its ends.
+func TestDrawStyles_BehindFrame(t *testing.T) {
+	t.Parallel()
+	d := &DrawStyles{
+		Opacities:  map[string]*Gradient{"strong": {Fades: []FadeStop{{0, 1}, {0.5, 0}, {1, 0}}}, "weak": {Fades: []FadeStop{{0, 0.2}, {0.5, 1}, {1, 0.4}}}},
+		FillImages: map[string]*Element{"i": {}},
+	}
+	for _, tt := range []struct {
+		name         string
+		p            map[string]string
+		paints, dark bool
+	}{
+		{"none stated", map[string]string{"draw:fill-color": "#000000"}, false, false},
+		{"solid", map[string]string{"draw:fill": "solid", "draw:fill-color": "#000000"}, true, true},
+		{"strong", map[string]string{"draw:fill": "solid", "draw:fill-color": "#000000", "draw:opacity-name": "strong"}, true, true},
+		{"weak", map[string]string{"draw:fill": "solid", "draw:fill-color": "#000000", "draw:opacity-name": "weak"}, true, false},
+		{"picture", map[string]string{"draw:fill": "bitmap", "draw:fill-image-name": "i"}, true, false},
+	} {
+		b := d.BehindFrame(Props{attrs: tt.p})
+		if dark := office.LibreOfficeDark(b.Color(t.Context(), nil)); b.Paints() != tt.paints || dark != tt.dark {
+			t.Errorf("%s: paints %v, dark %v; want %v, %v", tt.name, b.Paints(), dark, tt.paints, tt.dark)
+		}
+	}
+}

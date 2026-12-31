@@ -79,6 +79,27 @@ func (d *DrawStyles) Behind(p Props, def string) Behind {
 	return b
 }
 
+// BehindFrame returns the fill the graphic properties p give a text frame of a
+// text document, as [DrawStyles.Behind] reads it but for two: a picture counts
+// as white, and an opacity gradient as the mean of its outermost opacities.
+//
+// # Corpus evidence
+//
+//   - probe, odt: in frames of a common style, text of the automatic color
+//     prints black on every picture, black ones too. On black of an opacity
+//     gradient it prints white from 60% to 20%, 0% to 80% and at 45%
+//     throughout, and black from 20% to 0% and at 30% throughout.
+func (d *DrawStyles) BehindFrame(p Props) Behind {
+	b := d.Behind(p, "none")
+	if b.image != nil {
+		b.image, b.color = nil, white
+	}
+	if _, fade := d.Opacity(p); fade != nil && b.Paints() {
+		b.opacity = float64((fade.Fades[0].Opacity + fade.Fades[len(fade.Fades)-1].Opacity) / 2)
+	}
+	return b
+}
+
 // Paints reports a fill that shows something.
 func (b Behind) Paints() bool { return b.opacity > 0 }
 

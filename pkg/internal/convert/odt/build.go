@@ -173,6 +173,9 @@ type builder struct {
 	formulas odf.Formulas
 	// adjusted remembers the pictures their graphic styles redrew.
 	adjusted odf.Adjusted
+	// pictureColors gives the colors its picture fills count as behind text of
+	// the automatic color.
+	pictureColors odf.PictureColors
 	// pageOrigin is the first page body's top-left corner on its page,
 	// which the offsets of a header's or footer's page-relative frames
 	// are moved by.
@@ -263,8 +266,8 @@ type builder struct {
 	// which its runs take ([lineBreak]).
 	lineBreak css.LineBreak
 	// backdrop is the background colour the runs being built sit on, the
-	// nearest of their paragraph's, cell's and header's or footer's, a
-	// zero colour for the paper's ([builder.autoColor]).
+	// nearest of their paragraph's, cell's, frame's or shape's and header's
+	// or footer's, a zero color for the paper's ([builder.autoColor]).
 	backdrop css.Color
 	// scriptRuns records the runs of the paragraph being built, which
 	// [builder.splitScripts] cuts by script; nil outside a paragraph.
@@ -1414,9 +1417,9 @@ func (b *builder) run(s string, t textState) *layout.Node {
 	return n
 }
 
-// autoColor reports a run of the automatic colour t that Writer prints
-// white: the background it sits on, its own character background, else
-// the nearest of its paragraph's, cell's and header's or footer's, is
+// autoColor reports a run of the automatic color t that Writer prints white:
+// the background it sits on, its own character background, else the nearest
+// of its paragraph's, cell's, frame's or shape's and header's or footer's, is
 // dark ([office.LibreOfficeDark]); on a light or no background it prints
 // black.
 //
