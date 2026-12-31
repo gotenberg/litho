@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -132,10 +134,20 @@ func (s *session) targetName(spaces ast.PdfDict) ast.PdfName {
 	return ast.PdfName(fmt.Sprintf("%s%d", targetResourceBase, maxTargetNames))
 }
 
-// edit is one operation the rewrite replaces.
+// reading is a content stream read: its bytes, its operations, and the bytes
+// each of them takes.
+type reading struct {
+	data   []byte
+	ops    []content.Operation
+	ranges []content.ByteRange
+}
+
+// edit is one operation the rewrite replaces: its place in its stream, the
+// text written instead, and the operations that text reads as.
 type edit struct {
-	span content.ByteRange
-	text []byte
+	index   int
+	text    []byte
+	written []content.Operation
 }
 
 // parseContent reads a content stream as a viewer draws it: every operator,
@@ -151,65 +163,75 @@ func parseContent(ctx context.Context, data []byte) ([]content.Operation, []cont
 	return ops, ranges, nil
 }
 
-// rewrite returns data with its colour operators converted, and whether it
-// changed. The bytes of every operation it leaves, inline images among them,
-// are kept, and the result is read back: it must give the operations it
-// kept and the ones it wrote, or the stream is left as it was.
+// rewrite is [contentRewriter.rewriteRead] on a stream not read yet.
 func (cr *contentRewriter) rewrite(ctx context.Context, data []byte) ([]byte, bool, error) {
 	ops, ranges, err := parseContent(ctx, data)
 	if err != nil {
 		return nil, false, err
 	}
+	return cr.rewriteRead(ctx, reading{data: data, ops: ops, ranges: ranges})
+}
+
+// rewriteRead returns the bytes of the stream r with its colour operators
+// converted, and whether they changed. The bytes of every operation it leaves,
+// inline images among them, are kept, and the result is read back: it must
+// give the operations it kept and the ones it wrote, or the stream is left as
+// it was.
+func (cr *contentRewriter) rewriteRead(ctx context.Context, r reading) ([]byte, bool, error) {
 	cr.pendingImages, cr.pendingKOnly = 0, 0
 	cr.pendingBPC, cr.pendingCopies, cr.pendingInlineBPC = 0, 0, 0
 	cr.pendingRI, cr.pendingInlineRI = 0, 0
 	cr.streamAdds = resourceAdds{}
 	var edits []edit
-	var want []content.Operation
-	for i, op := range ops {
+	size := len(r.data)
+	for i := range r.ops {
 		if i%contentCheckInterval == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, false, err
 			}
 		}
-		repl, ok, err := cr.operation(ctx, i, op)
+		text, ok, err := cr.operation(ctx, i, &r.ops[i])
 		if err != nil {
 			return nil, false, err
 		}
-		if !ok {
-			want = append(want, op)
-			continue
+		if ok {
+			edits = append(edits, edit{index: i, text: text})
+			size += len(text) + 2 // the white space on either side.
 		}
-		written, err := parseOps(ctx, repl)
-		if err != nil {
-			return nil, false, err
-		}
-		edits = append(edits, edit{span: ranges[i], text: repl})
-		want = append(want, written...)
 	}
 	if len(edits) == 0 {
-		return data, false, nil
+		return r.data, false, nil
 	}
-	var out bytes.Buffer
-	out.Grow(len(data) + len(edits)*8)
+	if err := readEdits(ctx, r.ops, edits); err != nil {
+		return nil, false, err
+	}
+	out := make([]byte, 0, size)
 	pos := 0
 	for _, e := range edits {
-		out.Write(data[pos:e.span.Start])
-		out.WriteByte(' ')
-		out.Write(e.text)
-		pos = e.span.End
+		span := r.ranges[e.index]
+		out = append(out, r.data[pos:span.Start]...)
+		out = append(out, ' ')
+		out = append(out, e.text...)
+		pos = span.End
 		// An inline image's span takes the white space after its EI, so
 		// the next operator may follow with none of its own.
-		if pos < len(data) && !isWhite(data[pos]) {
-			out.WriteByte(' ')
+		if pos < len(r.data) && !isWhite(r.data[pos]) {
+			out = append(out, ' ')
 		}
 	}
-	out.Write(data[pos:])
-	got, err := content.ParseStreamData(ctx, out.Bytes(), content.WholeStream(), content.InlineImageData())
+	out = append(out, r.data[pos:]...)
+	want := rewritten{ops: r.ops, edits: edits}
+	same := true
+	err := content.VisitWholeStream(ctx, out, func(got content.Operation) {
+		if same {
+			op := want.next()
+			same = op != nil && sameOperation(got, *op)
+		}
+	}, content.InlineImageData())
 	if err != nil {
 		return nil, false, fmt.Errorf("reading the rewritten content back: %w", err)
 	}
-	if !sameOperations(got, want) {
+	if !same || want.next() != nil {
 		return nil, false, fmt.Errorf("%w: the rewritten content reads as other operations", ErrUnsupportedSpace)
 	}
 	cr.operators += len(edits) - cr.pendingImages - cr.pendingCopies
@@ -222,33 +244,106 @@ func (cr *contentRewriter) rewrite(ctx context.Context, data []byte) ([]byte, bo
 	cr.pendingImages, cr.pendingKOnly = 0, 0
 	cr.pendingBPC, cr.pendingCopies, cr.pendingInlineBPC = 0, 0, 0
 	cr.pendingRI, cr.pendingInlineRI = 0, 0
-	return out.Bytes(), true, nil
+	return out, true, nil
 }
 
-// isWhite reports a white-space character (ISO 32000-1, 7.2.2, Table 1).
-// advance reads data for the colour state it leaves, writing nothing: a
-// stream another page converted, which the next stream of this page
-// continues (ISO 32000-1, 7.8.2).
-func (cr *contentRewriter) advance(ctx context.Context, data []byte) error {
-	ops, _, err := parseContent(ctx, data)
-	if err != nil {
-		return err
+// readEdits sets the operations the text of each edit of ops reads as. The
+// texts end with an operator each, so they read together, on a line each, as
+// they read alone. The text of an inline image is read alone: where its data
+// ends depends on what follows it.
+func readEdits(ctx context.Context, ops []content.Operation, edits []edit) error {
+	size := 0
+	for i := range edits {
+		e := &edits[i]
+		if ops[e.index].Operator != "BI" {
+			size += len(e.text) + 1
+			continue
+		}
+		written, err := parseOps(ctx, e.text)
+		if err != nil {
+			return err
+		}
+		e.written = written
 	}
+	if size == 0 {
+		return nil
+	}
+	texts := make([]byte, 0, size)
+	for _, e := range edits {
+		if ops[e.index].Operator != "BI" {
+			texts = append(texts, e.text...)
+			texts = append(texts, '\n')
+		}
+	}
+	written, ranges, err := parseContent(ctx, texts)
+	if err != nil {
+		return fmt.Errorf("reading the rewritten operators: %w", err)
+	}
+	end, next := 0, 0
+	for i := range edits {
+		e := &edits[i]
+		if ops[e.index].Operator == "BI" {
+			continue
+		}
+		end += len(e.text) + 1
+		first := next
+		for next < len(written) && ranges[next].End < end {
+			next++
+		}
+		e.written = written[first:next]
+	}
+	return nil
+}
+
+// rewritten goes through the operations a rewritten stream must read as:
+// those of the stream it was made from, each edit's in place of the one it
+// replaces.
+type rewritten struct {
+	ops   []content.Operation
+	edits []edit
+	// op is the next operation of ops, and of the next edit's how many were
+	// given.
+	op, of int
+}
+
+// next returns the next operation, nil past the last.
+func (w *rewritten) next() *content.Operation {
+	for len(w.edits) > 0 && w.edits[0].index == w.op {
+		if e := w.edits[0]; w.of < len(e.written) {
+			w.of++
+			return &e.written[w.of-1]
+		}
+		w.edits = w.edits[1:]
+		w.op++
+		w.of = 0
+	}
+	if w.op == len(w.ops) {
+		return nil
+	}
+	w.op++
+	return &w.ops[w.op-1]
+}
+
+// advance goes through ops for the colour state they leave, writing nothing:
+// those of a stream another page converted, which the next stream of this page
+// continues (ISO 32000-1, 7.8.2).
+func (cr *contentRewriter) advance(ctx context.Context, ops []content.Operation) error {
 	cr.dry = true
 	defer func() { cr.dry = false }()
-	for i, op := range ops {
+	for i := range ops {
 		if i%contentCheckInterval == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 		}
-		if _, _, err := cr.operation(ctx, i, op); err != nil {
+		if _, _, err := cr.operation(ctx, i, &ops[i]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// isWhite reports a white-space character (ISO 32000-1, 7.2.2, Table 1).
 func isWhite(b byte) bool {
 	switch b {
 	case 0, '\t', '\n', '\f', '\r', ' ':
@@ -265,23 +360,37 @@ func parseOps(ctx context.Context, text []byte) ([]content.Operation, error) {
 	return ops, nil
 }
 
-// sameOperations compares operators and the spelling of their operands. An
-// inline image compares by its dictionary.
+// sameOperations compares the operations of two streams ([sameOperation]).
 func sameOperations(a, b []content.Operation) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].Operator != b[i].Operator || len(a[i].Operands) != len(b[i].Operands) {
-			return false
+	return slices.EqualFunc(a, b, sameOperation)
+}
+
+// sameOperation compares two operators and the spelling of their operands. An
+// inline image compares by its dictionary and its data.
+func sameOperation(a, b content.Operation) bool {
+	return a.Operator == b.Operator && slices.EqualFunc(a.Operands, b.Operands, sameSpelling)
+}
+
+// sameSpelling reports whether two operands are written alike. Two equal
+// values are, which spares spelling them; two that are not equal may be, as 1
+// and 1.0 are, and are spelled.
+func sameSpelling(a, b ast.PdfObject) bool {
+	switch v := a.(type) {
+	case ast.PdfInt, ast.PdfName, ast.PdfString, ast.PdfBool, ast.PdfNull:
+		if a == b {
+			return true
 		}
-		for j := range a[i].Operands {
-			if fmt.Sprint(a[i].Operands[j]) != fmt.Sprint(b[i].Operands[j]) {
-				return false
-			}
+	case ast.PdfReal:
+		// By their bits: 0 and -0 are equal and spelled apart.
+		if w, ok := b.(ast.PdfReal); ok && math.Float64bits(float64(v)) == math.Float64bits(float64(w)) {
+			return true
+		}
+	case ast.PdfArray:
+		if w, ok := b.(ast.PdfArray); ok && slices.EqualFunc(v, w, sameSpelling) {
+			return true
 		}
 	}
-	return true
+	return fmt.Sprint(a) == fmt.Sprint(b)
 }
 
 // operation returns the text that replaces op, and false when op stays.
@@ -290,9 +399,9 @@ func sameOperations(a, b []content.Operation) bool {
 // the converted colour; the others stay, their spaces' definitions rewritten
 // in the resources. index is op's place in its stream, by which overprint
 // judgements name it.
-func (cr *contentRewriter) operation(ctx context.Context, index int, op content.Operation) ([]byte, bool, error) {
+func (cr *contentRewriter) operation(ctx context.Context, index int, op *content.Operation) ([]byte, bool, error) {
 	s := cr.s
-	cr.judgeOperation(ctx, index, op)
+	cr.judgeOperation(ctx, index, *op)
 	switch op.Operator {
 	case "q":
 		cr.stack = append(cr.stack, cr.state)
@@ -303,13 +412,13 @@ func (cr *contentRewriter) operation(ctx context.Context, index int, op content.
 		}
 		return nil, false, nil
 	case "gs", "ri":
-		return cr.applyState(ctx, op)
+		return cr.applyState(ctx, *op)
 	case "g", "G", "rg", "RG", "k", "K":
 		stroke := op.Operator[0] < 'a'
-		p := cr.spacePlan(ctx, op)
+		p := cr.spacePlan(ctx, *op)
 		cr.set(stroke, p)
 		cr.setComps(stroke, p, op.Operands)
-		cr.setOperators(stroke, colourSet{space: &op})
+		cr.setOperators(stroke, colourSet{space: op})
 		return cr.counted(cr.convert(stroke, p, op.Operands))
 	case "cs", "CS":
 		stroke := op.Operator == "CS"
@@ -319,20 +428,20 @@ func (cr *contentRewriter) operation(ctx context.Context, index int, op content.
 		if _, ok := op.Operands[0].(ast.PdfName); !ok {
 			return nil, false, nil
 		}
-		p := cr.spacePlan(ctx, op)
+		p := cr.spacePlan(ctx, *op)
 		cr.set(stroke, p)
 		cr.setComps(stroke, p, nil)
-		cr.setOperators(stroke, colourSet{space: &op})
+		cr.setOperators(stroke, colourSet{space: op})
 		if !p.convertible() {
 			return nil, false, nil
 		}
 		return cr.counted(cr.write(stroke, p, p.initial, ""))
 	case "BI":
-		return cr.inlineImage(ctx, op)
+		return cr.inlineImage(ctx, *op)
 	case "Do":
-		return cr.paintVariant(ctx, "XObject", op)
+		return cr.paintVariant(ctx, "XObject", *op)
 	case "sh":
-		return cr.paintVariant(ctx, "Shading", op)
+		return cr.paintVariant(ctx, "Shading", *op)
 	case "Tj", "TJ", "'", "\"":
 		cr.showUnder(ctx)
 		return nil, false, nil
@@ -345,7 +454,7 @@ func (cr *contentRewriter) operation(ctx context.Context, index int, op content.
 			set = &cr.state.strokeSet
 		}
 		if set.space != nil {
-			set.colour = &op
+			set.colour = op
 		}
 		if p.kind == planPattern {
 			if p.base == nil || !p.base.convertible() || len(op.Operands) == 0 {

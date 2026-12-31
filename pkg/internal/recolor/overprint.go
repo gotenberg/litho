@@ -448,11 +448,11 @@ func (cr *contentRewriter) judgeContent(ctx context.Context, kind string, num in
 	}
 	l.ops += len(ops)
 	sub := &contentRewriter{s: s, res: res, name: cr.name, state: cr.state, dry: true, depth: cr.depth + 1, id: fmt.Sprintf("%s %d", kind, num)}
-	for i, o := range ops {
+	for i := range ops {
 		if i%contentCheckInterval == 0 && ctx.Err() != nil {
 			return
 		}
-		if _, _, err := sub.operation(ctx, i, o); err != nil {
+		if _, _, err := sub.operation(ctx, i, &ops[i]); err != nil {
 			return
 		}
 	}

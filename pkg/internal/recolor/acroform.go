@@ -223,7 +223,7 @@ func (s *session) daColour(ctx context.Context, da []byte) ([]byte, bool, error)
 		if err != nil {
 			return nil, false, err
 		}
-		edits = append(edits, edit{span: ranges[i], text: repl})
+		edits = append(edits, edit{index: i, text: repl})
 		want = append(want, written...)
 	}
 	if len(edits) == 0 {
@@ -232,12 +232,13 @@ func (s *session) daColour(ctx context.Context, da []byte) ([]byte, bool, error)
 	var out bytes.Buffer
 	pos := 0
 	for _, e := range edits {
-		out.Write(da[pos:e.span.Start])
-		if e.span.Start > 0 && !isWhite(da[e.span.Start-1]) {
+		span := ranges[e.index]
+		out.Write(da[pos:span.Start])
+		if span.Start > 0 && !isWhite(da[span.Start-1]) {
 			out.WriteByte(' ')
 		}
 		out.Write(e.text)
-		pos = e.span.End
+		pos = span.End
 		if pos < len(da) && !isWhite(da[pos]) {
 			out.WriteByte(' ')
 		}

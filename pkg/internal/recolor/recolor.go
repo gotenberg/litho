@@ -1,7 +1,6 @@
 package recolor
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
@@ -12,7 +11,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
-	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -220,7 +218,7 @@ func (s *Session) Report() *Report {
 type pageStream struct {
 	obj    ast.PdfObject // the reference, or the stream itself when direct
 	stream ast.PdfStream
-	data   []byte
+	read   reading
 }
 
 // rewritePage converts one page: its content with its resources, which a
@@ -365,7 +363,7 @@ func (s *session) rewriteContentsWith(ctx context.Context, obj ast.PdfObject, re
 		return false, nil, nil, nil
 	}
 	var streams []pageStream
-	var joined bytes.Buffer
+	size := 0
 	// direct marks a stream written inline, which has no number to be
 	// replaced at: the page then gets one stream of the whole.
 	shared, direct := false, false
@@ -396,42 +394,37 @@ func (s *session) rewriteContentsWith(ctx context.Context, obj ast.PdfObject, re
 		if err != nil {
 			return false, nil, nil, fmt.Errorf("decoding content: %w", err)
 		}
-		streams = append(streams, pageStream{obj: o, stream: st, data: data})
-		joined.Write(data)
-		joined.WriteByte('\n')
+		streams = append(streams, pageStream{obj: o, stream: st, read: reading{data: data}})
+		size += len(data) + 1
 	}
 	if len(streams) == 0 {
 		return false, nil, nil, nil
 	}
-	perStream := true
-	whole, _, err := parseContent(ctx, joined.Bytes())
+	joined := make([]byte, 0, size)
+	for _, st := range streams {
+		joined = append(joined, st.read.data...)
+		joined = append(joined, '\n')
+	}
+	ops, ranges, err := parseContent(ctx, joined)
 	if err != nil {
 		return false, nil, nil, err
 	}
-	var parts []content.Operation
-	for _, st := range streams {
-		ops, _, err := parseContent(ctx, st.data)
-		if err != nil {
-			perStream = false
-			break
-		}
-		parts = append(parts, ops...)
-	}
-	perStream = perStream && sameOperations(parts, whole)
+	whole := reading{data: joined, ops: ops, ranges: ranges}
+	perStream := !direct && (cutStreams(whole, streams) || readStreams(ctx, whole, streams))
 
 	cr := s.newContentRewriter(ctx, res)
 	if res != nil {
 		cr.adds = resourceAdds{}
 	}
-	if shared && (!perStream || direct) {
+	if shared && !perStream {
 		// A stream another page already showed was converted with that
 		// page's resources and state, and is not converted twice; the
 		// rest can be converted beside it only stream by stream.
 		return false, nil, nil, fmt.Errorf("%w: a content stream another page shows, in a /Contents that reads only as one stream", ErrUnsupportedSpace)
 	}
-	if !perStream || direct {
+	if !perStream {
 		cr.id = s.streamID("contents", streams[0].obj)
-		out, changed, err := cr.rewrite(ctx, joined.Bytes())
+		out, changed, err := cr.rewriteRead(ctx, whole)
 		if err != nil || !changed {
 			return false, nil, nil, err
 		}
@@ -460,7 +453,7 @@ func (s *session) rewriteContentsWith(ctx context.Context, obj ast.PdfObject, re
 		if done[st.obj.(ast.PdfIndirectRef).ObjectNum] {
 			// Converted with another page; read for the colour state it
 			// leaves the next stream in.
-			if err := cr.advance(ctx, st.data); err != nil {
+			if err := cr.advance(ctx, st.read.ops); err != nil {
 				return false, nil, nil, err
 			}
 			if cr.adds != nil {
@@ -470,7 +463,7 @@ func (s *session) rewriteContentsWith(ctx context.Context, obj ast.PdfObject, re
 			}
 			continue
 		}
-		out, changed, err := cr.rewrite(ctx, st.data)
+		out, changed, err := cr.rewriteRead(ctx, st.read)
 		if err != nil {
 			return false, nil, nil, err
 		}
@@ -496,6 +489,78 @@ func (s *session) rewriteContentsWith(ctx context.Context, obj ast.PdfObject, re
 	s.report.KOnlyBlack += cr.kOnly
 	s.report.Streams += len(writes)
 	return len(writes) > 0, nil, cr, nil
+}
+
+// cutStreams gives each stream its operations of whole, what the streams read
+// as joined with a line feed after each, and returns false when whole does not
+// show that each stream reads alone as its part. It does when an operator is
+// the last thing in every stream, white space aside: a token then ends at the
+// end of its stream or at the line feed alike, no operand waits for an operator
+// of the next stream, and the reader starts each stream as it starts a content.
+// Where the data of an inline image ends depends on the bytes after it, so a
+// content that holds one is not cut.
+//
+// The operations of the streams are slices of whole's, and so are the ranges,
+// moved to count from the start of each stream.
+func cutStreams(whole reading, streams []pageStream) bool {
+	for i := range whole.ops {
+		if whole.ops[i].Operator == "BI" {
+			return false
+		}
+	}
+	// first of each stream, and the last one's end, in whole's operations.
+	firsts := make([]int, 0, len(streams)+1)
+	start, next := 0, 0
+	for _, st := range streams {
+		firsts = append(firsts, next)
+		end := start + len(st.read.data)
+		read := start
+		for next < len(whole.ops) && whole.ranges[next].End <= end {
+			read = whole.ranges[next].End
+			next++
+		}
+		for _, b := range whole.data[read:end] {
+			if !isWhite(b) {
+				return false
+			}
+		}
+		start = end + 1
+	}
+	firsts = append(firsts, next)
+	if next != len(whole.ops) {
+		return false
+	}
+	start = 0
+	for i := range streams {
+		st := &streams[i]
+		first, last := firsts[i], firsts[i+1]
+		st.read.ops = whole.ops[first:last:last]
+		st.read.ranges = whole.ranges[first:last:last]
+		for j := range st.read.ranges {
+			r := &st.read.ranges[j]
+			// The range of the first operator starts where the last one of
+			// the stream before ends.
+			r.Start, r.End = max(r.Start-start, 0), r.End-start
+		}
+		start += len(st.read.data) + 1
+	}
+	return true
+}
+
+// readStreams reads each stream alone, and reports whether together they give
+// the operations of whole.
+func readStreams(ctx context.Context, whole reading, streams []pageStream) bool {
+	rest := whole.ops
+	for i := range streams {
+		st := &streams[i]
+		ops, ranges, err := parseContent(ctx, st.read.data)
+		if err != nil || len(ops) > len(rest) || !sameOperations(ops, rest[:len(ops)]) {
+			return false
+		}
+		st.read.ops, st.read.ranges = ops, ranges
+		rest = rest[len(ops):]
+	}
+	return len(rest) == 0
 }
 
 // rewriteAnnotations converts a page's annotations: the appearance streams
