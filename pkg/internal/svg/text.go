@@ -430,6 +430,11 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		for _, pc := range c.chain {
 			pc.n++
 		}
+		if len(pieces) == 0 {
+			// The first character is at 0 by default (SVG 2, 11.4.2), which a
+			// text that runs from right to left ends at.
+			has[0], has[1] = has[0] || path == nil, true
+		}
 		if path != nil {
 			// Along a path, x is a distance along it and y has no
 			// meaning (SVG 2, 11.8.3).

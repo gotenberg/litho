@@ -171,6 +171,7 @@ func TestDraw_TextDirection(t *testing.T) {
 		{`<text x="50"` + rtl + `>(אf)</text>`, ") 10 f 20 א 30 ( 40"},
 		{`<text x="50" text-anchor="middle"` + rtl + `>אב!</text>`, "! 35 ב 45 א 55"},
 		{`<text x="50" text-anchor="end"` + rtl + `>אב!</text>`, "! 50 ב 60 א 70"},
+		{`<text transform="translate(50)"` + rtl + `>אב!</text>`, "! 20 ב 30 א 40"},
 		{`<text x="50" text-anchor="end">אב!</text>`, "ב 20 א 30 ! 40"},
 		{`<text x="50" style="direction:RTL">f!</text>`, "! 30 f 40"},
 		{`<text x="50" direction="up">f!</text>`, "f 50 ! 60"},
