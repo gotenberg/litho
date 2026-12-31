@@ -311,16 +311,43 @@ func spliceInlineImageStream(ctx context.Context, parsed []byte, t unknownOpsTal
 //     them. They keep them now, and the violations litho and veraPDF 1.30
 //     report on the outputs, and their extracted text, do not change.
 func splitNestedNumberRuns(ctx context.Context, data []byte) ([]byte, int) {
+	if !holdsSignInRun(data) {
+		return data, 0
+	}
+	splices := nestedNumberSplices(ctx, data)
+	if len(splices) == 0 {
+		return data, 0
+	}
+	return applyTokenSplices(data, splices), len(splices)
+}
+
+// nestedNumberSplices returns the splices [splitNestedNumberRuns] writes.
+func nestedNumberSplices(ctx context.Context, data []byte) []tokenSplice {
 	splices, _ := repairTokenSplices(ctx, data, func(tok lexer.Token, at tokenPlace) (string, bool) {
 		if tok.Type != lexer.TokenKeyword || at.depth == 0 || at.inlineImage || !malformedNumber(tok.Value) || saturatedRun(ctx, tok.Value) {
 			return "", false
 		}
 		return veraPDFNumbers(tok.Value)
 	})
-	if len(splices) == 0 {
-		return data, 0
+	return splices
+}
+
+// holdsSignInRun reports whether data holds a sign right after a character of
+// a number, wherever it stands. veraPDF ends a number only there, so content
+// without one holds no run [splitNestedNumberRuns] writes apart, and no token
+// of it needs reading to know.
+func holdsSignInRun(data []byte) bool {
+	for i := 1; i < len(data); i++ {
+		if (data[i] == '-' || data[i] == '+') && inNumber(data[i-1]) {
+			return true
+		}
 	}
-	return applyTokenSplices(data, splices), len(splices)
+	return false
+}
+
+// inNumber reports whether c is a digit, a sign or a period.
+func inNumber(c byte) bool {
+	return '0' <= c && c <= '9' || c == '-' || c == '+' || c == '.'
 }
 
 // veraPDFNumbers returns the numbers veraPDF reads in the run tok, written
@@ -817,8 +844,8 @@ func malformedNumber(tok string) bool {
 	if tok == "" {
 		return false
 	}
-	for _, r := range tok {
-		if (r < '0' || r > '9') && r != '+' && r != '-' && r != '.' {
+	for i := range len(tok) {
+		if !inNumber(tok[i]) {
 			return false
 		}
 	}

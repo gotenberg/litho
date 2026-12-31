@@ -105,3 +105,28 @@ func FuzzMayHoldLang(f *testing.F) {
 		}
 	})
 }
+
+// TestSplitNestedNumberRuns_ReadsNoTokenOfSoundContent checks that content
+// whose numbers are all sound is passed over without reading its tokens.
+func TestSplitNestedNumberRuns_ReadsNoTokenOfSoundContent(t *testing.T) {
+	data := []byte(strings.Repeat("BT 1 0 0 1 72 -.5 Tm [(a) -250 (b)] TJ ET\n", 1000))
+	if n := testing.AllocsPerRun(5, func() { splitNestedNumberRuns(context.Background(), data) }); n > 0 {
+		t.Errorf("sound content allocates %v times", n)
+	}
+}
+
+// FuzzHoldsSignInRun checks that no content with a run to write apart is
+// passed over unread.
+func FuzzHoldsSignInRun(f *testing.F) {
+	for _, s := range []string{"[3-5 2] 0 d", "[1.5+2] 0 d", "[--5] 0 d", "/P << /X 1.-2 >> BDC", "[c3-5] 0 d", "[3 -5] 0 d", "[1.5.5] 0 d"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 4096 {
+			return
+		}
+		if n := len(nestedNumberSplices(context.Background(), data)); n > 0 && !holdsSignInRun(data) {
+			t.Fatalf("%q holds %d runs to write apart", data, n)
+		}
+	})
+}
