@@ -12,6 +12,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -84,6 +85,8 @@ type reader struct {
 	ctx   context.Context
 	pkg   *ooxml.Package
 	fonts *text.Fonts
+	// dashes makes the dash arrays of the lines.
+	dashes *shape.Dashes
 	// recolored remembers the pictures their blips recoloured or
 	// their blips' effects changed.
 	recolored ooxml.BlipMemo
@@ -217,7 +220,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		return nil, nil, nil, err
 	}
 	r := &reader{
-		ctx: ctx, mem: limits.BudgetFrom(ctx), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts, main: main,
+		ctx: ctx, mem: limits.BudgetFrom(ctx), dashes: shape.NewDashes(limits.BudgetFrom(ctx)), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts, main: main,
 		layers: map[string]*layer{}, themes: map[string]*theme{}, under: map[underKey][]*slides.Shape{},
 		pictures: map[string]*layout.Picture{}, warned: map[string]bool{}, owner: map[*ooxml.Element]string{},
 		annotate: opts.Comments == models.CommentsAnnotations,

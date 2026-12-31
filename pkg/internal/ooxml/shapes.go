@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -42,8 +41,9 @@ type ShapeStyle struct {
 	// Dash is the preset dash (20.1.10.48 ST_PresetLineDashVal), "" for a
 	// solid line.
 	Dash string
-	// CustDash is a custom dash (20.1.8.21 custDash), its dash and space
-	// lengths in line widths, nil for none; it takes over Dash.
+	// CustDash is the dash array in points of a custom dash (20.1.8.21
+	// custDash) as the line strokes it ([LineDash]), nil for none; it takes
+	// over Dash.
 	CustDash []float64
 	// Cap and Join are the line's cap and join (20.1.10.31 ST_LineCap,
 	// 20.1.8.52 to 20.1.8.54): flat and round unless the shape or its
@@ -230,8 +230,9 @@ func OfficeLineWidth(w float64) float64 {
 // ParseShapeStyle reads a shape's properties spPr and its style reference
 // (wps:style or p:style): the theme fill fillRef names when spPr sets no
 // fill, and each line property spPr's a:ln leaves unset from the theme
-// line lnRef names, colours resolved in theme.
-func ParseShapeStyle(spPr, style *Element, theme *Theme) ShapeStyle {
+// line lnRef names, colors resolved in theme. dashes makes the array of a
+// custom dash.
+func ParseShapeStyle(dashes *shape.Dashes, spPr, style *Element, theme *Theme) ShapeStyle {
 	var s ShapeStyle
 	fillSet := false
 	if fill := spPr.Child(NSA, "solidFill"); fill != nil {
@@ -319,7 +320,7 @@ func ParseShapeStyle(spPr, style *Element, theme *Theme) ShapeStyle {
 			s.Line = &c
 		}
 	}
-	parseLineStyle(&s, lns)
+	parseLineStyle(dashes, &s, lns)
 	if style != nil && !fillSet {
 		s.themeFill(style.Child(NSA, "fillRef"), theme)
 	}
@@ -417,8 +418,9 @@ func lineFill(ln *Element) *Element {
 // (20.1.2.2.24 ln), each from the first line of lns that sets it: the
 // shape's own, then the theme's its style names. A line that sets no join
 // is round.
-func parseLineStyle(s *ShapeStyle, lns []*Element) {
+func parseLineStyle(dashes *shape.Dashes, s *ShapeStyle, lns []*Element) {
 	s.Join = typeset.RoundJoin
+	var custom *Element
 	for _, ln := range lns {
 		if d := ln.Child(NSA, "prstDash"); d != nil {
 			if v := attrOr(d, "val"); v != "solid" {
@@ -426,18 +428,7 @@ func parseLineStyle(s *ShapeStyle, lns []*Element) {
 			}
 			break
 		}
-		if d := ln.Child(NSA, "custDash"); d != nil {
-			for _, ds := range d.Children {
-				if !ds.Is(NSA, "ds") {
-					continue
-				}
-				// 20.1.10.44 ST_PositivePercentage: thousandths of a percent
-				// of the line width, an int, which a value past saturates. Text
-				// that is no integer reads as 0, so both errors are dropped.
-				dv, _ := intconv.Atoi32(attrOr(ds, "d"))
-				sv, _ := intconv.Atoi32(attrOr(ds, "sp"))
-				s.CustDash = append(s.CustDash, max(float64(dv), 0)/100000, max(float64(sv), 0)/100000)
-			}
+		if custom = ln.Child(NSA, "custDash"); custom != nil {
 			break
 		}
 	}
@@ -452,6 +443,7 @@ func parseLineStyle(s *ShapeStyle, lns []*Element) {
 			break
 		}
 	}
+	s.setCustomDash(dashes, custom)
 	for _, ln := range lns {
 		switch {
 		case ln.Child(NSA, "round") != nil:
@@ -475,6 +467,19 @@ func parseLineStyle(s *ShapeStyle, lns []*Element) {
 			s.Tail = arrowhead(e)
 			break
 		}
+	}
+}
+
+// setCustomDash gives the line of s, its width and its cap set, the custom dash
+// el, nil for none. One whose lengths are all zero draws solid.
+func (s *ShapeStyle) setCustomDash(dashes *shape.Dashes, el *Element) {
+	if el == nil {
+		return
+	}
+	// The lengths as they are stated: a round cap lengthens each gap.
+	stated := LineDash(dashes, el, s.LineWidth, typeset.ButtCap)
+	if slices.ContainsFunc(stated, func(v float64) bool { return v > 0 }) {
+		s.CustDash = LineDash(dashes, el, s.LineWidth, s.Cap)
 	}
 }
 
@@ -745,29 +750,13 @@ func (s ShapeStyle) PaintOps(ops []typeset.PathOp, r typeset.Rect) []typeset.Fra
 }
 
 // dash returns the dash array in points of the line and the cap it is
-// stroked with: the custom dash in line widths when there is one, else the
-// preset's, as [OfficeDash] draws it under the line's cap. A dash array
-// whose lengths are all zero draws solid.
+// stroked with: the custom dash when there is one, else the preset's, as
+// [OfficeDash] draws it under the line's cap.
 func (s ShapeStyle) dash() ([]float64, typeset.LineCap) {
-	var out []float64
-	if len(s.CustDash) == 0 {
-		out = shape.PresetDash(s.Dash, s.LineWidth)
-	} else {
-		w := s.LineWidth
-		if w <= 0 {
-			w = 1
-		}
-		out = make([]float64, len(s.CustDash))
-		sum := 0.0
-		for i, v := range s.CustDash {
-			out[i] = float64(v * w)
-			sum += out[i]
-		}
-		if !numeric.Positive(sum) {
-			return nil, s.Cap
-		}
+	if len(s.CustDash) > 0 {
+		return s.CustDash, dashedCap(s.Cap)
 	}
-	return OfficeDash(out, s.LineWidth, s.Cap)
+	return OfficeDash(shape.PresetDash(s.Dash, s.LineWidth), s.LineWidth, s.Cap)
 }
 
 // OfficeDash returns the dash array dash of a line width wide as Word,
@@ -795,8 +784,7 @@ func OfficeDash(dash []float64, width float64, c typeset.LineCap) ([]float64, ty
 	if len(dash) == 0 {
 		return nil, c
 	}
-	switch c {
-	case typeset.RoundCap:
+	if c == typeset.RoundCap {
 		w := max(width, 0)
 		for i := range dash {
 			if i%2 == 0 {
@@ -805,11 +793,17 @@ func OfficeDash(dash []float64, width float64, c typeset.LineCap) ([]float64, ty
 				dash[i] += w
 			}
 		}
-	case typeset.SquareCap:
-		c = typeset.ButtCap
-	case typeset.ButtCap:
 	}
-	return dash, c
+	return dash, dashedCap(c)
+}
+
+// dashedCap returns the cap Office strokes a dashed line of the cap c with
+// ([OfficeDash]).
+func dashedCap(c typeset.LineCap) typeset.LineCap {
+	if c == typeset.SquareCap {
+		return typeset.ButtCap
+	}
+	return c
 }
 
 // paint returns the fill of a path of fill mode m.

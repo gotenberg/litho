@@ -43,7 +43,7 @@ func TestVMLShapeStyle(t *testing.T) {
 		if tc.typ != "" {
 			typ = root.Kids()[1]
 		}
-		ss := VMLShapeStyle(root.Kids()[0], typ)
+		ss := VMLShapeStyle(shape.NewDashes(nil), root.Kids()[0], typ)
 		if (ss.Fill != nil) != tc.fill || (ss.Line != nil) != tc.stroke || (tc.stroke && ss.LineWidth != tc.width) {
 			t.Errorf("%s: fill %v stroke %v width %v", tc.name, ss.Fill, ss.Line, ss.LineWidth)
 		}
@@ -67,8 +67,9 @@ func TestVMLStroke(t *testing.T) {
 		{name: "solid", xml: `<v:stroke dashstyle="solid"/>`},
 		{name: "named", xml: `<v:stroke dashstyle="longDashDot"/>`, dash: "lgDashDot"},
 		{name: "short", xml: `<v:stroke dashstyle="shortdot"/>`, dash: "sysDot"},
-		{name: "custom", xml: `<v:stroke dashstyle="3 1"/>`, cust: []float64{3, 1}},
-		{name: "odd custom", xml: `<v:stroke dashstyle="2"/>`, cust: []float64{2, 2}},
+		{name: "custom", xml: `<v:stroke dashstyle="3 1"/>`, cust: []float64{3 * vmlPixel, vmlPixel}},
+		{name: "odd custom", xml: `<v:stroke dashstyle="2"/>`, cust: []float64{2 * vmlPixel, 2 * vmlPixel}},
+		{name: "custom with no length", xml: `<v:stroke dashstyle="3 wide"/>`},
 		{name: "arrows", xml: `<v:stroke startarrow="oval" endarrow="block" endarrowwidth="narrow" endarrowlength="long"/>`,
 			head: shape.Arrowhead{Kind: shape.ArrowOval}, tail: shape.Arrowhead{Kind: shape.ArrowTriangle, Width: shape.ArrowSmall, Length: shape.ArrowLarge}},
 		{name: "classic open", xml: `<v:stroke startarrow="classic" startarrowwidth="wide" endarrow="open"/>`,
@@ -79,7 +80,7 @@ func TestVMLStroke(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ss := VMLShapeStyle(root.Kids()[0], nil)
+		ss := VMLShapeStyle(shape.NewDashes(nil), root.Kids()[0], nil)
 		if ss.Dash != tc.dash || fmt.Sprint(ss.CustDash) != fmt.Sprint(tc.cust) || ss.Head != tc.head || ss.Tail != tc.tail || ss.Cap != tc.cap || ss.Join != tc.join {
 			t.Errorf("%s: dash %q %v head %+v tail %+v cap %v join %v", tc.name, ss.Dash, ss.CustDash, ss.Head, ss.Tail, ss.Cap, ss.Join)
 		}

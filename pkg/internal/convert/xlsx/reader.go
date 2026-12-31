@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -140,6 +141,8 @@ type reader struct {
 	// effectPixels counts the pixels of the drawings' effects, against
 	// effect.MaxPagePixels.
 	effectPixels effect.Page
+	// dashes makes the dash arrays of the lines of shapes.
+	dashes *shape.Dashes
 	// pictures caches decoded pictures by part name.
 	pictures map[string]*layout.Picture
 	// systemColors are the theme's scheme colours that name a system
@@ -197,7 +200,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if err != nil {
 		return nil, nil, err
 	}
-	r := &reader{ctx: ctx, pkg: pkg, fonts: fonts, recalculation: opts.Recalculation, locale: opts.Locale, warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, caches: map[string]*pivotCache{}}
+	r := &reader{ctx: ctx, dashes: shape.NewDashes(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts, recalculation: opts.Recalculation, locale: opts.Locale, warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, caches: map[string]*pivotCache{}}
 	r.paperW, r.paperH = opts.DefaultPage(paperSizes[1].points())
 	r.annotate = opts.Comments == models.CommentsAnnotations
 	r.formFields = opts.FormFields

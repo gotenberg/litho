@@ -35,7 +35,7 @@ func (w *sheetReader) object(part string, sp, typ *ooxml.Element, d *sheet.Drawi
 	if pic == nil {
 		return false
 	}
-	d.Picture = ooxml.Framed(ooxml.Cropped(pic, ref.Crop), nil, w.r.checkStops(ooxml.VMLShapeStyle(sp, typ)), 0)
+	d.Picture = ooxml.Framed(ooxml.Cropped(pic, ref.Crop), nil, w.r.checkStops(ooxml.VMLShapeStyle(w.r.dashes, sp, typ)), 0)
 	return true
 }
 

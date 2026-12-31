@@ -1,6 +1,7 @@
 package pptx
 
 import (
+	"cmp"
 	"math"
 	"sort"
 
@@ -680,24 +681,9 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 		}
 	}
 	unit := max(l.Width, 0.25)
+	var dash *ooxml.Element
 	for _, s := range srcs {
-		if d := s.ln.Child(ooxml.NSA, "prstDash"); d != nil {
-			l.Dash = shape.PresetDash(attr(d, "val"), unit)
-			break
-		}
-		if d := s.ln.Child(ooxml.NSA, "custDash"); d != nil {
-			for _, ds := range d.Kids() {
-				if !ds.Is(ooxml.NSA, "ds") {
-					continue
-				}
-				dv, _ := intAttr(ds, "d")
-				sv, _ := intAttr(ds, "sp")
-				// A theme's line is read again for every shape that takes it.
-				if !r.model.Take(2, slides.DashSize, "line dashes") {
-					return slides.Line{}
-				}
-				l.Dash = append(l.Dash, max(0, float64(dv))/100000*unit, max(0, float64(sv))/100000*unit)
-			}
+		if dash = cmp.Or(s.ln.Child(ooxml.NSA, "prstDash"), s.ln.Child(ooxml.NSA, "custDash")); dash != nil {
 			break
 		}
 	}
@@ -725,7 +711,9 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 		}
 		break
 	}
-	l.Dash, l.Cap = officeDash(l.Dash, unit, l.Cap)
+	if dash != nil {
+		l.Dash = r.dash(dash, unit, &l.Cap)
+	}
 	l.Head = arrowOf(srcs, "headEnd")
 	l.Tail = arrowOf(srcs, "tailEnd")
 	if l.Head.Kind != slides.ArrowNone || l.Tail.Kind != slides.ArrowNone {
@@ -753,32 +741,21 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 //     points do.
 const minArrowedWidth = 1.0
 
-// officeDash returns the dash array dash of a line width wide and the cap
-// c as PowerPoint strokes them, by the rule Word and Excel share
-// ([ooxml.OfficeDash]): under a round cap each dash a width shorter and
-// each gap a width longer, under a square cap the lengths as they are
-// with flat caps.
-func officeDash(dash []float64, width float64, c slides.Cap) ([]float64, slides.Cap) {
-	if len(dash) == 0 {
-		return dash, c
-	}
+// dash returns the dash array of a line width wide whose a:prstDash or
+// a:custDash is el, as PowerPoint strokes it, by the rule Word and Excel share
+// ([ooxml.LineDash]): under a round cap each dash a width shorter and each gap
+// a width longer, under a square cap, which c then turns flat, the lengths as
+// they are.
+func (r *reader) dash(el *ooxml.Element, width float64, c *slides.Cap) []float64 {
 	tc := typeset.ButtCap
-	switch c {
-	case slides.CapRound:
+	if *c == slides.CapRound {
 		tc = typeset.RoundCap
-	case slides.CapSquare:
-		tc = typeset.SquareCap
-	case slides.CapFlat:
 	}
-	dash, tc = ooxml.OfficeDash(dash, width, tc)
-	switch tc {
-	case typeset.RoundCap:
-		return dash, slides.CapRound
-	case typeset.SquareCap:
-		return dash, slides.CapSquare
-	case typeset.ButtCap:
+	dash := ooxml.LineDash(r.dashes, el, width, tc)
+	if len(dash) > 0 && *c == slides.CapSquare {
+		*c = slides.CapFlat
 	}
-	return dash, slides.CapFlat
+	return dash
 }
 
 // arrowOf reads the first headEnd or tailEnd of the sources (20.1.8.37,

@@ -1313,14 +1313,27 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 		p.Outline, set = &css.OfficeOutline{Color: l.Color, Width: w, RoundCap: l.Cap == slides.CapRound}, true
 		// The dash was resolved at the line's own width; the stroke is
 		// drawn at w.
-		for _, d := range l.Dash {
-			p.Outline.Dash = append(p.Outline.Dash, float64(d*w)/l.Width)
+		if len(l.Dash) > 0 {
+			p.Outline.Dash = r.dashes.Array(outlineDash{&l.Dash[0], l.Width}, w, len(l.Dash), func(out []float64) []float64 {
+				for _, d := range l.Dash {
+					out = append(out, float64(d*w)/l.Width)
+				}
+				return out
+			})
 		}
 	}
 	if !set {
 		return nil
 	}
 	return &p
+}
+
+// outlineDash is the source of the dash array of a text outline
+// ([shape.Dashes.Array]): the first number of the array of its line, which the
+// runs that take the line share, and the width of the line.
+type outlineDash struct {
+	line  *float64
+	width float64
 }
 
 // pictureInText warns of a run whose own fill or whose group's is a picture.

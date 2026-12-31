@@ -779,7 +779,7 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 // style reference ref ([ooxml.ParseShapeStyle]), warning of a gradient of
 // more stops than are drawn.
 func (r *reader) shapeStyle(spPr, ref *ooxml.Element) ooxml.ShapeStyle {
-	return r.checkStops(ooxml.ParseShapeStyle(spPr, ref, r.theme))
+	return r.checkStops(ooxml.ParseShapeStyle(r.dashes, spPr, ref, r.theme))
 }
 
 // checkStops returns ss, warning of the stops it left out.

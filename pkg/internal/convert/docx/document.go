@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/omml"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -215,6 +216,8 @@ type document struct {
 	hfRoots map[string]*ooxml.Element
 	// mem is the memory budget of the conversion.
 	mem *limits.Budget
+	// dashes makes the dash arrays of the lines of shapes.
+	dashes *shape.Dashes
 	// nextID numbers the anchors the converter makes up.
 	nextID int
 	// pictures caches decoded pictures by part name.
@@ -430,7 +433,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		return nil, fmt.Errorf("%w: the main part is %s, not WordprocessingML", office.ErrMalformed, warn.Shown(ct))
 	}
 	d := &document{
-		ctx: ctx, mem: limits.BudgetFrom(ctx), pkg: pkg, main: main, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(),
+		ctx: ctx, mem: limits.BudgetFrom(ctx), dashes: shape.NewDashes(limits.BudgetFrom(ctx)), pkg: pkg, main: main, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(),
 		warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, lineFactors: map[string][3]float64{}, vmlTypes: map[string]int{}, vmlTypeElems: map[string]*ooxml.Element{},
 		settings: settings{defaultTab: 36, math: omml.DefaultSettings()}, shared: css.NewStyles(), tree: &treeHold{mem: limits.BudgetFrom(ctx)},
 		revisions: &revisions{view: opts.TrackedChanges, authors: map[string]int{}, marked: map[*ooxml.Element]bool{}, markEnd: map[*ooxml.Element]bool{}, markStart: map[*ooxml.Element]bool{}, moved: map[*ooxml.Element]bool{}},

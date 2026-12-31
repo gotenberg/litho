@@ -25,7 +25,8 @@ var vmlPictureFrame = &Element{Space: NSV, Local: "shapetype", Attrs: attrList("
 // opacity as its colour's alpha. What k leaves unsaid its type says
 // (14.1.2.20 shapetype: a shape takes the attributes and children of the
 // type it names). A picture (v:imagedata) without a type is of the
-// picture frame type, which paints neither.
+// picture frame type, which paints neither. dashes makes the array of a dash
+// style that lists lengths.
 //
 // # Corpus evidence
 //
@@ -37,7 +38,7 @@ var vmlPictureFrame = &Element{Space: NSV, Local: "shapetype", Attrs: attrList("
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/O12_templates/BusinessCard2_TP10072670.dotx:
 //     Word for the web leaves text boxes of fillcolor none, a v:fill in
 //     them, unfilled over the rectangles beneath.
-func VMLShapeStyle(k, typ *Element) ShapeStyle {
+func VMLShapeStyle(dashes *shape.Dashes, k, typ *Element) ShapeStyle {
 	if typ == nil && k.Child(NSV, "imagedata") != nil {
 		typ = vmlPictureFrame
 	}
@@ -83,7 +84,7 @@ func VMLShapeStyle(k, typ *Element) ShapeStyle {
 		}
 		if stroke == nil || VMLOn(stroke, "on") {
 			ss.Line = &c
-			vmlStroke(&ss, stroke)
+			vmlStroke(dashes, &ss, stroke)
 		}
 	}
 	return ss
@@ -155,29 +156,12 @@ var vmlDashes = map[string]string{ // a read-only spec table, ECMA-376 Part 4, 1
 // line properties they stand for: a custom dash style lists its dash and
 // space lengths in line widths. A compound line style is drawn single,
 // which the caller warns of.
-func vmlStroke(ss *ShapeStyle, stroke *Element) {
+func vmlStroke(dashes *shape.Dashes, ss *ShapeStyle, stroke *Element) {
 	if stroke == nil {
 		return
 	}
-	if v := strings.ToLower(attrOr(stroke, "dashstyle")); v != "" && v != "solid" {
-		if p, ok := vmlDashes[v]; ok {
-			ss.Dash = p
-		} else {
-			var out []float64
-			for l := range strings.FieldsSeq(v) {
-				f, ok := Measure(l, 1)
-				if !ok || f < 0 {
-					out = nil
-					break
-				}
-				out = append(out, f)
-			}
-			if len(out) > 0 && len(out)%2 == 1 {
-				out = append(out, out...)
-			}
-			ss.CustDash = out
-		}
-	}
+	style := strings.ToLower(attrOr(stroke, "dashstyle"))
+	ss.Dash = vmlDashes[style]
 	ss.Head = vmlArrow(attrOr(stroke, "startarrow"), attrOr(stroke, "startarrowwidth"), attrOr(stroke, "startarrowlength"))
 	ss.Tail = vmlArrow(attrOr(stroke, "endarrow"), attrOr(stroke, "endarrowwidth"), attrOr(stroke, "endarrowlength"))
 	switch attrOr(stroke, "endcap") {
@@ -195,6 +179,9 @@ func vmlStroke(ss *ShapeStyle, stroke *Element) {
 		ss.Join = typeset.BevelJoin
 	case "miter":
 		ss.Join = typeset.MiterJoin
+	}
+	if ss.Dash == "" && style != "" {
+		ss.setCustomDash(dashes, stroke)
 	}
 }
 

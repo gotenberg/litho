@@ -638,7 +638,7 @@ func describeShape(n *layout.Node, alt string) *layout.Node {
 // style reference ref ([ooxml.ParseShapeStyle]), warning of a gradient of
 // more stops than are drawn.
 func (d *document) shapeStyle(spPr, ref *ooxml.Element) ooxml.ShapeStyle {
-	return d.checkStops(ooxml.ParseShapeStyle(spPr, ref, d.theme))
+	return d.checkStops(ooxml.ParseShapeStyle(d.dashes, spPr, ref, d.theme))
 }
 
 // vmlShapeStyle is [document.shapeStyle] for a VML shape k of type typ
@@ -658,7 +658,7 @@ func (d *document) shapeStyle(spPr, ref *ooxml.Element) ooxml.ShapeStyle {
 //     Word fills the balloons of the same angle and focus, of rotate t,
 //     turned half round, from the bottom right to the top left.
 func (d *document) vmlShapeStyle(k, typ *ooxml.Element, turn float64) ooxml.ShapeStyle {
-	ss := ooxml.VMLShapeStyle(k, typ)
+	ss := ooxml.VMLShapeStyle(d.dashes, k, typ)
 	if ss.Gradient != nil && turn != 0 && !vmlTrue(attrOr((ooxml.VMLInherit{Shape: k, Type: typ}).Child("fill"), "rotate")) {
 		ss.Gradient.Upright = turn
 	}

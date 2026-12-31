@@ -288,7 +288,7 @@ func (r *reader) object(c *shapeCtx, ole *ooxml.Element, s *slides.Shape) *slide
 			return nil
 		}
 		pic = ooxml.VMLRecolored(r.ctx, &r.recolored, r.pictureOf(part, ref), sp.Child(ooxml.NSPV, "recolorinfo"), c.sc.resolver(nil))
-		ss := ooxml.VMLShapeStyle(sp, typ)
+		ss := ooxml.VMLShapeStyle(r.dashes, sp, typ)
 		if ss.SampledStops() {
 			r.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
 		}

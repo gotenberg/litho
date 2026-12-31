@@ -15,7 +15,7 @@ import (
 func TestParseShapeStyle_Line(t *testing.T) {
 	sp := spPrOf(t, `<a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="dash"/><a:miter/>`+
 		`<a:headEnd type="oval" w="sm" len="lg"/><a:tailEnd type="arrow"/></a:ln>`)
-	s := ParseShapeStyle(sp, nil, nil)
+	s := ParseShapeStyle(shape.NewDashes(nil), sp, nil, nil)
 	if s.Line == nil || s.Line.R != 1 || s.LineWidth != 2 || s.Dash != "dash" || s.Cap != typeset.RoundCap || s.Join != typeset.MiterJoin {
 		t.Fatalf("%+v", s)
 	}
@@ -36,7 +36,7 @@ func TestParseShapeStyle_LeastLine(t *testing.T) {
 		w    string
 		want float64
 	}{{"0", 0.14}, {"1", 0.14}, {"1270", 0.14}, {"2540", 0.2}, {"12700", 1}} {
-		s := ParseShapeStyle(spPrOf(t, `<a:ln w="`+tc.w+`"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
+		s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:ln w="`+tc.w+`"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
 		if math.Abs(s.LineWidth-tc.want) > 1e-9 {
 			t.Errorf("w %s: width %v, want %v", tc.w, s.LineWidth, tc.want)
 		}
@@ -50,7 +50,7 @@ func TestParseShapeStyle_LeastLine(t *testing.T) {
 // (ECMA-376 Part 1, 20.1.2.2.24 ln cmpd) is read and painted as its
 // bands, the two of a double line filled where a single line strokes.
 func TestParseShapeStyle_CompoundLine(t *testing.T) {
-	s := ParseShapeStyle(spPrOf(t, `<a:ln w="76200" cmpd="dbl"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
+	s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:ln w="76200" cmpd="dbl"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
 	if s.Compound != shape.CompoundDouble {
 		t.Fatalf("compound %v, want dbl", s.Compound)
 	}
@@ -79,22 +79,22 @@ func TestParseShapeStyle_ThemeLine(t *testing.T) {
 	style := func(idx string) *Element {
 		return mustParse(t, `<wps:style `+effectNS+` xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><a:lnRef idx="`+idx+`"><a:srgbClr val="FF0000"/></a:lnRef></wps:style>`)
 	}
-	s := ParseShapeStyle(spPrOf(t, ``), style("2"), theme)
+	s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("2"), theme)
 	if s.Line == nil || *s.Line != (css.Color{R: 1, A: 1}) || s.LineWidth != 2 || s.Cap != typeset.SquareCap || s.Join != typeset.MiterJoin || s.Dash != "dash" {
 		t.Errorf("idx 2: %+v, want the theme's 2-point square-capped mitred dash in the reference's red", s)
 	}
-	s = ParseShapeStyle(spPrOf(t, `<a:ln w="12700"><a:round/><a:prstDash val="solid"/></a:ln>`), style("2"), theme)
+	s = ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:ln w="12700"><a:round/><a:prstDash val="solid"/></a:ln>`), style("2"), theme)
 	if s.LineWidth != 1 || s.Join != typeset.RoundJoin || s.Dash != "" || s.Cap != typeset.SquareCap {
 		t.Errorf("own width, join and dash: %+v, want 1 point, round, solid, the theme's cap", s)
 	}
-	s = ParseShapeStyle(spPrOf(t, ``), style("1"), theme)
+	s = ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("1"), theme)
 	if s.Line == nil || s.LineWidth != 0.75 || s.Line.G != 0 || s.Line.R <= 0 || s.Line.R >= 1 {
 		t.Errorf("idx 1: %+v, want the reference's red shaded by the theme line", s.Line)
 	}
-	if s = ParseShapeStyle(spPrOf(t, ``), style("3"), theme); s.Line != nil {
+	if s = ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("3"), theme); s.Line != nil {
 		t.Errorf("idx 3: %+v, want no line: the theme line has none", s.Line)
 	}
-	if s = ParseShapeStyle(spPrOf(t, ``), style("4"), theme); s.Line == nil || s.LineWidth != 0.75 || s.Join != typeset.RoundJoin {
+	if s = ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("4"), theme); s.Line == nil || s.LineWidth != 0.75 || s.Join != typeset.RoundJoin {
 		t.Errorf("idx past the list: %+v, want the reference's colour at 0.75 point, round", s)
 	}
 }
@@ -113,19 +113,19 @@ func TestParseShapeStyle_ThemeFill(t *testing.T) {
 	style := func(idx string) *Element {
 		return mustParse(t, `<wps:style `+effectNS+` xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><a:fillRef idx="`+idx+`"><a:srgbClr val="FF0000"/></a:fillRef></wps:style>`)
 	}
-	if s := ParseShapeStyle(spPrOf(t, ``), style("1"), theme); s.Fill == nil || s.Fill.G != 0 || s.Fill.R <= 0 || s.Fill.R >= 1 || s.Gradient != nil {
+	if s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("1"), theme); s.Fill == nil || s.Fill.G != 0 || s.Fill.R <= 0 || s.Fill.R >= 1 || s.Gradient != nil {
 		t.Errorf("idx 1: %+v, want the reference's red shaded by the theme fill", s.Fill)
 	}
-	s := ParseShapeStyle(spPrOf(t, ``), style("2"), theme)
+	s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style("2"), theme)
 	if g := s.Gradient; g == nil || len(g.Stops) < 2 || g.Stops[0].Color != (typeset.Color{R: 1, A: 1}) || g.Angle != 90 {
 		t.Errorf("idx 2: %+v, want the theme's gradient from the reference's red", s.Gradient)
 	}
 	for _, idx := range []string{"3", "4"} {
-		if s := ParseShapeStyle(spPrOf(t, ``), style(idx), theme); s.Fill == nil || *s.Fill != (css.Color{R: 1, A: 1}) || s.Gradient != nil {
+		if s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, ``), style(idx), theme); s.Fill == nil || *s.Fill != (css.Color{R: 1, A: 1}) || s.Gradient != nil {
 			t.Errorf("idx %s: %+v, want the reference's red", idx, s.Fill)
 		}
 	}
-	if s := ParseShapeStyle(spPrOf(t, `<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`), style("2"), theme); s.Gradient != nil || s.Fill == nil || s.Fill.G != 1 {
+	if s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`), style("2"), theme); s.Gradient != nil || s.Fill == nil || s.Fill.G != 1 {
 		t.Errorf("own fill: %+v, want its green", s.Fill)
 	}
 }
@@ -141,7 +141,7 @@ func TestParseShapeStyle_CustomDash(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sp := spPrOf(t, `<a:ln w="25400"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:custDash>`+tt.ds+`</a:custDash></a:ln>`)
-			s := ParseShapeStyle(sp, nil, nil)
+			s := ParseShapeStyle(shape.NewDashes(nil), sp, nil, nil)
 			got, _ := s.dash()
 			if len(got) != len(tt.want) {
 				t.Fatalf("dash %v, want %v", got, tt.want)
@@ -176,7 +176,7 @@ func TestOfficeDash(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := ParseShapeStyle(spPrOf(t, `<a:ln w="`+strconv.Itoa(int(tt.width*12700))+`" cap="`+tt.cap+`"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:prstDash val="`+tt.dash+`"/></a:ln>`), nil, nil)
+			s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:ln w="`+strconv.Itoa(int(tt.width*12700))+`" cap="`+tt.cap+`"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:prstDash val="`+tt.dash+`"/></a:ln>`), nil, nil)
 			got, c := s.dash()
 			if c != tt.wantCap || len(got) != len(tt.want) {
 				t.Fatalf("dash %v cap %v, want %v cap %v", got, c, tt.want, tt.wantCap)
@@ -192,7 +192,7 @@ func TestOfficeDash(t *testing.T) {
 
 func TestParseShapeStyle_Gradient(t *testing.T) {
 	sp := spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`)
-	s := ParseShapeStyle(sp, nil, nil)
+	s := ParseShapeStyle(shape.NewDashes(nil), sp, nil, nil)
 	if s.Gradient == nil || len(s.Gradient.Stops) < 3 || s.Gradient.Stops[0].Color.R != 1 || s.Gradient.Stops[len(s.Gradient.Stops)-1].Color.B != 1 || s.Gradient.Angle != 90 || s.Fill == nil || s.Fill.R != 1 {
 		t.Fatalf("%+v", s.Gradient)
 	}
@@ -200,7 +200,7 @@ func TestParseShapeStyle_Gradient(t *testing.T) {
 	if p, ok := frags[0].(*typeset.Path); !ok || p.Fill.Shading == nil {
 		t.Errorf("%+v", frags)
 	}
-	radial := ParseShapeStyle(spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="00FF00"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`), nil, nil)
+	radial := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="00FF00"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`), nil, nil)
 	if radial.Gradient == nil || !radial.Gradient.Radial || math.Abs(radial.Gradient.Stops[0].Offset-0.5) > 1e-9 {
 		t.Errorf("%+v", radial.Gradient)
 	}
@@ -221,7 +221,7 @@ func TestGradientScaled(t *testing.T) {
 	} {
 		props := `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="2700000"` + tc.attrs + `/></a:gradFill>`
 		box := typeset.Rect{Width: 200, Height: 100}
-		style := ParseShapeStyle(spPrOf(t, props), nil, nil)
+		style := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, props), nil, nil)
 		c := readChart(t, chartXML("", "", `<c:barChart><c:barDir val="col"/>`+ser(0, "A", `<c:spPr>`+props+`</c:spPr>`, "1")+`</c:barChart>`), false)
 		for name, frags := range map[string][]typeset.Fragment{
 			"shape": style.Paint(nil, nil, box),
@@ -237,7 +237,7 @@ func TestGradientScaled(t *testing.T) {
 
 // TestShapeStylePaint_Shades checks a 3D-looking preset's darkened face.
 func TestShapeStylePaint_Shades(t *testing.T) {
-	s := ParseShapeStyle(spPrOf(t, `<a:solidFill><a:srgbClr val="808080"/></a:solidFill><a:ln><a:noFill/></a:ln>`), nil, nil)
+	s := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:solidFill><a:srgbClr val="808080"/></a:solidFill><a:ln><a:noFill/></a:ln>`), nil, nil)
 	frags := s.Paint(nil, &shape.Geometry{Preset: "cube"}, typeset.Rect{Width: 100, Height: 100})
 	var colors []float64
 	for _, f := range frags {
@@ -280,11 +280,11 @@ func TestVMLPreset(t *testing.T) {
 //   - litho/docx shapes-fills-lines: Word fills the hslClr hue 120, sat
 //     100%, lum 50% rounded rectangle pure green.
 func TestParseShapeStyle_HSLAndLinearRGB(t *testing.T) {
-	hsl := ParseShapeStyle(spPrOf(t, `<a:solidFill><a:hslClr hue="7200000" sat="100000" lum="50000"/></a:solidFill>`), nil, nil)
+	hsl := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:solidFill><a:hslClr hue="7200000" sat="100000" lum="50000"/></a:solidFill>`), nil, nil)
 	if hsl.Fill == nil || hsl.Fill.R != 0 || hsl.Fill.G != 1 || hsl.Fill.B != 0 {
 		t.Errorf("hslClr fill %+v, want green", hsl.Fill)
 	}
-	lin := ParseShapeStyle(spPrOf(t, `<a:solidFill><a:scrgbClr r="100000" g="0" b="0"><a:lumMod val="50000"/></a:scrgbClr></a:solidFill>`), nil, nil)
+	lin := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:solidFill><a:scrgbClr r="100000" g="0" b="0"><a:lumMod val="50000"/></a:scrgbClr></a:solidFill>`), nil, nil)
 	// Half its lightness is 127.5 levels, which Office holds as 127.
 	if lin.Fill == nil || lin.Fill.R != 127.0/255 || lin.Fill.G != 0 {
 		t.Errorf("scrgbClr fill %+v, want red at half its lightness, 127 levels", lin.Fill)
@@ -295,11 +295,11 @@ func TestParseShapeStyle_HSLAndLinearRGB(t *testing.T) {
 // picture fill and a gradient line (20.1.8.47 pattFill, 20.1.8.14
 // blipFill, 20.1.2.2.24 ln).
 func TestParseShapeStyle_PatternPictureLineGradient(t *testing.T) {
-	patt := ParseShapeStyle(spPrOf(t, `<a:pattFill prst="smCheck"><a:fgClr><a:srgbClr val="C00000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>`), nil, nil)
+	patt := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:pattFill prst="smCheck"><a:fgClr><a:srgbClr val="C00000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>`), nil, nil)
 	if p := patt.paint(shape.FillNorm); p.Kind != shape.PaintPattern || p.Pattern != "smCheck" || p.Background.G != 1 || p.Color.G != 0 {
 		t.Errorf("pattern paint %+v", p)
 	}
-	tile := ParseShapeStyle(spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"/><a:tile sx="50000" sy="100000"/></a:blipFill>`), nil, nil)
+	tile := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"/><a:tile sx="50000" sy="100000"/></a:blipFill>`), nil, nil)
 	if tile.Blip == nil || tile.Blip.Embed != "rId6" || !tile.Blip.Tile || tile.Blip.ScaleX != 0.5 || tile.Blip.ScaleY != 1 {
 		t.Fatalf("blip %+v", tile.Blip)
 	}
@@ -310,16 +310,16 @@ func TestParseShapeStyle_PatternPictureLineGradient(t *testing.T) {
 	if p := tile.paint(shape.FillNorm); p.Kind != shape.PaintPicture || p.TileWidth != 6 || p.TileHeight != 12 {
 		t.Errorf("tile paint %+v", p)
 	}
-	line := ParseShapeStyle(spPrOf(t, `<a:noFill/><a:ln w="76200"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill></a:ln>`), nil, nil)
+	line := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:noFill/><a:ln w="76200"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill></a:ln>`), nil, nil)
 	frags := line.Paint(nil, &shape.Geometry{Preset: "ellipse"}, typeset.Rect{Width: 280, Height: 64})
 	if p, ok := frags[0].(*typeset.Path); len(frags) != 1 || !ok || p.Fill == nil || p.Fill.Shading == nil {
 		t.Errorf("gradient line drew %+v", frags)
 	}
-	corner := ParseShapeStyle(spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFC000"/></a:gs></a:gsLst><a:path path="rect"><a:fillToRect l="100000" b="100000"/></a:path></a:gradFill>`), nil, nil)
+	corner := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFC000"/></a:gs></a:gsLst><a:path path="rect"><a:fillToRect l="100000" b="100000"/></a:path></a:gradFill>`), nil, nil)
 	if corner.Gradient == nil || corner.Gradient.Off != [2]float64{1, -1} {
 		t.Errorf("a path rect gradient from its top right corner: %+v", corner.Gradient)
 	}
-	rect := ParseShapeStyle(spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFC000"/></a:gs></a:gsLst><a:path path="rect"/></a:gradFill>`), nil, nil)
+	rect := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFC000"/></a:gs></a:gsLst><a:path path="rect"/></a:gradFill>`), nil, nil)
 	if rect.Gradient == nil || !rect.Gradient.Rect || rect.Gradient.Radial {
 		t.Errorf("path rect %+v", rect.Gradient)
 	}
@@ -329,7 +329,7 @@ func TestParseShapeStyle_PatternPictureLineGradient(t *testing.T) {
 // its fill rectangle, past the shape's box where its insets are negative,
 // faded by its blip's alphaModFix (20.1.8.30 fillRect, 20.1.8.4).
 func TestParseShapeStyle_PictureFillRect(t *testing.T) {
-	ss := ParseShapeStyle(spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="70000"/></a:blip><a:stretch><a:fillRect l="-20000" t="-10000" r="-20000" b="-10000"/></a:stretch></a:blipFill>`), nil, nil)
+	ss := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="70000"/></a:blip><a:stretch><a:fillRect l="-20000" t="-10000" r="-20000" b="-10000"/></a:stretch></a:blipFill>`), nil, nil)
 	ss.Blip.Picture = &typeset.ImageSource{}
 	frags := ss.Paint(nil, &shape.Geometry{Preset: "ellipse"}, typeset.Rect{Width: 100, Height: 200})
 	if len(frags) != 1 {
@@ -344,7 +344,7 @@ func TestParseShapeStyle_PictureFillRect(t *testing.T) {
 	if !ok || math.Abs(img.Rect.X-want.X) > 1e-9 || math.Abs(img.Rect.Y-want.Y) > 1e-9 || math.Abs(img.Rect.Width-want.Width) > 1e-9 || math.Abs(img.Rect.Height-want.Height) > 1e-9 {
 		t.Errorf("picture at %+v, want %+v", g.Content[0], want)
 	}
-	gone := ParseShapeStyle(spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="0"/></a:blip><a:stretch/></a:blipFill>`), nil, nil)
+	gone := ParseShapeStyle(shape.NewDashes(nil), spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="0"/></a:blip><a:stretch/></a:blipFill>`), nil, nil)
 	gone.Blip.Picture = &typeset.ImageSource{}
 	if frags := gone.Paint(nil, nil, typeset.Rect{Width: 10, Height: 10}); len(frags) != 0 {
 		t.Errorf("a fully faded picture paints %d fragments", len(frags))
