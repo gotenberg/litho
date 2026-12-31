@@ -104,6 +104,8 @@ type values struct {
 	italic     bool
 	anchor     anchor
 	lang       string
+	// rtl is a direction of rtl, inherited (CSS Writing Modes 4, 2.1).
+	rtl bool
 	// dominant is the dominant-baseline, inherited; alignment and shift,
 	// the alignment-baseline and the baseline-shift, are not.
 	dominant, alignment baseline
@@ -221,6 +223,7 @@ func initialStyle(ctx Context) *style {
 	}
 	st.italic, st.visible = ctx.Italic, !ctx.Hidden
 	st.letterSpacing, st.wordSpacing = spacingOf(ctx.LetterSpacing), spacingOf(ctx.WordSpacing)
+	st.rtl = ctx.RTL
 	return st
 }
 
@@ -231,7 +234,7 @@ func (st *values) embed(ctx Context) {
 	st.color, st.families, st.weight = c.color, c.families, c.weight
 	st.fontSize, st.fontSizing, st.sizedFor = c.fontSize, c.fontSizing, c.sizedFor
 	st.italic, st.visible, st.lang = c.italic, c.visible, c.lang
-	st.letterSpacing, st.wordSpacing = c.letterSpacing, c.wordSpacing
+	st.letterSpacing, st.wordSpacing, st.rtl = c.letterSpacing, c.wordSpacing, c.rtl
 	// The lines of an HTML element do not cross into a drawing.
 	st.decoration, st.decorations = decoration{}, nil
 }
@@ -652,6 +655,16 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 			st.anchor = a
 		}
 		return ok
+	case "direction":
+		switch strings.ToLower(v) {
+		case "ltr":
+			st.rtl = false
+		case "rtl":
+			st.rtl = true
+		default:
+			return false
+		}
+		return true
 	case "dominant-baseline", "alignment-baseline", "baseline-shift":
 		return st.applyBaseline(d.Property, v, parent)
 	case "letter-spacing", "word-spacing":
@@ -692,7 +705,8 @@ func (st *style) copyFrom(prop string, parent *style) {
 	switch prop {
 	case "all":
 		c := *parent.values
-		c.lang, c.units, c.decorations = st.lang, st.units, st.decorations
+		// all leaves out direction (CSS Cascade 5, 3.2).
+		c.lang, c.rtl, c.units, c.decorations = st.lang, st.rtl, st.units, st.decorations
 		*st.values, st.transforms = c, parent.transforms
 	case "display":
 		st.displayed = parent.displayed
@@ -766,6 +780,8 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.italic = parent.italic
 	case "text-anchor":
 		st.anchor = parent.anchor
+	case "direction":
+		st.rtl = parent.rtl
 	case "dominant-baseline":
 		st.dominant = parent.dominant
 	case "alignment-baseline":

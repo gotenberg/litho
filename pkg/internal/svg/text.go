@@ -339,6 +339,9 @@ type piece struct {
 	// start is the place of its first character in the text of its chunk,
 	// and from that of the first character angles holds.
 	start, from int
+	// lead is the room on the left of the characters its first one is shaped
+	// with, those of the text's other direction.
+	lead float64
 	// path is the path the piece is set along, nil for none: x is then
 	// its distance along the path from the path's start, and y its
 	// distance off the path.
@@ -451,11 +454,11 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		}
 		cur.text = append(cur.text, c.r)
 	}
-	pieces = r.shapeChunks(pieces)
+	pieces = r.shapeChunks(pieces, tc.line.root.rtl)
 	if len(tc.fits) > 0 {
 		r.fitPieces(pieces, tc.fits)
 	}
-	place(pieces)
+	place(pieces, tc.line.root.rtl)
 	return pieces
 }
 
@@ -475,27 +478,39 @@ func eachChunk(pieces []*piece, do func(chunk []*piece)) {
 // the first character of each goes to its x and y (SVG 1.1, 10.5), or stays
 // where the text before it leaves it, and anchors the chunk there: by the
 // text-anchor of that character, for the room from the leftmost character of
-// the chunk to the rightmost, whatever moved them (SVG 2, 11.5).
+// the chunk to the rightmost, whatever moved them (SVG 2, 11.5). Its start is
+// its right edge where the direction of that character is rtl.
 //
 // # Corpus evidence
 //
 //   - probe, html: Chromium 156 draws "AB" of an x of 95 and a dx of "0 -50"
 //     with the left edge of the B at 95, and anchors each chunk that an x
-//     starts along a textPath on its own.
-func place(pieces []*piece) {
+//     starts along a textPath on its own. The characters run in the direction
+//     of the text element, and the anchor takes that of the tspan of the
+//     character. From right to left the text after a textPath starts at the
+//     end of the path, whatever its anchor.
+func place(pieces []*piece, rtl bool) {
 	// origin is what the line moves by after the last chunk, whose baseline
 	// is y, and end where its text ends.
 	origin, y, end := 0.0, 0.0, 0.0
 	var path *textPath
 	eachChunk(pieces, func(chunk []*piece) {
 		first := chunk[0]
-		x := origin + first.line
+		x, anchored := origin+first.line, true
 		if first.path != path {
 			if path != nil {
 				// What follows a path continues where its text ends, the
-				// path's end at most.
-				if pt, _, ok := path.at(min(max(path.start+end, 0), path.length)); ok {
+				// path's end at most, or from right to left at the path's end,
+				// where its own direction would lay it over that text.
+				d := min(max(path.start+end, 0), path.length)
+				if rtl {
+					d = path.length
+				}
+				if pt, _, ok := path.at(d); ok {
 					x, y = pt.X+first.dx, pt.Y
+					if rtl {
+						x, anchored = pt.X-float64(first.lead*first.stretch), first.setX
+					}
 				}
 			}
 			if path = first.path; path != nil {
@@ -521,11 +536,12 @@ func place(pieces []*piece) {
 			left, right = x, x
 		}
 		move := x - left
-		switch first.st.anchor {
-		case anchorStart:
-		case anchorMiddle:
+		switch {
+		case !anchored:
+			move = 0
+		case first.st.anchor == anchorMiddle:
 			move -= float64((right - left) / 2)
-		case anchorEnd:
+		case (first.st.anchor == anchorEnd) != first.st.rtl:
 			move -= right - left
 		}
 		for _, p := range chunk {
@@ -600,20 +616,28 @@ func (p *piece) placed(t *typeset.Text) typeset.Text {
 }
 
 // shapeChunks shapes the text of pieces and puts them on the line their chunks
-// make. It returns them in the order of their characters, one whose characters
-// do not lie next to one another there as one for each part of it.
-func (r *renderer) shapeChunks(pieces []*piece) []*piece {
+// make, from right to left where rtl, the direction of their text element, says
+// so. It returns them in the order of their characters, one whose characters do
+// not lie next to one another there as one for each part of it.
+func (r *renderer) shapeChunks(pieces []*piece, rtl bool) []*piece {
 	out := make([]*piece, 0, len(pieces))
 	pen := 0.0
 	eachChunk(pieces, func(chunk []*piece) {
 		n := len(out)
-		out = r.shapeChunk(chunk, out)
+		out = r.shapeChunk(chunk, out, rtl)
 		width := 0.0
 		for _, p := range out[n:] {
-			p.off += pen
 			width += p.width
 		}
-		pen += width
+		if rtl {
+			pen -= width
+		}
+		for _, p := range out[n:] {
+			p.off += pen
+		}
+		if !rtl {
+			pen += width
+		}
 	})
 	moved := 0.0
 	for _, p := range out {
@@ -624,9 +648,10 @@ func (r *renderer) shapeChunks(pieces []*piece) []*piece {
 }
 
 // shapeChunk shapes the pieces of chunk as one paragraph with the text package,
-// so that a dx, a color or a link between two letters parts neither a ligature
-// nor a kerned pair, records the glyph runs, the advance and the place on the
-// line of each, and appends them to out.
+// its base direction from right to left when rtl is set, so that a dx, a color
+// or a link between two letters parts neither a ligature nor a kerned pair,
+// records the glyph runs, the advance and the place on the line of each, and
+// appends them to out.
 //
 // # Corpus evidence
 //
@@ -634,7 +659,7 @@ func (r *renderer) shapeChunks(pieces []*piece) []*piece {
 //     a dx of "0 0 0 5" and with its last letters in a tspan of another color,
 //     with the kerning of the word; a dx on the second letter of "file" moves
 //     what follows its ligature. An x between two letters parts them.
-func (r *renderer) shapeChunk(chunk, out []*piece) []*piece {
+func (r *renderer) shapeChunk(chunk, out []*piece, rtl bool) []*piece {
 	placed := len(out)
 	out = append(out, chunk...)
 	runs, of := make([]text.ParagraphRun, 0, len(chunk)), make([]*piece, 0, len(chunk))
@@ -657,7 +682,11 @@ func (r *renderer) shapeChunk(chunk, out []*piece) []*piece {
 	if len(runs) == 0 {
 		return out
 	}
-	para, _, err := r.d.opts.Fonts.Shape(r.ctx, runs, text.ParagraphOptions{Direction: text.LeftToRight})
+	opts := text.ParagraphOptions{Direction: text.LeftToRight}
+	if rtl {
+		opts.Direction = text.RightToLeft
+	}
+	para, _, err := r.d.opts.Fonts.Shape(r.ctx, runs, opts)
 	if limits.Stops(err) {
 		r.fail(err)
 		return out
@@ -675,11 +704,14 @@ func (r *renderer) shapeChunk(chunk, out []*piece) []*piece {
 		out = append(out, more...)
 		slices.SortStableFunc(out[placed:], func(a, b *piece) int { return cmp.Compare(a.start, b.start) })
 	}
-	x, base := 0.0, 0.0
+	x, base, first := 0.0, 0.0, 0
 	for i := range line.Spans {
 		sp, p := &line.Spans[i], by[i]
 		if i == 0 || by[i-1] != p {
-			p.off, base = x, sp.X
+			p.off, base, first = x, sp.X, sp.Start
+		}
+		if sp.Start < first {
+			p.lead, first = p.width, sp.Start
 		}
 		p.ascent, p.descent = max(p.ascent, sp.Ascent*p.scale), max(p.descent, sp.Descent*p.scale)
 		if p.underline == 0 {

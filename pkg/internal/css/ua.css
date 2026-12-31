@@ -312,6 +312,12 @@ textarea[dir="auto" i],
 pre[dir="auto" i] {
   unicode-bidi: plaintext;
 }
+/* dir is an attribute of HTML elements: an svg element takes the direction of
+ * its direction attribute alone. */
+svg[dir] {
+  direction: inherit;
+  unicode-bidi: normal;
+}
 
 /* 15.3.6 Sections and headings */
 article,

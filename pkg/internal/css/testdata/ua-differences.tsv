@@ -185,6 +185,8 @@ own	|select|border	Chromium's control box, which the Standard leaves to the user
 own	|select|color	Chromium's control colours: Field and FieldText for fields, ButtonFace and ButtonText for buttons and a drop-down box, #545454 for the text of a disabled field and 30 per cent opaque text on a disabled button, light-dark() for a dark colour scheme, measured
 own	|select|display	select and textarea are inline blocks, as Chromium computes; the Standard puts select's in its select rendering rules
 own	|select|font	Chromium's control font, font: -webkit-small-control, which computes to 13.333px (10pt) and draws in the face Chromium's sans-serif takes (Liberation Sans in the pinned image); a textarea and the date and time fields in monospace
+own	|svg[dir]|direction	dir is an attribute of HTML elements: an svg element takes the direction of its direction attribute alone, as in Chromium
+own	|svg[dir]|unicode-bidi	dir is an attribute of HTML elements: an svg element takes the direction of its direction attribute alone, as in Chromium
 own	|svg|overflow	litho clips every picture to its content box, as CSS Overflow 4, 3.2 has a replaced element: the rule tells an author's overflow: visible, which Chromium honors on img, video and svg alone
 own	|table[border]:not([border=0]) > :is(thead, tbody, tfoot) > tr > :is(td, th)|border-style	the cells of a table with a border attribute: the Standard's presentational hint, written as a rule
 own	|table[border]:not([border=0]) > :is(thead, tbody, tfoot) > tr > :is(td, th)|border-width	the cells of a table with a border attribute: the Standard's presentational hint, written as a rule

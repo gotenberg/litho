@@ -182,7 +182,7 @@ var svgAttributes = map[string]bool{
 	"paint-order": true, "vector-effect": true, "shape-rendering": true,
 	"transform": true, "transform-origin": true, "letter-spacing": true, "word-spacing": true,
 	"text-decoration": true, "dominant-baseline": true, "alignment-baseline": true, "baseline-shift": true,
-	"writing-mode": true,
+	"writing-mode": true, "direction": true,
 }
 
 // svgGeometry are the geometry properties and the elements each applies to,

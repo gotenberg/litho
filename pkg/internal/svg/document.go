@@ -69,8 +69,9 @@ type Context struct {
 	Italic bool
 	// Lang is the BCP 47 language of the text, "" for unknown.
 	Lang string
-	// Hidden reports a visibility other than visible.
-	Hidden bool
+	// Hidden reports a visibility other than visible, and RTL a direction of
+	// rtl.
+	Hidden, RTL bool
 	// LetterSpacing and WordSpacing are the properties of these names. The
 	// zero value adds nothing.
 	LetterSpacing, WordSpacing css.Dimension

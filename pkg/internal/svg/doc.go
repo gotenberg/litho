@@ -96,7 +96,8 @@
 //     alignment-baseline and baseline-shift (SVG 2, 11.10) move each element
 //     inside a text by the metrics of its font, rounded as Chromium rounds
 //     them. letter-spacing and word-spacing (CSS Text 3, 8) add to the
-//     advances. The lines of text-decoration, their style and their
+//     advances. direction (CSS Writing Modes 4, 2.1) orders the characters of
+//     a text and swaps the ends text-anchor names. The lines of text-decoration, their style and their
 //     thickness (CSS Text Decoration 3, 2) run under, over and through the
 //     text of the element and of those inside it, filled and stroked as the
 //     element is. textLength fits the text of an element to a length, by the
@@ -128,25 +129,25 @@
 //
 // # Not supported
 //
-// A pattern text fill is drawn in the fallback colour, with a warning.
-// A filter holding feTurbulence, feConvolveMatrix, feDisplacementMap,
+// A pattern text fill is drawn in the fallback colour, with a warning. A
+// filter holding feTurbulence, feConvolveMatrix, feDisplacementMap,
 // feDiffuseLighting, feSpecularLighting or feImage is not drawn, with a
-// warning: the content is drawn unfiltered. Of the background of the root of a
-// standalone document the color alone is drawn, an image with a warning; its
-// borders, padding and shadows are not. BackgroundImage, BackgroundAlpha, FillPaint and StrokePaint
-// read as transparent black. A mask that names no mask element is not applied.
-// A gradient spreadMethod of reflect or repeat is drawn as pad, and a
-// gradient text fill in the gradient's middle colour, each with a
-// warning. The method, spacing, side and path of textPath, animation, scripting
-// and external style sheets are not supported, nor is writing-mode, with a
-// warning. The media queries of the content of a foreignObject do not see the
-// size a standalone drawing is drawn at.
-// Neither is foreignObject supported when the caller gives no
-// [Options.Foreign]. Elements written with a namespace prefix are SVG elements
-// only when the prefix is bound to the SVG namespace. Of a standalone
-// document's DTD, only the entities of its internal subset are read ([Parse]):
-// external entities are never fetched, and the default attribute values of
-// ATTLIST declarations are not applied.
+// warning: the content is drawn unfiltered. Of the background of the root
+// of a standalone document the color alone is drawn, an image with a
+// warning; its borders, padding and shadows are not. BackgroundImage,
+// BackgroundAlpha, FillPaint and StrokePaint read as transparent black. A
+// mask that names no mask element is not applied. A gradient spreadMethod
+// of reflect or repeat is drawn as pad, and a gradient text fill in the
+// gradient's middle colour, each with a warning. The method, spacing, side
+// and path of textPath, animation, scripting and external style sheets are
+// not supported, nor is writing-mode, with a warning. The media queries of
+// the content of a foreignObject do not see the size a standalone drawing
+// is drawn at. Neither is foreignObject supported when the caller gives no
+// [Options.Foreign]. Elements written with a namespace prefix are SVG
+// elements only when the prefix is bound to the SVG namespace. Of a
+// standalone document's DTD, only the entities of its internal subset are
+// read ([Parse]): external entities are never fetched, and the default
+// attribute values of ATTLIST declarations are not applied.
 //
 // # Limits
 //

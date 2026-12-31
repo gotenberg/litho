@@ -17,7 +17,8 @@ import (
 
 // lineFonts returns an index holding a font of glyphs an em wide, that kerns
 // the pairs AV and VA by a fifth of an em, half of it before the second letter's
-// own place, joins f and i, and has Hebrew letters.
+// own place, joins f and i, and has Hebrew and
+// Arabic letters, unjoined.
 func lineFonts(t *testing.T) *text.Fonts {
 	t.Helper()
 	words := func(v ...uint16) []byte {
@@ -28,7 +29,7 @@ func lineFonts(t *testing.T) *text.Fonts {
 		return b
 	}
 	var glyphs []fontbuild.Glyph
-	for _, r := range " AVfi!()אבגד" {
+	for _, r := range " AVfi!()אבגדبت" {
 		glyphs = append(glyphs, fontbuild.Glyph{Name: fmt.Sprintf("u%04X", r), Unicode: r, Advance: 1000, Empty: r == ' '})
 	}
 	glyphs = append(glyphs, fontbuild.Glyph{Name: "f_i", Advance: 1000})
@@ -148,5 +149,52 @@ func TestDraw_MixedTextCountsOnce(t *testing.T) {
 	}
 	if len(counts) != 1 {
 		t.Errorf("elements visited %v, want as many for both", counts)
+	}
+}
+
+// TestDraw_TextDirection checks the order and the anchor of a text of each
+// direction, whose letters are 10 px wide.
+func TestDraw_TextDirection(t *testing.T) {
+	t.Parallel()
+	const (
+		path = `<path id="p" d="M10 0H150" fill="none"/>`
+		rtl  = ` direction="rtl"`
+	)
+	fonts := lineFonts(t)
+	for _, tt := range []struct{ text, want string }{
+		// The text after the Hebrew stays on its right, whatever comes first.
+		{`<text x="50">אב!</text>`, "ב 50 א 60 ! 70"},
+		{`<text x="50" direction="ltr">بت! fA</text>`, "ت 50 ب 60 ! 70   80 f 90 A 100"},
+		{`<text x="50"` + rtl + `>אב!</text>`, "! 20 ב 30 א 40"},
+		{`<text x="50"` + rtl + `>بت!</text>`, "! 20 ت 30 ب 40"},
+		{`<text x="50"` + rtl + `>f!</text>`, "! 30 f 40"},
+		{`<text x="50"` + rtl + `>(אf)</text>`, ") 10 f 20 א 30 ( 40"},
+		{`<text x="50" text-anchor="middle"` + rtl + `>אב!</text>`, "! 35 ב 45 א 55"},
+		{`<text x="50" text-anchor="end"` + rtl + `>אב!</text>`, "! 50 ב 60 א 70"},
+		{`<text x="50" text-anchor="end">אב!</text>`, "ב 20 א 30 ! 40"},
+		{`<text x="50" style="direction:RTL">f!</text>`, "! 30 f 40"},
+		{`<text x="50" direction="up">f!</text>`, "f 50 ! 60"},
+		{`<text x="50" dir="rtl">f!</text>`, "f 50 ! 60"},
+		{`<g` + rtl + `><text x="50">f!</text></g>`, "! 30 f 40"},
+		{`<g` + rtl + `><text x="50" direction="initial">f!</text></g>`, "f 50 ! 60"},
+		{`<g` + rtl + `><text x="50" style="all:initial;font:10px Line">f!</text></g>`, "! 30 f 40"},
+		// The order is that of the text element, the anchor that of the tspan.
+		{`<text x="50">A<tspan` + rtl + `>f!</tspan></text>`, "A 50 f 60 ! 70"},
+		{`<text>A<tspan x="50"` + rtl + `>f!</tspan></text>`, "A 0 f 30 ! 40"},
+		{`<text x="50"` + rtl + `>A<tspan fill="red">!</tspan></text>`, "A 40 ! 30"},
+		// What follows runs on to the left.
+		{`<text x="90"` + rtl + `>אב<tspan y="5">גד</tspan></text>`, "ב 70 א 80 ד 50,5 ג 60,5"},
+		{`<text x="90 40"` + rtl + `>אבג</text>`, "א 80 ג 20 ב 30"},
+		{`<text x="90" dx="0 5"` + rtl + `>אב</text>`, "א 80 ב 75"},
+		{`<text x="90" textLength="50"` + rtl + `>אבג</text>`, "ג 40 ב 60 א 80"},
+		{path + `<text` + rtl + `><textPath href="#p" startOffset="40">אב</textPath>f!</text>`, "ב 30 א 40 ! 140 f 150"},
+	} {
+		if got := lineOf(t, fonts, tt.text, Context{}); got != tt.want {
+			t.Errorf("%s\ndraws %s\nwant  %s", tt.text, got, tt.want)
+		}
+	}
+	const text = `<text x="50">f!</text>`
+	if got, want := lineOf(t, fonts, text, Context{RTL: true}), "! 30 f 40"; got != want {
+		t.Errorf("inside an element of direction rtl, %s draws %s, want %s", text, got, want)
 	}
 }

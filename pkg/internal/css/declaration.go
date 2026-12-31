@@ -300,6 +300,7 @@ var svgShared = map[string]bool{
 	"letter-spacing": true, "word-spacing": true, "text-decoration": true, "text-decoration-line": true,
 	"text-decoration-style": true, "text-decoration-thickness": true,
 	"dominant-baseline": true, "alignment-baseline": true, "baseline-shift": true, "writing-mode": true,
+	"direction": true,
 }
 
 // svgReads reports whether package svg reads the property name.

@@ -279,3 +279,32 @@ func TestConvert_InlineSVGMonospaceSize(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_InlineSVGDirection checks that an inline SVG takes the direction
+// of the element around it and of its own direction attribute, and none from
+// dir, an attribute of HTML elements.
+func TestConvert_InlineSVGDirection(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		wrap, svg string
+		rtl       bool
+	}{
+		{"", "", false},
+		{` dir="rtl"`, "", true},
+		{` style="direction:rtl"`, "", true},
+		{` dir="rtl"`, ` direction="ltr"`, false},
+		{` dir="rtl"`, ` dir="ltr"`, true},
+		{"", ` direction="rtl"`, true},
+		{"", ` dir="rtl"`, false},
+	} {
+		// The text ends at its x where it runs from right to left.
+		got := texts(conv(t, `<div`+tt.wrap+`><svg`+tt.svg+` style="position:absolute;left:0;top:0" width="200" height="40"><text x="100" y="20">H</text></svg></div>`, Options{}))
+		if len(got) != 1 {
+			t.Errorf("%+v: %d texts, want 1", tt, len(got))
+			continue
+		}
+		if rtl := got[0].Origin.X < 99; rtl != tt.rtl {
+			t.Errorf("%+v: the text starts at %v", tt, got[0].Origin.X)
+		}
+	}
+}

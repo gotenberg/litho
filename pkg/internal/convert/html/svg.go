@@ -346,6 +346,7 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 				Italic:     st.FontStyle != css.FontNormal,
 				Lang:       b.langOf(n),
 				Hidden:     st.Visibility != css.Visible,
+				RTL:        st.Direction == css.RTL,
 
 				LetterSpacing: st.LetterSpacing,
 				WordSpacing:   st.WordSpacing,
