@@ -1,6 +1,7 @@
 package html
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -17,8 +18,10 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // colorOf returns the colour of the first text run of doc that holds s.
@@ -379,18 +382,22 @@ func TestForeignObject_CircularReferences(t *testing.T) {
 	}
 }
 
-// Foreign objects that each draw the next one lay out within the depth
-// [maxForeignChain] allows, and those past it are left out with a warning.
+// Foreign objects that each draw the next one lay out within the depth a
+// conversion allows, and end it past that depth.
 func TestForeignObject_LongChain(t *testing.T) {
-	for n, past := range map[int]bool{40: false, maxForeignChain + 50: true} {
+	const n = 40
+	for limit, want := range map[int]string{n: "", n - 1: "MaxConvertDepth"} {
 		var b strings.Builder
 		b.WriteString(`<!doctype html><svg width="99" height="99">`)
 		for i := range n {
 			fmt.Fprintf(&b, `<filter id="f%d"><feImage href="#g%d"/></filter><foreignObject id="g%d" width="9" height="9"><p style="filter:url(#f%d)">a</p></foreignObject>`, i, i+1, i, i)
 		}
-		doc := convertWithin(t, b.String()+`</svg>`)
-		if got := hasWarning(doc.Warnings, warn.LimitReached, "foreign objects past"); got != past {
-			t.Errorf("a chain of %d: warnings %+v", n, doc.Warnings)
+		ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertDepth: limit})
+		_, err := Convert(ctx, strings.NewReader(b.String()+`</svg>`), testFonts(t), Options{})
+		err = cmp.Or(mem.Err(), err)
+		done()
+		if got := limits.Field(err); got != want || (want == "") != (err == nil) {
+			t.Errorf("a chain of %d in a depth of %d: error %v names %q, want %q", n, limit, err, got, want)
 		}
 	}
 }

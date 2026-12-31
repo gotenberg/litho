@@ -26,12 +26,6 @@ const foreignPageHeight = 14400
 // any other the object is laid out each time.
 const maxForeignSizes = 16
 
-// maxForeignChain bounds how many foreign objects lay out one within another,
-// each drawn by the content of the one before: an svg element there, or a
-// filter or a mask it names. Anti-DoS guard, not spec-mandated: a page nests a
-// few, and 64 take under a megabyte of stack.
-const maxForeignChain = 64
-
 // foreignChain is the foreign objects being laid out, the innermost first,
 // which the context of a layout carries.
 type foreignChain struct {
@@ -185,7 +179,8 @@ func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *fore
 // a fragment keeps it, for the document around the drawing to resolve. A
 // layout that fails draws nothing, with a warning. So does an object its own
 // content leads back to, through a filter or a mask that draws it, as every
-// circular reference of a drawing does (SVG 2, 5.6).
+// circular reference of a drawing does (SVG 2, 5.6). Objects that draw one
+// another deeper than [models.Limits.MaxConvertDepth] end the conversion.
 func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64) ([]typeset.Fragment, []typeset.Link) {
 	if f == nil {
 		return nil, nil
@@ -204,8 +199,8 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64) ([]t
 	if chain != nil {
 		link.depth = chain.depth + 1
 	}
-	if link.depth > maxForeignChain {
-		f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: fmt.Sprintf("the content of foreign objects past %d within one another was left out", maxForeignChain)})
+	if limit := limits.BudgetFrom(ctx).Limits().MaxConvertDepth; link.depth > limit {
+		limits.Stop(ctx, limits.TooDeep(limit))
 		return nil, nil
 	}
 	ctx = context.WithValue(ctx, foreignChainKey{}, link)
