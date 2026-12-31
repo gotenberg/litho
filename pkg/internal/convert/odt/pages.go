@@ -700,12 +700,11 @@ func usedWidth(bd css.Border) float64 {
 // layout (Writer 6), each over the page or inside its margins as
 // draw:background-size says; when it says nothing, a stretched bitmap
 // and a bitmap drawn once inside the margins, any other fill over the
-// page; else the
-// page layout's fo:background-color and style:background-image (ODF 1.3,
-// Part 3, 20.175 and 17.3), which Writer paints inside the margins. A
-// solid fill, a bitmap and a hatch ([builder.hatchFill]) are painted; a
-// gradient paints the fo:background-color the page layout keeps beside
-// it.
+// page; else the page layout's fo:background-color and
+// style:background-image (ODF 1.3, Part 3, 20.175 and 17.3), which Writer
+// paints inside the margins. The fill is painted as a frame's is
+// ([builder.frameFill]); a gradient the document does not define leaves the
+// fo:background-color the page layout keeps beside it.
 //
 // # Corpus evidence
 //
@@ -722,6 +721,13 @@ func usedWidth(bd css.Border) float64 {
 //     draw:background-size border over the area inside the margins, and
 //     one of style:repeat no-repeat at the top-left corner of that area,
 //     14.25 points wide.
+//   - libreoffice/odt: odfexport/pagestyle_background_lo64.odt and
+//     pagestyle_background_lo70.odt fill a page with a gradient.
+//   - probe, odt: a page of a linear, a radial and a square gradient prints it
+//     over the whole page, or inside the margins under a
+//     draw:background-size of border, and a gradient and a color of a
+//     draw:opacity of 30% and a gradient of a draw:opacity-name let the white
+//     of the paper through.
 func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState) (*css.Style, bool) {
 	fill := pp
 	if mp != nil {
@@ -746,33 +752,14 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 		r := fill.Get("style:repeat")
 		full = r != "stretch" && r != "no-repeat"
 	}
-	switch fill.Get("draw:fill") {
-	case "solid":
-		if col, ok := odf.ParseColor(fill.Get("draw:fill-color")); ok {
-			st.BackgroundColor = col.CSS()
-		}
-		f.warnOpaque(fill)
-	case "bitmap":
-		f.b.fillImage(st, fill)
-	case "gradient":
+	f.b.frameFill(st, fill)
+	if fill.Get("draw:fill") == "gradient" && st.BackgroundImage == "" {
 		st.BackgroundColor = ps.background
-		f.b.warn("page-gradient", warn.ContentUnsupported, warn.Approximated, "the gradient of a page is drawn as a plain colour")
-	case "hatch":
-		f.b.hatchFill(st, fill, 1, nil)
-		f.warnOpaque(fill)
 	}
 	if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {
 		return nil, false
 	}
 	return st, full
-}
-
-// warnOpaque reports a page's colour or hatch whose transparency, in the
-// properties fill, is not drawn.
-func (f *pageFlow) warnOpaque(fill odf.Props) {
-	if alpha, fade := f.b.fillAlpha(fill); alpha < 1 || fade != nil {
-		f.b.warn("page-opacity", warn.ContentUnsupported, warn.Approximated, "a transparent page background is drawn opaque")
-	}
 }
 
 // fillImage sets st's background to the bitmap a draw:fill bitmap names

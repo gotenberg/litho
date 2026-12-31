@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1023,24 +1022,35 @@ func TestPageBackground_Area(t *testing.T) {
 	}
 }
 
-// TestPageBackground_Reported reports what a page's fill asks for and is
-// not drawn: the transparency of a colour and of a hatch, and a gradient.
-func TestPageBackground_Reported(t *testing.T) {
-	for props, want := range map[string][]string{
-		`draw:fill="solid" draw:fill-color="#0000ff"`:                                    nil,
-		`draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="100%"`:                nil,
-		`draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="30%"`:                 {"a transparent page background is drawn opaque"},
-		`draw:fill="hatch" draw:fill-hatch-name="h" draw:opacity="30%"`:                  {"a transparent page background is drawn opaque"},
-		`draw:fill="gradient" draw:fill-gradient-name="g" fo:background-color="#0000ff"`: {"the gradient of a page is drawn as a plain colour"},
+// TestPageBackground_Fill checks that a page is filled as a frame is: with a
+// gradient, and as transparent as its fill, and with the page's own color for a
+// gradient the document does not define.
+func TestPageBackground_Fill(t *testing.T) {
+	blue := css.Color{B: 1, A: 1}
+	for _, tt := range []struct {
+		props string
+		color css.Color
+		image string
+	}{
+		{`draw:fill="solid" draw:fill-color="#0000ff"`, blue, ""},
+		{`draw:fill="solid" draw:fill-color="#0000ff" draw:opacity="50%"`, css.Color{B: 1, A: 0.5}, ""},
+		{`draw:fill="hatch" draw:fill-hatch-name="h" draw:opacity="50%"`, css.Color{}, "hatch:0.5:h"},
+		{`draw:fill="gradient" draw:fill-gradient-name="g" fo:background-color="#0000ff"`, css.Color{}, "gradient:1:g"},
+		{`draw:fill="gradient" draw:fill-gradient-name="g" draw:opacity-name="o"`, css.Color{}, "fade:o:gradient:1:g"},
+		{`draw:fill="gradient" draw:fill-gradient-name="none" fo:background-color="#0000ff"`, blue, ""},
 	} {
 		b := newTestBuilder(t, doc{
-			autoStyles: `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" fo:page-height="10cm" ` + props + `/></style:page-layout>`,
+			styles:     `<draw:gradient draw:name="g" draw:style="linear" draw:start-color="#000000" draw:end-color="#ffffff"/><draw:opacity draw:name="o" draw:style="linear" draw:start="0%" draw:end="100%"/><draw:hatch draw:name="h" draw:style="single" draw:color="#000000" draw:distance="1cm"/>`,
+			autoStyles: `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" fo:page-height="10cm" ` + tt.props + `/></style:page-layout>`,
 			masters:    `<style:master-page style:name="Standard" style:page-layout-name="pm1"/>`,
 			body:       `<text:p>a</text:p>`,
 		})
-		b.pages.buildGeom(b.styles.Master("Standard"), false, false, false)
-		if got := warnedMessages(b); !slices.Equal(got, want) {
-			t.Errorf("%s: warnings %q, want %q", props, got, want)
+		bg := b.pages.buildGeom(b.styles.Master("Standard"), false, false, false).box.Background
+		if bg == nil || bg.BackgroundColor != tt.color || bg.BackgroundImage != tt.image {
+			t.Errorf("%s: background %+v, want %+v and %q", tt.props, bg, tt.color, tt.image)
+		}
+		if got := warnedMessages(b); len(got) > 0 {
+			t.Errorf("%s: warnings %q", tt.props, got)
 		}
 	}
 }
