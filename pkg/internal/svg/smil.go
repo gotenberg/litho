@@ -34,7 +34,7 @@ import (
 //   - probe, html: Chromium 156 prints animate, set, animateTransform and
 //     animateMotion at time zero in an SVG image and an SVG background, in 6
 //     of 6 runs, and in an inline SVG at the moment it prints the page: 2 to
-//     19 ms after time zero on a page of 60 drawings, 0.9 s on a page whose
+//     17 ms after time zero on a page of 60 drawings, 0.9 s on a page whose
 //     script and layout take a second. A drawing at time zero is that of the
 //     first two, and of the CSS animations of all three.
 //   - probe, html: of 87 animations, Chromium takes those whose begin is an

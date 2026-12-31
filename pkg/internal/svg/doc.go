@@ -149,7 +149,9 @@
 // of reflect or repeat is drawn as pad, and a gradient text fill in the
 // gradient's middle colour, each with a warning. The method, spacing, side
 // and path of textPath, scripting and external style sheets are
-// not supported, nor is a writing-mode on part of a text. The media queries of
+// not supported, nor is a writing-mode on part of a text. An
+// animation spaces the values of calcMode paced evenly, and leaves out min, the
+// events and the custom properties of a drawing's elements. The media queries of
 // the content of a foreignObject do not see the size a standalone drawing
 // is drawn at. Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG
