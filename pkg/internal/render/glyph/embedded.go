@@ -57,7 +57,8 @@ func embeddedProgram(ctx context.Context, doc *document.Document, desc ast.PdfDi
 // font program cache when obj is an indirect reference. The cache bounds what
 // it holds at [limits.MaxFontProgCacheBytes]. A nil entry, which the
 // compliance checks record for a program whose deflate data is corrupt, is
-// decoded again: a viewer draws what the filter recovers.
+// decoded again: a viewer draws what the filter recovers. What a failed decode
+// leaves is not kept: other readers of the cache take it for the program.
 //
 // It returns nil when obj holds no stream or decoding fails. A filter that
 // meets damaged data hands on what it decoded before the damage, with no error:
@@ -83,7 +84,7 @@ func decodeProgram(ctx context.Context, doc *document.Document, obj ast.PdfObjec
 	if err != nil {
 		doc.Logger.Debug("glyph: decoding font program", slog.Any("err", err))
 	}
-	if indirect && len(data) > 0 {
+	if indirect && len(data) > 0 && err == nil {
 		doc.SetCachedFontProgram(ref.ObjectNum, data)
 	}
 	return data

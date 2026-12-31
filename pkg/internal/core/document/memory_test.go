@@ -41,8 +41,8 @@ func TestOpeningBytes(t *testing.T) {
 }
 
 // TestDocument_CountsWhatItKeeps pins that a document a pool counts adds the
-// objects it parses and the data of the streams it reads, once each, and gives
-// them back with its caches and as it closes.
+// objects it parses, the data of the streams it reads and the font programs it
+// caches, once each, and gives them back with its caches and as it closes.
 func TestDocument_CountsWhatItKeeps(t *testing.T) {
 	t.Parallel()
 	const length = 3 << 20
@@ -82,6 +82,10 @@ func TestDocument_CountsWhatItKeeps(t *testing.T) {
 			t.Fatal(err)
 		}
 		held("read", length, length+1<<20)
+	}
+	for range 2 {
+		doc.SetCachedFontProgram(3, make([]byte, length))
+		held("font program cached", 2*length, 2*length+1<<20)
 	}
 	doc.ClearCaches()
 	held("caches cleared", 0, 1<<20)

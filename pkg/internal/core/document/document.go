@@ -1575,12 +1575,12 @@ func (d *Document) ClearCaches() {
 	d.cmapCacheBytes = 0
 	d.objStmCache = nil
 	d.objStmCacheBytes = 0
+	d.fontProgCache = nil
+	d.fontProgBytes = 0
 	if d.resident != nil {
 		d.keptStreams.Store(0)
 		d.countKeptLocked()
 	}
-	d.fontProgCache = nil
-	d.fontProgBytes = 0
 	d.colorCache = nil
 	d.colorCacheBytes = 0
 	d.formCache = nil
@@ -1641,6 +1641,9 @@ func (d *Document) SetCachedFontProgram(objNum int, data []byte) {
 	}
 	d.fontProgCache[objNum] = data
 	d.fontProgBytes += len(data)
+	if d.resident != nil {
+		d.countKeptLocked()
+	}
 }
 
 // CachedColorTransform returns the colour transform cached for the profile
