@@ -141,7 +141,7 @@ func (r *renderer) textOutline(n *html.Node, st *style) []typeset.PathOp {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
 		return nil
 	}
-	var out []typeset.PathOp
+	var runs [][]typeset.PathOp
 	pieces, chars := r.textPieces(n, st)
 	if r.visited(chars) {
 		return nil
@@ -152,16 +152,24 @@ func (r *renderer) textOutline(n *html.Node, st *style) []typeset.PathOp {
 		}
 		if p.path != nil {
 			for _, g := range r.pathGlyphs(p) {
-				out = append(out, typeset.MapOps(r.scaledOutline(g.run, p.scale), g.m)...)
+				runs = append(runs, typeset.MapOps(r.scaledOutline(g.run, p.scale), g.m))
 			}
 			continue
 		}
 		for _, t := range p.runs {
 			c := p.placed(t)
-			out = append(out, r.scaledOutline(&c, p.scale)...)
+			runs = append(runs, r.scaledOutline(&c, p.scale))
 		}
 	}
-	return out
+	if len(runs) == 1 {
+		return runs[0]
+	}
+	// The glyphs of two fonts may turn opposite ways, and overlap.
+	var out uniter
+	for _, ops := range runs {
+		out.add(ops, r.turnOf(ops))
+	}
+	return out.ops
 }
 
 // attrNS returns the value of n's attribute key in namespace ns.

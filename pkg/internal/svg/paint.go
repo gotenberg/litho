@@ -374,6 +374,9 @@ type clipMember struct {
 	st   *style
 	m    typeset.Matrix
 	box  bbox
+	// merges marks a member that merges with others into one region
+	// ([renderer.unite]).
+	merges bool
 }
 
 // clipBox returns the bounding box of an element a clip path resolves in, its
@@ -449,10 +452,17 @@ func (r *renderer) clipShape(n *html.Node, st *style, box clipBox) *typeset.Path
 // bounding box units when clipPathUnits asks, intersected with the clip
 // path that child names; the regions then intersect the clip path the
 // clip path itself names. Children without a clip path of their own and
-// with the nonzero rule merge into one region, the nonzero union of
-// their outlines; a child with the evenodd rule or its own clip path
+// with the nonzero rule merge into one region, the union of their outlines
+// ([renderer.unite]); a child with the evenodd rule or its own clip path
 // stands alone, since a single path cannot unite them. Glyphs clip with
 // the nonzero rule, as they fill.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 clips to the union of two shapes drawn in
+//     opposite directions, and of a text and such a shape. It leaves a hole
+//     where a child mirrored by its transform overlaps another, and where one
+//     of two rules does: the union is drawn there too (SVG 1.1, 14.3.5).
 //
 // It reports empty for a clip path that has nothing to clip with, which
 // hides the element; a reference that does not name a clipPath, or that leads back
@@ -499,19 +509,11 @@ func (r *renderer) clipPath(id string, box clipBox, seen []*html.Node) ([]clipRe
 		}
 	}
 	var regions []clipRegion
-	var merged []typeset.PathOp
-	plain := 0
-	for _, mb := range members {
-		if !mb.st.clipped() && mb.rule == typeset.NonZero {
-			merged = append(merged, mb.ops...)
-			plain++
-		}
-	}
-	if plain > 0 {
+	if merged := r.unite(members); len(merged) > 0 {
 		regions = append(regions, clipRegion{{Ops: merged, Fill: &typeset.Fill{Rule: typeset.NonZero}}})
 	}
 	for _, mb := range members {
-		if !mb.st.clipped() && mb.rule == typeset.NonZero {
+		if mb.merges {
 			continue
 		}
 		own := &typeset.Path{Ops: mb.ops, Fill: &typeset.Fill{Rule: mb.rule}}
@@ -624,7 +626,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 	}
 	cm := local.Then(m)
 	r.clipOutside(es)
-	return clipMember{ops: typeset.MapOps(g, cm), rule: rule, el: el, st: es, m: cm, box: opsBBox(g)}, true
+	return clipMember{ops: typeset.MapOps(g, cm), rule: rule, el: el, st: es, m: cm, box: opsBBox(g), merges: rule == typeset.NonZero && !es.clipped()}, true
 }
 
 // bboxOf returns the bounding box of the element n styled st, in the

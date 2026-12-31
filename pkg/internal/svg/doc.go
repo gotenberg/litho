@@ -44,9 +44,9 @@
 //   - Clipping: clip-path naming a clipPath of shapes and text, with
 //     clipPathUnits, clip-rule, the clip-path of each child intersecting
 //     it and the clip-path of the clipPath intersecting the union (14.3).
-//     Children of mixed clip rules or with clip paths of their own paint
-//     the clipped content once each, so translucent content is painted
-//     twice where they overlap.
+//     Children of mixed clip rules, with clip paths of their own or whose
+//     outline turns both ways paint the clipped content once each, so
+//     translucent content is painted twice where they overlap.
 //     A basic shape, a reference box or both clip too (CSS Masking 1,
 //     5.1), measured on the bounding box, the stroke bounding box or the
 //     nearest viewport.
