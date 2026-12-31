@@ -39,7 +39,8 @@ type Document struct {
 	ImpressBullets bool
 	// Width and Height are the slide size in points (ECMA-376 Part 1,
 	// 19.2.1.36 sldSz; ODF fo:page-width and fo:page-height of the master
-	// pages' page layout), both positive.
+	// pages' page layout), both positive: the size of every slide that gives
+	// none of its own.
 	Width, Height float64
 	// NotesWidth and NotesHeight are the notes page size in points
 	// (19.2.1.22 notesSz; the notes master's page layout), both positive
@@ -147,6 +148,10 @@ type Slide struct {
 	// Hidden marks a slide the show skips (19.3.1.38 show false; ODF
 	// presentation:visibility hidden).
 	Hidden bool
+	// Width and Height are the slide's own size in points, both positive when
+	// the file sizes its slides one by one, as a drawing sizes its pages; else
+	// 0 for the document's.
+	Width, Height float64
 	// Background paints the whole slide first: the slide's own, or the
 	// layout's or the master's the reader resolved.
 	Background Fill

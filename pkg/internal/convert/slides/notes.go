@@ -123,7 +123,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	if hasNotes || master || !b.firstSlide(s) {
 		nw, nh = size()
 	}
-	sw, sh := b.slideSize()
+	sw, sh := b.slideSize(s)
 	area := typeset.Rect{Y: nh * notesSlideY, Width: nw, Height: nh * notesSlideH}
 	if master {
 		area = b.doc.NotesSlideBox

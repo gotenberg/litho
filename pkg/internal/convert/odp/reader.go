@@ -571,6 +571,9 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 	s := &slides.Slide{Name: r.app.pageName(pg.A(odf.NSDraw, "name"), n)}
 	mp := r.masterOf(pg)
 	r.lastMaster = mp
+	if r.app.ownSizes {
+		s.Width, s.Height = r.pageSize(mp)
+	}
 	dp := r.pageProps(pg)
 	var mdp odf.Props
 	if mp != nil {

@@ -203,7 +203,8 @@ func turnBox(r typeset.Rect, flexible bool, w, h float64, m [4]float64) typeset.
 
 // handoutPage draws the handout page numbered n holding the slides group,
 // numberOf giving each slide's number: the handout master's background,
-// each slide scaled into its rectangle of [handoutAreas] inside the
+// each slide scaled into its rectangle of [handoutAreas], as large as its own
+// size fits its cell of the grid, inside the
 // hairline frame a notes page draws round its slide, three a page the
 // lines ruled for its notes ([noteLines]) beside it, then the handout
 // master's shapes, its page number field showing n. It returns the page
@@ -237,14 +238,14 @@ func (b *builder) handoutPage(n int, group []*Slide, numberOf func(*Slide) int) 
 	if turn {
 		hw, hh = mh, mw
 	}
-	sw, sh := b.slideSize()
-	areas, ruled := handoutAreas(hw, hh, b.doc.HandoutMargins, sw, sh, b.opts.Handouts)
 	whole := typeset.Rect{Width: hw, Height: hh}
 	content := b.fill(&b.doc.HandoutBackground, whole, typeset.RectOps(whole), shape.FillNorm)
 	var links []typeset.Link
 	sects := make([]*typeset.StructElem, 0, len(group))
 	gray := typeset.Color{R: notesFrameGray, G: notesFrameGray, B: notesFrameGray, A: 1}
 	for i, s := range group {
+		sw, sh := b.slideSize(s)
+		areas, ruled := handoutAreas(hw, hh, b.doc.HandoutMargins, sw, sh, b.opts.Handouts)
 		frags, slideLinks, sect := b.slideContent(s, numberOf(s), sw, sh)
 		sects = append(sects, sect)
 		if i >= len(areas) || !numeric.Positive(areas[i].Width) {

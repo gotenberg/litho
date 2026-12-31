@@ -420,7 +420,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	if pages == 0 {
 		// A deck that prints no slide prints one blank page of the slide
 		// size, as Impress exports an empty show.
-		w, h := b.pageSize(b.slideSize())
+		w, h := b.pageSize(b.slideSize(nil))
 		if err := b.handOver(out, &typeset.Page{Width: w, Height: h}); err != nil {
 			return nil, err
 		}
@@ -560,10 +560,14 @@ func outlineTitles(slides []*Slide) map[*Slide]string {
 	return out
 }
 
-// slideSize returns the slide size, Impress's default for a document that
-// gives none, each side within the PDF's limits.
-func (b *builder) slideSize() (float64, float64) {
+// slideSize returns the size of the slide s, the document's for one that gives
+// none and for a nil s, and Impress's default for a document that gives none,
+// each side within the PDF's limits.
+func (b *builder) slideSize(s *Slide) (float64, float64) {
 	w, h := b.doc.Width, b.doc.Height
+	if s != nil && s.Width > 0 && s.Height > 0 {
+		w, h = s.Width, s.Height
+	}
 	if !numeric.PositiveFinite(w) || !numeric.PositiveFinite(h) {
 		w, h = defaultSlideWidth, defaultSlideHeight
 	}
@@ -587,7 +591,7 @@ func fitMatrix(w, h, pw, ph float64) typeset.Matrix {
 // slidePage draws the slide s, numbered n, on its page, and returns
 // the page with the slide's structure element.
 func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem) {
-	sw, sh := b.slideSize()
+	sw, sh := b.slideSize(s)
 	pw, ph := b.pageSize(sw, sh)
 	content, links, sect := b.slideContent(s, n, sw, sh)
 	pg := &typeset.Page{Width: pw, Height: ph}
@@ -693,7 +697,7 @@ func adopted(frags []typeset.Fragment, parent *typeset.StructElem) bool {
 // under sect.
 func (b *builder) commentMarks(s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.CommentMark {
 	var out []typeset.CommentMark
-	sw, sh := b.slideSize()
+	sw, sh := b.slideSize(s)
 	for _, c := range s.Comments {
 		box := c.At
 		// A place that is no number is the slide's edge.

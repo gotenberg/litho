@@ -437,7 +437,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 		cast = append(append([]typeset.Fragment(nil), own...), text...)
 	}
 	sil := silhouetteLined(cast, toSlide, 1, b.doc.Effects == EffectsImpress)
-	sw, sh := b.slideSize()
+	sw, sh := b.slideSize(b.slide)
 	if sil == nil {
 		if s.Shadow != nil && s.Shadow.Opacity > 0 && len(text) > 0 && !numeric.Positive(s.Shadow.Blur) && !s.Shadow.ShapeOnly {
 			return group(back, b.hardShadow(b.ctx, s.Shadow, nil, text, toSlide, typeset.Rect{})), nil

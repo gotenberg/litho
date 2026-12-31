@@ -748,13 +748,13 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 // file, a template OTG or a flat FODG document (ODF 1.3), such as LibreOffice
 // Draw writes.
 //
-// It prints one page per page of the drawing, the shapes of its master page
-// under its own, each drawn as [FromODP] draws a shape of a slide, and one
-// blank page for a drawing of none. A drawing has no hidden page, no notes
-// and no handouts: what a slide show would hide prints. A shape prints when
-// its layer prints, as the drawing was last saved, whether the screen shows
-// the layer or not. A page's background stays within its margins unless the
-// drawing says it covers the page.
+// It prints one page per page of the drawing, at the page's own size, the
+// shapes of its master page under its own, each drawn as [FromODP] draws a
+// shape of a slide, and one blank page for a drawing of none. A drawing has
+// no hidden page, no notes and no handouts: what a slide show would hide
+// prints. A shape prints when its layer prints, as the drawing was last
+// saved, whether the screen shows the layer or not. A page's background stays
+// within its margins unless the drawing says it covers the page.
 //
 // A source that is not an OpenDocument drawing fails with
 // [ErrConvertMalformed], an encrypted one [WithOfficePassword] does not

@@ -386,8 +386,8 @@ func (emailOption) emailOption()                    {}
 //   - [FromPPTX], [FromODP]: each slide, notes page and handout page is
 //     scaled down to fit the paper, never up, and centred on it. A handout
 //     page takes the paper's orientation first (see [WithHandouts]).
-//   - [FromODG]: each page is scaled down to fit the paper, never up, and
-//     centred on it.
+//   - [FromODG]: each page, whatever its own size, is scaled down to fit the
+//     paper, never up, and centred on it.
 //   - [FromImage]: each picture is scaled down to fit the paper, never up,
 //     and centred on it.
 //
