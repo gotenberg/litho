@@ -123,9 +123,9 @@ var errNoDigest = errors.New("no digest")
 // that is not shared: a small one, one read for the size it is drawn at, or one
 // whose colors depend on the resources (ISO 32000-1, 8.6.5.6). maxPixels is the
 // size from which a mask is read so.
-func (r *renderer) digest(s *scope, p *picture, ref ast.PdfIndirectRef, width, height int, maxPixels int64) (pictureDigest, bool) {
+func (r *renderer) digest(s *scope, p *picture, ref ast.PdfIndirectRef, width, height, maxPixels int64) (pictureDigest, bool) {
 	var d pictureDigest
-	if r.allPictures == nil || ref.ObjectNum == 0 || p.reduced || int64(width)*int64(height) < minSharedPixels || r.masksPastPixels(p.stream.Dict, maxPixels) {
+	if r.allPictures == nil || ref.ObjectNum == 0 || p.reduced || width*height < minSharedPixels || r.masksPastPixels(p.stream.Dict, maxPixels) {
 		return d, false
 	}
 	if spaces, err := document.ResolveDict(r.ctx, r.doc, s.resources["ColorSpace"]); err != nil || len(spaces) > 0 {

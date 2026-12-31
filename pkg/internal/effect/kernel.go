@@ -278,7 +278,7 @@ func (k *Convolution) split() (factors, bool) {
 	}
 	// The row is the first that is not 0 over its divisor, and the column what
 	// each row is of it.
-	top := first / k.Columns * k.Columns
+	top := first / k.Columns * k.Columns // fits int: first at most
 	var divisor int64
 	for _, w := range turned[top : top+k.Columns] {
 		for divisor, w = w, divisor; w != 0; {

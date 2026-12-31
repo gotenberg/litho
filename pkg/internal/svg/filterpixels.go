@@ -124,8 +124,8 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 			channelOf(p, "xChannelSelector"), channelOf(p, "yChannelSelector"))
 	}
 	if name == "feConvolveMatrix" {
-		if w, h := orderOf(p); w*h > maxKernelWeights {
-			if len(attrOf(p, "kernelMatrix")) < 2*w*h-1 {
+		if w, h := orderOf(p); w*h > maxKernelWeights { // fits int: 257 a side at most
+			if len(attrOf(p, "kernelMatrix")) < 2*w*h-1 { // fits int: as above
 				// Too short to hold as many weights as order states.
 				return res, nil
 			}
@@ -229,7 +229,7 @@ func orderOf(p *html.Node) (columns, rows int) {
 func kernelOf(p *html.Node) (effect.Convolution, bool) {
 	k := effect.Convolution{Bias: attrNumber(p, "bias", 0), Edge: effect.EdgeDuplicate, KeepAlpha: attrOf(p, "preserveAlpha") == "true"}
 	k.Columns, k.Rows = orderOf(p)
-	n := k.Columns * k.Rows
+	n := k.Columns * k.Rows // fits int: 257 a side at most
 	if n < 1 || n > maxKernelWeights {
 		return k, false
 	}

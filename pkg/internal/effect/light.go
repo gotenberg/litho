@@ -91,7 +91,7 @@ func Relight(ctx context.Context, dst, src *Surface, r image.Rectangle, l Light,
 		up, down := max(y-1, r.Min.Y), min(y+1, r.Max.Y-1)
 		// The rows above, here and below, and what each weighs in the slope
 		// along x: 1, 2 and 1, none for a row past the edge.
-		rows := [3][]uint8{src.Pix[up*stride:], src.Pix[y*stride:], src.Pix[down*stride:]}
+		rows := [3][]uint8{src.Pix[up*stride:], src.Pix[y*stride:], src.Pix[down*stride:]} // fits int: rows of src.Pix
 		wu, wd := y-up, down-y
 		out := dst.Pix[y*stride:]
 		for x := r.Min.X; x < r.Max.X; x++ {

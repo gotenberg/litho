@@ -430,7 +430,7 @@ func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, str
 		if cs, ok := dict["ColorSpace"]; ok && pdfimage.PaintsNothing(r.ctx, r.doc, cs, s.resources, r.page.Dict) {
 			return nil
 		}
-		digest, shared := r.digest(s, pic, ref, int(width), int(height), maxPixels)
+		digest, shared := r.digest(s, pic, ref, int64(width), int64(height), maxPixels)
 		if known := r.sharedPicture(digest, shared); known != nil {
 			pic.img, pic.masks = known.img, known.masks
 			r.work.spent = before + known.work
