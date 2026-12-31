@@ -96,10 +96,7 @@ func (r *renderer) filterList(n *html.Node, st *style, s sink, box func() bbox, 
 		placed.pending = back.Then(s.pending)
 		r.emit(placed, img)
 	}
-	add(cssfilter.Hidden(content, func(f typeset.Fragment) bool {
-		_, ok := f.(*typeset.Text)
-		return ok
-	}))
+	add(hiddenText(content))
 }
 
 // filterSpace returns the space an element n is filtered in, its user space

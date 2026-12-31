@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -656,12 +657,12 @@ func convertSpace(ctx context.Context, s *effect.Surface, from, to bool) error {
 
 // filtered returns the content of the element n, styled st, whose
 // bounding box is box, drawn through the filter element of id as an
-// image in n's user space, an artifact: the source graphic drawn by
-// effect.Paint over the filter region at the resolution of package
-// effect, the graph run on it, even over no content. It returns the
-// content itself for an id that names no filter element and, with a warning,
-// for a filter holding a primitive the engine has not, and nothing for a
-// filter region without area.
+// image in n's user space, an artifact, and the text of the element as
+// invisible text: the source graphic drawn by effect.Paint over the filter
+// region at the resolution of package effect, the graph run on it, even over
+// no content. It returns the content itself for an id that names no filter
+// element and, with a warning, for a filter holding a primitive the engine
+// has not, and no image for a filter region without area.
 //
 // # Corpus evidence
 //
@@ -676,7 +677,7 @@ func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []t
 		return content
 	}
 	if g.empty() {
-		return nil
+		return hiddenText(content)
 	}
 	if err := g.check(); err != nil {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
@@ -689,9 +690,18 @@ func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []t
 		return content
 	}
 	if img == nil {
-		return nil
+		return hiddenText(content)
 	}
-	return []typeset.Fragment{img}
+	return append([]typeset.Fragment{img}, hiddenText(content)...)
+}
+
+// hiddenText returns the text of content, painting nothing: what a filtered
+// element shows is an image, and its text still extracts.
+func hiddenText(content []typeset.Fragment) []typeset.Fragment {
+	return cssfilter.Hidden(content, func(f typeset.Fragment) bool {
+		_, ok := f.(*typeset.Text)
+		return ok
+	})
 }
 
 // draw draws content through g over its region at the resolution package

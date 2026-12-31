@@ -76,25 +76,34 @@ func TestFilterList_ResolutionOfThePage(t *testing.T) {
 	}
 }
 
-func TestFilterList_KeepsTheTextInvisible(t *testing.T) {
-	d := parse(t, `<svg width="40" height="40"><g style="filter: blur(1px)"><rect width="9" height="9"/><text y="20" font-family="Ahem">ab</text></g></svg>`)
-	var got []string
-	var walk func([]typeset.Fragment)
-	walk = func(fs []typeset.Fragment) {
-		for _, f := range fs {
-			switch v := f.(type) {
-			case *typeset.Group:
-				walk(v.Content)
-			case *typeset.Text:
-				got = append(got, fmt.Sprintf("text invisible=%v", v.Invisible))
-			default:
-				got = append(got, fmt.Sprintf("%T", f))
+func TestFiltered_KeepsTheTextInvisible(t *testing.T) {
+	const image, text = "*typeset.Image", "text invisible=true"
+	for filter, want := range map[string]string{
+		"blur(1px)":       image + ", " + text,
+		"url(#f)":         image + ", " + text,
+		"url(#no-area)":   text,
+		"url(#no-filter)": "*typeset.Path, text invisible=false",
+	} {
+		d := parse(t, `<svg width="40" height="40"><filter id="f"><feOffset/></filter><filter id="no-area" width="0"><feOffset/></filter>
+			<g style="filter: `+filter+`"><rect width="9" height="9"/><text y="20" font-family="Ahem">ab</text></g></svg>`)
+		var got []string
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					got = append(got, fmt.Sprintf("text invisible=%v", v.Invisible))
+				default:
+					got = append(got, fmt.Sprintf("%T", f))
+				}
 			}
 		}
-	}
-	walk(d.Draw(context.Background(), typeset.Rect{Width: 30, Height: 30}))
-	if want := "*typeset.Image, text invisible=true"; strings.Join(got, ", ") != want {
-		t.Errorf("drawn %s, want %s", strings.Join(got, ", "), want)
+		walk(d.Draw(context.Background(), typeset.Rect{Width: 30, Height: 30}))
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s: drawn %s, want %s", filter, strings.Join(got, ", "), want)
+		}
 	}
 }
 
