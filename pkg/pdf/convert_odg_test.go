@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,6 +57,54 @@ func crowdedODG(layout, layers, master, settings, body string) string {
 		`<office:drawing>`+body+`</office:drawing>`)
 	return strings.Replace(doc, `<office:automatic-styles>`, `<office:settings xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office">`+
 		settings+`</office:settings><office:automatic-styles>`, 1)
+}
+
+// TestFromODG_BesideItsShapes converts a drawing that holds a comment, a form
+// and a handout master beside its shapes: the comment is an annotation when
+// asked for and warned of when not, the control a form field when asked for and
+// its value printed when not, and the handout master, which only a presentation
+// prints, shows nowhere.
+func TestFromODG_BesideItsShapes(t *testing.T) {
+	t.Parallel()
+	src := strings.Replace(flatODF("graphics", pageLayout("p", "10cm", "10cm", ""),
+		`<style:handout-master style:page-layout-name="p"><draw:rect svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"><text:p>handout</text:p></draw:rect></style:handout-master>`+
+			`<style:master-page style:name="M" style:page-layout-name="p"/>`,
+		`<office:drawing><draw:page draw:master-page-name="M"><office:forms><form:form form:name="F"><form:text form:name="T" form:id="c1" form:current-value="filled"/></form:form></office:forms>`+
+			`<draw:rect svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"><text:p>shape</text:p></draw:rect>`+
+			`<draw:control draw:control="c1" svg:x="1cm" svg:y="4cm" svg:width="4cm" svg:height="1cm"/>`+
+			`<office:annotation svg:x="6cm" svg:y="1cm" svg:width="0.5cm" svg:height="0.5cm"><dc:creator>Ann</dc:creator><text:p>noted</text:p></office:annotation></draw:page></office:drawing>`),
+		"<office:document ", `<office:document xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" `, 1)
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	for _, asked := range []bool{false, true} {
+		opts := []DrawingOption{fonts}
+		if asked {
+			opts = append(opts, WithComments(models.CommentsAnnotations), WithFormFields(true))
+		}
+		var out bytes.Buffer
+		rep, err := FromODG(strings.NewReader(src), opts...).WriteTo(t.Context(), &out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if warned := len(rep.Warnings) == 1 && strings.Contains(rep.Warnings[0].Message, "comments are not printed"); rep.Pages != 1 || warned == asked || asked && len(rep.Warnings) > 0 {
+			t.Errorf("asked %v: %d pages, warnings %+v", asked, rep.Pages, rep.Warnings)
+		}
+		r := openBytes(t, out.Bytes())
+		text, err := r.ExtractText(t.Context(), 1)
+		if err != nil || !strings.Contains(text, "shape") || strings.Contains(text, "handout") || !asked && !strings.Contains(text, "filled") {
+			t.Errorf("asked %v: the page reads %q, %v", asked, text, err)
+		}
+		fields, err := r.FormFields(t.Context())
+		if err != nil || (len(fields) == 1) != asked || asked && (fields[0].Name != "T" || fields[0].Value != "filled") {
+			t.Errorf("asked %v: fields %+v, %v", asked, fields, err)
+		}
+		annots, err := r.ExtractAnnotations(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if noted := slices.ContainsFunc(annots, func(a models.Annotation) bool { return a.Subtype == "Text" && a.Contents == "noted" }); noted != asked {
+			t.Errorf("asked %v: annotations %+v", asked, annots)
+		}
+	}
 }
 
 // TestFromODG_Hostile converts drawings that ask for more than any drawing
