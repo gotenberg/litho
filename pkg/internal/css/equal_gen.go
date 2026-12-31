@@ -908,12 +908,12 @@ func hashStyle(h uint64, x *Style) uint64 {
 		h = hashFilter(h, &x.BackdropFilter[i1])
 	}
 	h = hashClipPath(h, &x.ClipPath)
-	h = mixBool(h, x.ShapeOutside != nil)
+	h = mixPointer(h, x.ShapeOutside)
 	h = mix(h, uint64(x.BaselineSource))
 	h = mix(h, uint64(x.TextBoxTrim))
 	h = hashTextBoxEdge(h, &x.TextBoxEdge)
 	h = mix(h, uint64(x.MarginTrim))
-	h = mixBool(h, x.ObjectViewBox != nil)
+	h = mixPointer(h, x.ObjectViewBox)
 	h = mix(h, uint64(x.PrintColorAdjust))
 	h = mix(h, uint64(x.ContentVisibility))
 	h = hashClipRect(h, &x.Clip)
@@ -943,9 +943,9 @@ func hashStyle(h uint64, x *Style) uint64 {
 		h = hashTransformFunc(h, &x.Scale[i1])
 	}
 	h = mix(h, uint64(x.TransformBox))
-	h = mixBool(h, x.Space3D != nil)
-	h = mixBool(h, x.MotionPath != nil)
-	h = mixBool(h, x.GlyphPaint != nil)
+	h = mixPointer(h, x.Space3D)
+	h = mixPointer(h, x.MotionPath)
+	h = mixPointer(h, x.GlyphPaint)
 	h = mix(h, uint64(x.FieldSizing))
 	h = mix(h, uint64(x.Appearance))
 	h = mixBool(h, x.AuthorBorder)
@@ -953,7 +953,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mixBool(h, x.AuthorMarginTop)
 	h = mixBool(h, x.AuthorMarginBottom)
 	h = mix(h, uint64(x.Resize))
-	h = mixBool(h, x.AccentColor != nil)
+	h = mixPointer(h, x.AccentColor)
 	h = mixBool(h, x.OuterInline)
 	h = hashDimension(h, &x.Width)
 	h = hashDimension(h, &x.Height)
@@ -966,9 +966,9 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = hashDimension(h, &x.Bottom)
 	h = hashDimension(h, &x.Left)
 	h = hashAspectRatio(h, &x.AspectRatio)
-	h = mixBool(h, x.ContainIntrinsic != nil)
-	h = mixBool(h, x.Animation != nil)
-	h = mixBool(h, x.Anchor != nil)
+	h = mixPointer(h, x.ContainIntrinsic)
+	h = mixPointer(h, x.Animation)
+	h = mixPointer(h, x.Anchor)
 	for i1 := range x.Margin {
 		h = hashDimension(h, &x.Margin[i1])
 	}
@@ -985,7 +985,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = hashBorderImage(h, &x.MaskBorder)
 	h = hashColor(h, &x.BackgroundColor)
 	h = mixString(h, x.BackgroundImage)
-	h = mixBool(h, x.BackgroundGradient != nil)
+	h = mixPointer(h, x.BackgroundGradient)
 	for i1 := range x.BackgroundRepeat {
 		h = mix(h, uint64(x.BackgroundRepeat[i1]))
 	}
@@ -997,7 +997,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mix(h, uint64(x.BackgroundClip))
 	h = mix(h, uint64(x.BackgroundBlendMode))
 	h = mix(h, uint64(x.BackgroundAttachment))
-	h = mixBool(h, x.BackgroundRest != nil)
+	h = mixPointer(h, x.BackgroundRest)
 	h = mixBool(h, x.BoxShadow == nil)
 	h = mix(h, uint64(len(x.BoxShadow)))
 	for i1 := range x.BoxShadow {
@@ -1035,9 +1035,9 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mix(h, uint64(x.FontVariantNumeric))
 	h = mix(h, uint64(x.FontVariantEastAsian))
 	h = mix(h, uint64(x.FontVariantPosition))
-	h = mixBool(h, x.FontVariantAlternates != nil)
+	h = mixPointer(h, x.FontVariantAlternates)
 	h = mix(h, uint64(x.FontVariantEmoji))
-	h = mixBool(h, x.FontPalette != nil)
+	h = mixPointer(h, x.FontPalette)
 	h = mixBool(h, x.FontFeatureSettings == nil)
 	h = mix(h, uint64(len(x.FontFeatureSettings)))
 	for i1 := range x.FontFeatureSettings {
@@ -1178,7 +1178,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mixBool(h, x.MinHeightAuto)
 	h = hashTrackList(h, &x.GridTemplateRows)
 	h = hashTrackList(h, &x.GridTemplateColumns)
-	h = mixBool(h, x.GridTemplateAreas != nil)
+	h = mixPointer(h, x.GridTemplateAreas)
 	h = mixBool(h, x.GridAutoRows == nil)
 	h = mix(h, uint64(len(x.GridAutoRows)))
 	for i1 := range x.GridAutoRows {
@@ -1215,7 +1215,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mixBool(h, x.BookmarkClosed)
 	h = hashOffice(h, &x.Office)
 	h = mix(h, uint64(x.currentColor))
-	h = mixBool(h, x.colorExprs != nil)
+	h = mixPointer(h, x.colorExprs)
 	h = mixBool(h, x.flexOrGrid)
 	h = mixBool(h, x.ListItemRoot)
 	h = mixBool(h, x.WideLetterSpacing)
@@ -1288,7 +1288,7 @@ func equalClipPath(a, b *ClipPath) bool {
 // hashClipPath folds every field of x into h.
 func hashClipPath(h uint64, x *ClipPath) uint64 {
 	h = mixString(h, x.URL)
-	h = mixBool(h, x.Shape != nil)
+	h = mixPointer(h, x.Shape)
 	h = mix(h, uint64(x.Box))
 	h = mixBool(h, x.Boxed)
 	return h
@@ -1518,7 +1518,7 @@ func hashTransformFunc(h uint64, x *TransformFunc) uint64 {
 	for i1 := range x.V {
 		h = mix(h, math.Float64bits(x.V[i1]))
 	}
-	h = mixBool(h, x.M != nil)
+	h = mixPointer(h, x.M)
 	return h
 }
 
@@ -1544,7 +1544,7 @@ func hashDimension(h uint64, x *Dimension) uint64 {
 	h = mix(h, uint64(x.Kind))
 	h = mix(h, math.Float64bits(x.Value))
 	h = mix(h, math.Float64bits(x.Fraction))
-	h = mixBool(h, x.expr != nil)
+	h = mixPointer(h, x.expr)
 	return h
 }
 
@@ -1648,7 +1648,7 @@ func equalBorderImage(a, b *BorderImage) bool {
 // hashBorderImage folds every field of x into h.
 func hashBorderImage(h uint64, x *BorderImage) uint64 {
 	h = mixString(h, x.Source)
-	h = mixBool(h, x.Gradient != nil)
+	h = mixPointer(h, x.Gradient)
 	for i1 := range x.Slice {
 		h = hashDimension(h, &x.Slice[i1])
 	}
@@ -2227,7 +2227,7 @@ func hashTrackList(h uint64, x *TrackList) uint64 {
 	for i1 := range x.Sizes {
 		h = hashTrackSize(h, &x.Sizes[i1])
 	}
-	h = mixBool(h, x.Auto != nil)
+	h = mixPointer(h, x.Auto)
 	h = mixBool(h, x.Subgrid)
 	return h
 }
@@ -2354,8 +2354,8 @@ func hashContentItem(h uint64, x *ContentItem) uint64 {
 	h = mix(h, uint64(x.Pick))
 	h = mixString(h, x.Target)
 	h = mixBool(h, x.TargetAttr)
-	h = mixBool(h, x.Gradient != nil)
-	h = mixBool(h, x.gradient != nil)
+	h = mixPointer(h, x.Gradient)
+	h = mixPointer(h, x.gradient)
 	return h
 }
 
@@ -2587,8 +2587,8 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.HyphenateNoCaps)
 	h = mixBool(h, x.HyphenateNoLastWord)
 	h = mix(h, uint64(x.HyphenateLadder))
-	h = mixBool(h, x.TextEffects != nil)
-	h = mixBool(h, x.TextPaint != nil)
+	h = mixPointer(h, x.TextEffects)
+	h = mixPointer(h, x.TextPaint)
 	return h
 }
 
@@ -2606,7 +2606,7 @@ func equalMaskImage(a, b *MaskImage) bool {
 // hashMaskImage folds every field of x into h.
 func hashMaskImage(h uint64, x *MaskImage) uint64 {
 	h = mixString(h, x.URL)
-	h = mixBool(h, x.Gradient != nil)
+	h = mixPointer(h, x.Gradient)
 	return h
 }
 

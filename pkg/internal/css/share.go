@@ -1,6 +1,7 @@
 package css
 
 import (
+	"hash/maphash"
 	"slices"
 	"sync"
 )
@@ -199,6 +200,21 @@ func mixBool(h uint64, b bool) uint64 {
 		return mix(h, 1)
 	}
 	return mix(h, 0)
+}
+
+// pointerSeed is the seed of the hashes of [mixPointer].
+var pointerSeed = maphash.MakeSeed()
+
+// mixPointer folds the address p holds into the hash h, as the comparison
+// reads it. The styles of elements that each declare a gradient or a clip
+// shape hold a pointer each: a hash that left the address out would give them
+// all one hash, and each of them would be compared with all the others. The
+// hash varies between runs, and nothing depends on its order.
+func mixPointer[T any](h uint64, p *T) uint64 {
+	if p == nil {
+		return mix(h, 0)
+	}
+	return mix(h, maphash.Comparable(pointerSeed, p))
 }
 
 // mixString folds the length and the bytes of s into the hash h.

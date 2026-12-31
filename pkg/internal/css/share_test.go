@@ -72,6 +72,30 @@ func TestStylesKeepUnequalValuesApart(t *testing.T) {
 	}
 }
 
+// TestStylesSpreadStylesOfOwnPointers checks that styles which differ in a
+// pointer only do not end in one list, which makes n of them cost n*n
+// comparisons.
+func TestStylesSpreadStylesOfOwnPointers(t *testing.T) {
+	const n = 1000
+	for name, set := range map[string]func(*Style){
+		"gradient":   func(s *Style) { s.BackgroundGradient = &Gradient{} },
+		"clip shape": func(s *Style) { s.ClipPath = ClipPath{Shape: &Shape{}, Boxed: true} },
+	} {
+		tb := NewStyles()
+		for range n {
+			st := Initial()
+			set(st)
+			tb.Share(st)
+		}
+		if tb.Len() != n {
+			t.Errorf("%s: %d styles, want %d", name, tb.Len(), n)
+		}
+		if len(tb.byHash) < n-1 {
+			t.Errorf("%s: %d hashes for %d styles", name, len(tb.byHash), n)
+		}
+	}
+}
+
 func TestStylesNil(t *testing.T) {
 	var tb *Styles
 	st := Initial()

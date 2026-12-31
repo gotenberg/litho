@@ -84,7 +84,7 @@ type Style struct {
 		"if a.Q != b.Q {",
 		"if a.M != nil || b.M != nil {",
 		"h = mixString(h, x.S)",
-		"h = mixBool(h, x.Q != nil)",
+		"h = mixPointer(h, x.Q)",
 	} {
 		if !bytes.Contains(code, []byte(want)) {
 			t.Errorf("the generated code lacks %q", want)

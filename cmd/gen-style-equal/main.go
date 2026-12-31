@@ -297,9 +297,9 @@ func (g *gen) hash(t types.Type, x string) ([]string, error) {
 			fmt.Sprintf("h = mixBool(h, %s == nil)\nh = mix(h, uint64(len(%s)))", x, x),
 			fmt.Sprintf("for %s := range %s {\n%s\n}", i, x, strings.Join(inner, "\n")),
 		}, nil
-	case *types.Pointer, *types.Map, *types.Signature, *types.Chan, *types.Interface:
-		// Equal pointers hold one address; the hash folds whether there
-		// is one, never the address, so it does not vary between runs.
+	case *types.Pointer:
+		return []string{fmt.Sprintf("h = mixPointer(h, %s)", x)}, nil
+	case *types.Map, *types.Signature, *types.Chan, *types.Interface:
 		return []string{fmt.Sprintf("h = mixBool(h, %s != nil)", x)}, nil
 	}
 	return nil, fmt.Errorf("%s: %w", t, errUnreadable)
