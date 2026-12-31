@@ -262,6 +262,28 @@ func TestPool_OperationsOnOneDocument(t *testing.T) {
 	})
 }
 
+// TestPool_GiveBackPastSize pins that an operation given more than the pool
+// holds, which takes the pool whole, gives back what it took and no more.
+func TestPool_GiveBackPastSize(t *testing.T) {
+	t.Parallel()
+	p := limits.NewPool(100*mib, 1, nil)
+	ctx, release, err := limits.HoldDocuments(limits.ContextWithPool(t.Context(), p), 30*mib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := limits.HoldMore(ctx, 300*mib); err != nil {
+		t.Fatal(err)
+	}
+	limits.GiveBack(ctx, 300*mib)
+	if held := p.Stats().Held; held != 30*mib {
+		t.Errorf("%d MiB held after the memory is given back, want 30", held/mib)
+	}
+	release()
+	if held := p.Stats().Held; held != 0 {
+		t.Errorf("%d MiB held at the end, want none", held/mib)
+	}
+}
+
 // TestPool_OperationOutside pins that an operation passes the pool without
 // waiting for a newer one that waits for a server.
 func TestPool_OperationOutside(t *testing.T) {

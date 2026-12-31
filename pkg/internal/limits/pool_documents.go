@@ -263,10 +263,11 @@ func holdMost(ctx context.Context, n int64, most func(*Lease) *atomic.Int64) err
 	})
 }
 
-// GiveBack gives back n bytes that [HoldMore] took for the operation of ctx.
+// GiveBack gives back what [HoldMore] took for the operation of ctx when asked
+// for n bytes, at most the size of the pool.
 func GiveBack(ctx context.Context, n int64) {
 	if l, ok := ctx.Value(leaseKey{}).(*Lease); ok && l.document && n > 0 {
-		l.give(n)
+		l.give(min(n, l.pool.size))
 	}
 }
 
