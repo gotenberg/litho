@@ -270,13 +270,13 @@ func (a *animator) apply() {
 //
 // # Corpus evidence
 //
-//   - probe, html: Chromium 156 sets no transform-origin and no writing-mode
-//     by a set element.
+//   - probe, html: Chromium 156 sets no transform-origin, no writing-mode and
+//     no direction by a set element.
 func animatable(el, name string) bool {
 	switch name {
 	case "transform", "gradientTransform", "patternTransform":
 		return el == "animateTransform"
-	case "transform-origin", "writing-mode":
+	case "direction", "transform-origin", "writing-mode":
 		return false
 	}
 	return el != "animateTransform" && (animated[name] || css.SVGAttribute(name))

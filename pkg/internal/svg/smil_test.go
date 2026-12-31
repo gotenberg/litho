@@ -158,6 +158,7 @@ func TestAnimate_Attributes(t *testing.T) {
 		{"colors", `<rect id="t"><animate attributeName="fill" from="#f00" to="blue" begin="-1s" dur="4s"/></rect>`, "fill:0 1 rgb(75% 0% 25% / 100% )"},
 		{"an opacity from the initial one", `<rect id="t"><animate attributeName="opacity" to="0" begin="-1s" dur="4s"/></rect>`, "opacity:0.75 0.25 0"},
 		{"set on a transform", `<rect id="t"><set attributeName="transform" to="scale(2)"/></rect>`, ""},
+		{"the direction of a text", `<text id="t"><set attributeName="direction" to="rtl"/></text>`, ""},
 		{"animateTransform on another attribute", `<tspan id="t"><animateTransform attributeName="x" from="1" to="2" dur="1s"/></tspan>`, ""},
 		{"a transform", `<rect id="t" transform="scale(2)"><animateTransform attributeName="transform" type="translate" from="20" to="40 10" begin="-1s" dur="2s"/></rect>`, "transform=translate(30 5)"},
 		{"a scale", `<rect id="t"><animateTransform attributeName="transform" type="scale" from="1" to="3 1" begin="-1s" dur="2s"/></rect>`, "transform=scale(2 1)"},
