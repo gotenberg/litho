@@ -270,16 +270,6 @@ func TestTextDecoration_SkipInk(t *testing.T) {
 	}
 }
 
-// Chromium's skip-ink auto crosses the glyphs of Han, kana and Hangul and
-// skips any other, a Latin letter among them included.
-func TestIdeographic(t *testing.T) {
-	for s, want := range map[string]bool{"漢": true, "かカ": true, "한": true, "ㄅ": true, "a": false, "漢a": false, "ж": false, "": false} {
-		if got := ideographic(s); got != want {
-			t.Errorf("ideographic(%q) = %v, want %v", s, got, want)
-		}
-	}
-}
-
 // CSS Text Decoration 4, 2.7 and 2.8.1: text-underline-position: under
 // sets the underline under the decorating box's descent, one pixel below
 // it as Chromium draws it, and from-font at the face's underline
@@ -360,31 +350,6 @@ func TestTextDecoration_LineThroughOffset(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// CSS Text Decoration 3, 2.3 leaves the dash pattern to the user agent:
-// under BrowserRules a dashed line takes Blink's, dashes of two
-// thicknesses from 3px up with the gap fitted so the line ends on a dash,
-// and a line too short for two dashes is solid.
-func TestBlinkDashes(t *testing.T) {
-	for _, tc := range []struct {
-		w, thick  float64
-		dash, gap float64
-	}{
-		{200, 1, 3, 80.0 / 39},
-		{200, 4, 8, 4},
-		{200, 6, 12, 6.8},
-		{200, 8, 16, 7},
-		{20, 4, 20.0 / 20 * 8, 20.0 / 20 * 4},
-	} {
-		got := blinkDashes(px(tc.w), px(tc.thick))
-		if len(got) != 2 || !near(got[0], px(tc.dash)) || !near(got[1], px(tc.gap)) {
-			t.Errorf("blinkDashes(%vpx, %vpx) = %v, want %vpx and %vpx", tc.w, tc.thick, got, tc.dash, tc.gap)
-		}
-	}
-	if got := blinkDashes(px(10), px(4)); got != nil {
-		t.Errorf("blinkDashes(10px, 4px) = %v, want a solid line", got)
 	}
 }
 

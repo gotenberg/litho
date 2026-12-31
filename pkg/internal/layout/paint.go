@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
+	"github.com/gotenberg/litho/pkg/internal/textdeco"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -2500,7 +2501,7 @@ type decoLine struct {
 // dashed lines are dashes of one and three thicknesses, a wavy line
 // zigzags over twice the thickness. The clause leaves the patterns to the
 // user agent: under BrowserRules dashed and wavy lines take Blink's
-// ([blinkDashes], [blinkWave]).
+// ([textdeco.Dashes], [textdeco.WaveOf]).
 func (p *painter) decoLine(dl decoLine) {
 	it, l, thick, col := dl.it, dl.l, dl.thick, dl.color
 	x0 := l.x + dl.x + p.dx + dl.dx
@@ -2536,9 +2537,9 @@ func (p *painter) decoLine(dl decoLine) {
 			}
 		}
 		if p.blink() {
-			w := blinkWave(thick, dl.under, dl.through)
-			reach := float64(waveCrest*w.control) + float64(thick/2)
-			b0, b1 = top+w.offset-reach, top+w.offset+reach
+			w := textdeco.WaveOf(thick, dl.under, dl.through)
+			reach := w.Reach(thick)
+			b0, b1 = top+w.Offset-reach, top+w.Offset+reach
 		}
 	case css.DecorationSolid, css.DecorationDotted, css.DecorationDashed:
 	}
@@ -2551,7 +2552,7 @@ func (p *painter) decoLine(dl decoLine) {
 			s0, s1 = s0-css.Pt, s1-css.Pt
 		}
 		if gaps := p.inkGaps(dl.skip, l, p.dx+dl.dx, p.dy+dl.dy, s0, s1); len(gaps) > 0 {
-			keep = inkPieces(x0, x0+w, gaps)
+			keep = textdeco.Pieces(x0, x0+w, gaps)
 			if len(keep) == 0 {
 				return
 			}
@@ -2600,7 +2601,7 @@ func (p *painter) decoLine(dl decoLine) {
 		if dl.style == css.DecorationDashed {
 			dash = []float64{3 * thick, 3 * thick}
 			if p.blink() {
-				dash = blinkDashes(w, thick)
+				dash = textdeco.Dashes(w, thick)
 			}
 		}
 		phase := 0.0
@@ -2615,8 +2616,8 @@ func (p *painter) decoLine(dl decoLine) {
 		}, &typeset.Stroke{Color: col, Width: thick, Dash: dash, DashPhase: phase})
 	case css.DecorationWavy:
 		if p.blink() {
-			bw := blinkWave(thick, dl.under, dl.through)
-			ops := bw.ops(l.x+dl.x0+p.dx+dl.dx, x0, x0+w, top+bw.offset)
+			bw := textdeco.WaveOf(thick, dl.under, dl.through)
+			ops := bw.Ops(l.x+dl.x0+p.dx+dl.dx, x0, x0+w, top+bw.Offset)
 			if keep == nil {
 				keep = [][2]float64{{x0, x0 + w}}
 			}
@@ -2963,100 +2964,6 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 	return out
 }
 
-// blinkDashes returns the dash array of a dashed decoration line w long
-// and thick thick, as Blink strokes it (StyledStrokeData): dashes of three
-// thicknesses and gaps of two, or of two and one from 3px up; the gap
-// stretched or shrunk so the line starts and ends on a whole dash; two
-// dashes scaled to fit a line too short for more, and a solid line for one
-// too short for two.
-//
-// # Corpus evidence
-//
-//   - probe, html: Chromium of gotenberg/gotenberg:9.4.1 draws 200px
-//     dashed underlines of 1, 2, 3, 4, 6 and 8px as 40, 20, 23, 17, 11 and
-//     9 dashes of 3, 6, 6, 8, 12 and 16px, the first and last at the ends.
-func blinkDashes(w, thick float64) []float64 {
-	t := thick / css.Pt
-	length, gap := 3*t, 2*t
-	if t >= 3 {
-		length, gap = 2*t, t
-	}
-	n := w / css.Pt
-	switch {
-	case n <= 2*length:
-		return nil
-	case n <= float64(2*length)+gap:
-		k := n / (float64(2*length) + gap)
-		return []float64{float64(length*k) * css.Pt, float64(gap*k) * css.Pt}
-	}
-	fewer := math.Floor((n + gap) / (length + gap))
-	shortGap := (n - float64(fewer*length)) / (fewer - 1)
-	longGap := (n - float64((fewer+1)*length)) / fewer
-	g := longGap
-	if longGap <= 0 || math.Abs(shortGap-gap) < math.Abs(longGap-gap) {
-		g = shortGap
-	}
-	return []float64{length * css.Pt, g * css.Pt}
-}
-
-// wave is the curve of a wavy decoration line: one cubic Bézier a
-// wavelength, both control points at its middle, control above and below
-// its axis, the axis offset from the line's top.
-type wave struct {
-	length, control, offset float64
-}
-
-// waveCrest is how far a [wave] reaches from its axis, as a fraction of
-// its control distance: the extremum of 3t(1-t)(1-2t), at t = (3-√3)/6.
-const waveCrest = 0.28867513459481287
-
-// blinkWave returns the wave of a decoration line thick thick, as Blink
-// draws it (MakeWave): a wavelength of 1 + 2·round(2t + 0.5) pixels and a
-// control distance of 0.5 + round(3t + 0.5) for a thickness of t pixels,
-// at least 1; the axis half a pixel below the line's top, moved a
-// thickness and a pixel down for an underline and up for an overline.
-//
-// # Corpus evidence
-//
-//   - probe, html: Chromium of gotenberg/gotenberg:9.4.1 draws wavy
-//     underlines of 1, 2, 3, 4 and 6px with wavelengths of 7, 11, 15, 19
-//     and 27px and crests 2.4, 4.2, 5.8, 7.7 and 11.1px apart, the first
-//     half wave below its axis.
-func blinkWave(thick float64, under, through bool) wave {
-	t := max(1, thick/css.Pt)
-	w := wave{
-		length:  (1 + float64(2*math.Round(float64(2*t)+0.5))) * css.Pt,
-		control: (0.5 + math.Round(float64(3*t)+0.5)) * css.Pt,
-		offset:  0.5 * css.Pt,
-	}
-	switch {
-	case through:
-	case under:
-		w.offset += thick + css.Pt
-	default:
-		w.offset -= thick + css.Pt
-	}
-	return w
-}
-
-// ops returns the curves of w from x0 to x1 about the axis at mid, whole
-// wavelengths counted from origin, where a wave starts on its axis bound
-// down: the caller clips them to x0 and x1.
-func (w wave) ops(origin, x0, x1, mid float64) []typeset.PathOp {
-	first := 0
-	if x0 > origin {
-		first = numeric.ClampInt((x0-origin)/w.length, 0, maxWaveSegments)
-	}
-	x := origin + float64(float64(first)*w.length)
-	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: mid}}}}
-	for n := 0; n < maxWaveSegments && x < x1; n++ {
-		c := x + float64(w.length/2)
-		ops = append(ops, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{{X: c, Y: mid + w.control}, {X: c, Y: mid - w.control}, {X: x + w.length, Y: mid}}})
-		x += w.length
-	}
-	return ops
-}
-
 // zigzagUnit returns the unit of a PowerPoint wave for a face whose
 // underline is thick points thick: that thickness rounded to a hundredth
 // of an inch, at least one.
@@ -3201,9 +3108,9 @@ func zigzagStripOps(origin, x0, x1, top, amp, strip float64) []typeset.PathOp {
 	xs := []float64{x0}
 	k := 0
 	if x0 > origin {
-		k = numeric.ClampInt((x0-origin)/amp, 0, maxWaveSegments)
+		k = numeric.ClampInt((x0-origin)/amp, 0, textdeco.MaxSegments)
 	}
-	for n := 0; n < maxWaveSegments; n, k = n+1, k+1 {
+	for n := 0; n < textdeco.MaxSegments; n, k = n+1, k+1 {
 		v := origin + float64(float64(k)*amp)
 		if v >= x1 {
 			break
@@ -3250,10 +3157,10 @@ func waveOps(origin, x0, x1, mid, thick float64) []typeset.PathOp {
 	}
 	first := 0
 	if x0 > origin {
-		first = numeric.ClampInt((x0-origin)/step, 0, maxWaveSegments)
+		first = numeric.ClampInt((x0-origin)/step, 0, textdeco.MaxSegments)
 	}
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0, Y: y(x0, first)}}}}
-	for k, n := first+1, 0; n < maxWaveSegments; k, n = k+1, n+1 {
+	for k, n := first+1, 0; n < textdeco.MaxSegments; k, n = k+1, n+1 {
 		vx, vy := at(k)
 		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: min(vx, x1), Y: vy}}})
 		if vx >= x1 {
@@ -3262,11 +3169,6 @@ func waveOps(origin, x0, x1, mid, thick float64) []typeset.PathOp {
 	}
 	return ops
 }
-
-// maxWaveSegments bounds the segments of one wavy decoration line. Anti-DoS
-// guard, not spec-mandated: a line item is at most a page wide, and 10,000
-// segments draw a wave of one-point thickness 20,000 points long.
-const maxWaveSegments = 10_000
 
 // markerExtent returns the height the outside marker of the list item b
 // takes at the top of its content when b has no line box to put it
