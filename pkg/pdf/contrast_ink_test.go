@@ -98,3 +98,29 @@ func TestHullDistance(t *testing.T) {
 		}
 	}
 }
+
+// TestRelativeLuminance8 pins that the luminance of a colour of 8-bit levels is
+// that of its channels, bit for bit.
+func TestRelativeLuminance8(t *testing.T) {
+	t.Parallel()
+	for v := range 256 {
+		px := []byte{byte(v), byte(255 - v), byte(v * 7)}
+		want := relativeLuminance(float64(px[0])/255, float64(px[1])/255, float64(px[2])/255)
+		if got := relativeLuminance8(px); got != want {
+			t.Errorf("luminance of %v is %v, want %v", px, got, want)
+		}
+	}
+}
+
+// TestContrastStatsWorkInOneSlice pins that the luminances of each run's
+// background are worked out in the slice of the run before.
+func TestContrastStatsWorkInOneSlice(t *testing.T) {
+	var c contrastSamples
+	for v := range 200 {
+		c.add([]byte{0, 0, 0}, []byte{byte(v), byte(v), byte(v)})
+	}
+	_, lums := c.stats(nil)
+	if n := testing.AllocsPerRun(10, func() { _, lums = c.stats(lums) }); n != 0 {
+		t.Errorf("the background of a run takes %v allocations, want none", n)
+	}
+}

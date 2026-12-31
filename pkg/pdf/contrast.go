@@ -163,12 +163,13 @@ func (r *Reader) CheckTextContrast(ctx context.Context, pageNum int, opts ...Con
 		return models.ContrastReport{}, sceneError(err)
 	}
 	conv := &inkConverter{cache: &colorconv.Cache{}}
+	var lums []float64
 	for n, stack := range stacks {
 		if throughClip[n] {
 			rep.Undetermined++
 			continue
 		}
-		if verdicts[n] != inkSeen || len(under[n].lums) == 0 {
+		if verdicts[n] != inkSeen || len(under[n].pairs) == 0 {
 			continue
 		}
 		inks, ok := r.stackColours(ctx, s, runs, stack, pg.Dict, conv)
@@ -176,7 +177,8 @@ func (r *Reader) CheckTextContrast(ctx context.Context, pageNum int, opts ...Con
 			rep.Undetermined++
 			continue
 		}
-		st := under[n].stats()
+		var st runStats
+		st, lums = under[n].stats(lums)
 		ink := strongestInk(inks, st.background)
 		rep.Judged++
 		if f, short := contrastFinding(s, runs[stack.members[0]], stack.glyphs, st, ink, o.enhanced); short {
@@ -445,8 +447,6 @@ func (r *Reader) transfer(ctx context.Context, ic *inkConverter, obj ast.PdfObje
 // contrastSamples collects the colours the page shows under the own ink of
 // one run, and those it shows there drawn whole ([ownInkOptions.under]).
 type contrastSamples struct {
-	sum  [3]float64
-	lums []float64
 	// pairs holds the pixels, six bytes each: the RGB of the page drawn
 	// whole, then that of the page drawn without the run.
 	pairs []byte
@@ -455,11 +455,6 @@ type contrastSamples struct {
 // add counts one pixel, with the page drawn whole and without the page
 // drawn without the run, RGB in their three bytes.
 func (c *contrastSamples) add(with, without []byte) {
-	r, g, b := float64(without[0])/255, float64(without[1])/255, float64(without[2])/255
-	c.sum[0] += r
-	c.sum[1] += g
-	c.sum[2] += b
-	c.lums = append(c.lums, relativeLuminance(r, g, b))
 	c.pairs = append(c.pairs, with[0], with[1], with[2], without[0], without[1], without[2])
 }
 
@@ -481,14 +476,23 @@ const (
 	sceneLuminanceHigh = 0.9
 )
 
-// stats returns the background c sampled. It holds at least one sample.
-func (c *contrastSamples) stats() runStats {
-	n := float64(len(c.lums))
-	st := runStats{background: [3]float64{c.sum[0] / n, c.sum[1] / n, c.sum[2] / n}}
-	slices.Sort(c.lums)
-	st.lumLow = c.lums[int(sceneLuminanceLow*(n-1))]
-	st.lumHigh = c.lums[int(sceneLuminanceHigh*(n-1))]
-	return st
+// stats returns the background c sampled. It holds at least one sample. The
+// luminances are worked out in lums, which it returns for the next run's.
+func (c *contrastSamples) stats(lums []float64) (runStats, []float64) {
+	var sum [3]float64
+	lums = slices.Grow(lums[:0], len(c.pairs)/6)
+	for px := range slices.Chunk(c.pairs, 6) {
+		for k, v := range px[3:] {
+			sum[k] += float64(v) / 255
+		}
+		lums = append(lums, relativeLuminance8(px[3:]))
+	}
+	n := float64(len(lums))
+	st := runStats{background: [3]float64{sum[0] / n, sum[1] / n, sum[2] / n}}
+	slices.Sort(lums)
+	st.lumLow = lums[int(sceneLuminanceLow*(n-1))]
+	st.lumHigh = lums[int(sceneLuminanceHigh*(n-1))]
+	return st, lums
 }
 
 // contrastFinding measures one run painted in ink against its background and
@@ -637,7 +641,7 @@ func (c *contrastSamples) offInk(inks [][3]float64) bool {
 				continue
 			}
 		}
-		lw, lu := relativeLuminance(with[0], with[1], with[2]), relativeLuminance(under[0], under[1], under[2])
+		lw, lu := relativeLuminance8(px[:3]), relativeLuminance8(px[3:])
 		if lw < math.Min(low, lu)-inkLuminanceSlack || lw > math.Max(high, lu)+inkLuminanceSlack {
 			off++
 		}

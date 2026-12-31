@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -315,14 +316,37 @@ func (s *textScene) pixelRect(box [4]float64) image.Rectangle {
 // in [0, 1], as WCAG 2.x defines it from the sRGB transfer function (IEC
 // 61966-2-1).
 func relativeLuminance(r, g, b float64) float64 {
-	lin := func(c float64) float64 {
-		if c <= 0.04045 {
-			return c / 12.92
-		}
-		return detmath.Pow((c+0.055)/1.055, 2.4)
-	}
-	return float64(0.2126*lin(r)) + float64(0.7152*lin(g)) + float64(0.0722*lin(b))
+	return luminanceOf(linearLight(r), linearLight(g), linearLight(b))
 }
+
+// relativeLuminance8 is [relativeLuminance] of the RGB colour px holds in its
+// three bytes.
+func relativeLuminance8(px []byte) float64 {
+	lin := linearLevels()
+	return luminanceOf(lin[px[0]], lin[px[1]], lin[px[2]])
+}
+
+// luminanceOf weighs the linear light of three channels.
+func luminanceOf(r, g, b float64) float64 {
+	return float64(0.2126*r) + float64(0.7152*g) + float64(0.0722*b)
+}
+
+// linearLight undoes the sRGB transfer function on one channel.
+func linearLight(c float64) float64 {
+	if c <= 0.04045 {
+		return c / 12.92
+	}
+	return detmath.Pow((c+0.055)/1.055, 2.4)
+}
+
+// linearLevels holds [linearLight] of each 8-bit level.
+var linearLevels = sync.OnceValue(func() *[256]float64 {
+	var t [256]float64
+	for v := range t {
+		t[v] = linearLight(float64(v) / 255)
+	}
+	return &t
+})
 
 // inkChanged reports two RGB pixels apart by more than
 // [sceneInkThreshold] on some channel.
