@@ -2017,7 +2017,8 @@ func loextTable(el *odf.Element, depth int) *odf.Element {
 //
 // The lines of a shape that is neither a custom shape nor a caption run on past
 // its sides, whatever fo:wrap-option says, but where [odf.PlainTextWraps], and
-// those of a line run along it.
+// those of a line run along it. The writing modes of the shape turn its text
+// ([builder.turnShapeText]).
 //
 // # Corpus evidence
 //
@@ -2070,12 +2071,14 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 	case "right":
 		area.AlignItems = css.BoxFlexEnd
 	}
-	if !c.Is(odf.NSDraw, "custom-shape") && !c.Is(odf.NSDraw, "caption") && !odf.PlainTextWraps(g.props) {
+	runsOn := !c.Is(odf.NSDraw, "custom-shape") && !c.Is(odf.NSDraw, "caption") && !odf.PlainTextWraps(g.props)
+	if runsOn {
 		text.Style.Width = css.Dimension{Kind: css.MaxContent}
 		if area.AlignItems == css.BoxNormal {
 			text.Style.MinWidth = css.Dimension{Kind: css.Percent, Value: 1}
 		}
 	}
+	b.turnShapeText(c, g.props, area, text, runsOn)
 	pic := *n.Style
 	pic.Position = css.Absolute
 	pic.Display = blockified(pic.Display)
@@ -2087,6 +2090,57 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 	}
 	inner := b.node(&layout.Node{Kind: layout.Element, Style: area, Children: []*layout.Node{text}})
 	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Div", Children: []*layout.Node{n, inner}})
+}
+
+// turnShapeText turns the lines text holds in area as the writing modes of the
+// shape c, of the graphic properties p, ask ([odf.ShapeWritingMode]). The
+// alignments of lines of tb-rl stay those of the page; text turned a quarter
+// turn takes its own along. runsOn lets the lines run past the area.
+//
+// # Corpus evidence
+//
+//   - probe, odt: a shape whose own style states tb-rl prints its lines
+//     downward from the right side, Chinese characters upright, a line longer
+//     than a rectangle is high running past its bottom. A
+//     textarea-horizontal-align of center and left puts the lines in the
+//     middle and against the left side, a textarea-vertical-align of middle
+//     and bottom in the middle and down to the bottom.
+func (b *builder) turnShapeText(c *odf.Element, p odf.Props, area *css.Style, text *layout.Node, runsOn bool) {
+	mode := odf.ShapeWritingMode(b.styles.Chain(b.scope, odf.FamilyGraphic, c.A(odf.NSDraw, "style-name")), p, c.Is(odf.NSDraw, "custom-shape"))
+	if !mode.Vertical() {
+		return
+	}
+	// align returns the placement the value of property names, the sides start
+	// and end bound; start is that of no value.
+	align := func(property, first, last string, start, end css.BoxAlign) css.BoxAlign {
+		switch p.Get(property) {
+		case first:
+			return start
+		case "center", "middle":
+			return css.BoxCenter
+		case last:
+			return end
+		}
+		return start
+	}
+	const down, across = "draw:textarea-vertical-align", "draw:textarea-horizontal-align"
+	start, end := css.BoxFlexStart, css.BoxFlexEnd
+	switch mode {
+	case css.SidewaysLR:
+		area.JustifyContent, area.AlignItems = align(across, "left", "right", end, start), align(down, "top", "bottom", start, end)
+	case css.SidewaysRL:
+		area.JustifyContent, area.AlignItems = align(across, "left", "right", start, end), align(down, "top", "bottom", end, start)
+	case css.VerticalRL, css.VerticalLR, css.HorizontalTB:
+		area.AlignItems = align(across, "right", "left", end, start)
+	}
+	st := text.Style
+	st.WritingMode = mode
+	st.Width, st.MinWidth = css.Dimension{}, css.Dimension{}
+	if runsOn {
+		b.restyle(text.Children, func(st *css.Style) { st.WhiteSpace = css.Pre })
+	} else {
+		st.MaxHeight = css.Dimension{Kind: css.Percent, Value: 1}
+	}
 }
 
 // alongLine places area, the area of the text of the draw:line c with the

@@ -1179,3 +1179,56 @@ func TestShapeText_RunOn(t *testing.T) {
 		}
 	}
 }
+
+// TestShapeText_VerticalInHeader checks that a shape of a header takes the
+// writing mode of its own style, one of the styles of the page's masters.
+func TestShapeText_VerticalInHeader(t *testing.T) {
+	t.Parallel()
+	pg := convertDoc(t, doc{
+		autoStyles: `<style:style style:name="s" style:family="graphic"><style:graphic-properties/><style:paragraph-properties style:writing-mode="tb-rl"/></style:style>`,
+		masters:    `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p><draw:rect draw:style-name="s" text:anchor-type="paragraph" svg:width="100pt" svg:height="100pt"><text:p>ab</text:p></draw:rect></text:p></style:header></style:master-page>`,
+		body:       `<text:p/>`,
+	}.pack(t), office.Options{}).Pages[0]
+	if _, dir := placedRuns(pg.Content); len(dir) != 1 || dir[0] != (typeset.Point{Y: 1}) {
+		t.Errorf("the text of the shape runs along %v, want it down", dir)
+	}
+}
+
+// TestShapeText_Vertical checks where the first line of turned text starts in a
+// shape of 100 by 200 points and which way it runs.
+func TestShapeText_Vertical(t *testing.T) {
+	t.Parallel()
+	const down = `<style:paragraph-properties style:writing-mode="tb-rl"/>`
+	right, bottom := typeset.Point{Y: 1}, typeset.Point{Y: -1}
+	for _, tt := range []struct {
+		name, props, para, text string
+		// x and y bound where the first line starts in the shape.
+		x, y  [2]float64
+		dir   typeset.Point
+		lines int
+	}{
+		{"rect", "", down, "ab", [2]float64{85, 100}, [2]float64{0, 1}, right, 1},
+		{"rect", "", down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{0, 1}, right, 1},
+		{"custom-shape", "", down, strings.Repeat("words ", 40), [2]float64{85, 100}, [2]float64{0, 1}, right, 0},
+		{"rect", `draw:textarea-horizontal-align="left" draw:textarea-vertical-align="bottom"`, down, "ab", [2]float64{0, 15}, [2]float64{180, 195}, right, 1},
+		{"rect", `draw:textarea-horizontal-align="center" draw:textarea-vertical-align="middle"`, down, "ab", [2]float64{40, 60}, [2]float64{85, 99}, right, 1},
+		{"rect", `loext:writing-mode="bt-lr"`, "", "ab", [2]float64{0, 1}, [2]float64{0, 15}, typeset.Point{X: 1}, 1},
+		{"custom-shape", `loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left"`, "", "ab", [2]float64{0, 15}, [2]float64{199, 200}, bottom, 1},
+		{"custom-shape", `loext:writing-mode="bt-lr" draw:textarea-horizontal-align="right" draw:textarea-vertical-align="bottom"`, "", "ab", [2]float64{85, 100}, [2]float64{5, 20}, bottom, 1},
+		{"custom-shape", `style:writing-mode="tb-rl90" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="middle"`, "", "ab", [2]float64{40, 60}, [2]float64{0, 1}, right, 1},
+	} {
+		pg := convertDoc(t, doc{
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" ` + tt.props + `/>` + tt.para + `</style:style>`,
+			body:        `<draw:` + tt.name + ` svg:x="50pt" svg:y="60pt" svg:width="100pt" svg:height="200pt" draw:style-name="s" text:anchor-type="page" text:anchor-page-number="1"><text:p>` + tt.text + `</text:p></draw:` + tt.name + `><text:p/>`,
+		}.pack(t), office.Options{}).Pages[0]
+		at, dir := placedRuns(pg.Content)
+		if len(at) == 0 || tt.lines > 0 && len(at) != tt.lines || tt.lines == 0 && len(at) < 2 {
+			t.Errorf("%s %s: %d lines", tt.name, tt.props, len(at))
+			continue
+		}
+		x, y := at[0].X-50, at[0].Y-60
+		if x < tt.x[0]-0.01 || x > tt.x[1] || y < tt.y[0]-0.01 || y > tt.y[1] || math.Abs(dir[0].X-tt.dir.X)+math.Abs(dir[0].Y-tt.dir.Y) > 1e-6 {
+			t.Errorf("%s %s: a line from %.1f, %.1f along %v", tt.name, tt.props, x, y, dir[0])
+		}
+	}
+}
