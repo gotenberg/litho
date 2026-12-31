@@ -29,6 +29,7 @@ func TestDisplace_KnownValues(t *testing.T) {
 		"no scale":                      {0, 0, 0, 0, 0},
 		"past everything":               {1e300, 0, 0, 99, 99},
 		"not a number":                  {math.NaN(), 0, 0, 0, 0},
+		"without end":                   {math.Inf(1), 0, 0, 0, 0},
 	} {
 		dst := newSurface(t, RGBA, 5, 5)
 		if err := Displace(ctx, dst, src, by, tc.scale, tc.scale, tc.cx, tc.cy); err != nil {

@@ -251,3 +251,32 @@ func TestPixelPrimitives_Hostile(t *testing.T) {
 		})
 	}
 }
+
+// TestFeImage_DrawsWhatIsOutsideTheView checks that the filter of an element an
+// feImage draws keeps what the view does not show, which the filter around the
+// image moves in.
+func TestFeImage_DrawsWhatIsOutsideTheView(t *testing.T) {
+	img := draw(t, `<svg width="60" height="60"><filter id="k"><feConvolveMatrix order="1" kernelMatrix="1"/></filter>
+		<defs><g id="g" filter="url(#k)"><rect x="10" width="40" height="40" fill="lime"/></g></defs>
+		<filter id="f" filterUnits="userSpaceOnUse" x="-60" y="0" width="120" height="60"><feImage href="#g"/><feOffset dx="60"/></filter>
+		<rect width="9" height="9" filter="url(#f)"/></svg>`, 60, 60)
+	checkProbes(t, img, 2, []probe{{12, 20, [3]uint8{0, 255, 0}}, {48, 20, [3]uint8{0, 255, 0}}, {5, 20, white}, {55, 20, white}})
+}
+
+// TestFeImage_CountsAsElements checks that the images of filters, each written
+// and read back, count in the memory budget past those the source pays for.
+func TestFeImage_CountsAsElements(t *testing.T) {
+	// Uses draw the same few elements again and again.
+	src := `<svg width="9" height="9"><filter id="f"><feImage href="#none"/></filter><g id="a">` + strings.Repeat(`<rect width="1" height="1" filter="url(#f)"/>`, 100) + `</g>` +
+		strings.Repeat(`<use href="#a"/>`, 100) + `</svg>`
+	ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 16 << 20})
+	defer done()
+	d, err := Parse(ctx, []byte(src), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Draw(ctx, typeset.Rect{Width: 9, Height: 9})
+	if !errors.Is(mem.Err(), limits.ErrMemoryBudget) {
+		t.Errorf("10,000 images give %v, want the budget refused", mem.Err())
+	}
+}

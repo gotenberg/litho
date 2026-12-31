@@ -208,6 +208,16 @@ func TestConvolve_DrawsTheDefinition(t *testing.T) {
 	}
 }
 
+// TestConvolve_WeightsPastWholeSums checks that weights whose sums over a pixel
+// float64 rounds are not weighed as whole numbers, which would round otherwise.
+func TestConvolve_WeightsPastWholeSums(t *testing.T) {
+	src := newSurface(t, RGBA, 5, 1)
+	for i := range src.Pix {
+		src.Pix[i] = 200
+	}
+	checkConvolve(t, src, Convolution{Columns: 3, Rows: 1, Weights: []float64{1 << 52, 1, -(1 << 52)}, TargetX: 1, Divisor: 1, Edge: EdgeDuplicate})
+}
+
 func TestConvolution_Reads(t *testing.T) {
 	for _, tc := range []struct {
 		columns int

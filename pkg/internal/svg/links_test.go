@@ -124,10 +124,12 @@ func TestLinks_KeptOnlyWhereTheyLead(t *testing.T) {
 		<defs>
 			<marker id="m" markerWidth="10" markerHeight="10"><a href="marker"><rect width="5" height="5"/></a></marker>
 			<pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse"><a href="pattern"><rect width="5" height="5"/></a></pattern>
+			<filter id="f"><feImage href="#i"/></filter><g id="i"><a href="image"><rect width="5" height="5"/></a></g>
 			<mask id="k"><a href="mask"><rect width="100" height="100" fill="white"/></a></mask>
 		</defs>
 		<path d="M10 10 L50 10" stroke="black" marker-end="url(#m)"/>
 		<rect x="10" y="20" width="20" height="20" fill="url(#p)" mask="url(#k)"/>
+		<rect x="40" y="40" width="20" height="20" filter="url(#f)"/>
 		<a href="edge"><rect x="90" y="90" width="40" height="40"/></a>
 		<a href="outside"><rect x="200" y="200" width="10" height="10"/></a>
 	</svg>`
