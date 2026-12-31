@@ -302,6 +302,42 @@ func TestRead_ShapeHatch(t *testing.T) {
 	}
 }
 
+// TestShapeHatch_Turned checks that the hatch of a turned shape keeps its angle
+// on the sheet.
+func TestShapeHatch_Turned(t *testing.T) {
+	f := flat{
+		styles: `<draw:hatch draw:name="H" draw:style="single" draw:color="#ff0000" draw:distance="0.5cm" draw:rotation="300"/>`,
+		auto:   `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="hatch" draw:fill-hatch-name="H" draw:stroke="none"/></style:style>`,
+		body:   `<table:table table:name="S"><table:shapes><draw:rect draw:style-name="gr1" svg:width="3cm" svg:height="3cm" draw:transform="rotate (0.5) translate (4cm 4cm)"/></table:shapes></table:table>`,
+	}
+	doc, _ := read(t, f.bytes())
+	d, lines := doc.Sheets[0].Drawings[0], 0
+	var walk func([]typeset.Fragment, typeset.Matrix)
+	walk = func(fs []typeset.Fragment, m typeset.Matrix) {
+		for _, fr := range fs {
+			switch v := fr.(type) {
+			case *typeset.Group:
+				walk(v.Content, v.Transform.Then(m))
+			case *typeset.Path:
+				if v.Stroke == nil || v.Stroke.Width != office.HatchLineWidth {
+					continue
+				}
+				for i := 0; i < len(v.Ops); i += 2 {
+					lines++
+					p, q := m.Apply(v.Ops[i].P[0]), m.Apply(v.Ops[i+1].P[0])
+					if got := math.Atan2(p.Y-q.Y, q.X-p.X) * 180 / math.Pi; !near(got, 30) {
+						t.Fatalf("a line at %g degrees, want 30", got)
+					}
+				}
+			}
+		}
+	}
+	walk(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}), typeset.Identity)
+	if lines < 5 {
+		t.Errorf("%d lines", lines)
+	}
+}
+
 // TestShapePaint_Faded checks that a draw:opacity-name fades the color, the
 // gradient and the hatch of a shape.
 func TestShapePaint_Faded(t *testing.T) {

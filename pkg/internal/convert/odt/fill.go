@@ -195,11 +195,13 @@ func (b *builder) hatchPicture(u string) *layout.Picture {
 	if !ok || err != nil || h == nil {
 		return nil
 	}
-	col := typeset.Color(h.Color.CSS())
-	col.A = numeric.Unit(alpha)
-	style := office.ParseHatchStyle(h.Style)
+	lines := h.Lines(writerHatchScale, numeric.Unit(alpha))
+	if lines.Style == office.HatchTriple {
+		// Writer turns the third set of its own areas the other way.
+		lines.Style = office.HatchTripleBack
+	}
 	return overBox(func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
-		return office.Hatch(limits.BudgetFrom(ctx), style, h.Distance*writerHatchScale, h.Rotation, col, typeset.RectOps(r), r)
+		return lines.Draw(limits.BudgetFrom(ctx), typeset.RectOps(r), r, typeset.Identity)
 	})
 }
 

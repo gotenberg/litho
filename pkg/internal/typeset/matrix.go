@@ -1,6 +1,10 @@
 package typeset
 
-import "math"
+import (
+	"math"
+
+	"github.com/gotenberg/litho/pkg/internal/numeric"
+)
 
 // Translate returns the transform that moves by (x, y).
 func Translate(x, y float64) Matrix { return Matrix{A: 1, D: 1, E: x, F: y} }
@@ -27,6 +31,18 @@ func (m Matrix) Apply(p Point) Point {
 // ApplyXY returns the point (x, y) mapped by m.
 func (m Matrix) ApplyXY(x, y float64) (float64, float64) {
 	return float64(m.A*x) + float64(m.C*y) + m.E, float64(m.B*x) + float64(m.D*y) + m.F
+}
+
+// Invert returns the inverse of m, false when it has none.
+func (m Matrix) Invert() (Matrix, bool) {
+	det := float64(m.A*m.D) - float64(m.B*m.C)
+	if !numeric.Finite(det) || math.Abs(det) < 1e-12 {
+		return Matrix{}, false
+	}
+	inv := Matrix{A: m.D / det, B: -m.B / det, C: -m.C / det, D: m.A / det}
+	inv.E = -float64(inv.A*m.E) - float64(inv.C*m.F)
+	inv.F = -float64(inv.B*m.E) - float64(inv.D*m.F)
+	return inv, true
 }
 
 // Bounds returns the bounding box of r mapped by m.

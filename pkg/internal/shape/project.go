@@ -420,7 +420,7 @@ func (pr *projection) image(v *typeset.Image, m typeset.Matrix) typeset.Fragment
 			if !ok {
 				continue
 			}
-			inv, ok := invertMatrix(a)
+			inv, ok := a.Invert()
 			if !ok {
 				continue
 			}
@@ -463,24 +463,12 @@ func grow(q [4]typeset.Point, d float64) [4]typeset.Point {
 // r, false when a, b and c lie on one line.
 func affineThrough(a, b, c, p, q, r typeset.Point) (typeset.Matrix, bool) {
 	src := typeset.Matrix{A: b.X - a.X, B: b.Y - a.Y, C: c.X - a.X, D: c.Y - a.Y, E: a.X, F: a.Y}
-	inv, ok := invertMatrix(src)
+	inv, ok := src.Invert()
 	if !ok {
 		return typeset.Matrix{}, false
 	}
 	dst := typeset.Matrix{A: q.X - p.X, B: q.Y - p.Y, C: r.X - p.X, D: r.Y - p.Y, E: p.X, F: p.Y}
 	return inv.Then(dst), true
-}
-
-// invertMatrix returns the inverse of m, false when it has none.
-func invertMatrix(m typeset.Matrix) (typeset.Matrix, bool) {
-	det := float64(m.A*m.D) - float64(m.B*m.C)
-	if !numeric.Finite(det) || math.Abs(det) < 1e-12 {
-		return typeset.Matrix{}, false
-	}
-	inv := typeset.Matrix{A: m.D / det, B: -m.B / det, C: -m.C / det, D: m.A / det}
-	inv.E = -float64(inv.A*m.E) - float64(inv.C*m.F)
-	inv.F = -float64(inv.B*m.E) - float64(inv.D*m.F)
-	return inv, true
 }
 
 // matrixScale returns the factor by which m scales a length on average:

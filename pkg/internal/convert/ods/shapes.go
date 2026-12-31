@@ -300,9 +300,9 @@ func (r *reader) gradientPaint(p shape.Paint, near string) *shape.Paint {
 	return &p
 }
 
-// hatchArt draws a hatch's lines over the area ops encloses within box,
-// nil for no hatch.
-type hatchArt func(ops []typeset.PathOp, box typeset.Rect) []typeset.Fragment
+// hatchArt draws a hatch's lines over the area ops encloses within box, painted
+// under onPage ([office.Hatch.Draw]), nil for no hatch.
+type hatchArt func(ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment
 
 // shapeHatch returns the hatch the graphic properties p fill a shape with
 // (ODF 1.3, Part 3, 20.145 draw:fill-hatch-name, 16.42.5 draw:hatch), nil
@@ -330,15 +330,13 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 			return nil
 		}
 	}
-	col := typeset.Color(h.Color.CSS())
-	col.A = alpha
-	style := office.ParseHatchStyle(h.Style)
-	return func(ops []typeset.PathOp, box typeset.Rect) []typeset.Fragment {
-		lines := office.Hatch(limits.BudgetFrom(r.ctx), style, h.Distance, h.Rotation, col, ops, box)
+	lines := h.Lines(1, alpha)
+	return func(ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {
+		drawn := lines.Draw(limits.BudgetFrom(r.ctx), ops, box, onPage)
 		if fade != nil {
-			return shape.Faded(ops, box, *fade, lines)
+			return shape.Faded(ops, box, *fade, drawn)
 		}
-		return lines
+		return drawn
 	}
 }
 
@@ -539,7 +537,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 				out = append(out, shape.Fill(path.Ops, box, pt)...)
 			}
 			if path.Fill && hatch != nil {
-				out = append(out, hatch(path.Ops, box)...)
+				out = append(out, hatch(path.Ops, box, m)...)
 			}
 			if path.Stroke {
 				out = append(out, stroke(limits.BudgetFrom(ctx), path.Ops, s)...)

@@ -182,6 +182,27 @@ func TestConvert_HatchFill(t *testing.T) {
 	}
 }
 
+// TestHatchPicture_Triple checks the angles of the three sets of lines in a
+// page or a frame.
+//
+// # Corpus evidence
+//
+//   - probe, odt: a triple hatch of draw:rotation 30 degrees prints sets at 30,
+//     120 and 165 degrees in a frame, and at 30, 75 and 120 in a rectangle.
+func TestHatchPicture_Triple(t *testing.T) {
+	b := newTestBuilder(t, doc{styles: `<draw:hatch draw:name="h" draw:style="triple" draw:distance="0.5cm" draw:rotation="300"/>`})
+	r := typeset.Rect{Width: 100, Height: 100}
+	seen := map[float64]bool{}
+	ops := b.hatchPicture(hatchURL("h", 1)).Vector(t.Context(), r)[0].(*typeset.Group).Content[0].(*typeset.Path).Ops
+	for i := 0; i < len(ops); i += 2 {
+		p, q := ops[i].P[0], ops[i+1].P[0]
+		seen[math.Mod(math.Round(math.Atan2(p.Y-q.Y, q.X-p.X)*180/math.Pi)+360, 180)] = true
+	}
+	if len(seen) != 3 || !seen[30] || !seen[120] || !seen[165] {
+		t.Errorf("lines at %v degrees, want 30, 120 and 165", seen)
+	}
+}
+
 // A transparency the fill cannot take, and a picture held in the fill's
 // definition, are reported.
 func TestFrameFill_Reported(t *testing.T) {
