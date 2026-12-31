@@ -142,8 +142,8 @@ type strippedTextState struct {
 
 // repair returns op with the control bytes of its strings removed, only what
 // op does besides showing text when it empties one of them, and how many bytes
-// it removed, see [opRepair]. The operands of op are left as they are: a repaired operation
-// holds a copy.
+// it removed, see [opRepair]. The operands of op are left as they are: a
+// repaired operation holds a copy.
 func (s *controlByteStripper) repair(op content.Operation) ([]content.Operation, int) {
 	switch op.Operator {
 	case "Tf":
