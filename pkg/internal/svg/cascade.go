@@ -65,6 +65,9 @@ func (d *Document) ownPage(ctx context.Context, texts []sheetText, w, h float64)
 		if err != nil {
 			return nil, nil, err
 		}
+		for _, w := range sheet.Warnings() {
+			d.warn(w.Code, w.Effect, w.Message)
+		}
 		parsed = append(parsed, css.Sheet{Sheet: sheet, Origin: css.Author})
 	}
 	return &Page{Styles: d.stylesOn(mediaOf(w, h), parsed), Units: css.Units{RootFontSize: 16, ViewportWidth: w, ViewportHeight: h}}, parsed, nil

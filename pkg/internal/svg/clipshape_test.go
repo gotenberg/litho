@@ -24,7 +24,7 @@ func TestClipShape_DrawsEachPlace(t *testing.T) {
 		probes    []probe
 	}{
 		{"none", square("clip-path: none"), []probe{at(9, 9, red), at(20, 20, blue)}},
-		{"invalid", square("clip-path: star(5)"), []probe{at(9, 9, red), at(20, 20, blue)}},
+		{"invalid", `<g clip-path="star(5)">` + square("") + `</g>`, []probe{at(9, 9, red), at(20, 20, blue)}},
 		{"circle()", square("clip-path: circle()"), []probe{at(20, 9, red), at(20, 20, blue), at(10, 10, white)}},
 		{"ellipse()", square("clip-path: ellipse(4px 12px)"), []probe{at(20, 9, red), at(20, 20, blue), at(13, 20, white)}},
 		{"inset()", square("clip-path: inset(1px 1px 1px 50%)"), []probe{at(26, 10, red), at(26, 20, blue), at(16, 20, white)}},

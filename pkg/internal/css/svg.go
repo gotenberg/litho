@@ -28,8 +28,10 @@ type SVGStyles struct {
 	// an element stands, which match an element a use element draws in a
 	// tree of its own ([matcher.top]).
 	placed selIndex
-	// resets reports a custom property registered as not inherited.
-	resets bool
+	// resets reports a custom property registered as not inherited, and file
+	// that no [Computed] holds the document: what its style attributes warn
+	// of is told here alone.
+	resets, file bool
 	// path holds the ancestors, the outermost first, whose features the
 	// ancestor filter counts.
 	path []*html.Node
@@ -85,7 +87,8 @@ type SVGDeclared struct {
 	// Held is what the memory budget holds for the values, which the
 	// caller releases once it has read them.
 	Held int64
-	// Warnings tell of the values that passed a limit.
+	// Warnings tell of the values that passed a limit and, in an SVG file,
+	// of the declarations its style attribute drops.
 	Warnings []Warning
 }
 
@@ -224,7 +227,7 @@ func SVGGeometry(name, key string) bool { return slices.Contains(svgGeometry[key
 // file. mem is charged for what it keeps. The sheets of r are parsed with
 // [ParseOptions.SVG].
 func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *Computed) *SVGStyles {
-	s := &SVGStyles{mu: new(sync.Mutex), nodes: map[svgNode]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[svgNode]map[string][]token{}}
+	s := &SVGStyles{file: computed == nil, mu: new(sync.Mutex), nodes: map[svgNode]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[svgNode]map[string][]token{}}
 	opts.Hints = func(n *html.Node) []Declaration {
 		s.hints = svgHints(n, s.hints[:0])
 		return s.hints
@@ -669,7 +672,14 @@ func (s *SVGStyles) cands(at svgNode, x *selIndex, want func(*Declaration) bool)
 	top := cs.m.top
 	cs.m.top = at.top
 	defer func() { cs.m.top = top }()
-	cands := slices.DeleteFunc(cs.elementCands(at.n, x), func(c cand) bool { return !want(c.d) })
+	cands := slices.DeleteFunc(cs.elementCands(at.n, x), func(c cand) bool {
+		if s.file {
+			for _, w := range c.d.warns {
+				cs.warns.add(w)
+			}
+		}
+		return !want(c.d)
+	})
 	sortCands(cands)
 	return cands
 }

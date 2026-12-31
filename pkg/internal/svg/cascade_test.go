@@ -3,10 +3,12 @@ package svg
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -222,7 +224,7 @@ func TestStyled_FontShorthand(t *testing.T) {
 		{`style="font: inherit" class="c"`, group, ""},
 		{`style="font: initial"`, font{"", 16, 400, false}, ""},
 		{`style="font: revert-layer" class="c"`, font{"A B|serif", 15, 700, false}, ""},
-		{`style="font: large nothing 3" class="c"`, font{"A B|serif", 15, 700, false}, ""},
+		{`style="font: large nothing 3" class="c"`, font{"A B|serif", 15, 700, false}, `invalid value for "font" was ignored`},
 		{`font="12px A"`, group, ""},
 	} {
 		d := parse(t, `<svg>`+sheet+`<g><text id="t" `+tt.attrs+`>x</text></g></svg>`)
@@ -233,6 +235,39 @@ func TestStyled_FontShorthand(t *testing.T) {
 		}
 		if ws := d.Warnings(); tt.warns == "" && len(ws) != 0 || tt.warns != "" && (len(ws) != 1 || !strings.Contains(ws[0].Message, tt.warns)) {
 			t.Errorf("%s: warnings %+v, want %q", tt.attrs, ws, tt.warns)
+		}
+	}
+}
+
+// TestStyled_InvalidCSSWarns checks that a drawing that is a document of its
+// own warns once of what its style elements and style attributes hold that is
+// not valid or not known, as a style sheet of HTML does.
+func TestStyled_InvalidCSSWarns(t *testing.T) {
+	t.Parallel()
+	const invalid, unknown, selector = `css-invalid invalid value for "font" was ignored`, `css-unsupported property "foo" is not supported and was ignored`, `css-unsupported a rule with the selector :foo was ignored`
+	for _, tt := range []struct {
+		sheet, attrs string
+		want         []string
+	}{
+		{"", `style="font:12px A;fill:red;margin:1px"`, nil},
+		{"", `style="font:nope"`, []string{invalid}},
+		{"", `style="foo:1;fill:red"`, []string{unknown}},
+		{"", `font-family=";" font-size="nope"`, nil},
+		{"", `style="clip-path:star(5)"`, []string{`css-invalid invalid value for "clip-path" was ignored`}},
+		{"rect{font:nope;foo:1}", "", []string{invalid, unknown}},
+		{".none{font:nope}", "", []string{invalid}},
+		{"rect:foo{fill:red}", "", []string{selector}},
+		{"rect{font:nope}", `style="font:nope"`, []string{invalid}},
+		{"rect{--a:b}", `style="font:nope;fill:var(--a, red)"`, []string{`css-invalid a var() value for "fill" is invalid after substitution; the property computes as unset`, invalid}},
+	} {
+		d := parse(t, `<svg width="9" height="9"><style>`+tt.sheet+`</style><rect width="9" height="9" `+tt.attrs+`/><rect width="9" height="9" `+tt.attrs+`/></svg>`)
+		eachShownIn(d, func(typeset.Fragment, typeset.Matrix, bool) {})
+		var got []string
+		for _, w := range d.Warnings() {
+			got = append(got, w.Code.String()+" "+w.Message)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s, %s: warnings %q, want %q", tt.sheet, tt.attrs, got, tt.want)
 		}
 	}
 }
