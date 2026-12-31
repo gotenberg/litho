@@ -480,3 +480,20 @@ func TestGradientStrokeOfManyDashes(t *testing.T) {
 		t.Errorf("%d operations, want more than %d", n, 1<<22)
 	}
 }
+
+// TestPaint_Shaded checks that a fill mode shades every color of a paint, on a
+// copy of its stops, and leaves the opacity of its fade.
+func TestPaint_Shaded(t *testing.T) {
+	t.Parallel()
+	white, black := typeset.Color{R: 1, G: 1, B: 1, A: 0.5}, typeset.Color{A: 1}
+	fade := &Paint{Kind: PaintGradient, Stops: []typeset.ColorStop{{Color: white}}}
+	p := Paint{Color: white, Background: black, Stops: []typeset.ColorStop{{Offset: 0.25, Color: white}}, Fade: fade}
+	got := p.Shaded(FillDarken)
+	want := typeset.Color{R: 0.6, G: 0.6, B: 0.6, A: 0.5}
+	if got.Color != want || got.Background != black || got.Stops[0] != (typeset.ColorStop{Offset: 0.25, Color: want}) || got.Fade != fade || fade.Stops[0].Color != white {
+		t.Errorf("darkened: %+v", got)
+	}
+	if p.Stops[0].Color != white || p.Shaded(FillNorm).Color != white {
+		t.Errorf("the paint itself changes: %+v", p)
+	}
+}

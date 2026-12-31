@@ -2223,9 +2223,7 @@ type shapeFill struct {
 func (f *shapeFill) draw(ctx context.Context, p shape.Path, box typeset.Rect) []typeset.Fragment {
 	var out []typeset.Fragment
 	if f.paint != nil {
-		paint := *f.paint
-		paint.Color = shape.Shade(paint.Color, p.Mode)
-		out = shape.Fill(p.Ops, box, paint)
+		out = shape.Fill(p.Ops, box, f.paint.Shaded(p.Mode))
 	}
 	if f.hatch != nil {
 		lines := f.hatch.Lines(writerHatchScale, f.alpha).Draw(ctx, p.Ops, box, typeset.Identity)

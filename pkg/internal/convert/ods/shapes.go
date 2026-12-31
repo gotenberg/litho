@@ -541,11 +541,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 				return nil
 			}
 			if path.Fill && paint != nil {
-				pt := placed
-				if path.Mode != shape.FillNorm && pt.Kind == shape.PaintSolid {
-					pt.Color = shape.Shade(pt.Color, path.Mode)
-				}
-				out = append(out, shape.Fill(path.Ops, box, pt)...)
+				out = append(out, shape.Fill(path.Ops, box, placed.Shaded(path.Mode))...)
 			}
 			if path.Fill && hatch != nil {
 				out = append(out, hatch(ctx, path.Ops, box, m)...)

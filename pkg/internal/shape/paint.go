@@ -801,6 +801,21 @@ func patternLines(box typeset.Rect, lp linePattern) []typeset.PathOp {
 	return ops
 }
 
+// Shaded returns p as a path's fill mode m paints it: each of its colors, but
+// for those of a picture, as [Shade] returns it.
+func (p Paint) Shaded(m FillMode) Paint {
+	if m == FillNorm {
+		return p
+	}
+	p.Color, p.Background = Shade(p.Color, m), Shade(p.Background, m)
+	stops := make([]typeset.ColorStop, len(p.Stops))
+	for i, s := range p.Stops {
+		stops[i] = typeset.ColorStop{Offset: s.Offset, Color: Shade(s.Color, m)}
+	}
+	p.Stops = stops
+	return p
+}
+
 // Shade returns the colour c as a path's fill mode m paints it: darker or
 // lighter by the shares LibreOffice's custom shape engine uses (darken
 // 40%, darkenLess 20% toward black; lighten 40%, lightenLess 20% toward

@@ -172,6 +172,17 @@ func TestShape_Fills(t *testing.T) {
 	} else if sh := g.Content[0].(*typeset.Path).Fill.Shading; sh.Kind != typeset.Axial || !near(sh.From.X, 100, 1e-9) || !near(sh.From.Y, 50, 1e-9) {
 		t.Errorf("rect gradient's first triangle %+v", sh)
 	}
+	// A path that darkens the fill darkens each stop, and not the gradient the
+	// next path takes.
+	two := &Gradient{Stops: []Stop{{0, red}, {1, css.Color{G: 1, A: 1}}}}
+	for _, mode := range []shape.FillMode{shape.FillDarken, shape.FillNorm} {
+		sh := b.fill(&Fill{Kind: FillGradient, Gradient: two}, box, ops, mode)[0].(*typeset.Path).Fill.Shading
+		for i, st := range two.Stops {
+			if want := shape.Shade(typeset.Color(st.Color), mode); sh.Stops[i].Color != want {
+				t.Errorf("stop %d in mode %d is %+v, want %+v", i, mode, sh.Stops[i].Color, want)
+			}
+		}
+	}
 	// A hatch draws its lines in the foreground color over the background, at
 	// their own angle on the page whatever the shape's turn.
 	for _, place := range []typeset.Matrix{{}, {B: 1, C: -1}} {

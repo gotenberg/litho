@@ -191,7 +191,7 @@ func (s ShapeStyle) fill(ops []typeset.PathOp, r typeset.Rect, m shape.FillMode)
 	if s.Blip != nil && s.Blip.Draw != nil {
 		return s.Blip.drawn(ops, r, m)
 	}
-	return shape.Fill(ops, r, s.paint(m))
+	return shape.Fill(ops, r, s.paint().Shaded(m))
 }
 
 // officeLeastLine is the width in points of the narrowest line Word,
@@ -806,8 +806,8 @@ func dashedCap(c typeset.LineCap) typeset.LineCap {
 	return c
 }
 
-// paint returns the fill of a path of fill mode m.
-func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
+// paint returns the fill of a path, unshaded ([shape.Paint.Shaded]).
+func (s ShapeStyle) paint() shape.Paint {
 	if s.Blip != nil {
 		if s.Blip.Picture == nil || s.Blip.Fade >= 1 {
 			return shape.Paint{}
@@ -815,7 +815,7 @@ func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
 		u := s.Blip.Under
 		p := shape.Paint{
 			Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade, Upright: s.Blip.Upright,
-			Color: shape.Shade(typeset.Color(u), m),
+			Color: typeset.Color(u),
 		}
 		if s.Blip.Tile {
 			p.TileWidth, p.TileHeight = s.Blip.Width*s.Blip.ScaleX, s.Blip.Height*s.Blip.ScaleY
@@ -825,28 +825,19 @@ func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
 		return p
 	}
 	if s.Gradient != nil {
-		// shape.Fill draws a copy of the stops: an unshaded path passes the
-		// style's own.
-		stops := s.Gradient.Stops
-		if m != shape.FillNorm {
-			stops = make([]typeset.ColorStop, len(s.Gradient.Stops))
-			for i, st := range s.Gradient.Stops {
-				stops[i] = typeset.ColorStop{Offset: st.Offset, Color: shape.Shade(st.Color, m)}
-			}
-		}
-		return shape.Paint{Kind: shape.PaintGradient, Stops: stops, Angle: s.Gradient.Angle, Radial: s.Gradient.Radial, Rect: s.Gradient.Rect, Off: s.Gradient.Off, Scaled: s.Gradient.Scaled, Upright: s.Gradient.Upright}
+		return shape.Paint{Kind: shape.PaintGradient, Stops: s.Gradient.Stops, Angle: s.Gradient.Angle, Radial: s.Gradient.Radial, Rect: s.Gradient.Rect, Off: s.Gradient.Off, Scaled: s.Gradient.Scaled, Upright: s.Gradient.Upright}
 	}
 	if s.Pattern != "" && s.Fill != nil && s.PatternBg != nil {
 		fg, bg := s.Fill, s.PatternBg
 		return shape.Paint{
 			Kind: shape.PaintPattern, Pattern: s.Pattern,
-			Color:      shape.Shade(typeset.Color(*fg), m),
-			Background: shape.Shade(typeset.Color(*bg), m),
+			Color:      typeset.Color(*fg),
+			Background: typeset.Color(*bg),
 		}
 	}
 	if s.Fill == nil {
 		return shape.Paint{}
 	}
 	c := typeset.Color(*s.Fill)
-	return shape.Paint{Kind: shape.PaintSolid, Color: shape.Shade(c, m)}
+	return shape.Paint{Kind: shape.PaintSolid, Color: c}
 }

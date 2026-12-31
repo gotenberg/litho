@@ -34,7 +34,7 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 		if f.Gradient == nil || len(f.Gradient.Stops) < 2 {
 			return nil
 		}
-		return shape.Fill(ops, box, b.gradientPaint(f.Gradient))
+		return shape.Fill(ops, box, b.gradientPaint(f.Gradient).Shaded(mode))
 	case FillPicture:
 		content := b.pictureFill(f.Picture, f, box)
 		if len(content) == 0 {
