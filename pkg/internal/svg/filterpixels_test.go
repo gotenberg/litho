@@ -219,7 +219,7 @@ func TestPixelPrimitives_Hostile(t *testing.T) {
 		"octaves without number":     {filteredSquare(`<feTurbulence baseFrequency="1e30" numOctaves="1e9"/>`, "", ""), ""},
 		"a large kernel":             {big(`<feConvolveMatrix order="1000" kernelMatrix="1"/>`), coarser},
 		"many kernels":               {big(strings.Repeat(`<feConvolveMatrix order="16" kernelMatrix="`+strings.Repeat("1 ", 256)+`"/>`, 200)), "drawn unfiltered"},
-		"much noise":                 {big(strings.Repeat(`<feTurbulence baseFrequency=".1" numOctaves="9"/>`, 200)), "drawn unfiltered"},
+		"much noise":                 {big(strings.Repeat(`<feTurbulence baseFrequency=".1" numOctaves="9"/><feBlend in2="n" result="n"/>`, 200)), "drawn unfiltered"},
 		"many lights":                {big(strings.Repeat(`<feDiffuseLighting><fePointLight/></feDiffuseLighting>`, 1000)), "drawn unfiltered"},
 		"many moves":                 {big(strings.Repeat(`<feDisplacementMap scale="1e30"/>`, 2000)), "drawn unfiltered"},
 		"images of images":           {nest.String(), ""},

@@ -96,16 +96,16 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 		s, err := g.image(ctx, p, pass)
 		return &fresult{s: s}, err
 	}
-	out, err := pass.fresh()
+	out, err := pass.fresh(ctx)
 	if err != nil {
 		return nil, err
 	}
 	res := &fresult{s: out, linear: linear}
 	if name == "feTurbulence" {
-		area := g.subregion(p, pass.region, pass.region, pass.px)
+		area := g.subregion(p, pass.region, pass)
 		return res, g.noise(p, pass).Draw(ctx, out, area.Min.X, area.Min.Y, area.Max.X, area.Max.Y)
 	}
-	src, err := pass.input(attrOf(p, "in"))
+	src, err := pass.input(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 	if name == "feDisplacementMap" {
 		// The colours of in are moved as they are: color-interpolation-filters
 		// says what those of in2 are read in (Filter Effects 1, 9.11).
-		by, rect, err := pass.in(attrOf(p, "in2"), linear, true)
+		by, rect, err := pass.in(ctx, 1, linear, true)
 		if err != nil {
 			return nil, err
 		}
@@ -137,11 +137,11 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 		if !ok {
 			return res, nil
 		}
-		in, rect, err := pass.in(attrOf(p, "in"), linear, true)
+		in, rect, err := pass.in(ctx, 0, linear, true)
 		if err != nil {
 			return nil, err
 		}
-		return res, effect.Convolve(ctx, out, in, g.subregion(p, rect, pass.region, pass.px), k)
+		return res, effect.Convolve(ctx, out, in, g.subregion(p, rect, pass), k)
 	}
 	light, ok := g.light(p, pass)
 	if !ok {
@@ -159,7 +159,7 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 	} else {
 		m.Constant = 0
 	}
-	return res, effect.Relight(ctx, out, src.s, g.subregion(p, src.rect, pass.region, pass.px), light, m)
+	return res, effect.Relight(ctx, out, src.s, g.subregion(p, src.rect, pass), light, m)
 }
 
 // attrNumber returns the number the attribute key of p holds, def when it is
@@ -349,7 +349,7 @@ func (g *filterGraph) image(ctx context.Context, p *html.Node, pass *filterPass)
 		return nil, r.err
 	}
 	if len(content) == 0 {
-		return pass.fresh()
+		return pass.fresh(ctx)
 	}
 	// The surface lies in points of the page, k pixels of it a user unit.
 	grid := pass.src.Grid
@@ -359,7 +359,7 @@ func (g *filterGraph) image(ctx context.Context, p *html.Node, pass *filterPass)
 	if err != nil {
 		return nil, err
 	}
-	pass.own(ss[0])
+	pass.own = append(pass.own, ss[0])
 	return ss[0], nil
 }
 

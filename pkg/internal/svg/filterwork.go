@@ -43,11 +43,11 @@ const weightsPerPass = 5
 //     19 more for its highlights.
 func (g *filterGraph) work() filterWork {
 	var w filterWork
-	for _, p := range g.prims {
-		name := primName(p)
-		if !filterPrims[name] {
+	for _, st := range g.steps {
+		if !st.drawn {
 			continue
 		}
+		p, name := st.p, st.name
 		w.fixed++
 		switch name {
 		case "feGaussianBlur":
@@ -58,11 +58,7 @@ func (g *filterGraph) work() filterWork {
 			w.fixed++
 			w.shadows = append(w.shadows, [2]float64{x, y})
 		case "feMerge":
-			for c := p.FirstChild; c != nil; c = c.NextSibling {
-				if isMergeNode(c) {
-					w.fixed++
-				}
-			}
+			w.fixed += int64(len(st.in))
 		case "feBlend":
 			switch strings.ToLower(attrOf(p, "mode")) {
 			case "hue", "saturation", "color", "luminosity":

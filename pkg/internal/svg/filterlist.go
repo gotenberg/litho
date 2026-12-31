@@ -144,7 +144,7 @@ func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func()
 		if g.empty() {
 			// No area draws nothing, as no primitive does.
 			b := box()
-			g.x, g.y, g.w, g.h, g.prims = b.x0, b.y0, 0, 0, nil
+			g.x, g.y, g.w, g.h, g.prims, g.steps = b.x0, b.y0, 0, 0, nil, nil
 		}
 		work := g.work()
 		refs[i] = &cssfilter.Ref{

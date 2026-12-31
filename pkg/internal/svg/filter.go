@@ -60,6 +60,10 @@ type filterGraph struct {
 	box   bbox
 	obb   bool
 	prims []*html.Node
+	// steps are those of prims the renderer draws, and last what [stepsOf]
+	// returns with them.
+	steps []filterStep
+	last  []int
 	st    *style
 	// ctm maps the user space to the root's.
 	ctm typeset.Matrix
@@ -112,6 +116,7 @@ func (r *renderer) filterGraph(id string, box bbox) (g *filterGraph, found bool)
 		}
 		g.prims = append(g.prims, c)
 	}
+	g.steps, g.last = stepsOf(g.prims)
 	return g, true
 }
 
@@ -167,151 +172,12 @@ func (g *filterGraph) length(v float64, a axis) float64 {
 	return float64(v * (g.box.y1 - g.box.y0))
 }
 
-// fresult is the result of one primitive: a surface over the whole
-// filter region, its subregion in pixels, outside which it is
-// transparent, and the colour space of its colours.
-type fresult struct {
-	s      *effect.Surface
-	rect   image.Rectangle
-	linear bool
-}
-
-// run applies the graph to the source graphic src, an RGBA surface of k
-// pixels a user unit whose pixel (0, 0) has its corner at (ox, oy) in
-// user units, and returns the result in sRGB (Filter Effects 1, 8 and 9).
-// The caller releases src; the result is new.
-func (g *filterGraph) run(ctx context.Context, src *effect.Surface, k, ox, oy float64) (*effect.Surface, error) {
-	px := func(x, y, w, h float64) image.Rectangle {
-		x0 := int(math.Floor(min(max(float64((x-ox)*k), -1), float64(src.W+1))))         // fits int: clamped to the surface
-		y0 := int(math.Floor(min(max(float64((y-oy)*k), -1), float64(src.H+1))))         // fits int: clamped to the surface
-		x1 := int(math.Ceil(min(max(float64(float64(x+w-ox)*k), -1), float64(src.W+1)))) // fits int: clamped to the surface
-		y1 := int(math.Ceil(min(max(float64(float64(y+h-oy)*k), -1), float64(src.H+1)))) // fits int: clamped to the surface
-		return image.Rect(x0, y0, x1, y1).Intersect(image.Rect(0, 0, src.W, src.H))
-	}
-	region := px(g.x, g.y, g.w, g.h)
-	var owned []*effect.Surface
-	defer func() {
-		for _, s := range owned {
-			s.Release()
-		}
-	}()
-	fresh := func() (*effect.Surface, error) {
-		s, err := effect.New(ctx, effect.RGBA, src.W, src.H, src.Grid)
-		if err == nil {
-			owned = append(owned, s)
-		}
-		return s, err
-	}
-	own := func(s *effect.Surface) { owned = append(owned, s) }
-	clone := func(s *effect.Surface) (*effect.Surface, error) {
-		c, err := s.Clone(ctx)
-		if err == nil {
-			owned = append(owned, c)
-		}
-		return c, err
-	}
-	source := &fresult{s: src, rect: region}
-	var alpha *fresult
-	results := map[string]*fresult{}
-	var last *fresult
-	input := func(name string) (*fresult, error) {
-		switch name {
-		case "SourceGraphic":
-			return source, nil
-		case "SourceAlpha":
-			if alpha == nil {
-				a, err := clone(src)
-				if err != nil {
-					return nil, err
-				}
-				for i := 0; i < len(a.Pix); i += 4 {
-					a.Pix[i], a.Pix[i+1], a.Pix[i+2] = 0, 0, 0
-				}
-				alpha = &fresult{s: a, rect: region}
-			}
-			return alpha, nil
-		case "BackgroundImage", "BackgroundAlpha", "FillPaint", "StrokePaint":
-			s, err := fresh()
-			if err != nil {
-				return nil, err
-			}
-			return &fresult{s: s, rect: region}, nil
-		}
-		if res, ok := results[name]; ok && name != "" {
-			return res, nil
-		}
-		// No input, or a result no earlier primitive names: the previous
-		// result, the source for the first (Filter Effects 1, 8.3).
-		if last != nil {
-			return last, nil
-		}
-		return source, nil
-	}
-	// in returns the input name of p in the colour space linear asks, its
-	// subregion with it: a copy, unless the caller only reads it and it is
-	// in that space already.
-	in := func(name string, linear, read bool) (*effect.Surface, image.Rectangle, error) {
-		res, err := input(name)
-		if err != nil {
-			return nil, image.Rectangle{}, err
-		}
-		if read && res.linear == linear {
-			return res.s, res.rect, nil
-		}
-		c, err := clone(res.s)
-		if err != nil {
-			return nil, image.Rectangle{}, err
-		}
-		if err := convertSpace(ctx, c, res.linear, linear); err != nil {
-			return nil, image.Rectangle{}, err
-		}
-		return c, res.rect, nil
-	}
-	pass := &filterPass{k: k, ox: ox, oy: oy, region: region, px: px, src: src, input: input, in: in, fresh: fresh, own: own}
-	for _, p := range g.prims {
-		name := primName(p)
-		if !filterPrims[name] {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		ps := g.r.styleOf(p)
-		res := &fresult{linear: !ps.sRGBFilters}
-		var err error
-		if pixelPrims[name] {
-			res, err = g.pixelPrimitive(ctx, p, name, ps, res.linear, pass)
-		} else {
-			res.s, res.rect, err = g.primitive(ctx, p, name, ps, res.linear, pass)
-		}
-		if err != nil {
-			return nil, err
-		}
-		res.rect = g.subregion(p, res.rect, region, px)
-		clearOutside(res.s, res.rect)
-		if name := attrOf(p, "result"); name != "" {
-			results[name] = res
-		}
-		last = res
-	}
-	if last == nil {
-		// A filter of no primitive draws nothing (Filter Effects 1, 8.3).
-		return effect.New(ctx, effect.RGBA, src.W, src.H, src.Grid)
-	}
-	out := last.s
-	if err := convertSpace(ctx, out, last.linear, false); err != nil {
-		return nil, err
-	}
-	// The last result is the caller's: it is not released with the others.
-	owned = slices.DeleteFunc(owned, func(s *effect.Surface) bool { return s == out })
-	return out, nil
-}
-
 // subregion returns the primitive subregion of p in pixels (Filter
 // Effects 1, 8.2): its x, y, width and height in primitiveUnits, each
 // absent one taken from def, the union of its inputs' subregions or the
 // filter region; within the filter region.
-func (g *filterGraph) subregion(p *html.Node, def, region image.Rectangle, px func(x, y, w, h float64) image.Rectangle) image.Rectangle {
+func (g *filterGraph) subregion(p *html.Node, def image.Rectangle, pass *filterPass) image.Rectangle {
+	region := pass.region
 	if def.Empty() {
 		def = region
 	}
@@ -330,7 +196,7 @@ func (g *filterGraph) subregion(p *html.Node, def, region image.Rectangle, px fu
 	if !(w > 0) || !(h > 0) {
 		return image.Rectangle{}
 	}
-	return px(x, y, w, h).Intersect(region)
+	return pass.px(x, y, w, h).Intersect(region)
 }
 
 // place returns the x, y, width and height of the primitive p in user units,
@@ -362,31 +228,11 @@ func (g *filterGraph) place(p *html.Node, x, y, w, h float64) (px, py, pw, ph fl
 	return at("x", axisX, x), at("y", axisY, y), at("width", axisX, w), at("height", axisY, h)
 }
 
-// filterPass is one run of a graph, as its primitives see it.
-type filterPass struct {
-	// k is the pixels of a user unit, (ox, oy) the corner of the first one,
-	// and region the filter region in pixels; px returns the pixels a
-	// rectangle of user units touches.
-	k, ox, oy float64
-	region    image.Rectangle
-	px        func(x, y, w, h float64) image.Rectangle
-	// src is the source graphic, whose grid the results share.
-	src *effect.Surface
-	// input returns the result name names, and in its surface in the
-	// color space linear asks, a copy unless the caller only reads it.
-	input func(name string) (*fresult, error)
-	in    func(name string, linear, read bool) (*effect.Surface, image.Rectangle, error)
-	// fresh returns a transparent surface, and own keeps one: the run
-	// releases both.
-	fresh func() (*effect.Surface, error)
-	own   func(*effect.Surface)
-}
-
 // primitive applies the filter primitive p of name, styled ps, in the colour
 // space linear asks, and returns its result and the union of its inputs'
 // subregions, empty for a primitive with none.
 func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, ps *style, linear bool, pass *filterPass) (*effect.Surface, image.Rectangle, error) {
-	k, in, fresh := pass.k, pass.in, pass.fresh
+	k := pass.k
 	// num reads a number attribute of p, 0 when it is absent or invalid,
 	// the default of every one the primitives read here.
 	num := func(key string) float64 {
@@ -395,7 +241,7 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 	}
 	switch name {
 	case "feFlood":
-		s, err := fresh()
+		s, err := pass.fresh(ctx)
 		if err != nil {
 			return nil, image.Rectangle{}, err
 		}
@@ -409,18 +255,13 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		}
 		return s, image.Rectangle{}, effect.Flood(ctx, s, ec)
 	case "feMerge":
-		s, err := fresh()
+		s, err := pass.fresh(ctx)
 		if err != nil {
 			return nil, image.Rectangle{}, err
 		}
 		var union image.Rectangle
-		for c := p.FirstChild; c != nil; c = c.NextSibling {
-			if !isMergeNode(c) {
-				continue
-			}
-			// A copy a node, held until the filter ends, so that the
-			// memory budget bounds how many nodes are composited.
-			node, rect, err := in(attrOf(c, "in"), linear, false)
+		for i := range pass.at.in {
+			node, rect, err := pass.in(ctx, i, linear, true)
 			if err != nil {
 				return nil, image.Rectangle{}, err
 			}
@@ -428,12 +269,13 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 			if err := effect.Composite(ctx, s, node, effect.Over); err != nil {
 				return nil, image.Rectangle{}, err
 			}
+			pass.done(node)
 		}
 		return s, union, nil
 	}
 	// These only read their input: they draw into another surface.
 	read := name == "feComposite" || name == "feBlend" || name == "feTile" || name == "feDropShadow"
-	s, rect, err := in(attrOf(p, "in"), linear, read)
+	s, rect, err := pass.in(ctx, 0, linear, read)
 	if err != nil {
 		return nil, image.Rectangle{}, err
 	}
@@ -483,13 +325,13 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		}
 		return s, rect, effect.Erode(ctx, s, x, y)
 	case "feTile":
-		out, err := fresh()
+		out, err := pass.fresh(ctx)
 		if err != nil {
 			return nil, image.Rectangle{}, err
 		}
 		return out, image.Rectangle{}, effect.Tile(ctx, out, s, rect.Min.X, rect.Min.Y, rect.Max.X, rect.Max.Y)
 	case "feComposite", "feBlend":
-		dst, rect2, err := in(attrOf(p, "in2"), linear, false)
+		dst, rect2, err := pass.in(ctx, 1, linear, false)
 		if err != nil {
 			return nil, image.Rectangle{}, err
 		}
@@ -510,7 +352,7 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		}
 		return dst, union, effect.Composite(ctx, dst, s, effect.Over)
 	case "feDropShadow":
-		return g.dropShadow(ctx, p, ps, linear, k, s, rect, pass.own)
+		return g.dropShadow(ctx, p, ps, linear, s, rect, pass)
 	}
 	return s, rect, nil
 }
@@ -523,7 +365,8 @@ func isMergeNode(c *html.Node) bool {
 // dropShadow applies feDropShadow (Filter Effects 1, 9.10): the input's
 // alpha blurred by stdDeviation, moved by dx and dy, flooded with
 // flood-color and flood-opacity, under the input.
-func (g *filterGraph) dropShadow(ctx context.Context, p *html.Node, ps *style, linear bool, k float64, s *effect.Surface, rect image.Rectangle, own func(*effect.Surface)) (*effect.Surface, image.Rectangle, error) {
+func (g *filterGraph) dropShadow(ctx context.Context, p *html.Node, ps *style, linear bool, s *effect.Surface, rect image.Rectangle, pass *filterPass) (*effect.Surface, image.Rectangle, error) {
+	k := pass.k
 	cov, err := effect.AlphaOf(ctx, s)
 	if err != nil {
 		return nil, image.Rectangle{}, err
@@ -554,7 +397,7 @@ func (g *filterGraph) dropShadow(ctx context.Context, p *html.Node, ps *style, l
 	if err != nil {
 		return nil, image.Rectangle{}, err
 	}
-	own(shadow)
+	pass.own = append(pass.own, shadow)
 	return shadow, rect, effect.Composite(ctx, shadow, s, effect.Over)
 }
 
