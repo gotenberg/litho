@@ -68,7 +68,7 @@ func TestConvolve_BiasAndAlpha(t *testing.T) {
 		"as it is":                {Convolution{Divisor: 1}, [4]uint8{100, 50, 0, 128}},
 		"halved":                  {Convolution{Divisor: 2}, [4]uint8{50, 25, 0, 64}},
 		"a bias is on alpha too":  {Convolution{Divisor: 1, Bias: 0.25}, [4]uint8{164, 114, 64, 192}},
-		"no colour past alpha":    {Convolution{Divisor: -1, Bias: 0.5}, [4]uint8{0, 0, 0, 0}},
+		"no color past alpha":     {Convolution{Divisor: -1, Bias: 0.5}, [4]uint8{0, 0, 0, 0}},
 		"alpha kept":              {Convolution{Divisor: 2, KeepAlpha: true}, [4]uint8{50, 25, 0, 128}},
 		"alpha kept under a bias": {Convolution{Divisor: 1, Bias: 1, KeepAlpha: true}, [4]uint8{128, 128, 128, 128}},
 	} {
@@ -108,7 +108,7 @@ func TestConvolve_Hostile(t *testing.T) {
 	ctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if err := Convolve(ctx, dst, src, r, k); !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled context gives %v", err)
+		t.Errorf("a canceled context gives %v", err)
 	}
 }
 

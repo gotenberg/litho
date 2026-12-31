@@ -109,7 +109,7 @@ func inputOf(name string, names map[string]int, previous int) int {
 
 // fresult is the result of one primitive: a surface over the whole
 // filter region, its subregion in pixels, outside which it is
-// transparent, and the colour space of its colours.
+// transparent, and the color space of its colors.
 type fresult struct {
 	s      *effect.Surface
 	rect   image.Rectangle

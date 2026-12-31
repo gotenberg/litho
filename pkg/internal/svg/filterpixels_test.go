@@ -33,7 +33,7 @@ func TestPixelPrimitives_KnownValues(t *testing.T) {
 		full   = `<feFlood flood-color="red" result="full"/>`
 	)
 	ones := func(n int) string { return strings.Repeat("1 ", n) }
-	grey := [3]uint8{164, 164, 164}
+	gray := [3]uint8{164, 164, 164}
 	orange := [3]uint8{255, 165, 0}
 	for name, tc := range map[string]struct {
 		prims, attrs, defs string
@@ -47,15 +47,15 @@ func TestPixelPrimitives_KnownValues(t *testing.T) {
 		"a negative frequency":       {prims: `<feTurbulence type="fractalNoise" baseFrequency=".3 -1"/>`, want: []probe{{20, 20, [3]uint8{191, 191, 191}}}},
 		"three frequencies are none": {prims: `<feTurbulence type="fractalNoise" baseFrequency="1 1 1"/>`, want: []probe{{20, 20, [3]uint8{191, 191, 191}}}},
 
-		"a matt surface":           {prims: `<feDiffuseLighting>` + sun + `</feDiffuseLighting>`, want: []probe{{3, 3, grey}, {20, 20, grey}}},
-		"lit in its subregion":     {prims: `<feDiffuseLighting x="15" width="10">` + sun + `</feDiffuseLighting>`, want: []probe{{12, 20, white}, {20, 20, grey}, {28, 20, white}}},
+		"a matt surface":           {prims: `<feDiffuseLighting>` + sun + `</feDiffuseLighting>`, want: []probe{{3, 3, gray}, {20, 20, gray}}},
+		"lit in its subregion":     {prims: `<feDiffuseLighting x="15" width="10">` + sun + `</feDiffuseLighting>`, want: []probe{{12, 20, white}, {20, 20, gray}, {28, 20, white}}},
 		"an attribute's light":     {prims: `<feDiffuseLighting lighting-color="orange">` + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, orange}}},
 		"currentColor's light":     {prims: `<feDiffuseLighting color="orange" lighting-color="currentColor">` + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, orange}}},
 		"a style sheet's light":    {prims: `<feDiffuseLighting>` + zenith + `</feDiffuseLighting>`, defs: `<style>feDiffuseLighting { lighting-color: rgb(255 165 0 / .2) }</style>`, want: []probe{{20, 20, orange}}},
 		"no color is white":        {prims: `<feDiffuseLighting lighting-color="none">` + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, white}}},
 		"a light in linearRGB":     {prims: `<feDiffuseLighting color-interpolation-filters="linearRGB" lighting-color="orange">` + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, orange}}},
 		"no light source":          {prims: `<feDiffuseLighting/>`, want: []probe{{20, 20, white}}},
-		"the first light source":   {prims: `<feDiffuseLighting><desc/>` + sun + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, grey}}},
+		"the first light source":   {prims: `<feDiffuseLighting><desc/>` + sun + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, gray}}},
 		"a negative diffusion":     {prims: `<feDiffuseLighting diffuseConstant="-3">` + zenith + `</feDiffuseLighting>`, want: []probe{{20, 20, black}}},
 		"a highlight":              {prims: `<feSpecularLighting lighting-color="#000">` + zenith + `</feSpecularLighting>`, want: []probe{{20, 20, white}}},
 		"a highlight's alpha":      {prims: `<feSpecularLighting lighting-color="#800000">` + zenith + `</feSpecularLighting>`, want: []probe{{20, 20, [3]uint8{255, 127, 127}}}},

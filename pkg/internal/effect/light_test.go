@@ -135,6 +135,6 @@ func TestRelight_Hostile(t *testing.T) {
 	ctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if err := Relight(ctx, newSurface(t, RGBA, 3, 3), src, r, Light{}, m); !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled context gives %v", err)
+		t.Errorf("a canceled context gives %v", err)
 	}
 }

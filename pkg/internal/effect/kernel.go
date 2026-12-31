@@ -25,7 +25,7 @@ type Convolution struct {
 	Divisor, Bias float64
 	// Edge says what a pixel past the edge reads.
 	Edge Edge
-	// KeepAlpha leaves the alpha as it is and weighs colours that are not
+	// KeepAlpha leaves the alpha as it is and weighs colors that are not
 	// premultiplied.
 	KeepAlpha bool
 }

@@ -103,7 +103,7 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 	}
 	res.rect = src.rect
 	if name == "feDisplacementMap" {
-		// The colours of in are moved as they are: color-interpolation-filters
+		// The colors of in are moved as they are: color-interpolation-filters
 		// says what those of in2 are read in (Filter Effects 1, 9.11).
 		by, rect, err := pass.in(ctx, 1, linear, true)
 		if err != nil {

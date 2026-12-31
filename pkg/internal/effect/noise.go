@@ -174,7 +174,7 @@ func (o *octave) load(line float64) {
 
 // Draw fills s, an RGBA surface, with the noise in the pixels from (x0, y0) to
 // (x1, y1), which lie within s, and leaves the others. Every channel, alpha
-// too, is noise in [0, 1], its colour not premultiplied until it is written.
+// too, is noise in [0, 1], its color not premultiplied until it is written.
 func (n Noise) Draw(ctx context.Context, s *Surface, x0, y0, x1, y1 int) error {
 	if err := want("noise", s, RGBA); err != nil {
 		return err

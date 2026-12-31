@@ -114,16 +114,16 @@ type beam struct {
 	l Light
 	m Reflection
 	// slope[a][b] turns a sum of differences of alpha bytes into a slope,
-	// for a rows of neighbours beside the pixel's own and b neighbours along
+	// for a rows of neighbors beside the pixel's own and b neighbors along
 	// the slope: the mean difference between two pixels a pixel apart,
 	// twice over, as Filter Effects 1, 9.10 weighs its nine kernels.
 	slope [3][3]float64
 	// dir is the direction to a distant light, axis that of a spot light.
 	dir, axis [3]float64
 	// outer is the cosine at the edge of a spot light's cone.
-	outer  float64
-	coned  bool
-	colour [3]float64
+	outer float64
+	coned bool
+	color [3]float64
 }
 
 // newBeam returns the beam of l on m, false for one that is not finite.
@@ -133,7 +133,7 @@ func newBeam(l Light, m Reflection) (*beam, bool) {
 			return nil, false
 		}
 	}
-	b := &beam{l: l, m: m, colour: [3]float64{float64(m.Color.R), float64(m.Color.G), float64(m.Color.B)}}
+	b := &beam{l: l, m: m, color: [3]float64{float64(m.Color.R), float64(m.Color.G), float64(m.Color.B)}}
 	for beside := range b.slope {
 		for along := 1; along < 3; along++ {
 			b.slope[beside][along] = float64(2*m.Height) / float64(255*(2+beside)*along)
@@ -191,7 +191,7 @@ func (b *beam) shade(p []uint8, nx, ny, x, y, a float64) {
 	v = float64(float64(v*b.m.Constant) * strength)
 	var c [3]uint8
 	for i := range c {
-		c[i] = byteOf(float64(v*b.colour[i]) / 255)
+		c[i] = byteOf(float64(v*b.color[i]) / 255)
 	}
 	alpha := uint8(255)
 	if b.m.Specular {

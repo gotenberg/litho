@@ -7,7 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
-// Displace draws into dst the pixels of src moved by the colours of by: a
+// Displace draws into dst the pixels of src moved by the colors of by: a
 // pixel of dst reads src scaleX times its channel channelX less a half to the
 // right, and scaleY times channelY less a half down, the channels being 0 to 3
 // for red, green, blue and alpha, in [0, 1] and not premultiplied (Filter
@@ -48,7 +48,7 @@ func Displace(ctx context.Context, dst, src, by *Surface, scaleX, scaleY float64
 	return nil
 }
 
-// channelOf returns the channel c of the premultiplied pixel p, a colour
+// channelOf returns the channel c of the premultiplied pixel p, a color
 // divided by its alpha.
 func channelOf(p []uint8, c int) uint8 {
 	if c == 3 {
@@ -64,7 +64,7 @@ func shifts(scale float64) (t [256]int) {
 		return t
 	}
 	for v := range t {
-		// From the centre of a pixel to the pixel that holds the place.
+		// From the center of a pixel to the pixel that holds the place.
 		d := math.Floor(float64(scale*(float64(v)/255-0.5)) + 0.5)
 		t[v] = int(min(max(d, -maxSide), maxSide)) // fits int: clamped
 	}

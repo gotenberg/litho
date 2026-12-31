@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestDisplace_KnownValues moves a row of pixels by a map of one colour, four
+// TestDisplace_KnownValues moves a row of pixels by a map of one color, four
 // pixels for the range of a channel: a full channel reads two pixels on, an
 // empty one two back, and the middle, 128, the pixel itself.
 func TestDisplace_KnownValues(t *testing.T) {
@@ -52,6 +52,6 @@ func TestDisplace_KnownValues(t *testing.T) {
 	ctx, cancel := context.WithCancel(ctx)
 	cancel()
 	if err := Displace(ctx, newSurface(t, RGBA, 5, 5), src, by, 1, 1, 0, 0); !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled context gives %v", err)
+		t.Errorf("a canceled context gives %v", err)
 	}
 }

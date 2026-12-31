@@ -162,7 +162,7 @@ func TestNoise_Hostile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := n.Draw(ctx, newSurface(t, RGBA, 4, 4), 0, 0, 4, 4); !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled context gives %v", err)
+		t.Errorf("a canceled context gives %v", err)
 	}
 	if err := n.Draw(context.Background(), newSurface(t, Coverage, 4, 4), 0, 0, 4, 4); !errors.Is(err, ErrFormat) {
 		t.Errorf("a coverage surface gives %v", err)
