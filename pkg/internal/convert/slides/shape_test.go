@@ -118,7 +118,7 @@ func TestShape_TextTurns(t *testing.T) {
 
 func TestShape_Fills(t *testing.T) {
 	box := typeset.Rect{X: 0, Y: 0, Width: 200, Height: 100}
-	b := &builder{warned: map[string]bool{}}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	ops := typeset.RectOps(box)
 	lin := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{0.2, red}, {1, css.Color{B: 1, A: 1}}}}}, box, ops, shape.FillNorm)
 	sh := lin[0].(*typeset.Path).Fill.Shading
@@ -171,24 +171,27 @@ func TestShape_Fills(t *testing.T) {
 	} else if sh := g.Content[0].(*typeset.Path).Fill.Shading; sh.Kind != typeset.Axial || !near(sh.From.X, 100, 1e-9) || !near(sh.From.Y, 50, 1e-9) {
 		t.Errorf("rect gradient's first triangle %+v", sh)
 	}
-	// narVert is Impress's hatch of vertical lines 0.5 millimetre apart:
-	// 141 or 142 lines across the 200-point box, over the background.
-	pat := b.fill(&Fill{Kind: FillPattern, Pattern: "narVert", Color: red, Background: css.Color{A: 1}}, box, ops, shape.FillNorm)
-	if len(pat) != 2 {
-		t.Fatalf("pattern %+v", pat)
+	// A hatch draws its lines in the foreground color over the background, at
+	// their own angle on the page whatever the shape's turn.
+	for _, place := range []typeset.Matrix{{}, {B: 1, C: -1}} {
+		b.fillPlace = place
+		pat := b.fill(&Fill{Kind: FillPattern, Hatch: &office.Hatch{Distance: 5, Angle: 90}, Color: red, Background: css.Color{A: 1}}, box, ops, shape.FillNorm)
+		if len(pat) != 2 {
+			t.Fatalf("hatch %+v", pat)
+		}
+		if bg, ok := pat[0].(*typeset.Path); !ok || bg.Fill == nil || bg.Fill.Color.A != 1 {
+			t.Errorf("hatch background %+v", pat[0])
+		}
+		drawn, m := pat[1].(*typeset.Group).Content[0], place.OrIdentity()
+		if g, ok := drawn.(*typeset.Group); ok {
+			drawn, m = g.Content[0], g.Transform.Then(m)
+		}
+		l := drawn.(*typeset.Path)
+		if at := typeset.MapOps(l.Ops, m); l.Stroke.Color != typeset.Color(red) || !near(at[0].P[0].X, at[1].P[0].X, 1e-9) {
+			t.Errorf("under %+v, a line from %v to %v in %+v, want it upright in red", place, at[0].P[0], at[1].P[0], l.Stroke.Color)
+		}
 	}
-	if bg, ok := pat[0].(*typeset.Path); !ok || bg.Fill == nil || bg.Fill.Color.A != 1 {
-		t.Errorf("pattern background %+v", pat[0])
-	}
-	if g, ok := pat[1].(*typeset.Group); !ok || g.Clip == nil || len(g.Content) != 1 {
-		t.Errorf("pattern %+v", pat)
-	} else if l := g.Content[0].(*typeset.Path); l.Stroke == nil || l.Stroke.Width != 0.1 || inside(l.Ops, -0.01, 200) < 141 || !near(l.Ops[0].P[0].X, l.Ops[1].P[0].X, 1e-9) {
-		t.Errorf("hatch lines %d, stroke %+v", len(l.Ops), l.Stroke)
-	}
-	unknown := b.fill(&Fill{Kind: FillPattern, Pattern: "nope", Color: red}, box, ops, shape.FillNorm)
-	if p, ok := unknown[0].(*typeset.Path); !ok || p.Fill.Color.A != 0.5 || len(b.warnings) != 1 {
-		t.Errorf("unknown pattern %+v, warnings %v", unknown, b.warnings)
-	}
+	b.fillPlace = typeset.Matrix{}
 	pic := tinyPicture(t)
 	pic.Width, pic.Height = 8, 8
 	tiles := b.fill(&Fill{Kind: FillPicture, Tile: true, Picture: pic}, box, ops, shape.FillNorm)
@@ -196,6 +199,39 @@ func TestShape_Fills(t *testing.T) {
 		t.Errorf("%d fragments, want one path filled by a tiling pattern", len(g.Content))
 	} else if p := g.Content[0].(*typeset.Path); p.Fill == nil || p.Fill.Tiling == nil || p.Fill.Tiling.Width != 8 || p.Fill.Tiling.XStep != 8 || len(p.Fill.Tiling.Content) != 1 {
 		t.Errorf("tiled fill %+v, want one 8-point cell of the picture", p.Fill)
+	}
+}
+
+// TestShape_TurnedHatch checks that the hatch of a turned shape keeps its angle
+// on the page, and leaves the next shape's alone.
+func TestShape_TurnedHatch(t *testing.T) {
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
+	hatched := func(turn float64) *Shape {
+		return &Shape{Kind: KindGeometry, Rotation: turn, Box: typeset.Rect{Width: 100, Height: 60}, Geometry: &shape.Geometry{Preset: "rect"},
+			Fill: Fill{Kind: FillPattern, Color: red, Hatch: &office.Hatch{Distance: 9, Angle: 30}}}
+	}
+	for _, turn := range []float64{40, 0} {
+		var drawn []placedPath
+		paths(b.shape(hatched(turn), typeset.Identity, nil), typeset.Identity, &drawn)
+		lines := 0
+		for _, d := range drawn {
+			if d.p.Stroke == nil {
+				continue
+			}
+			for ops := typeset.MapOps(d.p.Ops, d.m); len(ops) > 1; ops = ops[2:] {
+				lines++
+				p, q := ops[0].P[0], ops[1].P[0]
+				if got := math.Atan2(p.Y-q.Y, q.X-p.X) * 180 / math.Pi; !near(got, 30, 1e-6) {
+					t.Fatalf("turned by %g, a line at %g degrees, want 30", turn, got)
+				}
+			}
+		}
+		if lines < 5 {
+			t.Errorf("turned by %g, %d lines", turn, lines)
+		}
+	}
+	if b.fillPlace != (typeset.Matrix{}) {
+		t.Errorf("the transform %+v outlives its shape", b.fillPlace)
 	}
 }
 
@@ -478,17 +514,6 @@ func TestShape_Jump(t *testing.T) {
 	if len(pg.Links) != 1 || pg.Links[0].Dest == nil || pg.Links[0].Dest.Page != 2 || pg.Links[0].Rect.Width != 50 {
 		t.Errorf("links %+v", pg.Links)
 	}
-}
-
-// inside counts the vertical lines of ops between x0 and x1.
-func inside(ops []typeset.PathOp, x0, x1 float64) int {
-	n := 0
-	for i := 0; i+1 < len(ops); i += 2 {
-		if x := ops[i].P[0].X; x >= x0 && x <= x1 && near(x, ops[i+1].P[0].X, 1e-9) {
-			n++
-		}
-	}
-	return n
 }
 
 // TestShape_GroupKidKeepsItsShape checks that a kid turned near a quarter

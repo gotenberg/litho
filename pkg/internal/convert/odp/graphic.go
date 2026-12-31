@@ -105,13 +105,11 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 		}
 		return slides.Fill{Kind: slides.FillPicture, Picture: t.picture(pic), Stretched: t.stretched}
 	case "hatch":
-		h := r.draw.Hatch(p.Get("draw:fill-hatch-name"))
-		f := slides.Fill{Kind: slides.FillPattern, Pattern: hatchPattern(h), Color: h.Color.CSS()}
-		f.Color.A = alpha
+		lines := r.draw.Hatch(p.Get("draw:fill-hatch-name")).Lines(1, alpha)
+		f := slides.Fill{Kind: slides.FillPattern, Hatch: &lines, Color: css.Color(lines.Color)}
 		if p.Get("draw:fill-hatch-solid") == "true" {
 			f.Background = color("draw:fill-color", odf.ShapeFill)
 		}
-		r.warn("hatch", warn.ContentUnsupported, warn.Approximated, "hatches are drawn as the nearest preset pattern")
 		return f
 	}
 	return slides.Fill{}
@@ -134,44 +132,6 @@ func (r *reader) gradient(p shape.Paint, near string) *slides.Gradient {
 		out.Stops[i] = slides.Stop{Position: st.Offset, Color: css.Color(st.Color)}
 	}
 	return out
-}
-
-// hatchPattern maps a draw:hatch (ODF 1.3, Part 3, 16.42.5) onto the
-// DrawingML pattern preset of the same lines (ECMA-376 Part 1, 20.1.10.51)
-// by angle and spacing: horizontal, vertical or diagonal lines, crossed
-// for a double or a triple hatch, at the angle nearest its draw:rotation,
-// and the preset whose line spacing is nearest draw:distance. The presets'
-// 8 by 8 cells, a pixel being 0.75 pt, space their lines 4 pixels apart
-// (3 pt), the narrow ones 2 (1.5 pt), the large grid 8 (6 pt); a
-// diagonal preset's lines lie 4 pixels apart along the axes, 2.1 pt
-// apart across.
-func hatchPattern(h *odf.Hatch) string {
-	a := math.Mod(math.Round(h.Rotation/45)*45, 180)
-	if a < 0 {
-		a += 180
-	}
-	d := h.Distance
-	narrow := d > 0 && d < (1.5+3)/2
-	cross := h.Style == "double" || h.Style == "triple"
-	switch {
-	case cross && (a == 45 || a == 135):
-		return "diagCross"
-	case cross && d >= (3+6)/2:
-		return "lgGrid"
-	case cross:
-		return "cross"
-	case a == 0 && narrow:
-		return "narHorz"
-	case a == 0:
-		return "horz"
-	case a == 90 && narrow:
-		return "narVert"
-	case a == 90:
-		return "vert"
-	case a == 45:
-		return "upDiag"
-	}
-	return "dnDiag"
 }
 
 // line reads the stroke of graphic properties p (ODF 1.3, Part 3, 20.167

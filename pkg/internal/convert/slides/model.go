@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -505,13 +506,13 @@ type Fill struct {
 	// Background is the background colour of a FillPattern.
 	Background css.Color
 	// Pattern names a FillPattern's preset (20.1.10.51 ST_PresetPatternVal:
-	// "pct50", "dkUpDiag", ...; ODF draw:hatch styles mapped onto one).
+	// "pct50", "dkUpDiag", ...): the 8 by 8 tile at 96 pixels to the inch in
+	// the foreground color over the background, as PowerPoint prints it.
 	Pattern string
-	// PatternTile draws a FillPattern as Office draws its preset, the 8 by
-	// 8 tile at 96 pixels to the inch in the foreground colour over the
-	// background, as PowerPoint prints a PresentationML pattern; false
-	// draws the hatch Impress maps the preset to.
-	PatternTile bool
+	// Hatch, when set, is the lines a FillPattern draws in its foreground
+	// color instead of a preset (ODF 1.3, Part 3, 16.42.5 draw:hatch); its own
+	// Color is not read.
+	Hatch *office.Hatch
 	// Fade, when set, is a gradient that makes the fill as opaque at each
 	// point as its stops are there; nil for none.
 	Fade *Gradient

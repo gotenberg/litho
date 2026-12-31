@@ -99,10 +99,10 @@ type builder struct {
 	// groupFit is the scaling of each ShrinkGroup of the slide being
 	// drawn.
 	groupFit map[int]fit
-	// hatchTurn is the clockwise turn, in degrees, of the shape whose fill
-	// is being drawn: a hatch keeps its angle on the page whatever the
+	// fillPlace is the transform of the shape whose fill is being drawn, the
+	// zero value for none: a hatch keeps its angle on the page whatever the
 	// shape's turn.
-	hatchTurn float64
+	fillPlace typeset.Matrix
 	// effectPixels counts the pixels of the effect bitmaps of the slide
 	// being drawn.
 	effectPixels effect.Page

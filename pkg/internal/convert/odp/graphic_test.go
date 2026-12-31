@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -65,7 +66,7 @@ func TestRead_Fill(t *testing.T) {
 		}}},
 		{
 			"hatch", `draw:fill="hatch" draw:fill-hatch-name="h" draw:fill-hatch-solid="true" draw:fill-color="#ffffff"`,
-			slides.Fill{Kind: slides.FillPattern, Pattern: "diagCross", Color: css.Color{A: 1}, Background: css.Color{R: 1, G: 1, B: 1, A: 1}},
+			slides.Fill{Kind: slides.FillPattern, Hatch: &office.Hatch{Style: office.HatchDouble, Distance: cm(0.1), Angle: 45, Color: typeset.Black}, Color: css.Color{A: 1}, Background: css.Color{R: 1, G: 1, B: 1, A: 1}},
 		},
 	}
 	t.Run("standard", func(t *testing.T) {
@@ -80,6 +81,9 @@ func TestRead_Fill(t *testing.T) {
 			got := firstShape(t, styledRect(grads, tt.props)).Fill
 			if got.Kind != tt.want.Kind || got.Color != tt.want.Color || got.Background != tt.want.Background || got.Pattern != tt.want.Pattern {
 				t.Fatalf("fill = %+v, want %+v", got, tt.want)
+			}
+			if g, w := got.Hatch, tt.want.Hatch; (g == nil) != (w == nil) || g != nil && (g.Style != w.Style || !near(g.Distance, w.Distance) || g.Angle != w.Angle || g.Color != w.Color) {
+				t.Errorf("hatch = %+v, want %+v", g, w)
 			}
 			if tt.want.Gradient != nil {
 				g, w := got.Gradient, tt.want.Gradient
@@ -302,30 +306,6 @@ func TestRead_TextBodyProps(t *testing.T) {
 				t.Errorf("text body = %+v, want %+v", tb, w)
 			}
 		})
-	}
-}
-
-func TestHatchPattern_AngleAndSpacing(t *testing.T) {
-	tests := []struct {
-		style    string
-		rotation float64
-		distance float64
-		want     string
-	}{
-		{"single", 0, 3, "horz"},
-		{"single", 0, 1, "narHorz"},
-		{"single", 90, 5, "vert"},
-		{"single", 92, 1, "narVert"},
-		{"single", 45, 3, "upDiag"},
-		{"single", 135, 3, "dnDiag"},
-		{"double", 0, 3, "cross"},
-		{"double", 0, 6, "lgGrid"},
-		{"triple", 45, 3, "diagCross"},
-	}
-	for _, tt := range tests {
-		if got := hatchPattern(&odf.Hatch{Style: tt.style, Rotation: tt.rotation, Distance: tt.distance}); got != tt.want {
-			t.Errorf("%s at %g deg, %g pt = %q, want %q", tt.style, tt.rotation, tt.distance, got, tt.want)
-		}
 	}
 }
 

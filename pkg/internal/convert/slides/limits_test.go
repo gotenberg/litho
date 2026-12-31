@@ -321,7 +321,7 @@ func TestBuilder_WarnsOfASimplerDrawing(t *testing.T) {
 			if past {
 				r.Width, r.Height = 1e7, 1e7
 			}
-			return b.patternFill(&Fill{Kind: FillPattern, Pattern: "ltDnDiag", PatternTile: true, Color: black}, r, typeset.RectOps(r))
+			return b.patternFill(&Fill{Kind: FillPattern, Pattern: "ltDnDiag", Color: black}, r, typeset.RectOps(r))
 		}},
 		{"tiles", func(b *builder, past bool) []typeset.Fragment {
 			pic := &layout.Picture{Vector: func(context.Context, typeset.Rect) []typeset.Fragment {

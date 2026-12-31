@@ -361,7 +361,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		paths = nil
 	}
 	frags, paths, inner := b.effects(front, paths, box, m, txt)
-	b.hatchTurn = s.Rotation
+	b.fillPlace = sm
 	// The effects drawn under the shape stay outside a bevel's knockout
 	// group ([shape.OverFace]).
 	under := len(frags)
@@ -428,7 +428,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	} else {
 		out = b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	}
-	b.hatchTurn = 0
+	b.fillPlace = typeset.Matrix{}
 	if len(sol.Under) > 0 {
 		out = slices.Concat(sol.Under, out)
 	}
