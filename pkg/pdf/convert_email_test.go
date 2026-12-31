@@ -250,7 +250,8 @@ func TestFromEML_Attachments(t *testing.T) {
 }
 
 // TestFromEML_MergesEveryFormat checks that a file of each format litho
-// converts prints by its name, or by its type when the name has no extension.
+// converts prints by its name, or by its type when the name has no extension or
+// there is none.
 func TestFromEML_MergesEveryFormat(t *testing.T) {
 	t.Parallel()
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80"/></svg>`
@@ -266,6 +267,7 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		return "Content-Type: " + typ + "; name=" + name + "\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n" + base64.StdEncoding.EncodeToString(data)
 	}
 	odg := []byte(asDrawing(testODP("28cm", "21cm")))
+	otg := packFlatODF(t, bytes.ReplaceAll(odg, []byte("opendocument.graphics"), []byte("opendocument.graphics-template")))
 	src := emailOf("\nMessage",
 		file("application/octet-stream", "drawing.EMF", rectangleEMF()),
 		file("image/x-emf", "untitled", rectangleEMF()),
@@ -273,11 +275,13 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		file("application/octet-stream", "table.tsv", []byte("a,b;c\td\n1,2;3\t4\n")),
 		file("application/octet-stream", "plan.fodg", odg),
 		file("application/octet-stream", "plan.odg", packFlatODF(t, odg)),
-		file("application/octet-stream", "plan.otg", packFlatODF(t, bytes.ReplaceAll(odg, []byte("opendocument.graphics"), []byte("opendocument.graphics-template")))),
+		file("application/octet-stream", "plan.otg", otg),
+		file("application/vnd.oasis.opendocument.graphics", "untitled", packFlatODF(t, odg)),
+		"Content-Type: application/vnd.oasis.opendocument.graphics-template\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n"+base64.StdEncoding.EncodeToString(otg),
 	)
 	r, rep := openConverted(t, t.Context(), FromEML(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithEmailAttachments(models.EmailAttachmentsMerged)))
-	if rep.Pages != 11 || len(rep.Warnings) != 0 {
-		t.Errorf("report %+v, want 11 pages and no warning", rep)
+	if rep.Pages != 15 || len(rep.Warnings) != 0 {
+		t.Errorf("report %+v, want 15 pages and no warning", rep)
 	}
 	if got := attached(t, r); len(got) != 0 {
 		t.Errorf("attached %q, want none", got)
