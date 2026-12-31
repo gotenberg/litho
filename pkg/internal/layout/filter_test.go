@@ -147,7 +147,7 @@ func TestFilter_SameBytesOnEveryArchitecture(t *testing.T) {
 		))
 	got := shadowImages(t, run(t, doc(el(st, txt(sty(), "ab"))), page(100, 100)))
 	want := []string{
-		"240x210 94b938b647fd4b0d",
+		"240x210 b9375cea4b1e624a",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("filter images:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

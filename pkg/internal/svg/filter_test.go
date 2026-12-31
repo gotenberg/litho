@@ -142,7 +142,7 @@ func TestFilter_SameBytesOnEveryArchitecture(t *testing.T) {
 		<feBlend in2="s" mode="multiply"/>
 		</filter><circle cx="40" cy="30" r="18" fill="orange" stroke="navy" stroke-width="3" filter="url(#f)"/></svg>`)
 	got := images(t, d, 80, 60)
-	want := []string{"173x173 c5c2d3eda38c26c8"}
+	want := []string{"173x173 6a6a02ed9910d826"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("filter images:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

@@ -204,7 +204,7 @@ func TestUnder_WordRunSameBytesOnEveryArchitecture(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"d15968df28428d3f",
+		"a481d46e594c39fd",
 		"d659e7682fde971c",
 		"82af86481e0395ab",
 	}

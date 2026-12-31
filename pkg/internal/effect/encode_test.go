@@ -3,6 +3,8 @@ package effect
 import (
 	"context"
 	"errors"
+	"fmt"
+	"image"
 	"testing"
 )
 
@@ -45,5 +47,41 @@ func TestEncode(t *testing.T) {
 	defer c.Release()
 	if _, err := Encode(ctx, c); !errors.Is(err, ErrFormat) {
 		t.Errorf("Encode of a coverage surface = %v, want ErrFormat", err)
+	}
+}
+
+// TestEncode_ColorsTheTransparentPixels checks that no transparent pixel is
+// black where the picture is not: a viewer scales the colors apart from the
+// soft mask.
+func TestEncode_ColorsTheTransparentPixels(t *testing.T) {
+	ctx := context.Background()
+	s, err := New(ctx, RGBA, 7, 4, Grid{Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Release()
+	// Two pixels of the second of four rows, red and blue.
+	copy(s.Pix[4*(7+1):], []byte{255, 0, 0, 255})
+	copy(s.Pix[4*(7+5):], []byte{0, 0, 128, 128})
+	img, err := Encode(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pix, err := img.Source.Decode(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const r, b = "ff0000", "0000ff"
+	want := [7]string{r, r, r, r, b, b, b}
+	for y := range 4 {
+		for x := range 7 {
+			c := pix.(*image.NRGBA).NRGBAAt(x, y)
+			if got := fmt.Sprintf("%02x%02x%02x", c.R, c.G, c.B); got != want[x] {
+				t.Errorf("(%d, %d) is %s, want %s", x, y, got, want[x])
+			}
+			if alpha := map[int]uint8{7 + 1: 255, 7 + 5: 128}[7*y+x]; c.A != alpha {
+				t.Errorf("(%d, %d) has the alpha %d, want %d", x, y, c.A, alpha)
+			}
+		}
 	}
 }

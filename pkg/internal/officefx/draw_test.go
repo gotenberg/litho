@@ -83,7 +83,7 @@ func TestUnder_SameBytesOnEveryArchitecture(t *testing.T) {
 	}
 	frags = append(frags, soft)
 	want := []string{
-		"cb992fc1c4b46fbe",
+		"d3797929959efa93",
 		"2d8b3dc335b8c794",
 		"ff2c1c95edc6f100",
 		"a624fda508aac586",
