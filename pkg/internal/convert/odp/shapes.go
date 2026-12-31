@@ -61,7 +61,23 @@ func (r *reader) shapeList(els []*odf.Element, pc *pageCtx, depth int) []*slides
 // placeholder (19.411 presentation:placeholder) prints its fill and its
 // line, its prompt text being the screen's alone (measured on the pinned
 // LibreOffice).
+//
+// A shape may say itself that it does not print, by the draw:display
+// LibreOffice writes on one as ODF does on a layer: it then prints nothing,
+// a group with all its shapes, as LibreOffice's print command leaves it out.
+// Its PDF export goes by what the screen shows instead.
+//
+// # Corpus evidence
+//
+//   - probe, odg and odp: of shapes of draw:display always, screen, printer,
+//     none and an unknown value, the pinned LibreOffice prints to a file the
+//     first and the third, and exports the first two. A shape that prints
+//     needs its layer and every group around it to print too. The shapes of a
+//     master page and the form controls follow the same rule.
 func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*slides.Shape {
+	if el.Name.Space == odf.NSDraw && !printed(el.A(odf.NSDraw, "display")) {
+		return nil
+	}
 	switch {
 	case el.Is(odf.NSDraw, "a"):
 		var out []*slides.Shape

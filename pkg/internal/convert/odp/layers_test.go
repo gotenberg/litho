@@ -178,6 +178,73 @@ func TestReadDrawing_LayersOfNestedShapes(t *testing.T) {
 	}
 }
 
+// TestRead_ShapesThatDoNotPrint checks which shapes of a drawing and of a
+// presentation print by what they say of themselves, their groups and their
+// layers, and that none of those left out is warned of.
+//
+// # Corpus evidence
+//
+//   - probe, odg and odp: see [reader.shape].
+func TestRead_ShapesThatDoNotPrint(t *testing.T) {
+	t.Parallel()
+	display := func(v string) string {
+		if v == "" {
+			return ""
+		}
+		return ` draw:display="` + v + `"`
+	}
+	rect := func(name, attrs string) string {
+		return `<draw:rect` + attrs + ` svg:x="1cm" svg:y="1cm" svg:width="5cm" svg:height="1cm"><text:p>` + name + `</text:p></draw:rect>`
+	}
+	control := func(v string) string {
+		return `<draw:control draw:control="c` + v + `"` + display(v) + ` svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="1cm"/>`
+	}
+	var each, forms, controls string
+	for _, v := range []string{"", "always", "screen", "printer", "none", "bogus"} {
+		each += rect(v+"!", display(v))
+		forms += `<form:text form:name="` + v + `" form:id="c` + v + `" form:value="v"/>`
+		controls += control(v)
+	}
+	group := func(v string, kids ...string) string {
+		return `<draw:g` + display(v) + `>` + strings.Join(kids, "") + `</draw:g>`
+	}
+	f := layered([]string{"A:none", "B:printer"})
+	f.master = strings.Replace(f.master, `draw:style-name="m"/>`, `draw:style-name="m">`+rect("m", display("printer"))+rect("n", display("none"))+`</style:master-page>`, 1)
+	f.body = page(`<office:forms><form:form>` + forms + `</form:form></office:forms>` + each + controls +
+		group("none", rect("a", display("always"))) + group("screen", rect("b", display("always")), group("printer", rect("c", ""))) +
+		group("printer", rect("d", ""), rect("e", display("screen"))) +
+		`<draw:a xlink:href="https://example.com/">` + rect("f", display("none")) + rect("g", display("printer")) + `</draw:a>` +
+		rect("h", display("always")+` draw:layer="A"`) + rect("i", display("printer")+` draw:layer="B"`) + rect("j", display("screen")+` draw:layer="B"`))
+	drawing, inDrawing := readDrawing(t, f, office.Options{})
+	presentation, inPresentation := read(t, f.bytes())
+	for name, doc := range map[string]*slides.Document{"drawing": drawing, "presentation": presentation} {
+		var got, fields []string
+		var walk func(shapes []*slides.Shape)
+		walk = func(shapes []*slides.Shape) {
+			for _, s := range shapes {
+				if s.Kind == slides.KindGroup {
+					walk(s.Kids)
+					continue
+				}
+				got = append(got, shapeTexts([]*slides.Shape{s})...)
+			}
+		}
+		walk(doc.Slides[0].Shapes)
+		for _, c := range doc.Slides[0].Fields {
+			fields = append(fields, c.Field.Name)
+		}
+		if want := []string{"m", "!", "always!", "printer!", "d", "g", "i"}; !slices.Equal(got, want) {
+			t.Errorf("%s: shapes %q print, want %q", name, got, want)
+		}
+		if want := []string{"", "always", "printer"}; !slices.Equal(fields, want) {
+			t.Errorf("%s: controls %q print, want %q", name, fields, want)
+		}
+	}
+	if len(inDrawing)+len(inPresentation) != 0 {
+		t.Errorf("warnings %+v and %+v, want none", inDrawing, inPresentation)
+	}
+}
+
 func FuzzParseLayerBits(f *testing.F) {
 	f.Add("Hw==")
 	f.Add("//////////////////////////////////////////8=")

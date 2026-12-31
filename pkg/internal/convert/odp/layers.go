@@ -22,10 +22,10 @@ const (
 	backgroundLayer = "background"
 )
 
-// layerPrinted reports whether the printer prints a layer of the draw:display v
-// (ODF 1.3, Part 3, 19.132): always, the default, and printer, not screen, none
-// and any other value.
-func layerPrinted(v string) bool { return v == "" || v == "always" || v == "printer" }
+// printed reports whether the printer prints a layer or a shape of the
+// draw:display v (ODF 1.3, Part 3, 19.132): always, the default, and printer,
+// not screen, none and any other value.
+func printed(v string) bool { return v == "" || v == "always" || v == "printer" }
 
 // readLayers returns the layers of the document (ODF 1.3, Part 3, 10.2.3) by
 // name, true for one whose shapes print; of two of one name the last counts.
@@ -83,7 +83,7 @@ func readLayers(pkg *odf.Package, app *application) (prints map[string]bool, bac
 		if _, listed := prints[name]; !listed {
 			order = append(order, name)
 		}
-		prints[name] = layerPrinted(l.A(odf.NSDraw, "display"))
+		prints[name] = printed(l.A(odf.NSDraw, "display"))
 	}
 	if app.viewLayers {
 		if set := printableLayers(pkg.Settings); set != nil {

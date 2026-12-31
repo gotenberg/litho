@@ -177,8 +177,9 @@ func (k convertKind) name() string {
 //   - ODT, ODS, ODP, ODG and CSV: LibreOffice's PDF export, but for two
 //     things. Each slide of an ODP and each page of an ODG keeps its own size,
 //     where LibreOffice prints them all at the size of the first. The layers of
-//     an ODG print as LibreOffice's print command prints them, where its export
-//     leaves out those the screen hides.
+//     an ODG, and the shapes of both that are set not to print, print as
+//     LibreOffice's print command prints them, where its export leaves out what
+//     the screen hides.
 //   - Plain text: a word processor that opens the file, in Liberation Mono
 //     at 10 points (see [FromText]).
 //
@@ -763,11 +764,11 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 // size, with a [models.WarningLimitReached].
 //
 // A drawing has no hidden page, no notes and no handouts: what a slide show
-// would hide prints. A shape prints when its layer prints, as the drawing was
-// last saved, whether the screen shows the layer or not. LibreOffice's print
-// command does so too, where its PDF export leaves out the layers the screen
-// hides. A page's background stays within its margins unless the drawing says
-// it covers the page.
+// would hide prints. A shape prints when it and its layer are set to print, as
+// the drawing was last saved, whether the screen shows them or not.
+// LibreOffice's print command does so too, where its PDF export leaves out what
+// the screen hides. A page's background stays within its margins unless the
+// drawing says it covers the page.
 //
 // A source that is not an OpenDocument drawing fails with
 // [ErrConvertMalformed], an encrypted one [WithOfficePassword] does not
