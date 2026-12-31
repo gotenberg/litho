@@ -652,6 +652,13 @@ func transformLeaf(f typeset.Fragment, m typeset.Matrix) (typeset.Fragment, bool
 		}
 		k := m.A
 		t := *v
+		if v.Outline != nil {
+			o := *v.Outline
+			if o.Width *= k; o.Width > typeset.MaxOutlineWidth {
+				return nil, false
+			}
+			t.Outline = &o
+		}
 		t.Size *= k
 		t.Stroke *= k
 		t.Origin = m.Apply(v.Origin)

@@ -691,10 +691,7 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	} else {
 		stroke = strokeAlpha(stroke, s.alpha)
 	}
-	strokeW := 0.0
-	if ok && stroke != nil && strokeSh == nil && len(stroke.Dash) == 0 && stroke.Color == fill {
-		strokeW, stroke = stroke.Width, nil
-	}
+	same := ok && stroke != nil && strokeSh == nil && len(stroke.Dash) == 0 && stroke.Color == fill
 	lines := r.decorationPaint(st, box, s.alpha)
 	if !ok && stroke == nil && lines == nil {
 		return false
@@ -702,8 +699,15 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	// m maps the units of a run to those of the text element.
 	paint := func(c typeset.Text, m typeset.Matrix) {
 		c.Color = fill
-		if strokeW > 0 {
-			c.Stroke = min(max(c.Stroke, strokeW/p.scale), c.Size)
+		stroke := stroke
+		if same {
+			// The pen that emboldens the glyphs of a face with no bold
+			// widens that of the stroke.
+			if w := stroke.Width/p.scale + c.Stroke; w <= typeset.MaxOutlineWidth {
+				pen := *stroke
+				pen.Width = w
+				c.Outline, c.Stroke, stroke = &pen, 0, nil
+			}
 		}
 		ts := s.with(m)
 		if p.scale != 1 {
