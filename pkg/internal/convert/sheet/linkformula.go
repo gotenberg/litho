@@ -121,5 +121,5 @@ func (e *formulaEval) linkPlace(l LinkFormula, target string) string {
 	if !ok || at.sheet < 0 || at.sheet >= len(e.doc.Sheets) || e.doc.Sheets[at.sheet] == nil {
 		return target
 	}
-	return "#" + e.doc.Sheets[at.sheet].Name + "!" + cellName(at.rg.FirstRow, at.rg.FirstColumn)
+	return "#" + e.doc.Sheets[at.sheet].Name + "!" + CellName(at.rg.FirstRow, at.rg.FirstColumn)
 }

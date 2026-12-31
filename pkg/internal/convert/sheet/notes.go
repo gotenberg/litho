@@ -142,8 +142,8 @@ func (b *builder) noteStyle(f font, h float64) *css.Style {
 	return st
 }
 
-// cellName returns the name of the cell at row and col, as A1.
-func cellName(row, col int) string {
+// CellName returns the name of the cell at row and col, counted from 0, as A1.
+func CellName(row, col int) string {
 	return columnName(col) + strconv.Itoa(row+1)
 }
 
@@ -207,7 +207,7 @@ func (b *builder) calcNotes(notes []Note) (*layout.Node, error) {
 		if i == 0 {
 			row = first
 		}
-		return []*layout.Node{noteLine(row, label, text, cellName(n.Row, n.Column)+":", n.Text)}
+		return []*layout.Node{noteLine(row, label, text, CellName(n.Row, n.Column)+":", n.Text)}
 	})
 }
 
@@ -273,7 +273,7 @@ func (b *builder) excelNotes(sp *sheetPlan, notes []Note) (*layout.Node, error) 
 		if i == len(notes)-1 {
 			last = row
 		}
-		return []*layout.Node{noteLine(row, label, text, excelCellLabel, cellName(n.Row, n.Column)), noteLine(last, label, text, excelNoteLabel, n.Text)}
+		return []*layout.Node{noteLine(row, label, text, excelCellLabel, CellName(n.Row, n.Column)), noteLine(last, label, text, excelNoteLabel, n.Text)}
 	})
 }
 
