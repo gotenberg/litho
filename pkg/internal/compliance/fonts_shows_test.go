@@ -3,9 +3,11 @@ package compliance
 import (
 	"context"
 	"maps"
+	"runtime"
 	"slices"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 )
 
@@ -43,4 +45,26 @@ func FuzzFontShowsMatchesUsage(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestCollectFontUsage_KeepsAContextOnce checks that the strings a page shows
+// in one context cost what their list does, not a copy of the context each.
+func TestCollectFontUsage_KeepsAContextOnce(t *testing.T) {
+	const shows = 20000
+	ops := []content.Operation{{Operator: "Tf", Operands: []ast.PdfObject{ast.PdfName("F1"), ast.PdfInt(12)}}}
+	for range shows {
+		ops = append(ops, content.Operation{Operator: "Tj", Operands: []ast.PdfObject{ast.PdfString("a")}})
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	usage := collectFontUsage(ops)
+	runtime.ReadMemStats(&after)
+	u := usage["F1"]
+	if u == nil || len(u.rawStrings) != shows || len(u.contexts) != 1 {
+		t.Fatalf("usage %+v", u)
+	}
+	// A slice grown by appends allocates a few times its size.
+	if got, limit := after.TotalAlloc-before.TotalAlloc, uint64(shows*16*7); got > limit {
+		t.Errorf("%d strings allocate %d bytes, want at most %d", shows, got, limit)
+	}
 }

@@ -21,10 +21,29 @@ type fontUsageInfo struct {
 	visible    bool            // true if used with rendering mode != 3
 	charCodes  map[byte]bool   // character codes referenced by Tj/TJ
 	rawStrings []ast.PdfString // raw string operands from text operators (for CID .notdef detection)
-	shows      []glyphShow     // rawStrings again, each with the context it is shown in
+	contexts   []shownFrom     // the contexts rawStrings are shown in, by the string each starts at
 	// scope names the resource dictionary of the stream and the resource name
 	// the font is selected through; see [fontJudgements.readsProgram].
 	scope string
+}
+
+// shownFrom is a context the strings of a [fontUsageInfo] are shown in, from
+// the one at index first to the next context: the strings of a page mostly
+// share theirs with the one before.
+type shownFrom struct {
+	first int
+	at    glyphContext
+}
+
+// record adds a string shown at at to the strings of u.
+func (u *fontUsageInfo) record(s ast.PdfString, at glyphContext) {
+	for _, b := range []byte(s) {
+		u.charCodes[b] = true
+	}
+	if n := len(u.contexts); n == 0 || u.contexts[n-1].at != at {
+		u.contexts = append(u.contexts, shownFrom{first: len(u.rawStrings), at: at})
+	}
+	u.rawStrings = append(u.rawStrings, s)
 }
 
 // FontShow is what the text operators of a content stream show with one font.
@@ -240,30 +259,22 @@ func collectFontUsageAt(ops []content.Operation, site showSite) map[string]*font
 		return u
 	}
 
-	record := func(u *fontUsageInfo, s ast.PdfString) {
-		for _, b := range []byte(s) {
-			u.charCodes[b] = true
-		}
-		u.rawStrings = append(u.rawStrings, s)
-		at := glyphContext{mode: text.mode, owner: site.owner, real: site.real}
-		if n := len(mcStack); n > 0 {
-			at.mc = mcStack[n-1]
-		}
-		u.shows = append(u.shows, glyphShow{str: s, at: at})
-	}
-
 	collectStringBytes := func(obj ast.PdfObject) {
 		if text.font == "" {
 			return
 		}
 		u := getOrCreate(text.font)
+		at := glyphContext{mode: text.mode, owner: site.owner, real: site.real}
+		if n := len(mcStack); n > 0 {
+			at.mc = mcStack[n-1]
+		}
 		switch s := obj.(type) {
 		case ast.PdfString:
-			record(u, s)
+			u.record(s, at)
 		case ast.PdfArray:
 			for _, item := range s {
 				if str, ok := item.(ast.PdfString); ok {
-					record(u, str)
+					u.record(str, at)
 				}
 			}
 		}
@@ -1069,7 +1080,7 @@ func checkType3CharProcFonts(ctx context.Context, doc *document.Document, ops []
 			usage, usageRead = collectFontUsageAt(ops, showSite{mode: site.mode}), true
 		}
 		fontUsage := usage[string(fontName)]
-		if fontUsage == nil || len(fontUsage.charCodes) == 0 || len(fontUsage.shows) == 0 {
+		if fontUsage == nil || len(fontUsage.charCodes) == 0 || len(fontUsage.contexts) == 0 {
 			continue
 		}
 		// Per ISO 32000-1, Table 112, /Resources is optional: a procedure may
@@ -1086,7 +1097,7 @@ func checkType3CharProcFonts(ctx context.Context, doc *document.Document, ops []
 		}
 		mode, recorded := judged.type3Mode[fontIdentity(fontRef, fontName, site)]
 		if !recorded {
-			mode = fontUsage.shows[0].at.mode
+			mode = fontUsage.contexts[0].at.mode
 		}
 		for _, glyphName := range sortedNames(charProcs) {
 			procRef := charProcs[glyphName]

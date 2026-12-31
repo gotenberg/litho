@@ -162,13 +162,6 @@ func (g glyphContext) describe() string {
 	return " (" + strings.Join(parts, ", ") + ")"
 }
 
-// glyphShow is one string a text-showing operator paints through a font, with
-// the context it is painted in.
-type glyphShow struct {
-	str ast.PdfString
-	at  glyphContext
-}
-
 // mcUnnamed identifies a marked-content sequence that carries no property
 // list: a BMC, or a BDC whose operand is neither a dictionary nor a name.
 // veraPDF hashes the missing list to 0, so all of them are one sequence to it.
@@ -610,8 +603,8 @@ func (j *fontJudgements) readsProgram(ctx context.Context, doc *document.Documen
 	if usage == nil || isType3Font(ctx, doc, font) {
 		return true
 	}
-	for _, show := range usage.shows {
-		j.claimProgram(usage.scope, fontID, show.at.mode)
+	for _, from := range usage.contexts {
+		j.claimProgram(usage.scope, fontID, from.at.mode)
 	}
 	return j.programScope[usage.scope+"\x00"+fontID]
 }
@@ -1108,7 +1101,7 @@ const invisibleRenderingMode = 3
 // and contexts the shows of usage select it with. It is nil when the codes
 // cannot be read.
 func shownGlyphs(ctx context.Context, doc *document.Document, font ast.PdfDict, usage *fontUsageInfo) map[uint32][]shownGlyph {
-	if usage == nil || len(usage.shows) == 0 {
+	if usage == nil || len(usage.contexts) == 0 {
 		return nil
 	}
 	split := func(s ast.PdfString) []shownGlyph {
@@ -1126,14 +1119,20 @@ func shownGlyphs(ctx context.Context, doc *document.Document, font ast.PdfDict, 
 	}
 	seen := make(map[shownGlyph]bool)
 	out := make(map[uint32][]shownGlyph)
-	for _, show := range usage.shows {
-		for _, g := range split(show.str) {
-			g.at = show.at
-			if seen[g] {
-				continue
+	for i, from := range usage.contexts {
+		end := len(usage.rawStrings)
+		if i+1 < len(usage.contexts) {
+			end = usage.contexts[i+1].first
+		}
+		for _, s := range usage.rawStrings[from.first:end] {
+			for _, g := range split(s) {
+				g.at = from.at
+				if seen[g] {
+					continue
+				}
+				seen[g] = true
+				out[g.glyph] = append(out[g.glyph], g)
 			}
-			seen[g] = true
-			out[g.glyph] = append(out[g.glyph], g)
 		}
 	}
 	return out
