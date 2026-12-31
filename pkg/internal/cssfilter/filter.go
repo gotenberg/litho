@@ -20,7 +20,7 @@ import (
 )
 
 // ErrPixels reports filters past the pixels a page or a drawing may take.
-var ErrPixels = errors.New("past " + effect.Caps() + " of filters")
+var ErrPixels = errors.New("filters past " + effect.Caps())
 
 // maxArgument bounds the argument of a filter function. Overflow guard, not
 // spec-mandated: it is the longest length a style holds, in points, and
@@ -133,17 +133,32 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	if reduced = reduced || lowered; !ok {
 		return nil, reduced, ErrPixels
 	}
-	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: c.Fragments, Transform: c.Transform, Grid: effect.Grid{X: x0, Y: y0, Scale: res.Scale}, W: res.W, H: res.H}})
+	s, err := Paint(ctx, effect.Content{Fragments: c.Fragments, Transform: c.Transform, Grid: effect.Grid{X: x0, Y: y0, Scale: res.Scale}, W: res.W, H: res.H})
 	if err != nil {
 		return nil, reduced, err
 	}
-	s, err := Apply(ctx, ss[0], c.Filters, c.Refs, effect.EdgeNone)
+	s, err = Apply(ctx, s, c.Filters, c.Refs, effect.EdgeNone)
 	if err != nil {
 		return nil, reduced, err
 	}
 	defer s.Release()
 	img, err = effect.Encode(ctx, s)
 	return img, reduced, err
+}
+
+// Paint draws the one content c as [effect.Paint] does, the source a filter
+// works on. Content over an area larger than package effect draws is past
+// [ErrPixels], as one of too many pixels is: it is left unfiltered, and ends no
+// conversion.
+func Paint(ctx context.Context, c effect.Content) (*effect.Surface, error) {
+	ss, err := effect.Paint(ctx, []effect.Content{c})
+	switch {
+	case errors.Is(err, effect.ErrTooLarge):
+		return nil, ErrPixels
+	case err != nil:
+		return nil, err
+	}
+	return ss[0], nil
 }
 
 // Take accounts in pixels the image of w by h points at res, a grid [Grid]

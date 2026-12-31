@@ -218,3 +218,20 @@ func TestFiltered_PastThePixels(t *testing.T) {
 		}
 	}
 }
+
+// TestFiltered_PastTheArea checks that a filter region too large to draw leaves
+// its element unfiltered, and the elements around it as they are.
+func TestFiltered_PastTheArea(t *testing.T) {
+	for name, content := range map[string]string{
+		"a filter element": `<rect width="40" height="90" fill="red" filter="url(#f)"/>`,
+		// A mask is drawn apart from the page, which bounds what a list draws.
+		"a list": `<mask id="m"><rect width="40" height="90" fill="#fff" style="filter: url(#f) invert(1)"/></mask><rect width="90" height="90" fill="red" mask="url(#m)"/>`,
+	} {
+		d := parse(t, `<svg width="90" height="90"><filter id="f" filterUnits="userSpaceOnUse" x="-10000" y="-10000" width="100000" height="100000"><feGaussianBlur stdDeviation="2"/></filter>`+
+			content+`<rect x="50" width="40" height="90" fill="blue"/></svg>`)
+		checkProbes(t, drawDoc(t, d, 90, 90), 2, []probe{{20, 45, red}, {70, 45, blue}})
+		if w := d.Warnings(); len(w) != 1 || w[0].Code != warn.LimitReached {
+			t.Errorf("%s: warnings %+v, want the limit", name, w)
+		}
+	}
+}

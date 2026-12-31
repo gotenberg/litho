@@ -565,11 +565,10 @@ func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixe
 	}
 	k := float64(res.Scale * ptPerPx)
 	grid := effect.Grid{X: g.x, Y: g.y, Scale: k}
-	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: content, Transform: identity, Grid: grid, W: res.W, H: res.H}})
+	src, err := cssfilter.Paint(ctx, effect.Content{Fragments: content, Transform: identity, Grid: grid, W: res.W, H: res.H})
 	if err != nil {
 		return nil, reduced, err
 	}
-	src := ss[0]
 	defer src.Release()
 	out, err := g.run(ctx, src, k, g.x, g.y)
 	if err != nil {
