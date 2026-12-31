@@ -145,25 +145,36 @@ func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Anal
 		}
 	}
 	// The text's colour at the glyph pixels whose class is asked for is kept,
-	// and the rendering let go of: the page drawn whole takes its place.
-	var glyphs []glyphPixel
-	done := make([]bool, size.X*size.Y) // fits int: a band of the page raster (<= MaxRenderPixels), checked by surface.NewMask above
+	// and the rendering let go of: the page drawn whole takes its place. The
+	// pixels are counted first, so the list is as long as they are many.
+	const (
+		pixelRead  = 1 // a pixel of two areas is read once
+		pixelGlyph = 2
+	)
+	marks := make([]uint8, size.X*size.Y) // fits int: a band of the page raster (<= MaxRenderPixels), checked by surface.NewMask above
+	count := 0
 	for _, rect := range want {
-		rect = rect.Intersect(band)
+		rect = rect.Intersect(band).Sub(band.Min)
 		for y := rect.Min.Y; y < rect.Max.Y; y++ {
 			for x := rect.Min.X; x < rect.Max.X; x++ {
-				lx, ly := x-band.Min.X, y-band.Min.Y
-				// A pixel of two areas is read once.
-				if done[ly*size.X+lx] {
+				mark := &marks[y*size.X+x]
+				if *mark != 0 {
 					continue
 				}
-				done[ly*size.X+lx] = true
-				if !(textPx.Alpha(lx, ly) >= glyphAlpha) {
-					continue
+				*mark = pixelRead
+				if textPx.Alpha(x, y) >= glyphAlpha {
+					*mark = pixelGlyph
+					count++
 				}
-				tr, tg, tb, ta := textPx.At(lx, ly)
-				glyphs = append(glyphs, glyphPixel{x: lx, y: ly, c: [4]float32{tr, tg, tb, ta}})
 			}
+		}
+	}
+	glyphs := make([]glyphPixel, 0, count)
+	for i, mark := range marks {
+		if mark == pixelGlyph {
+			x, y := i%size.X, i/size.X
+			tr, tg, tb, ta := textPx.At(x, y)
+			glyphs = append(glyphs, glyphPixel{x: x, y: y, c: [4]float32{tr, tg, tb, ta}})
 		}
 	}
 	text.Release(f.pool)

@@ -129,6 +129,33 @@ func TestFlattenReadsThePageOnceForItsBands(t *testing.T) {
 	}
 }
 
+// TestFlattenListsTheGlyphPixelsOnce pins that the glyph pixels whose class a
+// flattening asks for are listed at their count: text of many more of them
+// takes no list grown and copied on its way there.
+func TestFlattenListsTheGlyphPixelsOnce(t *testing.T) {
+	flatten := func(size int) uint64 {
+		f := bandsPage
+		f.content = fmt.Sprintf("BT /F1 %d Tf 0 10 Td (MM) Tj ET q /GS1 gs 1 0 0 rg 0 0 100 100 re f Q", size)
+		doc, pg := open(t, f.bytes())
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		report, err := Document(t.Context(), writer.NewObjAllocator(doc.HighestObjectNumber(t.Context())), doc, []*document.Page{pg}, Options{DPI: 600})
+		runtime.ReadMemStats(&after)
+		if err != nil || len(report.Pages) != 1 || report.Pages[0].TextUnderTransparency != 1 {
+			t.Fatalf("report %+v, error %v, want one text unit under transparency", report, err)
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	flatten(1)
+	more := int64(flatten(100)) - int64(flatten(1))
+	// A list grown by append takes 114 million.
+	if more > 50e6 {
+		t.Errorf("%d more bytes for text of many more glyph pixels, want 50 million at most", more)
+	} else {
+		t.Logf("%d more bytes for text of many more glyph pixels", more)
+	}
+}
+
 // TestFlattenDrawsAFormSharedWithThePageBefore flattens in one run two pages,
 // each composited in bands, that paint one form showing text, which the run
 // replaces by its text: each draws as it does when it is flattened alone.
