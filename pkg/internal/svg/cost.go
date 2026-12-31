@@ -116,10 +116,18 @@ const (
 )
 
 // What a source pays for of the elements its drawings visit: 16 times each of
-// its elements, which are drawn more than once, at several sizes and for their
-// bounding boxes, and one for each byte of their attributes, where the vertices
-// that carry markers and the references are. freeVisits are those of any
-// source, and of each drawing at another size.
+// its elements and each byte of its SVG texts, which are drawn more than once,
+// at several sizes and for their bounding boxes, and one for each byte of their
+// attributes, where the vertices that carry markers and the references are.
+// freeVisits are those of any source, and of each drawing at another size.
+//
+// A character of a text that is measured, or that paints nothing, counts as an
+// element visited: what a text paints is charged where it is kept.
+//
+// # Corpus evidence
+//
+//   - probe, html: laying out a character takes 270 nanoseconds, an element
+//     that paints nothing 330.
 const (
 	elementVisits = 16
 	freeVisits    = 1 << 16
@@ -143,6 +151,9 @@ func sourceVisits(root *html.Node) int64 {
 	}
 	n := int64(freeVisits)
 	for d := range root.Descendants() {
+		if d.Type == html.TextNode && d.Parent.Namespace == "svg" {
+			n += elementVisits * int64(len(d.Data))
+		}
 		if d.Type != html.ElementNode {
 			continue
 		}

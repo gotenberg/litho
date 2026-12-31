@@ -50,6 +50,9 @@ func TestParse_RefusesRepeatedElements(t *testing.T) {
 		return `<svg width="10" height="10"><marker id="a" overflow="visible">` + long(n, paint, "b") + `</marker><marker id="b" overflow="visible">` +
 			long(n, paint, "none") + `</marker>` + long(n, paint, "a") + `</svg>`
 	}
+	text := func(attrs string, n int) string {
+		return `<text id="n0" ` + attrs + `>` + strings.Repeat("a", n) + `</text>`
+	}
 	for name, tt := range map[string]struct {
 		src     string
 		refused bool
@@ -61,13 +64,20 @@ func TestParse_RefusesRepeatedElements(t *testing.T) {
 		"few markers on painted ones": {nested(40, `stroke="red"`), false},
 		"nothing painted":             {use(`<g id="n0"/>`, 9), true},
 		"painted":                     {use(`<path id="n0" d="M0 0h1v1z"/>`, 8), true},
+		"text not painted":            {use(text(`fill="none"`, 400), 5), true},
+		"text hidden":                 {use(text(`visibility="hidden"`, 400), 5), true},
+		"text of white space":         {use(`<text id="n0">`+strings.Repeat(" ", 400)+`</text>`, 5), true},
+		"text measured":               {`<svg width="10" height="10"><defs>` + usesOfUses(text(``, 200), 5) + `</defs><g style="clip-path:circle()"><use href="#n5"/></g></svg>`, true},
+		"few texts not painted":       {use(text(`fill="none"`, 400), 3), false},
+		"text painted":                {use(text(``, 400), 5), false},
+		"text written out":            {`<svg width="10" height="10">` + text(`fill="none" opacity=".5"`, 200_000) + `</svg>`, false},
 		"few":                         {use(`<path id="n0" d="M0 0h1v1z"/>`, 6), false},
 		"markers":                     {markers(5), true},
 		"few markers":                 {markers(3), false},
 		"as many written out":         {`<svg width="10" height="10">` + strings.Repeat("<g/>", 100_000) + `</svg>`, false},
 	} {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 64 << 20})
-		_, err := Parse(ctx, []byte(tt.src), Options{})
+		_, err := Parse(ctx, []byte(tt.src), Options{Fonts: ahem(t)})
 		if tt.refused && (!errors.Is(err, limits.ErrMemoryBudget) || limits.Field(err) != "MaxConvertMemoryBytes") || !tt.refused && err != nil {
 			t.Errorf("%s: %v, want a refusal %v", name, err, tt.refused)
 		}

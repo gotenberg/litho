@@ -64,7 +64,9 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
 		return
 	}
-	pieces := r.textPieces(n, st)
+	pieces, chars := r.textPieces(n, st)
+	// The characters that paint are charged with the content that keeps them.
+	defer func() { r.visited(chars) }()
 	grouped := st.clipPath != "" || st.grouped()
 	// The box of the whole element is the one the paint servers of its
 	// tspans resolve in too (SVG 1.1, 7.11).
@@ -83,19 +85,24 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 		return
 	}
 	for _, p := range pieces {
-		r.drawPiece(p, box, s)
+		if r.drawPiece(p, box, s) {
+			chars -= len(p.text)
+		}
 	}
 }
 
 // measureText is [renderer.textPieces] for a text that is measured, not
-// drawn: it starts no link and warns of no missing font.
+// drawn: it starts no link, warns of no missing font and counts its
+// characters as visited ([renderer.visited]).
 func (r *renderer) measureText(n *html.Node, st *style) []*piece {
 	if r.d.opts.Fonts == nil {
 		return nil
 	}
 	links := len(r.links)
-	defer func() { r.links = r.links[:links] }()
-	return r.textPieces(n, st)
+	pieces, chars := r.textPieces(n, st)
+	r.links = r.links[:links]
+	r.visited(chars)
+	return pieces
 }
 
 // textBBox returns the bounding box, in the coordinates m maps their user
@@ -116,12 +123,13 @@ func (r *renderer) textBBox(pieces []*piece, m typeset.Matrix) bbox {
 }
 
 // textPieces collects, positions and shapes the characters of the text
-// element n styled st, and returns its pieces anchored.
-func (r *renderer) textPieces(n *html.Node, st *style) []*piece {
+// element n styled st, and returns its pieces anchored and how many
+// characters it read, white space included.
+func (r *renderer) textPieces(n *html.Node, st *style) ([]*piece, int) {
 	tc := &textCtx{}
 	r.collectText(n, st, nil, tc, attrNS(n, "xml", "space") == "preserve", 0, nil)
 	collapseSpaces(tc.chars)
-	return r.layoutText(tc.chars)
+	return r.layoutText(tc.chars), len(tc.chars)
 }
 
 // textOutline returns the outlines of the glyphs of the text element n
@@ -134,7 +142,11 @@ func (r *renderer) textOutline(n *html.Node, st *style) []typeset.PathOp {
 		return nil
 	}
 	var out []typeset.PathOp
-	for _, p := range r.textPieces(n, st) {
+	pieces, chars := r.textPieces(n, st)
+	if r.visited(chars) {
+		return nil
+	}
+	for _, p := range pieces {
 		if !p.st.visible {
 			continue
 		}
@@ -507,11 +519,12 @@ func (r *renderer) shapePiece(p *piece) {
 // it (SVG 2, 13.8). A stroke of the fill's colour and opacity, solid, strokes
 // the glyph runs themselves, which keeps the text one object; any other
 // stroke, a gradient's included, strokes the glyphs' outlines as paths. box
-// is the bounding box of the text element, read for a paint server alone.
-func (r *renderer) drawPiece(p *piece, box bbox, s sink) {
+// is the bounding box of the text element, read for a paint server alone. It
+// reports whether p paints.
+func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 	st := p.st
 	if !st.visible || len(p.runs) == 0 {
-		return
+		return false
 	}
 	fill, ok := r.flatPaint(st.fill, st, box, "text fill")
 	if st.fill.kind == paintNone {
@@ -534,7 +547,7 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) {
 		strokeW, stroke = stroke.Width, nil
 	}
 	if !ok && stroke == nil {
-		return
+		return false
 	}
 	paint := func(c typeset.Text, s sink) {
 		c.Color = fill
@@ -561,12 +574,13 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) {
 			r.mark(gs, bbox{x0: -g.half, y0: -p.ascent, x1: g.half, y1: p.descent, ok: true}, p.link)
 			paint(*g.run, gs)
 		}
-		return
+		return true
 	}
 	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.width, y1: p.y + p.descent, ok: true}, p.link)
 	for _, t := range p.runs {
 		paint(p.placed(t), s)
 	}
+	return true
 }
 
 // scaledOutline returns the outlines of the glyphs of the run t scaled up by
