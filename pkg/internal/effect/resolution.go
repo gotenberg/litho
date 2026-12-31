@@ -197,7 +197,7 @@ const passesPerDrawing = 8
 // which takes 2 to 5 microseconds. Anti-DoS guard, not spec-mandated.
 const minPassPixels = 1 << 9
 
-// Holds reports whether p may hold passes passes over an image of any size: it
+// Holds reports whether p may hold that many passes over an image of any size: it
 // accounts nothing, and tells a filter to refuse from its primitives alone.
 func (p *Page) Holds(passes int64) bool {
 	return max(passes, 0)/passesPerDrawing <= (MaxPagePixels+MaxPagePixels/2-p.used)/minPassPixels
@@ -218,7 +218,7 @@ func (p *Page) TakeCoarse(r Resolution, passes int64) bool {
 func (p *Page) take(r Resolution, passes, extra int64) bool {
 	n := int64(r.W) * int64(r.H)
 	again, each := max(passes, 0)/passesPerDrawing, max(n, minPassPixels)
-	if n <= 0 || n > MaxPagePixels || again > MaxPagePixels/each {
+	if n <= 0 || again > MaxPagePixels/each {
 		return false
 	}
 	n += again * each // fits int64: twice MaxPagePixels at most

@@ -2,12 +2,16 @@ package svg
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // passesOf returns the passes the filter of the primitives prims takes over a box
@@ -38,6 +42,7 @@ func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
 		box:                                1,
 		mixed:                              1 + 36,
 		`<feConvolveMatrix order="1000"/>`: 1,
+		strings.Replace(mixed, "order", `targetX="16" order`, 1):                     1, // draws nothing
 		`<feDiffuseLighting/><feDiffuseLighting>` + spot + `</feDiffuseLighting>`:    1 + 4,
 		`<feSpecularLighting/><feSpecularLighting>` + spot + `</feSpecularLighting>`: 3 + 6,
 		`<feImage/><feDisplacementMap/>`:                                             3,
@@ -103,5 +108,45 @@ func TestFilterDef_ReadOnce(t *testing.T) {
 	fe := d.byID("f")
 	if d.filterDef(fe) != d.filterDef(fe) {
 		t.Error("the filter is read again")
+	}
+}
+
+// TestFilterDef_Charged checks that what a filter read is kept in counts in the
+// memory budget: its primitives and the weights of its kernels.
+func TestFilterDef_Charged(t *testing.T) {
+	held := func(prims string) int64 {
+		ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{})
+		defer done()
+		d, err := Parse(ctx, []byte(`<svg width="9" height="9"><filter id="f">`+prims+`</filter></svg>`), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := mem.Held()
+		d.filterDef(d.byID("f"))
+		return mem.Held() - before
+	}
+	if got := held(strings.Repeat(`<feOffset/>`, 100)); got < 100*filterStepCost || filterStepCost < int64(unsafe.Sizeof(filterStep{})) {
+		t.Errorf("%d bytes for 100 primitives of %d", got, unsafe.Sizeof(filterStep{}))
+	}
+	weights := strings.Repeat("1 ", maxKernelWeights)
+	if got := held(`<feConvolveMatrix order="16" kernelMatrix="`+weights+`"/>`) - held(`<feOffset/>`); got != 8*maxKernelWeights {
+		t.Errorf("%d bytes for %d weights", got, maxKernelWeights)
+	}
+}
+
+// TestKernelOf_CountsWeights checks what a kernel does by the number of weights
+// its order states and its matrix holds.
+func TestKernelOf_CountsWeights(t *testing.T) {
+	for _, tc := range []struct {
+		order, weights int
+		want           kernelKind
+	}{
+		{3, 9, kernelDraws}, {3, 8, kernelNone}, {3, 10, kernelNone}, {3, 0, kernelNone},
+		{16, 256, kernelDraws}, {17, 289, kernelTooLarge}, {17, 1, kernelNone}, {1000, 1, kernelNone},
+	} {
+		g := graphOf(t, `<feConvolveMatrix order="`+strconv.Itoa(tc.order)+`" kernelMatrix="`+strings.TrimSpace(strings.Repeat("1 ", tc.weights))+`"/>`)
+		if got := g.steps[0].kind; got != tc.want {
+			t.Errorf("order %d of %d weights: %d, want %d", tc.order, tc.weights, got, tc.want)
+		}
 	}
 }

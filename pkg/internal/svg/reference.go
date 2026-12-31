@@ -98,7 +98,7 @@ type Filter struct {
 	d    *Document
 	id   string
 	w, h float64
-	// g is the filter resolved for that element, nil for one that draws nothing.
+	// g is the filter resolved for that element.
 	g *filterGraph
 	// X, Y, W and H are the filter region in that user space; Sigma the
 	// smallest standard deviation of its blurs, 0 for none.
@@ -121,20 +121,17 @@ func (d *Document) Filter(ctx context.Context, id string, w, h float64) (f *Filt
 	if !found {
 		return nil, false
 	}
-	f = &Filter{d: d, id: id, w: w, h: h}
+	f = &Filter{d: d, id: id, w: w, h: h, g: g}
 	if g.empty() {
 		return f, true
 	}
-	f.X, f.Y, f.W, f.H, f.Sigma, f.Pixelated, f.g = g.x, g.y, g.w, g.h, g.sigma(), g.pixelated, g
+	f.X, f.Y, f.W, f.H, f.Sigma, f.Pixelated = g.x, g.y, g.w, g.h, g.sigma(), g.pixelated
 	return f, true
 }
 
 // Passes returns how many passes over an image of k pixels a CSS pixel the
 // filter takes ([effect.Page.TakePasses]).
 func (f *Filter) Passes(k float64) int64 {
-	if f.g == nil {
-		return 0
-	}
 	return f.g.passes(k)
 }
 
@@ -142,9 +139,6 @@ func (f *Filter) Passes(k float64) int64 {
 // [Filter.Apply] to draw area as it draws it from the whole of the element, at
 // pixels of at most pixel CSS pixels a side.
 func (f *Filter) Reads(area typeset.Rect, pixel float64) typeset.Rect {
-	if f.g == nil {
-		return area
-	}
 	return f.g.readsRect(area, pixel)
 }
 

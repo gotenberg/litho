@@ -309,9 +309,6 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		return s, rect, effect.Transfer(ctx, s, &luts[0], &luts[1], &luts[2], &luts[3])
 	case "feMorphology":
 		rx, ry := g.radius(p)
-		if rx == 0 {
-			return s, rect, nil
-		}
 		x, y := pixels(float64(rx*k)), pixels(float64(ry*k))
 		if attrOf(p, "operator") == "dilate" {
 			return s, rect, effect.Dilate(ctx, s, x, y)

@@ -94,6 +94,16 @@ func TestFilter_OfAHiddenShape(t *testing.T) {
 	}
 }
 
+// TestFilter_MorphologyOfNoRadius checks that a radius that is not positive on
+// either axis disables the primitive (Filter Effects 1, 9.17).
+func TestFilter_MorphologyOfNoRadius(t *testing.T) {
+	for radius, out := range map[string][3]uint8{"4": red, "4 4": red, "4 0": white, "0 4": white, "-4": white, "4 -4": white, "": white, "4 4 4": white} {
+		img := draw(t, `<svg width="30" height="30"><filter id="f" x="-1" y="-1" width="3" height="3"><feMorphology operator="dilate" radius="`+radius+`"/></filter>
+			<rect x="10" y="10" width="10" height="10" fill="red" filter="url(#f)"/></svg>`, 30, 30)
+		checkProbes(t, img, 2, []probe{{15, 15, red}, {7, 15, out}, {15, 7, out}})
+	}
+}
+
 func TestFilter_ColorInterpolation(t *testing.T) {
 	// A slope of 0.5 halves grey 128 in sRGB to 64; in linearRGB, the
 	// default (Filter Effects 1, 17), 128 is 55, halved 28, back in sRGB

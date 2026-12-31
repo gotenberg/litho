@@ -382,16 +382,15 @@ func TestForeignObject_CircularReferences(t *testing.T) {
 // Foreign objects that each draw the next one lay out within the depth
 // [maxForeignChain] allows, and those past it are left out with a warning.
 func TestForeignObject_LongChain(t *testing.T) {
-	var b strings.Builder
-	b.WriteString(`<!doctype html><svg width="99" height="99">`)
-	const n = maxForeignChain + 50
-	for i := range n {
-		fmt.Fprintf(&b, `<filter id="f%d"><feImage href="#g%d"/></filter><foreignObject id="g%d" width="9" height="9"><p style="filter:url(#f%d)">a</p></foreignObject>`, i, i+1, i, i)
-	}
-	doc := convertWithin(t, b.String()+`</svg>`)
-	if !slices.ContainsFunc(doc.Warnings, func(w typeset.Warning) bool {
-		return w.Code == warn.LimitReached && strings.Contains(w.Message, "foreign objects past")
-	}) {
-		t.Errorf("warnings %+v", doc.Warnings)
+	for n, past := range map[int]bool{40: false, maxForeignChain + 50: true} {
+		var b strings.Builder
+		b.WriteString(`<!doctype html><svg width="99" height="99">`)
+		for i := range n {
+			fmt.Fprintf(&b, `<filter id="f%d"><feImage href="#g%d"/></filter><foreignObject id="g%d" width="9" height="9"><p style="filter:url(#f%d)">a</p></foreignObject>`, i, i+1, i, i)
+		}
+		doc := convertWithin(t, b.String()+`</svg>`)
+		if got := hasWarning(doc.Warnings, warn.LimitReached, "foreign objects past"); got != past {
+			t.Errorf("a chain of %d: warnings %+v", n, doc.Warnings)
+		}
 	}
 }

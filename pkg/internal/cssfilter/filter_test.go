@@ -46,6 +46,7 @@ func TestTake_LowersTheScale(t *testing.T) {
 		"past the reserve":          {used: 67, passes: 34 * 8, n: 3, zoom: 1, lowered: true},
 		"enlarged":                  {used: 60, n: 12, zoom: 4, want: 0, pixelated: true, lowered: true},
 		"enlarged, one step":        {used: 40, n: 6, zoom: 4, want: 4, lowered: true},
+		"no lower than legible":     {used: 60, n: 5, zoom: 5, want: 4, lowered: true},
 		"passes of the scale":       {passes: 8 * 8, n: 3, zoom: 1, want: 2, lowered: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -116,16 +117,30 @@ func TestRender_CoversWhatFiltersRead(t *testing.T) {
 	}
 }
 
-// TestRender_RefusesBeforeReading checks that a filter the page cannot hold is
-// refused from its passes, before the area it reads is worked out.
-func TestRender_RefusesBeforeReading(t *testing.T) {
-	ref := &Ref{Region: typeset.Rect{Width: 9, Height: 9}, Passes: func(float64) int64 { return 1 << 30 }}
-	ref.Reads = func(r typeset.Rect, _ float64) typeset.Rect {
-		t.Error("the area is worked out")
-		return r
-	}
-	_, _, err := Render(t.Context(), Content{Filters: []css.Filter{{Kind: css.FilterURL}}, Refs: []*Ref{ref}, Transform: typeset.Identity, Window: &typeset.Rect{Width: 3, Height: 3}, Zoom: 1}, &effect.Page{})
-	if !errors.Is(err, ErrPixels) {
-		t.Errorf("error %v, want ErrPixels", err)
+// TestRender_ReadsNoMoreThanItNeeds checks that the area a filter reads is not
+// worked out for one the page cannot hold, which its passes alone refuse, nor in
+// a window that shows all of it.
+func TestRender_ReadsNoMoreThanItNeeds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		passes int64
+		window typeset.Rect
+		want   error
+	}{
+		"past the page":  {1 << 30, typeset.Rect{Width: 3, Height: 3}, ErrPixels},
+		"shown in whole": {1, typeset.Rect{X: -9, Y: -9, Width: 30, Height: 30}, nil},
+	} {
+		ref := &Ref{
+			Region: typeset.Rect{Width: 9, Height: 9},
+			Passes: func(float64) int64 { return tc.passes },
+			Reads: func(r typeset.Rect, _ float64) typeset.Rect {
+				t.Errorf("%s: the area is worked out", name)
+				return r
+			},
+			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) { return s.Clone(ctx) },
+		}
+		_, _, err := Render(t.Context(), Content{Filters: []css.Filter{{Kind: css.FilterURL}}, Refs: []*Ref{ref}, Transform: typeset.Identity, Window: &tc.window, Zoom: 1}, &effect.Page{})
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%s: error %v, want %v", name, err, tc.want)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package effect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -84,5 +85,30 @@ func BenchmarkGaussian(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestCell_OfADeviationWithoutEnd checks that the cells of a deviation no surface
+// has stay those of the largest one.
+func TestCell_OfADeviationWithoutEnd(t *testing.T) {
+	want, sigma := cell(maxBlur)
+	for _, v := range []float64{2 * maxBlur, 1e300, math.Inf(1)} {
+		if f, c := cell(v); f != want || c != sigma {
+			t.Errorf("a deviation of %v: cells of %d pixels and %v of them, want %d and %v", v, f, c, want, sigma)
+		}
+	}
+}
+
+// TestGaussian_Canceled checks that both passes over the pixels of a wide blur
+// end with the context.
+func TestGaussian_Canceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s, small := newSurface(t, RGBA, 8, 8), newSurface(t, RGBA, 6, 6)
+	if err := average(ctx, small, s, 2, 2, EdgeNone); !errors.Is(err, context.Canceled) {
+		t.Errorf("averaging gives %v", err)
+	}
+	if err := enlarge(ctx, s, small, 2, 2); !errors.Is(err, context.Canceled) {
+		t.Errorf("drawing between cells gives %v", err)
 	}
 }

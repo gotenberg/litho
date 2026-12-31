@@ -221,4 +221,13 @@ func TestPage_TakeCoarse(t *testing.T) {
 	if p.TakePasses(r, 0) || !p.TakeCoarse(r, 0) || !p.TakeCoarse(r, 0) || p.TakeCoarse(r, 0) {
 		t.Errorf("%d pixels taken, want two of the three images past the bound", p.used)
 	}
+
+	ctx, b, done := limits.WithBudget(t.Context(), models.Limits{})
+	defer done()
+	b.TakeEffectPixels(MaxDocumentPixels, MaxDocumentPixels)
+	var next Page
+	next.Bind(ctx)
+	if next.TakePasses(r, 0) || !next.TakeCoarse(r, 0) {
+		t.Error("a page of a document past its bound takes no image of the reserve, or one before")
+	}
 }
