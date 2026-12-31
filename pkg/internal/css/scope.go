@@ -212,10 +212,11 @@ func (cs *computeState) scopeRoots(s *scopeRule, owner, n *html.Node) []scopeHit
 	return out
 }
 
-// scopeKey is an @scope rule of the sheet of an owner node and an element.
+// scopeKey is an @scope rule of the sheet of an owner node and an element, in
+// the tree of top ([matcher.top]).
 type scopeKey struct {
-	rule     *scopeRule
-	owner, n *html.Node
+	rule          *scopeRule
+	owner, n, top *html.Node
 }
 
 // scopeKeptCost is what the memory budget is charged for the roots kept for an
@@ -226,7 +227,7 @@ const scopeKeptCost = 128
 // in, for n. They are kept: each ancestor of an element asks for them again at
 // each level of nesting.
 func (cs *computeState) outerRoots(s *scopeRule, owner, n *html.Node) []scopeHit {
-	key := scopeKey{s, owner, n}
+	key := scopeKey{s, owner, n, cs.m.top}
 	hits, ok := cs.scopes[key]
 	if ok {
 		return hits
@@ -297,7 +298,7 @@ func (m *matcher) anyMatchesScoped(sels []*complexSel, n, root *html.Node) bool 
 // element n matches it from one of its scoping roots, at the proximity of
 // the nearest such root (CSS Cascade 6, 6.6).
 func (cs *computeState) matchScoped(ref selRef, rr *resolvedRule, n *html.Node, add func(selRef, int32)) {
-	if key := (scopeKey{rr.rule.scope, rr.owner, n}); key != cs.scopeOf {
+	if key := (scopeKey{rr.rule.scope, rr.owner, n, cs.m.top}); key != cs.scopeOf {
 		cs.scopeOf, cs.roots = key, cs.scopeRoots(key.rule, key.owner, n)
 	}
 	for _, h := range cs.roots {

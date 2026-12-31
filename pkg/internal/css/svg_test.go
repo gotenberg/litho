@@ -82,24 +82,25 @@ func TestSVGStyles_CascadeAsHTML(t *testing.T) {
 		"an unknown one":          {"rect{margin:1px}", "", "margin", ""},
 	} {
 		s, ids := svgDoc(context.Background(), t, tt.sheet, `<svg><g><rect id="e" `+tt.elem+`/></g></svg>`)
-		if got := last(s.Declarations(context.Background(), ids["e"], nil, nil), tt.prop); got != tt.want {
+		if got := last(s.Declarations(context.Background(), ids["e"], nil, nil, nil), tt.prop); got != tt.want {
 			t.Errorf("%s: %s is %q, want %q", name, tt.prop, got, tt.want)
 		}
 	}
 }
 
 // TestSVGStyles_UseTakesTheVariablesOfTheUse checks that the element a use
-// draws matches the rules where it sits and takes the custom properties of
-// the use element.
+// draws matches the rules in the tree of what the use draws and takes the custom
+// properties of the use element.
 func TestSVGStyles_UseTakesTheVariablesOfTheUse(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s, ids := svgDoc(ctx, t, ".in{--c:red} .in #e{fill:var(--c)} #u{--c:blue}", `<svg class="in"><g id="g"><rect id="e"/></g></svg><svg><use id="u"/></svg>`)
-	if got := last(s.Declarations(ctx, ids["e"], nil, nil), "fill"); got != "red" {
+	s, ids := svgDoc(ctx, t, ".in{--c:red} #g #e{fill:var(--c)} .in #e{stroke:red} #u{--c:blue}", `<svg class="in"><g id="g"><rect id="e"/></g></svg><svg><use id="u"/></svg>`)
+	if got := last(s.Declarations(ctx, ids["e"], nil, nil, nil), "fill"); got != "red" {
 		t.Errorf("in the document fill is %q, want red", got)
 	}
-	if got := last(s.Declarations(ctx, ids["e"], s.Under(ids["e"], s.Under(ids["g"], s.Vars(ids["u"]))), nil), "fill"); got != "blue" {
-		t.Errorf("under the use fill is %q, want blue", got)
+	used := s.Declarations(ctx, ids["e"], ids["g"], s.Under(ids["e"], ids["g"], s.Under(ids["g"], ids["g"], s.Vars(ids["u"]))), nil)
+	if fill, stroke := last(used, "fill"), last(used, "stroke"); fill != "blue" || stroke != "" {
+		t.Errorf("under the use fill is %q and stroke %q, want blue and none", fill, stroke)
 	}
 }
 
@@ -108,7 +109,7 @@ func TestSVGStyles_UseTakesTheVariablesOfTheUse(t *testing.T) {
 func TestSVGStyles_HostsDeclareSVGAlone(t *testing.T) {
 	t.Parallel()
 	s, ids := svgDoc(context.Background(), t, "div{fill:blue;opacity:.5;color:red}", `<div id="d"><svg/></div>`)
-	d := s.Declarations(context.Background(), ids["d"], nil, nil)
+	d := s.Declarations(context.Background(), ids["d"], nil, nil, nil)
 	if len(d.Declarations) != 1 || d.Declarations[0].Property != "fill" {
 		t.Errorf("a div declares %+v, want fill alone", d.Declarations)
 	}
@@ -134,7 +135,7 @@ func TestSVGStyles_BoundsTheText(t *testing.T) {
 	b.WriteString("--ok:blue} rect{fill:var(--vn);stroke:var(--ok)}")
 	s, ids := svgDoc(ctx, t, b.String(), `<svg><rect id="e"/></svg>`)
 	before := mem.Held()
-	d := s.Declarations(ctx, ids["e"], nil, nil)
+	d := s.Declarations(ctx, ids["e"], nil, nil, nil)
 	if got := last(d, "fill"); got != "unset" {
 		t.Errorf("fill is a text of %d bytes, want unset", len(got))
 	}
@@ -238,9 +239,9 @@ func TestSVGStyles_AttributesAlone(t *testing.T) {
 	} {
 		body := `<svg><rect ` + attrs + `/><rect id="e" ` + attrs + `/></svg>`
 		alone, ids := svgDoc(ctx, t, ".c{fill:lime} :root{fill:lime;--c:red}", body)
-		got := alone.Declarations(ctx, ids["e"], nil, nil)
+		got := alone.Declarations(ctx, ids["e"], nil, nil, nil)
 		tested, ids := svgDoc(ctx, t, ".c{fill:lime} [no]{fill:lime}", body)
-		want := tested.Declarations(ctx, ids["e"], nil, nil)
+		want := tested.Declarations(ctx, ids["e"], nil, nil, nil)
 		plain := func(d SVGDeclaration) bool { return d.Geometry && !want.Geometry }
 		if g, w := slices.DeleteFunc(got.Declarations, plain), slices.DeleteFunc(want.Declarations, plain); !slices.Equal(g, w) || got.Geometry != want.Geometry {
 			t.Errorf("%s: %+v, geometry %v, want %+v, geometry %v", attrs, g, got.Geometry, w, want.Geometry)
@@ -268,7 +269,7 @@ func TestSVGVars_SharedByElements(t *testing.T) {
 	}
 	s, ids = svgDoc(ctx, t, "@property --c{syntax:'*';inherits:false;initial-value:blue} #g{--c:red} g,rect{fill:var(--c)}", body)
 	for id, want := range map[string]string{"g": "red", "h": "blue", "e": "blue"} {
-		if got := last(s.Declarations(ctx, ids[id], nil, nil), "fill"); got != want {
+		if got := last(s.Declarations(ctx, ids[id], nil, nil, nil), "fill"); got != want {
 			t.Errorf("fill of %s is %q, want %s", id, got, want)
 		}
 	}

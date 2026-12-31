@@ -7,13 +7,13 @@ import "golang.org/x/net/html"
 // matches the selector sel up to its compound at, how many match the "of S"
 // list of the pseudo-class nth, or whether what follows it matches the
 // relative selector sel, at being then followers. scope is the scoping root
-// :scope names in the selector, and anchor the element a relative selector is
+// :scope names in the selector, top the one of the [matcher], and anchor the element a relative selector is
 // matched for, nil for any other.
 type siblingKey struct {
-	sel                   *complexSel
-	nth                   *pseudoSel
-	at                    int
-	parent, scope, anchor *html.Node
+	sel                        *complexSel
+	nth                        *pseudoSel
+	at                         int
+	parent, scope, top, anchor *html.Node
 }
 
 // followers is the [siblingKey.at] of a question about what follows a child.
@@ -75,7 +75,7 @@ func (r *siblingRun) next(of *html.Node) *html.Node {
 // as the subsequent-sibling combinator asks (Selectors 4, 15.4), relative to
 // anchor when s is an argument of :has(), nil otherwise.
 func (m *matcher) siblingBefore(s *complexSel, i int, n, anchor *html.Node) bool {
-	r := m.run(siblingKey{sel: s, at: i, parent: n.Parent, scope: m.scope, anchor: anchor})
+	r := m.run(siblingKey{sel: s, at: i, parent: n.Parent, scope: m.scope, top: m.top, anchor: anchor})
 	if r == nil {
 		return false
 	}
@@ -110,10 +110,10 @@ func (m *matcher) nthOf(p *pseudoSel, n *html.Node) bool {
 	if !m.anyMatches(p.of, n) {
 		return false
 	}
-	if n.Parent == nil {
+	if n.Parent == nil || n == m.top {
 		return nthMatches(p.a, p.b, 1)
 	}
-	r := m.run(siblingKey{nth: p, parent: n.Parent, scope: m.scope})
+	r := m.run(siblingKey{nth: p, parent: n.Parent, scope: m.scope, top: m.top})
 	if r == nil {
 		return false
 	}
@@ -157,7 +157,7 @@ func (m *matcher) hasLater(s *complexSel, n *html.Node) bool {
 	if n.Parent == nil {
 		return false
 	}
-	r := m.run(siblingKey{sel: s, at: followers, parent: n.Parent, scope: m.scope})
+	r := m.run(siblingKey{sel: s, at: followers, parent: n.Parent, scope: m.scope, top: m.top})
 	if r == nil {
 		return false
 	}

@@ -32,3 +32,76 @@ func TestUse_MovesWhatAppliesToIt(t *testing.T) {
 		})
 	}
 }
+
+// TestUse_SelectorsMatchInItsTree checks that selectors match what a use
+// element draws without the ancestors and the siblings it has in the document,
+// that the same elements drawn where they stand keep them, and that what one
+// tree matches is not taken for another's.
+func TestUse_SelectorsMatchInItsTree(t *testing.T) {
+	const (
+		nested   = `<g class="o"><circle class="a" r="0"/><g id="t" class="t"><rect class="k" width="20" height="20"/></g><circle class="z" r="0"/></g>`
+		symbol   = `<symbol id="t" class="t"><circle class="a" r="0"/><rect class="k" width="20" height="20"/></symbol>`
+		chained  = `<g class="o"><use id="t" class="t" href="#k"/></g><g class="p"><circle class="a" r="0"/><rect id="k" class="k" width="20" height="20"/></g>`
+		twoTrees = `<g class="p"><g id="t" class="t"><g id="k" class="i"><rect class="k" width="20" height="20"/></g></g></g>`
+	)
+	for _, tc := range []struct {
+		defs, sheet string
+		want        bool
+	}{
+		{nested, ".k{fill:lime}", true},
+		{nested, ".t .k{fill:lime}", true},
+		{nested, "#t > .k{fill:lime}", true},
+		{nested, "g > rect{fill:lime}", true},
+		{nested, ".o .k{fill:lime}", false},
+		{nested, ".o > .t{fill:lime}", false},
+		{nested, "defs .k{fill:lime}", false},
+		{nested, "svg .k{fill:lime}", false},
+		{nested, ":root .k{fill:lime}", false},
+		{nested, ".u .k{fill:lime}", false},
+		{nested, "use > .t{fill:lime}", false},
+		{nested, ".u{fill:lime}", true},
+		{nested, ".k:not(.o *){fill:lime}", true},
+		{nested, ".k:not(.t *){fill:lime}", false},
+		{nested, ".k:is(.o *){fill:lime}", false},
+		{nested, ".a + .t{fill:lime}", false},
+		{nested, ".a ~ .t{fill:lime}", false},
+		{nested, ".t:nth-child(2){fill:lime}", false},
+		{nested, ".t:nth-child(1 of g){fill:lime}", true},
+		{nested, ".t:first-child:last-child:only-child{fill:lime}", true},
+		{nested, ".t:only-of-type{fill:lime}", true},
+		{nested, ".t:has(+ .z){fill:lime}", false},
+		{nested, ".t:has(~ .z){fill:lime}", false},
+		{nested, ".t:has(.k){fill:lime}", true},
+		{nested, ".t:has(:is(.o .k)){fill:lime}", false},
+		{nested, ":has(> .a) > .t{fill:lime}", false},
+		{nested, "@scope (.o){.k{fill:lime}}", false},
+		{nested, "@scope (.t){.k{fill:lime}}", true},
+		{nested, ".o .k{--c:lime} .k{fill:var(--c)}", false},
+		{nested, ".t .k{--c:lime} .k{fill:var(--c)}", true},
+		{nested, ".o .t{--c:lime} .k{fill:var(--c)}", false},
+		{symbol, "symbol > .k{fill:lime}", true},
+		{symbol, ".a + .k:nth-child(2){fill:lime}", true},
+		{symbol, "defs > symbol{fill:lime}", false},
+		{chained, ".t .k{fill:lime}", false},
+		{chained, ".o .t{fill:lime}", false},
+		{chained, ".p .k{fill:lime}", false},
+		{chained, ".t{fill:lime}", true},
+		{chained, ".k:first-child{fill:lime}", true},
+		{twoTrees, ".t .k{fill:lime}", true},
+		{twoTrees, ".p .k{fill:lime}", false},
+	} {
+		src := `<svg width="40" height="40"><style>` + tc.sheet + `</style><defs>` + tc.defs + `</defs>`
+		want := [3]uint8{}
+		if tc.want {
+			want = lime
+		}
+		checkProbes(t, draw(t, src+`<use class="u" href="#t"/></svg>`, 40, 40), 4, []probe{{10, 10, want}})
+		if t.Failed() {
+			t.Fatalf("%s on %s", tc.sheet, tc.defs)
+		}
+	}
+	const ways = `<svg width="60" height="20"><style>.p .k{fill:red} .t .k{fill:lime} .i:first-child:last-child .k{fill:blue}</style>` +
+		`<g class="p"><g id="t" class="t"><g id="k" class="i"><rect class="k" width="20" height="20"/></g><circle r="0"/></g></g>` +
+		`<use x="20" href="#t"/><use x="40" href="#k"/><use x="20" href="#t"/></svg>`
+	checkProbes(t, draw(t, ways, 60, 20), 4, []probe{{10, 10, lime}, {30, 10, lime}, {50, 10, [3]uint8{0, 0, 255}}})
+}

@@ -119,12 +119,13 @@ func TestDraw_TransformedDefinitions(t *testing.T) {
 	}
 }
 
-// TestDraw_UseInheritsFromTheUse checks SVG 2, 5.6: the rules match the
-// element a use draws where it is declared, and it inherits the properties and
+// TestDraw_UseInheritsFromTheUse checks SVG 2, 5.6: the element
+// a use draws matches no rule by what is around it where it is declared or
+// drawn, and it inherits the properties and
 // the custom properties of the use element, a chain of them included.
 func TestDraw_UseInheritsFromTheUse(t *testing.T) {
 	t.Parallel()
-	img := draw(t, `<svg width="60" height="20"><style>.d .m{fill:lime} .u .m{fill:red} .v{fill:var(--c)} #u2{--c:blue} #u3{--c:lime}</style>
+	img := draw(t, `<svg width="60" height="20"><style>.m{fill:lime} .d .m{fill:red} .u .m{fill:red} .v{fill:var(--c)} #u2{--c:blue} #u3{--c:lime}</style>
 		<defs class="d" fill="red" style="--c:red"><rect id="a" class="m" width="20" height="20"/><rect id="b" class="v" width="20" height="20"/><use id="c" href="#b"/></defs>
 		<g class="u"><use href="#a"/><use id="u2" href="#b" x="20"/><use id="u3" href="#c" x="40"/></g></svg>`, 60, 20)
 	checkProbes(t, img, 2, []probe{{10, 10, lime}, {30, 10, blue}, {50, 10, lime}})

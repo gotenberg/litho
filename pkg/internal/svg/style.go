@@ -55,10 +55,11 @@ type style struct {
 	// node is the element styled, geometry its declarations where they and
 	// not its attributes give its geometry properties, and vars its custom
 	// properties where they are not those it takes in the document: under a
-	// use element.
-	node     *html.Node
-	geometry []css.SVGDeclaration
-	vars     *css.SVGVars
+	// use element. top is the element that use element draws, node or above
+	// it, nil for none.
+	node, top *html.Node
+	geometry  []css.SVGDeclaration
+	vars      *css.SVGVars
 }
 
 // values are the computed values of an element: the properties of SVG 1.1,

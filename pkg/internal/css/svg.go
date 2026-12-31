@@ -24,6 +24,10 @@ type SVGStyles struct {
 	// a drawing hand down to it, and custom those that declare a custom
 	// property.
 	own, hosts, custom selIndex
+	// placed indexes the rules of own and custom whose selectors tell where
+	// an element stands, which match an element a use element draws in a
+	// tree of its own ([matcher.top]).
+	placed selIndex
 	// resets reports a custom property registered as not inherited.
 	resets bool
 	// path holds the ancestors, the outermost first, whose features the
@@ -36,10 +40,10 @@ type SVGStyles struct {
 	// nodes holds what the elements a use element draws declare, which it
 	// may draw again, and vars the custom properties the elements met take
 	// in the document.
-	nodes map[*html.Node]svgDecls
+	nodes map[svgNode]svgDecls
 	vars  map[*html.Node]*SVGVars
 	// declared holds the custom properties the elements met declare.
-	declared map[*html.Node]map[string][]token
+	declared map[svgNode]map[string][]token
 	// texts holds the values declared under the custom properties textsOf,
 	// substituted, by their first token, and textBytes what the budget
 	// holds for them.
@@ -49,6 +53,10 @@ type SVGStyles struct {
 	// held counts the bytes the budget holds for the call under way.
 	held int64
 }
+
+// svgNode is an element of a drawing in the tree of top, the element a use
+// element draws that holds it, nil for the document.
+type svgNode struct{ n, top *html.Node }
 
 // SVGDeclaration is a declaration of an element of a drawing.
 type SVGDeclaration struct {
@@ -149,7 +157,7 @@ func SVGGeometry(name, key string) bool { return slices.Contains(svgGeometry[key
 // file. mem is charged for what it keeps. The sheets of r are parsed with
 // [ParseOptions.SVG].
 func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *Computed) *SVGStyles {
-	s := &SVGStyles{mu: new(sync.Mutex), nodes: map[*html.Node]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[*html.Node]map[string][]token{}}
+	s := &SVGStyles{mu: new(sync.Mutex), nodes: map[svgNode]svgDecls{}, vars: map[*html.Node]*SVGVars{}, declared: map[svgNode]map[string][]token{}}
 	opts.Hints = func(n *html.Node) []Declaration {
 		s.hints = svgHints(n, s.hints[:0])
 		return s.hints
@@ -186,8 +194,26 @@ func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *
 		if custom[ref.rule] {
 			s.custom.add(ref)
 		}
+		if (own[ref.rule] || custom[ref.rule]) && (r.rules[ref.rule].rule.scope != nil || ref.sel.placed()) {
+			s.placed.add(ref)
+		}
 	})
 	return s
+}
+
+// placed reports whether s can match an element in one tree and not in
+// another: it has a combinator or a pseudo-class.
+func (s *complexSel) placed() bool {
+	return len(s.parts) > 1 || len(s.parts[0].pseudos) > 0
+}
+
+// at returns the element n in the tree of top, in the document where no rule
+// tells the two apart.
+func (s *SVGStyles) at(n, top *html.Node) svgNode {
+	if top != nil && (s.placed.names(n) || s.cs.opts.Shadows != nil && !s.placed.empty()) {
+		return svgNode{n, top}
+	}
+	return svgNode{n: n}
 }
 
 // each calls f with every selector of the index, those of one bucket in the
@@ -281,9 +307,11 @@ func (s *SVGStyles) mayDeclare(n *html.Node, x *selIndex) bool {
 // Declarations returns what the element n declares of the properties package
 // svg reads: every property for an element of a drawing, those of SVG alone
 // for any other. vars are its custom properties, nil for those it takes in
-// the document. The declarations are appended to buf where nothing keeps
-// them.
-func (s *SVGStyles) Declarations(ctx context.Context, n *html.Node, vars *SVGVars, buf []SVGDeclaration) SVGDeclared {
+// the document. top is the element a use element draws that n is, or is under,
+// nil for an element drawn where it stands: the selectors match n in the tree
+// of top alone (SVG 2, 5.6). The declarations are appended to buf where nothing
+// keeps them.
+func (s *SVGStyles) Declarations(ctx context.Context, n, top *html.Node, vars *SVGVars, buf []SVGDeclaration) SVGDeclared {
 	if list, ok := s.attributesAlone(n, buf); ok {
 		return SVGDeclared{Declarations: list}
 	}
@@ -292,14 +320,15 @@ func (s *SVGStyles) Declarations(ctx context.Context, n *html.Node, vars *SVGVar
 	cs := s.cs
 	cs.m.ctx, cs.m.over = ctx, false
 	s.held = 0
-	kept, again := s.nodes[n]
+	at := s.at(n, top)
+	kept, again := s.nodes[at]
 	if !again {
 		if vars != nil {
 			buf = nil
 		}
-		kept = s.cascade(n, buf)
+		kept = s.cascade(at, buf)
 		if vars != nil && cs.mem.Take(int64(len(kept.list))+1, svgDeclCost, "SVG styles") {
-			s.nodes[n] = kept
+			s.nodes[at] = kept
 		}
 	}
 	out := SVGDeclared{Declarations: kept.list, Geometry: kept.geometry}
@@ -317,7 +346,7 @@ func (s *SVGStyles) Declarations(ctx context.Context, n *html.Node, vars *SVGVar
 		}
 		d := &out.Declarations[i]
 		d.Value = "unset"
-		if v, ok := s.substituted(n, pending, vars, !d.Attribute); ok {
+		if v, ok := s.substituted(svgNode{n, top}, pending, vars, !d.Attribute); ok {
 			d.Value, d.Substituted = v, true
 		}
 	}
@@ -386,10 +415,10 @@ func (x *selIndex) names(n *html.Node) bool {
 	return false
 }
 
-// substituted returns the text of the value pending on the element n once its
+// substituted returns the text of the value pending on the element at once its
 // functions are substituted, false when it is invalid. again reports a value
 // that other elements may declare.
-func (s *SVGStyles) substituted(n *html.Node, pending []token, vars *SVGVars, again bool) (string, bool) {
+func (s *SVGStyles) substituted(at svgNode, pending []token, vars *SVGVars, again bool) (string, bool) {
 	cs := s.cs
 	if again = again && vars.shared; again {
 		if s.textsOf != vars {
@@ -401,9 +430,9 @@ func (s *SVGStyles) substituted(n *html.Node, pending []token, vars *SVGVars, ag
 		}
 	}
 	cs.ofNode = false
-	saved := cs.node
-	cs.node = n
-	defer func() { cs.node = saved }()
+	node, top := cs.node, cs.m.top
+	cs.node, cs.m.top = at.n, at.top
+	defer func() { cs.node, cs.m.top = node, top }()
 	budget := maxVarTokens
 	v, ok := cs.substitute(pending, vars.lookup, &budget)
 	if ok {
@@ -446,11 +475,12 @@ const maxSubstitutedText = 2 << 20
 // element of a drawing keeps.
 const svgDeclCost = 128
 
-// cascade returns the declarations of n that take part in its style, appended
-// to buf in ascending precedence: those a CSS-wide keyword or a value holding var()
-// overrides are left out, a revert and a revert-layer with what they roll
+// cascade returns the declarations of the element at that take part in its
+// style, appended to buf in ascending precedence: those a CSS-wide keyword or a
+// value holding var() overrides are left out, a revert and a revert-layer with what they roll
 // back (CSS Cascade 5, 7.3).
-func (s *SVGStyles) cascade(n *html.Node, buf []SVGDeclaration) svgDecls {
+func (s *SVGStyles) cascade(at svgNode, buf []SVGDeclaration) svgDecls {
+	n := at.n
 	drawn := n.Namespace == "svg"
 	x := &s.hosts
 	if drawn {
@@ -459,7 +489,7 @@ func (s *SVGStyles) cascade(n *html.Node, buf []SVGDeclaration) svgDecls {
 	if !drawn && !s.mayDeclare(n, x) {
 		return svgDecls{}
 	}
-	cands := s.cands(n, x, func(d *Declaration) bool { return d.foreign || drawn && svgDeclares(d) })
+	cands := s.cands(at, x, func(d *Declaration) bool { return d.foreign || drawn && svgDeclares(d) })
 	var below map[string]svgFloor
 	var all svgFloor
 	out := svgDecls{list: slices.Grow(buf, len(cands))}
@@ -554,13 +584,18 @@ func floorOf(c *cand) (svgFloor, bool) {
 	return svgFloor{}, false
 }
 
-// cands returns the declarations of n that want accepts, matched through the
-// index x, in ascending precedence.
-func (s *SVGStyles) cands(n *html.Node, x *selIndex, want func(*Declaration) bool) []cand {
+// cands returns the declarations of the element at that want accepts, matched
+// through the index x, in ascending precedence.
+func (s *SVGStyles) cands(at svgNode, x *selIndex, want func(*Declaration) bool) []cand {
 	cs := s.cs
-	s.align(n)
+	// The filter counts the ancestors in the document, those in the tree of
+	// top among them.
+	s.align(at.n)
 	cs.elem++
-	cands := slices.DeleteFunc(cs.elementCands(n, x), func(c cand) bool { return !want(c.d) })
+	top := cs.m.top
+	cs.m.top = at.top
+	defer func() { cs.m.top = top }()
+	cands := slices.DeleteFunc(cs.elementCands(at.n, x), func(c cand) bool { return !want(c.d) })
 	sortCands(cands)
 	return cands
 }
@@ -600,7 +635,7 @@ func (s *SVGStyles) align(n *html.Node) {
 // use element (SVG 2, 5.6).
 type SVGVars struct {
 	s  *SVGStyles
-	n  *html.Node
+	at svgNode
 	up *SVGVars
 	// shared reports the custom properties n takes in the document, which
 	// are kept as long as the styles.
@@ -633,40 +668,41 @@ func (s *SVGStyles) varsOf(n *html.Node) *SVGVars {
 	v := s.vars[n]
 	if v == nil {
 		if p := s.Parent(n); p != nil {
-			v = s.varsOf(p).of(n)
+			v = s.varsOf(p).of(svgNode{n: n})
 		}
 		if v == nil {
-			v = &SVGVars{s: s, n: n, shared: true}
+			v = &SVGVars{s: s, at: svgNode{n: n}, shared: true}
 		}
 		s.vars[n] = v
 	}
 	return v
 }
 
-// of returns v where they are the custom properties of the element n under it
-// too, nil where they are not: n declares none, and none is registered as not
+// of returns v where they are the custom properties of the element at under it
+// too, nil where they are not: at declares none, and none is registered as not
 // inherited, or v holds no declaration such a one hides.
-func (v *SVGVars) of(n *html.Node) *SVGVars {
-	if s := v.s; len(s.customOf(n)) == 0 && (!s.resets || len(s.customOf(v.n)) == 0) {
+func (v *SVGVars) of(at svgNode) *SVGVars {
+	if s := v.s; len(s.customOf(at)) == 0 && (!s.resets || len(s.customOf(v.at)) == 0) {
 		return v
 	}
 	return nil
 }
 
-// Under returns the custom properties of the element n drawn under an
-// element that has those of up, of these styles or of those they are drawn
-// under ([SVGStyles.DrawUnder]).
-func (s *SVGStyles) Under(n *html.Node, up *SVGVars) *SVGVars {
+// Under returns the custom properties of the element n, drawn in the tree of
+// top, as [SVGStyles.Declarations] has it, under an element that has those of
+// up, of these styles or of those they are drawn under ([SVGStyles.DrawUnder]).
+func (s *SVGStyles) Under(n, top *html.Node, up *SVGVars) *SVGVars {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	at := s.at(n, top)
 	if up.s == s {
-		if same := up.of(n); same != nil {
+		if same := up.of(at); same != nil {
 			return same
 		}
-	} else if !s.resets && len(s.customOf(n)) == 0 {
+	} else if !s.resets && len(s.customOf(at)) == 0 {
 		return up
 	}
-	return &SVGVars{s: s, n: n, up: up}
+	return &SVGVars{s: s, at: at, up: up}
 }
 
 // lookup returns the value of the custom property name.
@@ -676,9 +712,9 @@ func (v *SVGVars) lookup(name string) ([]token, bool) {
 	}
 	s, cs := v.s, v.s.cs
 	if v.props == nil {
-		declared := s.customOf(v.n)
+		declared := s.customOf(v.at)
 		if v.shared {
-			if p := s.Parent(v.n); p != nil {
+			if p := s.Parent(v.at.n); p != nil {
 				v.up = s.varsOf(p)
 			}
 		}
@@ -687,13 +723,13 @@ func (v *SVGVars) lookup(name string) ([]token, bool) {
 	if _, ok := v.props.declared[name]; !ok {
 		return v.undeclared(name)
 	}
-	node, bytes := cs.node, cs.varBytes
-	cs.node, cs.varBytes = v.n, 0
+	node, top, bytes := cs.node, cs.m.top, cs.varBytes
+	cs.node, cs.m.top, cs.varBytes = v.at.n, v.at.top, 0
 	out, ok := v.props.get(name, 0)
 	if !v.shared {
 		s.held += cs.varBytes
 	}
-	cs.node, cs.varBytes = node, bytes
+	cs.node, cs.m.top, cs.varBytes = node, top, bytes
 	return out, ok
 }
 
@@ -726,16 +762,16 @@ func (v *SVGVars) undeclared(name string) ([]token, bool) {
 	return t.v, t.ok
 }
 
-// customOf returns the custom properties n declares.
-func (s *SVGStyles) customOf(n *html.Node) map[string][]token {
-	if !s.mayDeclare(n, &s.custom) {
+// customOf returns the custom properties the element at declares.
+func (s *SVGStyles) customOf(at svgNode) map[string][]token {
+	if !s.mayDeclare(at.n, &s.custom) {
 		return nil
 	}
-	if kept, ok := s.declared[n]; ok {
+	if kept, ok := s.declared[at]; ok {
 		return kept
 	}
-	s.declared[n] = nil
-	cands := s.cands(n, &s.custom, func(d *Declaration) bool { return d.isCustom })
+	s.declared[at] = nil
+	cands := s.cands(at, &s.custom, func(d *Declaration) bool { return d.isCustom })
 	if len(cands) == 0 || !s.cs.mem.Take(int64(len(cands)), varEntryCost, "custom properties") {
 		return nil
 	}
@@ -743,6 +779,6 @@ func (s *SVGStyles) customOf(n *html.Node) map[string][]token {
 	for i := range cands {
 		out[cands[i].d.Property] = cands[i].d.custom
 	}
-	s.declared[n] = out
+	s.declared[at] = out
 	return out
 }

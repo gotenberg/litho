@@ -173,17 +173,33 @@ func ownDeclarations(list []css.SVGDeclaration) []css.SVGDeclaration {
 // computeStyle returns the computed style of the element n whose parent in
 // the rendering tree has the computed style parent: for an element a use
 // instantiates, the use element (SVG 2, 5.6), whose custom properties it
-// takes too. held is what the budget holds for them, which the caller
+// takes too, and the selectors match it and what it holds as a tree of their
+// own.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 gives a rect of a used g the fill of .g rect
+//     and g > rect, and not those of defs rect, svg rect, body rect or .o rect,
+//     o being around the g. The used element is the first and the last child,
+//     whatever stands beside it, matches no + and no ~, and is no :root. A use
+//     inside a used tree draws a tree of its own in turn, and a selector that
+//     names a use reaches nothing it draws.
+//
+// held is what the budget holds for them, which the caller
 // releases.
 func (d *Document) computeStyle(ctx context.Context, n *html.Node, parent *style) (st *style, held int64) {
 	var vars *css.SVGVars
-	if up := parent.vars; parent.node != nil && (up != nil || d.page.Styles.Parent(n) != parent.node) {
+	top := parent.top
+	if parent.node != nil && d.page.Styles.Parent(n) != parent.node {
+		top = n
+	}
+	if up := parent.vars; parent.node != nil && top != nil {
 		if up == nil {
 			up = d.page.Styles.Vars(parent.node)
 		}
-		vars = d.page.Styles.Under(n, up)
+		vars = d.page.Styles.Under(n, top, up)
 	}
-	return d.styled(ctx, n, parent, vars, false)
+	return d.styled(ctx, n, top, parent, vars, false)
 }
 
 // declarationBuffers hold the declarations of the elements being styled, 16
@@ -194,20 +210,21 @@ var declarationBuffers = sync.Pool{New: func() any {
 }}
 
 // styled returns the style of n inheriting from parent, with the custom
-// properties vars, nil for those of the document. root reports the svg
+// properties vars, nil for those of the document. top is the element a use
+// element draws that n is, or is under, nil for none. root reports the svg
 // element of a drawing of an HTML document.
-func (d *Document) styled(ctx context.Context, n *html.Node, parent *style, vars *css.SVGVars, root bool) (*style, int64) {
+func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style, vars *css.SVGVars, root bool) (*style, int64) {
 	buf := declarationBuffers.Get().(*[]css.SVGDeclaration) //nolint:forcetypeassert,errcheck // the pool holds nothing else
 	defer func() {
 		clear(*buf)
 		declarationBuffers.Put(buf)
 	}()
-	res := d.page.Styles.Declarations(ctx, n, vars, (*buf)[:0])
+	res := d.page.Styles.Declarations(ctx, n, top, vars, (*buf)[:0])
 	list := res.Declarations
 	if root {
 		list = ownDeclarations(list)
 	}
-	st := &style{node: n, vars: vars}
+	st := &style{node: n, top: top, vars: vars}
 	if res.Geometry {
 		st.geometry = slices.DeleteFunc(slices.Clone(list), func(dc css.SVGDeclaration) bool { return !dc.Geometry && dc.Property != "all" })
 	}
@@ -313,15 +330,15 @@ func (d *Document) styleOf(ctx context.Context, n *html.Node) *style {
 	cost := int64(styleCost)
 	switch {
 	case n.Namespace == "svg" && up != nil && up.Namespace == "svg":
-		st, held = d.styled(ctx, n, d.styleOf(ctx, up), nil, false)
+		st, held = d.styled(ctx, n, nil, d.styleOf(ctx, up), nil, false)
 	case n.Namespace == "svg" && inline:
 		var around *values
 		if up != nil {
 			around = d.styleOf(ctx, up).values
 		}
-		st, held = d.styled(ctx, n, &style{values: p.inheritedBy(around, p.Context(n))}, nil, true)
+		st, held = d.styled(ctx, n, nil, &style{values: p.inheritedBy(around, p.Context(n))}, nil, true)
 	case n.Namespace == "svg":
-		st, held = d.styled(ctx, n, initialStyle(d.opts.Context), nil, false)
+		st, held = d.styled(ctx, n, nil, initialStyle(d.opts.Context), nil, false)
 	default:
 		if up != nil {
 			st = d.styleOf(ctx, up)
@@ -337,7 +354,7 @@ func (d *Document) styleOf(ctx context.Context, n *html.Node) *style {
 		if inline {
 			around.fontSize = p.Context(n).FontSize
 		}
-		st, held = d.styled(ctx, n, &around, nil, false)
+		st, held = d.styled(ctx, n, nil, &around, nil, false)
 	}
 	d.mem.Release(held)
 	d.hold(cost)

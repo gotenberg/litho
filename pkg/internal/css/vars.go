@@ -598,7 +598,7 @@ func (cs *computeState) countSiblings(l []token) ([]token, bool) {
 				return nil, false
 			}
 			cs.ofNode = true
-			info := cs.m.infoOf(cs.node)
+			info := cs.m.place(cs.node)
 			n := info.index
 			if eqFold(t.value, "sibling-count") {
 				n = info.count

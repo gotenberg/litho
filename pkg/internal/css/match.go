@@ -62,6 +62,11 @@ type matcher struct {
 	// scope is the scoping root :scope names while a scoped selector is
 	// matched, nil for the document's root element.
 	scope *html.Node
+	// top is the element a use element draws while it, or an element under
+	// it, is matched: it stands in a tree of its own, without the ancestors
+	// and the siblings it has in the document (SVG 2, 5.6). nil matches in
+	// the document.
+	top *html.Node
 	// classSets holds the classes of each element whose class attribute
 	// is longer than scannedClassBytes, the attribute it was read from
 	// beside them; mem charges them, nil for no budget.
@@ -91,11 +96,11 @@ const scannedClassBytes = 512
 const classSetCost = 64
 
 // hasProbe names one :has() tested on one element, under the scoping
-// root its :scope names.
+// root its :scope names, in the tree of top.
 type hasProbe struct {
-	p     *pseudoSel
-	n     *html.Node
-	scope *html.Node
+	p          *pseudoSel
+	n          *html.Node
+	scope, top *html.Node
 }
 
 // keptSearch is how many steps a :has() searches before its answer is kept,
@@ -138,6 +143,29 @@ func (m *matcher) passOver() {
 	if m.passed%passedOverPerStep == 0 {
 		m.charge(1)
 	}
+}
+
+// prev returns the element sibling before n in the tree matched.
+func (m *matcher) prev(n *html.Node) *html.Node {
+	if n == m.top {
+		return nil
+	}
+	return prevElement(n)
+}
+
+// place returns where n stands among its siblings in the tree matched.
+func (m *matcher) place(n *html.Node) *elemInfo {
+	if n == m.top {
+		return &elemInfo{index: 1, count: 1, typeIndex: 1, typeCount: 1}
+	}
+	return m.infoOf(n)
+}
+
+// isRoot reports whether n is the root element of the tree matched. The
+// top-level elements of a shadow tree are no root, their parent being the
+// shadow root (CSS Scoping 1, 3.1), nor is the element a use element draws.
+func (m *matcher) isRoot(n *html.Node) bool {
+	return n != m.top && n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent)
 }
 
 func isElement(n *html.Node) bool { return n != nil && n.Type == html.ElementNode }
@@ -320,7 +348,7 @@ func (m *matcher) matchFrom(s *complexSel, i int, n *html.Node, featureless bool
 		if featureless {
 			return failsHere
 		}
-		p := prevElement(n)
+		p := m.prev(n)
 		if p == nil {
 			return failsHere
 		}
@@ -330,7 +358,7 @@ func (m *matcher) matchFrom(s *complexSel, i int, n *html.Node, featureless bool
 			return failsHere
 		}
 		tried := 0
-		for p := prevElement(n); p != nil && !m.over; p = prevElement(p) {
+		for p := m.prev(n); p != nil && !m.over; p = prevElement(p) {
 			if tried == triedSiblings {
 				if m.siblingBefore(s, i-1, n, nil) {
 					return matched
@@ -369,7 +397,7 @@ func (o outcome) ofChild() outcome {
 // tree's host, featureless; the host has none in its shadow tree's
 // context.
 func (m *matcher) parentOf(n *html.Node, featureless bool) (*html.Node, bool) {
-	if featureless {
+	if featureless || n == m.top {
 		return nil, false
 	}
 	if p := parentElement(n); p != nil {
@@ -657,39 +685,37 @@ func (m *matcher) pseudo(p *pseudoSel, n *html.Node) bool {
 		if m.scope != nil {
 			return n == m.scope
 		}
-		return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent)
+		return m.isRoot(n)
 	case psRoot:
-		// The top-level elements of a shadow tree are no root: their
-		// parent is the shadow root (CSS Scoping 1, 3.1).
-		return n.Parent != nil && n.Parent.Type == html.DocumentNode && !isShadowRoot(n.Parent)
+		return m.isRoot(n)
 	case psFirstChild:
-		return m.infoOf(n).index == 1
+		return m.place(n).index == 1
 	case psLastChild:
-		i := m.infoOf(n)
+		i := m.place(n)
 		return i.index == i.count
 	case psOnlyChild:
-		return m.infoOf(n).count == 1
+		return m.place(n).count == 1
 	case psFirstOfType:
-		return m.infoOf(n).typeIndex == 1
+		return m.place(n).typeIndex == 1
 	case psLastOfType:
-		i := m.infoOf(n)
+		i := m.place(n)
 		return i.typeIndex == i.typeCount
 	case psOnlyOfType:
-		return m.infoOf(n).typeCount == 1
+		return m.place(n).typeCount == 1
 	case psNthChild, psNthLastChild:
 		if p.of != nil {
 			return m.nthOf(p, n)
 		}
-		i := m.infoOf(n)
+		i := m.place(n)
 		idx := i.index
 		if p.kind == psNthLastChild {
 			idx = i.count - i.index + 1
 		}
 		return nthMatches(p.a, p.b, idx)
 	case psNthOfType:
-		return nthMatches(p.a, p.b, m.infoOf(n).typeIndex)
+		return nthMatches(p.a, p.b, m.place(n).typeIndex)
 	case psNthLastOfType:
-		i := m.infoOf(n)
+		i := m.place(n)
 		return nthMatches(p.a, p.b, i.typeCount-i.typeIndex+1)
 	case psEmpty:
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -758,7 +784,7 @@ func (m *matcher) pseudo(p *pseudoSel, n *html.Node) bool {
 // :has() and n; the cascade's step budget bounds the rest, a selector
 // that searches past it failing the cascade.
 func (m *matcher) hasMatch(p *pseudoSel, n *html.Node) bool {
-	k := hasProbe{p, n, m.scope}
+	k := hasProbe{p, n, m.scope, m.top}
 	if v, ok := m.has[k]; ok {
 		return v
 	}
@@ -786,6 +812,9 @@ func (m *matcher) hasMatch(p *pseudoSel, n *html.Node) bool {
 // hasRelative reports whether some element matches the relative selector s for
 // the anchor n.
 func (m *matcher) hasRelative(s *complexSel, n *html.Node) bool {
+	if n == m.top && (s.lead == '+' || s.lead == '~') {
+		return false
+	}
 	switch s.lead {
 	case '+':
 		// One element can stand for the first compound, and what follows it

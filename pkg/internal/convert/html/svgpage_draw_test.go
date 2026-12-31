@@ -160,12 +160,12 @@ func TestDraw_ReferencesTheFirstElementOfAnID(t *testing.T) {
 }
 
 // TestDraw_UseAcrossInlineSVGs checks that the element of a sprite matches the
-// rules where the sprite declares it and takes its colours and variables from
-// the use element (SVG 2, 5.6).
+// rules by what the sprite's symbol holds alone, not by what is around the
+// symbol or the use element, whose colours and variables it takes (SVG 2, 5.6).
 func TestDraw_UseAcrossInlineSVGs(t *testing.T) {
 	t.Parallel()
 	img := drawSVGPage(t, `<!DOCTYPE html><style>@page{margin:0} body{margin:0} .v{display:block;float:left;width:20px;height:20px}
-		.sprite .m{fill:lime} .icon .m{fill:red} .c{--c:lime;color:lime}</style>
+		symbol .m{fill:lime} .sprite .m{fill:red} .icon .m{fill:red} .c{--c:lime;color:lime}</style>
 		<svg class="sprite" style="display:none;fill:red;--c:red"><symbol id="m"><path class="m" d="M0 0h20v20H0z"/></symbol><symbol id="v"><path style="fill:var(--c)" d="M0 0h20v20H0z"/></symbol><symbol id="f"><path d="M0 0h20v20H0z"/></symbol></svg>
 		<div class="icon c"><svg class="v"><use href="#m"/></svg><svg class="v"><use href="#v"/></svg><svg class="v" fill="currentColor"><use href="#f"/></svg></div>`, 80, 40)
 	for i, what := range []string{"a rule of the sprite", "a variable of the use", "the fill of the use"} {
