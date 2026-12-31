@@ -2,6 +2,8 @@ package slides
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -666,6 +668,13 @@ const (
 	ArrowOval
 	ArrowOpen
 )
+
+// HoldsText reports whether body holds text, blanks aside.
+func (body *TextBody) HoldsText() bool {
+	return body != nil && slices.ContainsFunc(body.Paragraphs, func(p Paragraph) bool {
+		return slices.ContainsFunc(p.Runs, func(run Run) bool { return strings.TrimSpace(run.Text) != "" })
+	})
+}
 
 // TextBody is the text of a shape and how it sits in the shape (ECMA-376
 // Part 1, 21.1.2.1.1 bodyPr; ODF 1.3 Part 3, 20.300 fo:padding, 20.386

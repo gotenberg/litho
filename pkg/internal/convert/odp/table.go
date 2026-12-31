@@ -310,7 +310,7 @@ func (r *reader) tableCell(c *odf.Element, tmpl string, pc *pageCtx) slides.Tabl
 	}
 	if hasParagraphs(c) {
 		out.Text = r.textBody(c, ss, pc)
-		r.textBodyProps(out.Text, p, false)
+		r.textBodyProps(out.Text, ss, holdsOther)
 		out.Text.Wrap = true
 	}
 	return out

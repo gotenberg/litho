@@ -293,7 +293,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			s.Fill = r.fill(ss.graphic, "solid")
 			s.Line = r.line(ss.graphic)
 			s.Text = r.textBody(k, ss, pc)
-			r.textBodyProps(s.Text, ss.graphic, true)
+			r.textBodyProps(s.Text, ss, holdsFrame)
 			r.textLosses(el, ss, s)
 			r.effects(ss.graphic, s)
 			return s
@@ -342,7 +342,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 				// A picture's text is drawn over it, in the frame's box,
 				// as Impress draws it.
 				t := &slides.Shape{Kind: slides.KindGeometry, Box: s.Box, Rotation: s.Rotation, Text: r.textBody(k, ss, pc)}
-				r.textBodyProps(t.Text, ss.graphic, false)
+				r.textBodyProps(t.Text, ss, holdsOther)
 				return &slides.Shape{Kind: slides.KindGroup, Box: s.Box, Child: s.Box, Kids: []*slides.Shape{s, t}}
 			}
 			return s
@@ -529,9 +529,13 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		r.inFontwork = el.Name.Local == "custom-shape" && isFontwork(el.Child(odf.NSDraw, "enhanced-geometry"))
 		s.Text = r.textBody(el, ss, pc)
 		r.inFontwork = false
-		r.textBodyProps(s.Text, ss.graphic, false)
+		holder := holdsOther
 		if el.Name.Local == "connector" {
-			r.connectorText(s.Text, ss, s.Box.Width)
+			holder = holdsConnector
+		}
+		r.textBodyProps(s.Text, ss, holder)
+		if el.Name.Local == "connector" {
+			r.connectorText(s.Text, ss, s.Box)
 			if s.FlipV {
 				// Its line alone is mirrored: its text stands upright.
 				s.Geometry.MirrorH, s.Geometry.MirrorV = s.FlipH, true
@@ -549,9 +553,9 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	return s
 }
 
-// connectorText sets how the text tb of a connector of style ss whose box is
-// width wide runs: in level lines that run on past the box, which does not grow
-// with them, unless they shrink to fit it.
+// connectorText sets how the text tb of a connector of style ss runs: in lines
+// that run on past its box, which does not grow with them, unless they shrink
+// to fit it.
 //
 // # Corpus evidence
 //
@@ -574,22 +578,41 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 //     draw:textarea-horizontal-align but justify is set.
 //   - probe, odg, odp: the graphic properties' style:writing-mode of tb-rl and
 //     loext:writing-mode of tb-rl90 and bt-lr leave the text of a connector
-//     level; the paragraph properties' tb-rl turns it ([reader.textLosses]).
+//     level. The paragraph properties' tb-rl sets it in one vertical line: from
+//     the top padding of the box under a draw:textarea-vertical-align of top,
+//     in its middle under middle and to its bottom padding under bottom. Under
+//     justify and none a line longer than the box stands in its middle, and the
+//     fo:text-align of its paragraph places a shorter one: at the top, unless
+//     it is center or end.
 //   - libreoffice/odg: svx-doc/drawing_layer_UNO_objects.odg centers its labels
 //     on its vertical connectors.
-func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, width float64) {
+func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, box typeset.Rect) {
 	if tb == nil {
 		return
 	}
-	tb.Vertical = css.HorizontalTB
 	p := ss.graphic
-	narrow := width <= tb.Insets[css.Left]+tb.Insets[css.Right]
+	vertical := tb.Vertical.Vertical()
+	narrow := box.Width <= tb.Insets[css.Left]+tb.Insets[css.Right]
+	if vertical {
+		narrow = box.Height <= tb.Insets[css.Top]+tb.Insets[css.Bottom]
+	}
 	if tb.Autofit != slides.AutofitStretch {
 		shrinks := p.Get("style:shrink-to-fit") == "true" || p.Get("draw:fit-to-size") == "shrink-to-fit"
 		tb.Wrap, tb.Autofit = false, slides.AutofitNone
 		if shrinks && !narrow {
 			tb.Wrap, tb.Autofit = true, slides.AutofitShrink
 		}
+	}
+	tb.AnchoredOverflow = true
+	if vertical {
+		switch p.Get("draw:textarea-vertical-align") {
+		case "top":
+		case "bottom":
+			tb.OverflowBefore = 1
+		default:
+			tb.OverflowBefore = 0.5
+		}
+		return
 	}
 	at := p.Get("draw:textarea-horizontal-align")
 	if at != "left" && at != "center" && at != "right" {
@@ -603,7 +626,6 @@ func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, width float6
 			at = "center"
 		}
 	}
-	tb.AnchoredOverflow = true
 	switch at {
 	case "center":
 		tb.OverflowBefore = 0.5

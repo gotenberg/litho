@@ -1,6 +1,7 @@
 package odp
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -194,6 +195,28 @@ type shapeStyle struct {
 	// paras holds what the paragraph styles of the shape's paragraphs
 	// resolve to over its layers ([reader.paragraph]).
 	paras map[paraKey]paraResolved
+}
+
+// writingMode returns the style:writing-mode the paragraph properties of the
+// shape's own automatic style set, "" when they set none: Impress takes it
+// for that of the shape's text.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: a rectangle, an ellipse, a polygon, a custom
+//     shape and a text frame whose automatic style states tb-rl in its
+//     paragraph properties print their text in vertical lines, under a
+//     style:writing-mode of lr-tb and a loext:writing-mode of bt-lr in the
+//     graphic ones too; a common style and a paragraph style that state it
+//     print horizontal lines.
+func (ss *shapeStyle) writingMode() string {
+	mode := ""
+	for _, l := range ss.text {
+		if l.shapeAuto {
+			mode = cmp.Or(l.para.Get("style:writing-mode"), mode)
+		}
+	}
+	return mode
 }
 
 // paraKey names what a paragraph's layers are in a shape: the index of its

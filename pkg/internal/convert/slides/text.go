@@ -253,9 +253,9 @@ func insetRect(r typeset.Rect, in [4]float64, impress bool) typeset.Rect {
 
 // impressTurnsBlock reports whether the text area's horizontal anchor of
 // body places its block of lines along the lines, as for horizontal text:
-// under Impress's rules, text turned a quarter turn (LibreOffice's
-// writing modes bt-lr and tb-rl90), which Impress lays out as horizontal
-// text and turns.
+// under Impress's rules, vertical text and text turned a quarter turn
+// (LibreOffice's writing modes bt-lr and tb-rl90), which Impress lays out as
+// horizontal text and turns.
 //
 // # Corpus evidence
 //
@@ -264,7 +264,7 @@ func insetRect(r typeset.Rect, in [4]float64, impress bool) typeset.Rect {
 //     5 cm pentagon, print their block of turned lines centred along the
 //     lines, where it stood at the lines' start.
 func impressTurnsBlock(doc *Document, body *TextBody) bool {
-	return doc != nil && doc.Fallback == text.FallbackLibreOffice && (body.Vertical == css.SidewaysLR || body.Vertical == css.SidewaysRL)
+	return doc != nil && doc.Fallback == text.FallbackLibreOffice && !body.Stacked && (body.Vertical == css.SidewaysLR || body.Vertical == css.SidewaysRL || body.Vertical == css.VerticalRL)
 }
 
 // shapeText lays the text of body out in the text rectangle of the
@@ -309,9 +309,14 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	if vertical {
 		lw, lh = lh, lw
 	}
-	if body.Autofit == AutofitStretch && !vertical {
-		b.warnCappedSize(body, noFit.font)
-		return b.stretchText(body, inner, res)
+	if body.Autofit == AutofitStretch {
+		if !vertical {
+			b.warnCappedSize(body, noFit.font)
+			return b.stretchText(body, inner, res)
+		}
+		if body.HoldsText() {
+			b.warn(warn.ContentUnsupported, warn.Approximated, office.TextScaled)
+		}
 	}
 	// A body of a shrink group takes the group's fit, which [builder.groupFits]
 	// measured.

@@ -1169,7 +1169,7 @@ func TestText_ImpressFieldPitch(t *testing.T) {
 // anchor, sits in the middle of its lines' length, the bottom to top text
 // as the top to bottom.
 func TestText_ImpressTurnsBlock(t *testing.T) {
-	for _, mode := range []css.WritingMode{css.SidewaysLR, css.SidewaysRL} {
+	for _, mode := range []css.WritingMode{css.SidewaysLR, css.SidewaysRL, css.VerticalRL} {
 		sh := box(28.35, 28.35, 100, 300, para("Short", arial(20)))
 		sh.Text.Vertical, sh.Text.HorizontalAnchor = mode, HorizontalCenter
 		doc := deck(&Slide{Shapes: []*Shape{sh}})
@@ -1399,6 +1399,22 @@ func TestText_FallsOffThePage(t *testing.T) {
 		out := convert(t, d, tc.opts)
 		if len(out.Warnings) != tc.want {
 			t.Errorf("%s: warnings %v, want %d", name, out.Warnings, tc.want)
+		}
+	}
+}
+
+// TestText_VerticalFallsOffThePage checks that a vertical line longer than its
+// box, which stands in the middle of it, warns where either end of it prints
+// past the page.
+func TestText_VerticalFallsOffThePage(t *testing.T) {
+	for y, want := range map[float64]int{20: 1, 265: 0, 510: 1} {
+		sh := box(200, y, 20, 10, para("A label turned down", arial(20)))
+		sh.Text.Wrap, sh.Text.Vertical = false, css.VerticalRL
+		sh.Text.AnchoredOverflow, sh.Text.OverflowBefore = true, 0.5
+		d := deck(&Slide{Shapes: []*Shape{sh}})
+		d.Fallback = text.FallbackLibreOffice
+		if out := convert(t, d, office.Options{}); len(out.Warnings) != want {
+			t.Errorf("a box %v from the top: warnings %v, want %d", y, out.Warnings, want)
 		}
 	}
 }

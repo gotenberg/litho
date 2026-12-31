@@ -2,7 +2,6 @@ package odp
 
 import (
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -17,16 +16,12 @@ func (r *reader) approximated(what, msg string) {
 }
 
 // textLosses reports what the text of the shape s, read from el of style ss,
-// sets otherwise than the source asks: its writing mode (ODF 1.3, Part 3,
-// 20.404), its columns (17.12), the outline it fits (20.129), the mirror of
-// its shape (19.193) and the direction of a line under it. It reports nothing
-// of a shape without text.
+// sets otherwise than the source asks: its columns (ODF 1.3, Part 3, 17.12),
+// the outline it fits (20.129), the mirror of its shape (19.193) and the
+// direction of a line under it. It reports nothing of a shape without text.
 //
 // # Corpus evidence
 //
-//   - probe, odg, odp: text frames print vertically under a writing mode of
-//     tb-rl of their automatic style's paragraph properties, and level under
-//     tb-lr, under tb-rl of a common style and of a draw:text-style-name.
 //   - probe, odg, odp: frames, custom shapes and captions print their text in
 //     the columns of a style:columns; rectangles, ellipses, polygons and table
 //     cells do not.
@@ -38,17 +33,8 @@ func (r *reader) approximated(what, msg string) {
 //   - probe, odg, odp: the text of a draw:line runs along it, upside down where
 //     it goes left; that of a connector is level.
 func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
-	if !holdsText(s.Text) {
+	if !s.Text.HoldsText() {
 		return
-	}
-	mode := ""
-	for _, l := range ss.text {
-		if v, ok := l.para.Lookup("style:writing-mode"); ok && l.shapeAuto {
-			mode = v
-		}
-	}
-	if mode == "tb-rl" && !s.Text.Vertical.Vertical() {
-		r.approximated("writing-mode", "vertical text of writing mode tb-rl is laid out in horizontal lines")
 	}
 	switch el.Name.Local {
 	case "frame", "custom-shape", "caption":
@@ -68,13 +54,6 @@ func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 			r.approximated("line-text", "the text of a line is set level, not along it")
 		}
 	}
-}
-
-// holdsText reports whether tb holds text, blanks aside.
-func holdsText(tb *slides.TextBody) bool {
-	return tb != nil && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool {
-		return slices.ContainsFunc(p.Runs, func(run slides.Run) bool { return strings.TrimSpace(run.Text) != "" })
-	})
 }
 
 // objectText reports the text over the embedded object el, which LibreOffice

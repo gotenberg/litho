@@ -26,7 +26,6 @@ func TestRead_Losses(t *testing.T) {
 		words    = `<text:p>Two words</text:p>`
 		ellipse  = `<draw:ellipse` + size + `>` + words + `</draw:ellipse>`
 		textbox  = `<draw:frame` + size + `><draw:text-box>` + words + `</draw:text-box></draw:frame>`
-		vertical = `vertical text of writing mode tb-rl`
 		columns  = `in several columns`
 		contour  = `fitted to the outline`
 		mirrored = `mirrored top to bottom`
@@ -62,8 +61,7 @@ func TestRead_Losses(t *testing.T) {
 		body                string
 		want                string
 	}{
-		{"vertical text", "", `style:writing-mode="tb-rl"`, "", textbox, vertical},
-		{"vertical shape without text", "", `style:writing-mode="tb-rl"`, "", `<draw:rect` + size + `/>`, ""},
+		{"vertical text", "", `style:writing-mode="tb-rl"`, "", textbox, ""},
 		{"vertical text of a common style", "", "", "", strings.Replace(textbox, `"s"`, `"down"`, 1), ""},
 		{"text from the left", "", `style:writing-mode="tb-lr"`, "", textbox, ""},
 		{"columns", "", "", `<style:columns fo:column-count="2"/>`, textbox, columns},
@@ -83,7 +81,7 @@ func TestRead_Losses(t *testing.T) {
 		{"rising connector", "", "", "", line("connector", "1", "2", "9", "1"), ""},
 		{"upright connector", `fo:wrap-option="wrap"`, "", "", line("connector", "1", "1", "1", "9"), ""},
 		{"connector of a vertical shape", `style:writing-mode="tb-rl"`, "", "", line("connector", "1", "1", "1", "9"), ""},
-		{"vertical text of a connector", `style:writing-mode="tb-rl"`, `style:writing-mode="tb-rl"`, "", line("connector", "1", "1", "1", "9"), vertical},
+		{"vertical text of a connector", `style:writing-mode="tb-rl"`, `style:writing-mode="tb-rl"`, "", line("connector", "1", "1", "1", "9"), ""},
 		{"transparent text", "", "", "", span("faint"), faint},
 		{"transparent text of a field", "", "", "", strings.Replace(span("faint"), "words", "<text:page-number>1</text:page-number>", 1), faint},
 		{"transparent text in an opaque color", "", "", "", span("opaque"), ""},

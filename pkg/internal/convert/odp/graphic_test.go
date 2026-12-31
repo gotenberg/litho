@@ -181,6 +181,37 @@ func TestRead_LineEnds(t *testing.T) {
 	}
 }
 
+// TestRead_WritingMode checks which of its styles turns a shape's text: a
+// tb-rl in the paragraph properties of its own automatic style, over what its
+// graphic ones say, but not in those of a common or a paragraph style.
+func TestRead_WritingMode(t *testing.T) {
+	style := func(name, parent, graphic, para string) string {
+		return `<style:style style:name="` + name + `" style:family="graphic" style:parent-style-name="` + parent + `"><style:graphic-properties ` + graphic + `/><style:paragraph-properties ` + para + `/></style:style>`
+	}
+	const down, across = `style:writing-mode="tb-rl"`, `style:writing-mode="lr-tb"`
+	for _, tt := range []struct {
+		name, common, graphic, para string
+		want                        css.WritingMode
+	}{
+		{"own", "", "", down, css.VerticalRL},
+		{"own over a graphic lr-tb", "", across, down, css.VerticalRL},
+		{"own over a turned one", "", `loext:writing-mode="bt-lr"`, down, css.VerticalRL},
+		{"own lr-tb over a graphic one", "", down, across, css.HorizontalTB},
+		{"a turned one over lr-tb", "", `loext:writing-mode="bt-lr"`, across, css.SidewaysLR},
+		{"graphic alone", "", down, "", css.VerticalRL},
+		{"common", down, "", "", css.HorizontalTB},
+	} {
+		s := firstShape(t, flat{
+			styles: style("base", "", "", tt.common),
+			auto:   style("s", "base", tt.graphic, tt.para) + `<style:style style:name="P" style:family="paragraph"><style:paragraph-properties style:writing-mode="tb-rl"/></style:style>`,
+			body:   page(`<draw:rect draw:style-name="s" svg:width="5cm" svg:height="5cm"><text:p text:style-name="P">x</text:p></draw:rect>`),
+		})
+		if s.Text.Vertical != tt.want {
+			t.Errorf("%s: writing mode %v, want %v", tt.name, s.Text.Vertical, tt.want)
+		}
+	}
+}
+
 func TestRead_TextBodyProps(t *testing.T) {
 	tests := []struct {
 		name, props string
@@ -190,7 +221,11 @@ func TestRead_TextBodyProps(t *testing.T) {
 		{"frame defaults", ``, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
 		{
 			"frame", `fo:padding="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" fo:column-count="2" fo:column-gap="0.5cm" style:writing-mode="tb-rl"`, "frame",
-			slides.TextBody{Insets: [4]float64{cm(0.1), cm(0.1), cm(0.1), cm(0.2)}, Anchor: slides.AnchorBottom, Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5), Vertical: css.VerticalRL},
+			slides.TextBody{Insets: [4]float64{cm(0.2), cm(0.1), cm(0.1), cm(0.1)}, HorizontalAnchor: slides.HorizontalEnd, Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5), Vertical: css.VerticalRL},
+		},
+		{
+			"vertical text area", `fo:padding-top="0.1cm" fo:padding-right="0.2cm" fo:padding-bottom="0.3cm" fo:padding-left="0.4cm" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="middle" style:writing-mode="tb-rl"`, "frame",
+			slides.TextBody{Insets: [4]float64{cm(0.4), cm(0.1), cm(0.2), cm(0.3)}, Anchor: slides.AnchorBottom, HorizontalAnchor: slides.HorizontalCenter, Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.VerticalRL},
 		},
 		{"bottom to top", `style:writing-mode="bt-lr"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.SidewaysLR}},
 		{"LibreOffice's writing mode over the style's", `style:writing-mode="lr-tb" loext:writing-mode="tb-rl90"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Vertical: css.SidewaysRL}},

@@ -289,6 +289,20 @@ func TestText_Stretch(t *testing.T) {
 	}
 }
 
+// TestText_StretchVertical checks that vertical text under a stretching fit,
+// which prints at its own size, says so once, and that blanks say nothing.
+func TestText_StretchVertical(t *testing.T) {
+	for words, want := range map[string]int{"Hi": 1, " ": 0} {
+		sh := box(100, 100, 40, 96, para(words, arial(20)))
+		sh.Text.Autofit, sh.Text.Vertical = AutofitStretch, css.VerticalRL
+		doc := deck(&Slide{Shapes: []*Shape{sh, sh}})
+		doc.Fallback = text.FallbackLibreOffice
+		if out := convert(t, doc, office.Options{}); len(out.Warnings) != want || want > 0 && out.Warnings[0].Message != office.TextScaled {
+			t.Errorf("%q: warnings %v, want %d", words, out.Warnings, want)
+		}
+	}
+}
+
 // groupScaleX returns the horizontal scale of the first group of pg.
 func groupScaleX(pg *typeset.Page) float64 {
 	for _, f := range pg.Content {

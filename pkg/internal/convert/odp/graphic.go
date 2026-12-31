@@ -238,17 +238,18 @@ func (r *reader) line(p odf.Props) slides.Line {
 	return ln
 }
 
-// textBodyProps reads how a shape's text sits in it from its graphic
-// properties p (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
+// textBodyProps reads how a shape's text sits in it from the graphic
+// properties of its style ss (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
 // draw:textarea-vertical-align, 20.230 fo:wrap-option, 20.98
 // draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360 style:shrink-to-fit,
 // 19.232 fo:column-count, 20.404 style:writing-mode, LibreOffice's
-// loext:writing-mode first). A text frame wraps at its width unless it grows
-// with its text (draw:auto-grow-width), whatever fo:wrap-option says, as
-// Impress lays a text frame out; a shape's text wraps unless fo:wrap-option
-// is no-wrap. A text frame grows with its text unless draw:auto-grow-height
-// is false, Impress's default for a frame; text that shrinks to fit shrinks
-// only in a shape that does not grow.
+// loext:writing-mode first, and a tb-rl of the shape's own style before
+// either, [shapeStyle.writingMode]). A text frame wraps at its width unless
+// it grows with its text (draw:auto-grow-width), whatever fo:wrap-option
+// says, as Impress lays a text frame out; a shape's text wraps unless
+// fo:wrap-option is no-wrap. A text frame grows with its text unless
+// draw:auto-grow-height is false, Impress's default for a frame; text that
+// shrinks to fit shrinks only in a shape that does not grow.
 //
 // # Corpus evidence
 //
@@ -261,10 +262,11 @@ func (r *reader) line(p odf.Props) slides.Line {
 //     shapes of loext:writing-mode bt-lr and tb-rl90 under a parent style
 //     of style:writing-mode lr-tb, print their text turned a quarter turn
 //     counterclockwise and clockwise.
-func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
+func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textHolder) {
 	if tb == nil {
 		return
 	}
+	p := ss.graphic
 	if v, ok := odf.Length(p.Get("fo:padding")); ok {
 		tb.Insets = [4]float64{v, v, v, v}
 	}
@@ -288,13 +290,13 @@ func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 	case "right":
 		tb.HorizontalAnchor = slides.HorizontalEnd
 	}
-	if frame {
+	if holder == holdsFrame {
 		tb.Wrap = p.Get("draw:auto-grow-width") != "true"
 	} else {
 		tb.Wrap = p.Get("fo:wrap-option") != "no-wrap"
 	}
 	grow := p.Get("draw:auto-grow-height")
-	grows := grow == "true" || frame && grow == ""
+	grows := grow == "true" || holder == holdsFrame && grow == ""
 	if grows {
 		tb.Autofit = slides.AutofitGrow
 	}
@@ -320,12 +322,19 @@ func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 	// style:writing-mode an ODF 1.3 reader understands, and reads the
 	// extension first.
 	wm := p.Get("loext:writing-mode")
-	if wm == "" {
+	switch own := ss.writingMode(); {
+	case own == "tb-rl", wm == "" && own == "lr-tb":
+		wm = own
+	case wm == "":
 		wm = p.Get("style:writing-mode")
+	}
+	if holder == holdsConnector && ss.writingMode() != "tb-rl" && wm != "rl-tb" && wm != "rl" {
+		wm = "" // No other mode turns the text of a connector.
 	}
 	switch wm {
 	case "tb-rl", "tb":
 		tb.Vertical = css.VerticalRL
+		turnTextArea(tb, p)
 	case "tb-lr":
 		tb.Vertical = css.VerticalLR
 	case "tb-rl90":
@@ -337,6 +346,51 @@ func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 		tb.Vertical = css.SidewaysLR
 	case "rl-tb", "rl":
 		tb.RightToLeft = true
+	}
+}
+
+// textHolder is what holds a text, which decides how the text sits in it.
+type textHolder uint8
+
+const (
+	holdsOther textHolder = iota
+	// holdsFrame is a text frame, holdsConnector a connector.
+	holdsFrame
+	holdsConnector
+)
+
+// turnTextArea turns the text area of tb, of the graphic properties p, a
+// quarter turn clockwise with its vertical lines: its padding, the left one
+// before the lines and the top one before the first of them. The alignments
+// stay those of the page: draw:textarea-horizontal-align places the lines
+// across the area, from its right edge unless it says center or left, and
+// draw:textarea-vertical-align along them.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp: text frames and custom shapes of tb-rl print their
+//     lines 1 cm below the top edge with a fo:padding-left of 1 cm and 1 cm
+//     from the right one with a fo:padding-top of 1 cm, in the middle with a
+//     textarea-horizontal-align of center, against the left edge and down to
+//     the bottom one with left and a textarea-vertical-align of bottom.
+func turnTextArea(tb *slides.TextBody, p odf.Props) {
+	in := tb.Insets
+	tb.Insets = [4]float64{in[3], in[0], in[1], in[2]}
+	switch tb.Anchor {
+	case slides.AnchorMiddle:
+		tb.HorizontalAnchor = slides.HorizontalCenter
+	case slides.AnchorBottom:
+		tb.HorizontalAnchor = slides.HorizontalEnd
+	case slides.AnchorTop:
+		tb.HorizontalAnchor = slides.HorizontalStart
+	}
+	switch p.Get("draw:textarea-horizontal-align") {
+	case "center":
+		tb.Anchor = slides.AnchorMiddle
+	case "left":
+		tb.Anchor = slides.AnchorBottom
+	default:
+		tb.Anchor = slides.AnchorTop
 	}
 }
 

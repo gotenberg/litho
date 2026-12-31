@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -631,8 +632,8 @@ func TestConnectorText(t *testing.T) {
 
 // TestConnectorText_Exceptions checks that the text of a connector aligned end
 // stands at the right end of its box in a drawing LibreOffice wrote, that the
-// writing modes of its shape leave it level, and that stretched text stays
-// stretched.
+// writing modes of its shape leave it level and that of its paragraphs sets it
+// in one vertical line, and that stretched text stays stretched.
 func TestConnectorText_Exceptions(t *testing.T) {
 	t.Parallel()
 	read := func(graphic, para string) *slides.TextBody {
@@ -648,6 +649,27 @@ func TestConnectorText_Exceptions(t *testing.T) {
 	for _, mode := range []string{`style:writing-mode="tb-rl"`, `loext:writing-mode="tb-rl90"`, `loext:writing-mode="bt-lr"`} {
 		if tb := read(mode+` draw:textarea-horizontal-align="center"`, ""); tb.Vertical.Vertical() || tb.Wrap || tb.OverflowBefore != 0.5 {
 			t.Errorf("under %s the text reads %+v, want it level, in one line", mode, tb)
+		}
+	}
+	for at, before := range map[string]float64{"top": 0, "middle": 0.5, "justify": 0.5, "bottom": 1} {
+		tb := read(`loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left" draw:textarea-vertical-align="`+at+`"`, `style:writing-mode="tb-rl"`)
+		if tb.Vertical != css.VerticalRL || tb.Wrap || !tb.AnchoredOverflow || tb.OverflowBefore != before {
+			t.Errorf("vertical text at the %s reads %+v, want it in one vertical line, %g of what runs on before the box", at, tb, before)
+		}
+	}
+	if tb := read(`style:writing-mode="rl-tb"`, ""); !tb.RightToLeft || tb.Vertical.Vertical() {
+		t.Errorf("right to left, the text reads %+v, want level lines from the right", tb)
+	}
+	// The connector is 4 cm wide and high, and the padding at the sides of
+	// level lines is that at the ends of vertical ones.
+	for padding, fit := range map[string]slides.Autofit{
+		`fo:padding-left="3cm" fo:padding-right="3cm" fo:padding-top="0cm" fo:padding-bottom="0cm"`: slides.AutofitNone,
+		`fo:padding-left="0cm" fo:padding-right="0cm" fo:padding-top="3cm" fo:padding-bottom="3cm"`: slides.AutofitShrink,
+	} {
+		for _, mode := range []string{"", `style:writing-mode="tb-rl"`} {
+			if tb := read(`draw:fit-to-size="shrink-to-fit" `+padding, mode); tb.Autofit != fit {
+				t.Errorf("under %s and %q the text fits by %v, want %v", padding, mode, tb.Autofit, fit)
+			}
 		}
 	}
 	if tb := read(`draw:fit-to-size="true" fo:wrap-option="wrap"`, ""); tb.Autofit != slides.AutofitStretch || !tb.Wrap {
