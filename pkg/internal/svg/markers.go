@@ -214,6 +214,9 @@ func (r *renderer) shapeVertices(n *html.Node, st *style, ops []typeset.PathOp) 
 	if len(ops) >= chargeStep && !r.pass(len(ops), markedCost) {
 		return nil
 	}
+	if !r.read(ops) {
+		return nil
+	}
 	switch n.Data {
 	case "path":
 		var segs []pathSeg

@@ -655,6 +655,9 @@ func (r *renderer) bboxOf(n *html.Node, st *style, m typeset.Matrix, stroked boo
 	switch {
 	case shapes[n.Data]:
 		ops := r.geometry(n, st)
+		if !r.read(ops) {
+			return bbox{}
+		}
 		if stroked {
 			return r.outlineBBox(n, ops, st).mapped(m)
 		}

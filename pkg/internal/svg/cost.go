@@ -125,6 +125,16 @@ const (
 	freeVisits    = 1 << 16
 )
 
+// opsPerVisit is how many operators of an outline read and not painted count as
+// an element visited: a use, or a marker at each vertex of a path, repeats a
+// shape that paints nothing, and its operators, as it does an element.
+//
+// # Corpus evidence
+//
+//   - probe, html: reading an operator takes 20 nanoseconds, and 130 where it
+//     carries markers; an element that paints nothing takes 330.
+const opsPerVisit = 4
+
 // sourceVisits returns how many elements the drawings of the document that
 // holds root may visit before they are charged.
 func sourceVisits(root *html.Node) int64 {

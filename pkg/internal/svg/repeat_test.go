@@ -28,7 +28,7 @@ func usesOfUses(leaf string, depth int) string {
 // TestParse_RefusesRepeatedElements checks that a drawing whose uses of uses,
 // or markers of markers, repeat a few elements a number of times its length
 // does not account for is refused, naming the limit, where they paint nothing
-// too, and that fewer are drawn.
+// too or are few but of many vertices, and that fewer are drawn.
 func TestParse_RefusesRepeatedElements(t *testing.T) {
 	t.Parallel()
 	use := func(leaf string, depth int) string {
@@ -42,16 +42,29 @@ func TestParse_RefusesRepeatedElements(t *testing.T) {
 		}
 		return b.String() + fmt.Sprintf(`</defs><path d="M0 0%s" marker-mid="url(#m%d)"/></svg>`, strings.Repeat("h1", 20), n)
 	}
+	// long is a path of n vertices, which carries marker id at each.
+	long := func(n int, attrs, id string) string {
+		return `<path ` + attrs + ` marker-mid="url(#` + id + `)" d="M0 0` + strings.Repeat("h1", n) + `"/>`
+	}
+	nested := func(n int, paint string) string {
+		return `<svg width="10" height="10"><marker id="a" overflow="visible">` + long(n, paint, "b") + `</marker><marker id="b" overflow="visible">` +
+			long(n, paint, "none") + `</marker>` + long(n, paint, "a") + `</svg>`
+	}
 	for name, tt := range map[string]struct {
 		src     string
 		refused bool
 	}{
-		"nothing painted":     {use(`<g id="n0"/>`, 9), true},
-		"painted":             {use(`<path id="n0" d="M0 0h1v1z"/>`, 8), true},
-		"few":                 {use(`<path id="n0" d="M0 0h1v1z"/>`, 6), false},
-		"markers":             {markers(5), true},
-		"few markers":         {markers(3), false},
-		"as many written out": {`<svg width="10" height="10">` + strings.Repeat("<g/>", 100_000) + `</svg>`, false},
+		"long path not painted":       {use(`<path id="n0" fill="none" d="M0 0`+strings.Repeat("h1", 2000)+`"/>`, 6), true},
+		"few long paths not painted":  {use(`<path id="n0" fill="none" d="M0 0`+strings.Repeat("h1", 2000)+`"/>`, 3), false},
+		"markers on paths":            {nested(200, `fill="none"`), true},
+		"few markers on paths":        {nested(40, `fill="none"`), false},
+		"few markers on painted ones": {nested(40, `stroke="red"`), false},
+		"nothing painted":             {use(`<g id="n0"/>`, 9), true},
+		"painted":                     {use(`<path id="n0" d="M0 0h1v1z"/>`, 8), true},
+		"few":                         {use(`<path id="n0" d="M0 0h1v1z"/>`, 6), false},
+		"markers":                     {markers(5), true},
+		"few markers":                 {markers(3), false},
+		"as many written out":         {`<svg width="10" height="10">` + strings.Repeat("<g/>", 100_000) + `</svg>`, false},
 	} {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 64 << 20})
 		_, err := Parse(ctx, []byte(tt.src), Options{})

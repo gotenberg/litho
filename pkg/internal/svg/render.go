@@ -176,12 +176,20 @@ func (r *renderer) root() []typeset.Fragment {
 
 // stop counts an element visited and reports whether drawing must end: the
 // context is done, or the budget refused what the drawing holds.
-func (r *renderer) stop() bool {
-	if r.count++; r.count%256 == 0 {
+func (r *renderer) stop() bool { return r.visited(1) }
+
+// visited is [renderer.stop] for n elements, or for as much work as they are.
+func (r *renderer) visited(n int) bool {
+	before := r.count / 256
+	if r.count += n; r.count/256 != before {
 		r.full = !r.settleVisits() || r.ctx.Err() != nil
 	}
 	return r.full
 }
+
+// read counts the reading of the outline ops of a shape of which nothing keeps
+// ops, so that nothing charges them, and reports whether drawing goes on.
+func (r *renderer) read(ops []typeset.PathOp) bool { return !r.visited(len(ops) / opsPerVisit) }
 
 // children draws the element children of n, styled parent.
 func (r *renderer) children(n *html.Node, parent *style, s sink) {
