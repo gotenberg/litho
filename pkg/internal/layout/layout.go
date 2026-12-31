@@ -470,7 +470,9 @@ func (e *engine) distribute(it *ditem, depth, n int, used map[*typeset.StructEle
 					if fx.flow {
 						band = &typeset.Rect{Y: e.pageTop(p), Height: e.sliceH(p)}
 					}
-					frags = e.filtered(k, frags, band, p)
+					if frags = e.filtered(k, frags, band, p); len(frags) == 0 {
+						continue
+					}
 				}
 				g := groupOf(k, frags)
 				if clips != nil {
@@ -623,7 +625,9 @@ func (e *engine) flatten(it *ditem, depth int, artifact bool) []typeset.Fragment
 				frags = e.backdropped(k, frags, e.backdropPage)
 			}
 			if len(k.effects().filter) > 0 {
-				frags = e.filtered(k, frags, nil, -1)
+				if frags = e.filtered(k, frags, nil, -1); len(frags) == 0 {
+					continue
+				}
 			}
 			out = append(out, groupOf(k, frags))
 			continue

@@ -75,6 +75,7 @@ func (e *engine) filtered(it *ditem, frags []typeset.Fragment, band *typeset.Rec
 		e.filterPixels[page] = pixels
 	}
 	fx := it.effects()
+	frags = withoutMarks(frags)
 	img, err := e.filterImage(fx.filter, frags, fx.box, e.filterWindow(band, page), max(fx.zoom, 1.0/64), pixels)
 	switch {
 	case err == nil:

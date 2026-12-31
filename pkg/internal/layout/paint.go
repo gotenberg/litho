@@ -994,24 +994,28 @@ func (p *painter) unit(b *box, own bool) {
 		// mask and opacity (Filter Effects 1, 6; CSS Masking 1, 4): the
 		// innermost group. The root's applies to the root group, canvas
 		// included ([rootGroup]).
-		box := p.borderRect(b)
+		box, placed := p.borderRect(b), true
 		if b.kind == kindInline {
-			box, _ = p.inlineBounds(b) // an element on no line filters what its floats and blocks paint
+			box, placed = p.inlineBounds(b) // an element on no line filters what its floats and blocks paint
 		}
 		p.e.filters = true
 		push(&ditem{group: true, fx: &groupFx{opacity: 1, filter: b.st.Filter, box: box, flow: p.inFlow(), zoom: p.zoom()}})
 		effects = true
+		if placed && slices.ContainsFunc(b.st.Filter, func(f css.Filter) bool { return f.Kind == css.FilterURL }) {
+			// A filter element draws a flood or noise for an element that
+			// paints nothing, which a filter function leaves empty.
+			p.mark(b, box)
+		}
 	}
 	if bd != nil {
 		// The filtered backdrop is drawn inside the element's transform,
 		// effects and clips, under its background (Filter Effects 2, 2.1):
-		// the innermost group, which an empty mark opens so it reaches
-		// every page the box does.
+		// the innermost group.
 		bd.zoom = p.zoom()
 		p.e.backdrops = true
 		push(&ditem{group: true, fx: &groupFx{opacity: 1, backdrop: bd}})
 		effects = true
-		p.emit(b, false, &typeset.Group{}, bd.box.Y, bd.box.Y+bd.box.Height, -1)
+		p.mark(b, bd.box)
 	}
 	if !effects && b.parent != nil && b.backdropRoot() && p.e.holdsBackdropFilter(b) {
 		// A Backdrop Root whose effects push no group, one a

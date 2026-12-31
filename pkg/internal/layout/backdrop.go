@@ -149,12 +149,19 @@ func (e *engine) popBackdropLevel() {
 	}
 }
 
-// isBackdropMark reports the empty group an element's backdrop group
-// starts with ([painter.unit]): it spans the element's box, so the group
-// reaches every page the box does, painted or not, and draws nothing.
-func isBackdropMark(f typeset.Fragment) bool {
-	g, ok := f.(*typeset.Group)
-	return ok && g.Opacity == 0 && len(g.Content) == 0 && g.Clip == nil && g.Transparency == nil
+// mark emits an empty group that spans box, the box of the element b, into the
+// group b just opened for a filter or a backdrop filter: the group then reaches
+// every page the box does, painted or not. It draws nothing ([withoutMarks]).
+func (p *painter) mark(b *box, box typeset.Rect) {
+	p.emit(b, false, &typeset.Group{}, box.Y, box.Y+box.Height, -1)
+}
+
+// withoutMarks returns frags without the groups [painter.mark] emitted.
+func withoutMarks(frags []typeset.Fragment) []typeset.Fragment {
+	return slices.DeleteFunc(slices.Clone(frags), func(f typeset.Fragment) bool {
+		g, ok := f.(*typeset.Group)
+		return ok && g.Opacity == 0 && len(g.Content) == 0 && g.Clip == nil && g.Transparency == nil
+	})
 }
 
 // backdropped returns frags, the content of the group it on one page,
@@ -176,12 +183,7 @@ func isBackdropMark(f typeset.Fragment) bool {
 //     gradient, then the element's background and text, with no bitmap
 //     and no blur; its screenshot blurs the gradient inside the box.
 func (e *engine) backdropped(it *ditem, frags []typeset.Fragment, page int) []typeset.Fragment {
-	kept := frags[:0:0]
-	for _, f := range frags {
-		if !isBackdropMark(f) {
-			kept = append(kept, f)
-		}
-	}
+	kept := withoutMarks(frags)
 	bd := it.effects().backdrop
 	if bd.blend != typeset.BlendNormal && len(kept) > 0 {
 		// The element's rendering blends with its filtered backdrop as a
