@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -70,6 +71,9 @@ func parseOperations(ctx context.Context, p *parser.Parser, o readOptions, data 
 		if end < prevEnd {
 			end = prevEnd
 		}
+		// The ranges keep the capacity of the operations, which already hold
+		// the one this range is of.
+		*ranges = slices.Grow(*ranges, cap(ops.ops)-len(*ranges))
 		*ranges = append(*ranges, ByteRange{Start: intconv.Clamp(prevEnd), End: intconv.Clamp(end)})
 		prevEnd = end
 	}
@@ -94,6 +98,7 @@ func parseOperations(ctx context.Context, p *parser.Parser, o readOptions, data 
 		}
 
 		if tok.Type == lexer.TokenKeyword && tok.Value != "true" && tok.Value != "false" && tok.Value != "null" {
+			ops.reserve(p.Position())
 			// The data between ID and EI is binary, no run of tokens: it is
 			// read past as bytes, never lexed as operands and operators.
 			if tok.Value == "BI" {

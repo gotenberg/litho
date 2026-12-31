@@ -1,11 +1,16 @@
 package content
 
-import "github.com/gotenberg/litho/pkg/internal/core/ast"
+import (
+	"slices"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
+)
 
 // contentBytesPerOperation is the content bytes [parseOperations] expects an
 // operation to take, from which it sizes the operations it reserves for a
-// stream. A stream that takes fewer grows the slice as append grows it, and
-// one that takes more has the slack past what [operationList.finish] keeps
+// stream. A stream that takes fewer grows the slice ([operationList.reserve]),
+// and one that takes more has the slack past what [operationList.finish] keeps
 // cut off when the parse ends.
 //
 // # Corpus evidence
@@ -93,6 +98,8 @@ type operationList struct {
 	blockOps int
 	// next is the capacity of the next block.
 	next int
+	// size is the length of the stream in bytes.
+	size int64
 }
 
 // newOperationList returns a list sized for the operations and the operands
@@ -102,7 +109,24 @@ func newOperationList(n int) operationList {
 	return operationList{
 		ops:  make([]Operation, 0, reservedOperations(n)),
 		next: min(max(n/contentBytesPerOperand, minOperandBlock), maxOperandBlock),
+		size: int64(n),
 	}
+}
+
+// reserve makes room for one more operation, once the parse has read the
+// first read bytes of the stream. A list that is full grows by the operations
+// the rest of the stream holds when it is as dense as those bytes, by a
+// quarter at least and to twice its length at most: append, which grows a long
+// slice by a quarter each time, allocates five times what the list ends with,
+// and a stream dense at its start alone reserves no more than it has shown.
+func (l *operationList) reserve(read int64) {
+	n := int64(len(l.ops))
+	if n < int64(cap(l.ops)) {
+		return
+	}
+	rest := (l.size - read) / max(read/max(n, 1), 1)
+	more := min(max(rest, n/4), n) + minReservedOperations
+	l.ops = slices.Grow(l.ops, intconv.Clamp(more))
 }
 
 // addOperand stores obj as the next operand of the operation being read.
