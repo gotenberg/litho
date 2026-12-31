@@ -1,10 +1,14 @@
 package cssfilter
 
 import (
+	"context"
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestPasses_CountsBlursAndFilterElements counts a blur for more than a color
@@ -58,5 +62,70 @@ func TestTake_LowersTheScale(t *testing.T) {
 				t.Errorf("%d by %d pixels, want %d", got.W, got.H, side)
 			}
 		})
+	}
+}
+
+// TestRender_CoversWhatFiltersRead checks the area an image covers in a window:
+// the window, and what each filter element of the list, the last first, reads
+// for it.
+func TestRender_CoversWhatFiltersRead(t *testing.T) {
+	fill := func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
+		out, err := s.Clone(ctx)
+		if err == nil {
+			for i := range out.Pix {
+				out.Pix[i] = 255
+			}
+		}
+		return out, err
+	}
+	left := func(by float64) *Ref {
+		return &Ref{
+			Region: typeset.Rect{Width: 750, Height: 750},
+			Passes: func(float64) int64 { return 1 },
+			Reads: func(r typeset.Rect, pixel float64) typeset.Rect {
+				if pixel != css.Pt {
+					t.Errorf("pixels of %v points, want %v", pixel, css.Pt)
+				}
+				// Farther left, twice as far as the area is wide more.
+				return typeset.Rect{X: r.X - by - 2*r.Width, Y: r.Y, Width: r.Width + by + 2*r.Width, Height: r.Height}
+			},
+			Apply: fill,
+		}
+	}
+	url := css.Filter{Kind: css.FilterURL}
+	for name, tc := range map[string]struct {
+		refs   []*Ref
+		window *typeset.Rect
+		// want is the left edge and the right one, in points.
+		x0, x1 float64
+	}{
+		"no window":     {refs: []*Ref{left(30)}, x0: -1.5, x1: 751.5},
+		"a window":      {refs: []*Ref{{Region: typeset.Rect{Width: 750, Height: 750}, Passes: left(0).Passes, Apply: fill}}, window: &typeset.Rect{X: 600, Y: 60, Width: 30, Height: 30}, x0: 598.5, x1: 631.5},
+		"one filter":    {refs: []*Ref{left(30)}, window: &typeset.Rect{X: 600, Y: 60, Width: 30, Height: 30}, x0: 504.75, x1: 631.5},
+		"two":           {refs: []*Ref{left(90), left(30)}, window: &typeset.Rect{X: 600, Y: 60, Width: 30, Height: 30}, x0: 162.75, x1: 631.5},
+		"two, reversed": {refs: []*Ref{left(30), left(90)}, window: &typeset.Rect{X: 600, Y: 60, Width: 30, Height: 30}, x0: 42.75, x1: 631.5},
+		"of no width":   {refs: []*Ref{left(30)}, window: &typeset.Rect{Y: 60, Height: 30}, x0: -1.5, x1: 751.5},
+	} {
+		img, _, err := Render(t.Context(), Content{Filters: []css.Filter{url, url}[:len(tc.refs)], Refs: tc.refs, Transform: typeset.Identity, Window: tc.window, Zoom: 1}, &effect.Page{})
+		if err != nil || img == nil {
+			t.Fatalf("%s: %v, image %v", name, err, img)
+		}
+		if math.Abs(img.Rect.X-tc.x0) > 0.01 || math.Abs(img.Rect.X+img.Rect.Width-tc.x1) > 0.01 {
+			t.Errorf("%s: from %v to %v, want %v to %v", name, img.Rect.X, img.Rect.X+img.Rect.Width, tc.x0, tc.x1)
+		}
+	}
+}
+
+// TestRender_RefusesBeforeReading checks that a filter the page cannot hold is
+// refused from its passes, before the area it reads is worked out.
+func TestRender_RefusesBeforeReading(t *testing.T) {
+	ref := &Ref{Region: typeset.Rect{Width: 9, Height: 9}, Passes: func(float64) int64 { return 1 << 30 }}
+	ref.Reads = func(r typeset.Rect, _ float64) typeset.Rect {
+		t.Error("the area is worked out")
+		return r
+	}
+	_, _, err := Render(t.Context(), Content{Filters: []css.Filter{{Kind: css.FilterURL}}, Refs: []*Ref{ref}, Transform: typeset.Identity, Window: &typeset.Rect{Width: 3, Height: 3}, Zoom: 1}, &effect.Page{})
+	if !errors.Is(err, ErrPixels) {
+		t.Errorf("error %v, want ErrPixels", err)
 	}
 }

@@ -58,6 +58,10 @@ type Ref struct {
 	// Passes returns how many passes over an image of k pixels a point the
 	// filter's primitives take ([effect.Page.TakePasses]).
 	Passes func(k float64) int64
+	// Reads returns the area the image has to cover for what the filter draws in
+	// area to be right, at pixels of at most pixel points a side: its primitives
+	// read past it, each as far as it reaches. nil reads no farther.
+	Reads func(area typeset.Rect, pixel float64) typeset.Rect
 	// Apply filters s, the element's rendering on a grid in the content's
 	// coordinates, and returns the result: a new surface of s's size and
 	// grid, which the caller releases.
@@ -77,8 +81,8 @@ type Content struct {
 	// At is where content that draws nothing lies.
 	At typeset.Point
 	// Window, when not nil, is what the page can show of the content: the
-	// image covers no more of it than the filter reaches past. One of no
-	// width bounds the height alone.
+	// image covers no more of it than that and what the filter reads for it
+	// ([Reach], [Ref.Reads]). One of no width bounds the height alone.
 	Window *typeset.Rect
 	// Zoom is how much the page enlarges the image: the resolution is
 	// chosen for the content as the page shows it.
@@ -109,11 +113,21 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 			sigma = s
 		}
 	}
+	if !pixels.Holds(Passes(c.Filters, c.Refs, 0)) {
+		return nil, false, ErrPixels
+	}
 	if w := c.Window; w != nil {
-		y0, y1 = max(y0, w.Y-reach), min(y1, w.Y+w.Height+reach)
+		shown := typeset.Rect{X: x0, Y: w.Y - reach, Width: x1 - x0, Height: w.Height + float64(2*reach)}
 		if w.Width > 0 {
-			x0, x1 = max(x0, w.X-reach), min(x1, w.X+w.Width+reach)
+			shown.X, shown.Width = w.X-reach, w.Width+float64(2*reach)
 		}
+		covers := func(r typeset.Rect) bool { return r.X <= x0 && r.Y <= y0 && r.X+r.Width >= x1 && r.Y+r.Height >= y1 }
+		for i := len(c.Refs) - 1; i >= 0 && !covers(shown); i-- {
+			if ref := c.Refs[i]; ref != nil && ref.Reads != nil {
+				shown = ref.Reads(shown, css.Pt/coarsest(c.Zoom))
+			}
+		}
+		x0, y0, x1, y1 = max(x0, shown.X), max(y0, shown.Y), min(x1, shown.X+shown.Width), min(y1, shown.Y+shown.Height)
 	}
 	// The region starts and ends on whole CSS pixels, so a last bit of
 	// the bounds does not move it (see Grid).
@@ -176,7 +190,7 @@ func Take(pixels *effect.Page, res effect.Resolution, w, h, zoom float64, pixela
 		return res, false, true
 	}
 	n := math.Floor(float64(res.Scale * css.Pt))
-	least := max(math.Ceil(float64(effect.MinScale*zoom*css.Pt)), 1)
+	least := coarsest(zoom)
 	for n > least {
 		n = max(math.Floor(float64(n*3)/4), least)
 		res, lowered = Grid(effect.Resolution{Scale: n / css.Pt}, w, h), true
@@ -185,6 +199,12 @@ func Take(pixels *effect.Page, res effect.Resolution, w, h, zoom float64, pixela
 		}
 	}
 	return res, lowered, !pixelated && pixels.TakeCoarse(res, passes(res.Scale))
+}
+
+// coarsest returns the fewest pixels a CSS pixel [Take] lowers a filtered image
+// to that the page shows zoom times as large.
+func coarsest(zoom float64) float64 {
+	return max(math.Ceil(float64(effect.MinScale*zoom*css.Pt)), 1)
 }
 
 // Pixelated reports whether a filter element of refs is [Ref.Pixelated].

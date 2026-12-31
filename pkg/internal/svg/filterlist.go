@@ -159,6 +159,10 @@ func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func()
 			Region: m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
 			Sigma:  g.sigma() * m.A, Pixelated: g.pixelated,
 			Passes: func(k float64) int64 { return g.passes(k * m.A) },
+			Reads: func(area typeset.Rect, pixel float64) typeset.Rect {
+				inv, _ := invert(m) // m scales by more than 0 ([renderer.filterSpace])
+				return m.Bounds(g.readsRect(inv.Bounds(area), pixel/m.A))
+			},
 			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 				return g.run(ctx, s, s.Grid.Scale*m.A, (s.Grid.X-m.E)/m.A, (s.Grid.Y-m.F)/m.D)
 			},

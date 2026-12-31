@@ -148,6 +148,16 @@ func deviationOf(p *html.Node) [2]float64 {
 	return [2]float64{v[0], v[len(v)-1]}
 }
 
+// radius returns the radius of the feMorphology p in user units along x and y, 0
+// for both when one is not positive, which disables it (Filter Effects 1, 9.17).
+func (g *filterGraph) radius(p *html.Node) (rx, ry float64) {
+	v, ok := parseNumberList(attrOf(p, "radius"), 2)
+	if !ok || len(v) == 0 || !(v[0] > 0) || !(v[len(v)-1] > 0) {
+		return 0, 0
+	}
+	return g.length(v[0], axisX), g.length(v[len(v)-1], axisY)
+}
+
 // blurEdge returns what the feGaussianBlur p reads past the edge of its input
 // (Filter Effects 1, 9.14).
 func blurEdge(p *html.Node) effect.Edge {
@@ -298,20 +308,11 @@ func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, 
 		}
 		return s, rect, effect.Transfer(ctx, s, &luts[0], &luts[1], &luts[2], &luts[3])
 	case "feMorphology":
-		v, ok := parseNumberList(attrOf(p, "radius"), 2)
-		if !ok || len(v) == 0 {
+		rx, ry := g.radius(p)
+		if rx == 0 {
 			return s, rect, nil
 		}
-		rx, ry := v[0], v[0]
-		if len(v) == 2 {
-			ry = v[1]
-		}
-		if !(rx > 0) || !(ry > 0) {
-			// A radius that is not positive disables the primitive
-			// (Filter Effects 1, 9.17).
-			return s, rect, nil
-		}
-		x, y := pixels(float64(g.length(rx, axisX)*k)), pixels(float64(g.length(ry, axisY)*k))
+		x, y := pixels(float64(rx*k)), pixels(float64(ry*k))
 		if attrOf(p, "operator") == "dilate" {
 			return s, rect, effect.Dilate(ctx, s, x, y)
 		}

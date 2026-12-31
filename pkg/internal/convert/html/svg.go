@@ -593,6 +593,10 @@ func (b *builder) filterSource(ctx context.Context, url string, box typeset.Rect
 		Region: typeset.Rect{X: box.X + float64(f.X*css.Pt), Y: box.Y + float64(f.Y*css.Pt), Width: f.W * css.Pt, Height: f.H * css.Pt},
 		Sigma:  f.Sigma * css.Pt, Pixelated: f.Pixelated,
 		Passes: func(k float64) int64 { return f.Passes(k * css.Pt) },
+		Reads: func(area typeset.Rect, pixel float64) typeset.Rect {
+			r := f.Reads(typeset.Rect{X: (area.X - box.X) / css.Pt, Y: (area.Y - box.Y) / css.Pt, Width: area.Width / css.Pt, Height: area.Height / css.Pt}, pixel/css.Pt)
+			return typeset.Rect{X: box.X + float64(r.X*css.Pt), Y: box.Y + float64(r.Y*css.Pt), Width: r.Width * css.Pt, Height: r.Height * css.Pt}
+		},
 		Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 			k := s.Grid.Scale * css.Pt
 			return f.Apply(ctx, s, k, (s.Grid.X-box.X)/css.Pt, (s.Grid.Y-box.Y)/css.Pt)
