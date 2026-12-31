@@ -27,48 +27,84 @@ type fontUsageInfo struct {
 	scope string
 }
 
-// ShownCharCodes returns, per font resource name, the one-byte character codes
-// the content stream's text operators actually show.
-//
-// Remediation shares this with the checks so a generated /ToUnicode is held to
-// the same set of codes the validator holds it to: ISO 19005-2, 6.2.11.7.2 asks
-// for a mapping of the codes a page USES, and a CMap built from a font's
-// /Encoding alone need not cover every one of them.
-func ShownCharCodes(ops []content.Operation) map[string]map[byte]bool {
-	usage := collectFontUsage(ops)
-	if usage == nil {
-		return nil
-	}
-	out := make(map[string]map[byte]bool, len(usage))
-	for name, u := range usage {
-		if len(u.charCodes) > 0 {
-			out[name] = u.charCodes
-		}
-	}
-	return out
+// FontShow is what the text operators of a content stream show with one font.
+type FontShow struct {
+	// Codes holds the one-byte character codes they show, by code, and
+	// ShowsCodes reports whether there is any.
+	//
+	// Remediation shares them with the checks so a generated /ToUnicode is
+	// held to the same set of codes the validator holds it to: ISO 19005-2,
+	// 6.2.11.7.2 asks for a mapping of the codes a page USES, and a CMap built
+	// from a font's /Encoding alone need not cover every one of them.
+	Codes      [256]bool
+	ShowsCodes bool
+	// Strings holds the string operands they show, in order.
+	Strings []ast.PdfString
+	// Visible reports that one shows in a visible text rendering mode
+	// (rendering mode other than 3, ISO 32000-1, 9.3.6), an operator that
+	// paints no character bytes such as a kerning-only TJ array ([-1112]TJ)
+	// or an empty string (() Tj) included.
+	//
+	// Font embedding rules (ISO 19005-1, 6.3.4; ISO 19005-2 and 19005-3,
+	// 6.2.11.4.1; ISO 19005-4, 6.2.10.4.1; ISO 14289-1, 7.21.4.1; ISO
+	// 14289-2, 8.4.5.5.1) apply to every visibly shown font even when no
+	// character code is painted.
+	Visible bool
 }
 
-// VisibleFonts returns the font resource names the content stream's text
-// operators show in a visible text rendering mode (rendering mode other than 3,
-// ISO 32000-1, 9.3.6), including operators that paint no character bytes such
-// as kerning-only TJ arrays ([-1112]TJ) or empty strings (() Tj).
-//
-// Font embedding rules (ISO 19005-1, 6.3.4; ISO 19005-2 and 19005-3,
-// 6.2.11.4.1; ISO 19005-4, 6.2.10.4.1; ISO 14289-1, 7.21.4.1; ISO 14289-2,
-// 8.4.5.5.1) apply to every visibly shown font even when no character code is
-// painted.
-func VisibleFonts(ops []content.Operation) map[string]bool {
-	usage := collectFontUsage(ops)
-	if usage == nil {
-		return nil
+// FontShows gathers what a content stream shows with each font, from its
+// operations taken one at a time in order. The zero value starts a stream.
+type FontShows struct {
+	// ByName holds each font a text operator shows a string with or shows
+	// visibly, by its resource name.
+	ByName map[string]*FontShow
+	text   textStateWalk
+}
+
+// Add takes op, the next operation of the stream. It keeps the strings of its
+// operands and not the slice.
+func (s *FontShows) Add(op content.Operation) {
+	s.text.step(op)
+	shown, isShow := shownOperand(op)
+	if !isShow || s.text.font == "" {
+		return
 	}
-	out := make(map[string]bool, len(usage))
-	for name, u := range usage {
-		if u.visible {
-			out[name] = true
+	if s.text.mode != invisibleRenderingMode {
+		s.font().Visible = true
+	}
+	switch v := shown.(type) {
+	case ast.PdfString:
+		s.show(v)
+	case ast.PdfArray:
+		for _, item := range v {
+			if str, ok := item.(ast.PdfString); ok {
+				s.show(str)
+			}
 		}
 	}
-	return out
+}
+
+// show records str as shown with the current font.
+func (s *FontShows) show(str ast.PdfString) {
+	f := s.font()
+	f.ShowsCodes = f.ShowsCodes || len(str) > 0
+	for i := range len(str) {
+		f.Codes[str[i]] = true
+	}
+	f.Strings = append(f.Strings, str)
+}
+
+// font returns the entry of the current font.
+func (s *FontShows) font() *FontShow {
+	f := s.ByName[s.text.font]
+	if f == nil {
+		if s.ByName == nil {
+			s.ByName = make(map[string]*FontShow)
+		}
+		f = new(FontShow)
+		s.ByName[s.text.font] = f
+	}
+	return f
 }
 
 // collectFontUsage returns usage information for each font referenced in the

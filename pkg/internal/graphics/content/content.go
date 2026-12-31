@@ -54,9 +54,11 @@ func parseOperations(ctx context.Context, p *parser.Parser, o readOptions, data 
 		return nil, err
 	}
 	stops := o.readsAsVeraPDF()
-	ops := newOperationList(len(data))
+	var ops operationList
 	if o.visit != nil {
-		ops = newVisitedList(o.visit)
+		ops = visitedOperations(o.visit)
+	} else {
+		ops = newOperationList(len(data))
 	}
 	tokenCount := 0
 	var prevEnd int64
@@ -341,8 +343,8 @@ type readOptions struct {
 	// samples collects the span of the data of each inline image a repair's
 	// reading reads. See [InlineImageSamples].
 	samples *[]ByteRange
-	// visit receives each operation in place of the caller. See
-	// [VisitWholeStream].
+	// visit takes each operation in place of the slice the parse returns. See
+	// [EachOperation].
 	visit func(Operation)
 }
 
@@ -685,19 +687,20 @@ func ParseStreamData(ctx context.Context, data []byte, opts ...Option) ([]Operat
 	return parseOperations(ctx, p, o, data, nil, nil)
 }
 
-// VisitWholeStream parses content stream bytes under [WholeStream] and opts,
-// and gives visit each operation in order rather than returning them: a reader
-// that takes each operation once holds one at a time. visit neither keeps nor
-// changes the operands' slice, which the next operation reuses; the operands
-// themselves are values of their own. When the parse fails, visit has
-// received the operations before the failure, and the error is the one
-// [ParseStreamData] returns.
-func VisitWholeStream(ctx context.Context, data []byte, visit func(Operation), opts ...Option) error {
+// EachOperation reads data as [ParseStreamData] does and calls visit with each
+// operation in turn instead of keeping them, for a caller that needs no more
+// than what it gathers from one at a time. The operands of an operation are
+// good until visit returns, though what they hold may be kept.
+//
+// It returns false for a stream [ParseStreamData] gives no operation for or
+// fails on, which shows once visit has seen those before the end: the caller
+// then drops what it gathered.
+func EachOperation(ctx context.Context, data []byte, visit func(Operation), opts ...Option) (bool, error) {
 	o := optionsOf(ctx, opts)
-	o.whole, o.visit = true, visit
+	o.visit = visit
 	p := newParser(data, o, interns(data))
-	_, err := parseOperations(ctx, p, o, data, nil, nil)
-	return err
+	ops, err := parseOperations(ctx, p, o, data, nil, nil)
+	return ops != nil && err == nil, err
 }
 
 // ParseStreamDataWithOffsets parses content stream bytes and also returns the

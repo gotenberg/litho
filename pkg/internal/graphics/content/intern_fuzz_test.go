@@ -9,7 +9,7 @@ import (
 
 // internReadings are the readings whose parses [FuzzInterningReadsTheSame]
 // compares with and without interning.
-var internReadings = [][]Option{nil, {SplitGluedOperators()}, {ForRepair()}, {WholeStream()}, {InlineImageData()}}
+var internReadings = [][]Option{nil, {SplitGluedOperators()}, {ForRepair()}, {WholeStream()}, {InlineImageData()}, {WholeStream(), InlineImageData()}}
 
 // readInterned returns, printed, what one parse of data under o returns: its
 // operations, the integer overflows and the format violations the parser

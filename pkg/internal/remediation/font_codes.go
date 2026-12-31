@@ -227,7 +227,7 @@ func (s inlineFontSite) replace(ctx context.Context, alloc *writer.ObjAllocator,
 // page naming a font without showing it left every later page without a
 // mapping, and a font only such a stream names was never reached.
 //
-// The walk follows what compliance judges ([compliance.ShownCharCodes] for the
+// The walk follows what compliance judges ([compliance.FontShows] for the
 // codes): a form a Do draws, a tiling pattern an scn or SCN selects, coloured
 // or uncoloured (an uncoloured cell ignores its colour operators, not its
 // text, ISO 32000-1, 8.7.3.3), every glyph procedure of a Type 3 font a stream
@@ -306,43 +306,56 @@ type fontCodeWalk struct {
 	inlineAt map[string]*inlineFontUse
 }
 
+// drawnName is a name a content stream draws through: an XObject a Do draws,
+// or a pattern an scn or SCN selects.
+type drawnName struct {
+	name    ast.PdfName
+	pattern bool
+}
+
 // parsed walks the content stream whose decoded bytes are data, resolving its
 // names against res, the /Resources owner holds, at depth streams below the
-// page.
+// page: it records the codes the stream shows with each font res names, then
+// walks the streams it draws.
 func (w *fontCodeWalk) parsed(ctx context.Context, data []byte, res ast.PdfDict, owner resourcesOwner, depth int) {
-	ops, err := content.ParseStreamData(ctx, data)
+	var shows compliance.FontShows
+	// drawn holds the names the stream draws through, once each, in order: a
+	// stream is walked once, so naming it again reaches nothing.
+	var drawn []drawnName
+	seen := make(map[drawnName]bool)
+	read, err := content.EachOperation(ctx, data, func(op content.Operation) {
+		shows.Add(op)
+		if op.Operator != "Do" && op.Operator != "scn" && op.Operator != "SCN" {
+			return
+		}
+		if name, ok := lastName(op); ok {
+			d := drawnName{name: name, pattern: op.Operator != "Do"}
+			if !seen[d] {
+				seen[d] = true
+				drawn = append(drawn, d)
+			}
+		}
+	})
 	if err != nil {
 		w.doc.Logger.Debug("remediation: fonts: cannot parse a content stream to read its codes", "error", err)
 		return
 	}
-	w.stream(ctx, ops, res, owner, depth)
-}
-
-// stream records the codes ops shows with each font res names, then walks the
-// streams ops draws.
-func (w *fontCodeWalk) stream(ctx context.Context, ops []content.Operation, res ast.PdfDict, owner resourcesOwner, depth int) {
-	if ctx.Err() != nil || res == nil {
+	if !read || ctx.Err() != nil || res == nil {
 		return
 	}
 	fonts := liveDictValue(ctx, w.alloc, w.doc, res["Font"])
-	shown := compliance.ShownCharCodes(ops)
-	visible := compliance.VisibleFonts(ops)
-	strs := compliance.ShownStrings(ops)
-	names := make(map[string]bool, len(shown)+len(visible))
-	for name := range shown {
-		names[name] = true
-	}
-	maps.Copy(names, visible)
-	for _, name := range slices.Sorted(maps.Keys(names)) {
+	names := slices.Sorted(maps.Keys(shows.ByName))
+	for _, name := range names {
+		show := shows.ByName[name]
 		entry, ok := fonts[ast.PdfName(name)]
-		if !ok {
+		if !ok || !show.ShowsCodes && !show.Visible {
 			continue
 		}
 		if font, inline := entry.(ast.PdfDict); inline {
-			w.recordInline(ctx, inlineFontSite{owner: owner, name: ast.PdfName(name)}, font, shown[name], strs[name], visible[name])
+			w.recordInline(ctx, inlineFontSite{owner: owner, name: ast.PdfName(name)}, font, show)
 			continue
 		}
-		w.record(ctx, entry, shown[name], strs[name], visible[name])
+		w.record(ctx, entry, show)
 	}
 	if depth >= w.doc.Limits().MaxFormDepth {
 		return
@@ -350,47 +363,56 @@ func (w *fontCodeWalk) stream(ctx context.Context, ops []content.Operation, res 
 
 	xobjects := liveDictValue(ctx, w.alloc, w.doc, res["XObject"])
 	patterns := liveDictValue(ctx, w.alloc, w.doc, res["Pattern"])
-	for _, op := range ops {
-		switch op.Operator {
-		case "Do":
-			if name, ok := lastName(op); ok {
-				w.child(ctx, xobjects[name], isFormXObject, depth)
-			}
-		case "scn", "SCN":
-			if name, ok := lastName(op); ok {
-				w.child(ctx, patterns[name], isTilingPattern, depth)
-			}
+	for _, d := range drawn {
+		if d.pattern {
+			w.child(ctx, patterns[d.name], isTilingPattern, depth)
+		} else {
+			w.child(ctx, xobjects[d.name], isFormXObject, depth)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(shown)) {
-		w.type3Glyphs(ctx, fonts[ast.PdfName(name)], depth)
+	for _, name := range names {
+		if shows.ByName[name].ShowsCodes {
+			w.type3Glyphs(ctx, fonts[ast.PdfName(name)], depth)
+		}
 	}
 }
 
-// record adds codes to what the font entry names shows, strs too when it is a
-// Type0 font, marks it visible when shown in a visible rendering mode, and
-// lists it for the page being walked when no page listed it before.
-func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes map[byte]bool, strs []ast.PdfString, isVisible bool) {
+// addCodes adds to set the codes show holds.
+func addCodes(set map[byte]bool, show *compliance.FontShow) {
+	if !show.ShowsCodes {
+		return
+	}
+	for code, shown := range show.Codes {
+		if shown {
+			set[byte(code)] = true
+		}
+	}
+}
+
+// record adds show to what the font entry names shows, its strings too when it
+// is a Type0 font, and lists the font for the page being walked when no page
+// listed it before.
+func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, show *compliance.FontShow) {
 	ref, ok := entry.(ast.PdfIndirectRef)
 	if !ok || ref.ObjectNum <= 0 {
 		return
 	}
 	set := w.uses.codes[ref.ObjectNum]
 	if set == nil {
-		set = make(map[byte]bool, len(codes))
+		set = make(map[byte]bool)
 		w.uses.codes[ref.ObjectNum] = set
 	}
-	maps.Copy(set, codes)
-	if isVisible {
+	addCodes(set, show)
+	if show.Visible {
 		w.uses.visible[ref.ObjectNum] = true
 	}
-	if len(strs) > 0 && w.subtype(ctx, ref) == "Type0" {
+	if len(show.Strings) > 0 && w.subtype(ctx, ref) == "Type0" {
 		seen := w.shownAt[ref.ObjectNum]
 		if seen == nil {
 			seen = make(map[ast.PdfString]bool)
 			w.shownAt[ref.ObjectNum] = seen
 		}
-		for _, s := range strs {
+		for _, s := range show.Strings {
 			if !seen[s] {
 				seen[s] = true
 				w.uses.composite[ref.ObjectNum] = append(w.uses.composite[ref.ObjectNum], s)
@@ -403,9 +425,9 @@ func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes ma
 	}
 }
 
-// recordInline adds codes, strs for a Type0 font, and visibility to what the
-// font dictionary written inline at site shows.
-func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, font ast.PdfDict, codes map[byte]bool, strs []ast.PdfString, isVisible bool) {
+// recordInline adds show to what the font dictionary written inline at site
+// shows, its strings too when it is a Type0 font.
+func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, font ast.PdfDict, show *compliance.FontShow) {
 	key := site.chain(ctx, w.alloc, w.doc).key
 	if key == "" {
 		// The owner no longer resolves to the dictionary the walk read, so the
@@ -414,18 +436,18 @@ func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, fo
 	}
 	use := w.inlineAt[key]
 	if use == nil {
-		use = &inlineFontUse{site: site, font: font, codes: make(map[byte]bool, len(codes)), shownAt: make(map[ast.PdfString]bool)}
+		use = &inlineFontUse{site: site, font: font, codes: make(map[byte]bool), shownAt: make(map[ast.PdfString]bool)}
 		w.inlineAt[key] = use
 		w.uses.inline = append(w.uses.inline, use)
 	}
-	maps.Copy(use.codes, codes)
-	if isVisible {
+	addCodes(use.codes, show)
+	if show.Visible {
 		use.visible = true
 	}
 	if subtype, _ := document.ResolveName(ctx, w.doc, font["Subtype"]); subtype != "Type0" {
 		return
 	}
-	for _, s := range strs {
+	for _, s := range show.Strings {
 		if !use.shownAt[s] {
 			use.shownAt[s] = true
 			use.composite = append(use.composite, s)

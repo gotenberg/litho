@@ -1,6 +1,7 @@
 package remediation
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"maps"
@@ -69,6 +70,9 @@ func fixMarkedContentLang(ctx context.Context, alloc *writer.ObjAllocator, doc *
 func repairMarkedContentLangs(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, requireDeclared bool) (int, error) {
 	total := 0
 	_, err := walkContentStreams(ctx, alloc, doc, "marked-content-lang", func(ctx context.Context, data []byte) ([]byte, func()) {
+		if !mayHoldLang(data) {
+			return nil, nil
+		}
 		newData, removed, err := repairContentOps(ctx, data, func() opRepair {
 			return markedContentLangRepair(ctx, doc, requireDeclared)
 		})
@@ -87,26 +91,32 @@ func repairMarkedContentLangs(ctx context.Context, alloc *writer.ObjAllocator, d
 	return total, nil
 }
 
+// mayHoldLang reports whether the decoded content stream data may hold the
+// name Lang: written so, or with a character of it as a # escape (ISO 32000-1,
+// 7.3.5). A stream without either has no /Lang to repair, so it is not parsed.
+func mayHoldLang(data []byte) bool {
+	return bytes.Contains(data, []byte("Lang")) || bytes.IndexByte(data, '#') >= 0
+}
+
 // markedContentLangRepair returns the repair of [repairMarkedContentLangs]
 // for the operations of a content stream: a BDC or DP whose inline property
 // list carries an unusable /Lang ([markedLangUnusable]) is written without it,
 // and every /Lang removed counts as an edit.
 func markedContentLangRepair(ctx context.Context, doc *document.Document, requireDeclared bool) opRepair {
 	return func(op content.Operation) ([]content.Operation, int) {
-		keep := []content.Operation{op}
 		// The property list is the second operand: /Tag properties BDC. A
 		// name operand refers to /Resources /Properties, an object the
 		// structure-tree repair does not own either, so
 		// [repairPropertyListLangs] handles it.
 		if (op.Operator != "BDC" && op.Operator != "DP") || len(op.Operands) < 2 {
-			return keep, 0
+			return nil, 0
 		}
 		props, ok := op.Operands[1].(ast.PdfDict)
 		if !ok {
-			return keep, 0
+			return nil, 0
 		}
 		if lang, has := props["Lang"]; !has || !markedLangUnusable(ctx, doc, lang, requireDeclared) {
-			return keep, 0
+			return nil, 0
 		}
 		patched := maps.Clone(props)
 		delete(patched, "Lang")

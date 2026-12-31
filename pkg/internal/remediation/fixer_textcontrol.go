@@ -142,7 +142,7 @@ type strippedTextState struct {
 
 // repair returns op with the control bytes of its strings removed, only what
 // op does besides showing text when it empties one of them, and how many bytes
-// it removed. The operands of op are left as they are: a repaired operation
+// it removed, see [opRepair]. The operands of op are left as they are: a repaired operation
 // holds a copy.
 func (s *controlByteStripper) repair(op content.Operation) ([]content.Operation, int) {
 	switch op.Operator {
@@ -174,9 +174,8 @@ func (s *controlByteStripper) repair(op content.Operation) ([]content.Operation,
 			s.saved = s.saved[:n-1]
 		}
 	}
-	keep := []content.Operation{op}
 	if op.Operator != "Tj" && op.Operator != "TJ" && op.Operator != "'" && op.Operator != "\"" {
-		return keep, 0
+		return nil, 0
 	}
 	// A composite font addresses glyphs with multi-byte codes
 	// (ISO 32000-1, 9.7.6), so a byte below 0x20 is usually the high
@@ -199,7 +198,7 @@ func (s *controlByteStripper) repair(op content.Operation) ([]content.Operation,
 	// a byte is a whole code is unknown: they are kept.
 	info, known := s.fonts[s.currentFont]
 	if !known || info.composite {
-		return keep, 0
+		return nil, 0
 	}
 	var operands []ast.PdfObject
 	removed, emptied := 0, false
@@ -231,7 +230,7 @@ func (s *controlByteStripper) repair(op content.Operation) ([]content.Operation,
 		operands[j] = cleaned
 	}
 	if removed == 0 {
-		return keep, 0
+		return nil, 0
 	}
 	if kept, ok := s.keepAdvances(op, info); ok {
 		return kept, removed

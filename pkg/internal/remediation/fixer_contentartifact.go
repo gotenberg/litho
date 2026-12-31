@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -276,16 +277,7 @@ type unmarkedScan struct {
 // that holds no tagged sequence reads as nothing to do, and so does content
 // that leaves a sequence open, which is the marked-content-close fixer's.
 func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byte, res ast.PdfDict) (*unmarkedScan, bool) {
-	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data, content.ForRepair())
-	if err != nil || len(ops) != len(ranges) {
-		doc.Logger.Debug("remediation: content-artifact skipped an unparsable page", slog.Any("err", err))
-		return nil, false
-	}
-	if tail, open := content.UnclosedMarkedContent(ops); open > 0 || tail < len(ops) {
-		return nil, false
-	}
-
-	scan := &unmarkedScan{ops: ops, ranges: ranges, maxMCID: -1, firstMCID: -1}
+	scan := &unmarkedScan{maxMCID: -1, firstMCID: -1}
 	// levels holds, per open sequence, whether it or one around it is tagged,
 	// by an /MCID, or an /Artifact, and whether it carries an /MCID itself:
 	// what lies in a covered sequence is tagged or exempt already. Another
@@ -307,10 +299,12 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 		scan.runs = append(scan.runs, unmarkedRun{first: start, last: end, kind: kind, joins: runOpen, segment: segment, anchor: anchor, next: -1})
 		runOpen = true
 	}
-	for i, op := range ops {
-		if i%spliceCheckInterval == 0 && ctx.Err() != nil {
-			return nil, false
-		}
+	var open content.OpenSequences
+	count := 0
+	read, err := content.EachOperation(ctx, data, func(op content.Operation) {
+		i := count
+		count++
+		open.Add(op)
 		switch op.Operator {
 		case "BMC", "BDC":
 			mcid, hasMCID := -1, false
@@ -341,7 +335,7 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 			levels = append(levels, level{covered: covered, tags: hasMCID})
 			runOpen = false
 			pathStart = -1
-			continue
+			return
 		case "EMC":
 			if n := len(levels); n > 0 {
 				if levels[n-1].tags {
@@ -351,14 +345,14 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 			}
 			runOpen = false
 			pathStart = -1
-			continue
+			return
 		case "BT", "ET", "q", "Q":
 			runOpen = false
-			continue
+			return
 		}
 		if n := len(levels); n > 0 && levels[n-1].covered {
 			pathStart = -1
-			continue
+			return
 		}
 		switch op.Operator {
 		case "m", "re":
@@ -385,16 +379,27 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 		case "Do":
 			if formMarksContent(ctx, doc, res, op) {
 				runOpen = false
-				continue
+				return
 			}
 			if drawsForm(ctx, doc, res, op) {
 				extend(i, i, runForm)
-				continue
+				return
 			}
 			extend(i, i, runGraphics)
 		}
+	}, content.ForRepair())
+	if err != nil {
+		doc.Logger.Debug("remediation: content-artifact skipped an unparsable page", slog.Any("err", err))
+		return nil, false
 	}
-	if !tagged || len(scan.runs) == 0 {
+	if !read || open > 0 || !tagged || len(scan.runs) == 0 {
+		return nil, false
+	}
+	// Most pages of a tagged document hold nothing to mark, so only one that
+	// does is read into operations.
+	scan.ops, scan.ranges, err = content.ParseStreamDataWithOffsets(ctx, data, content.ForRepair())
+	if err != nil || len(scan.ops) != count || len(scan.ranges) != count {
+		doc.Logger.Debug("remediation: content-artifact skipped an unparsable page", slog.Any("err", err))
 		return nil, false
 	}
 	return scan, true
@@ -549,15 +554,22 @@ func formMarksContent(ctx context.Context, doc *document.Document, res ast.PdfDi
 		if err != nil {
 			return false
 		}
-		ops, err := content.ParseStreamData(ctx, data, content.ForRepair())
-		if err != nil {
-			return false
-		}
-		for _, inner := range ops {
+		marks := false
+		var draws []content.Operation
+		read, err := content.EachOperation(ctx, data, func(inner content.Operation) {
 			switch inner.Operator {
 			case "BMC", "BDC":
-				return false
+				marks = true
 			case "Do":
+				inner.Operands = slices.Clone(inner.Operands)
+				draws = append(draws, inner)
+			}
+		}, content.ForRepair())
+		if err != nil || read && marks {
+			return false
+		}
+		if read {
+			for _, inner := range draws {
 				s.Push(drawnForm{op: inner, res: formRes, holder: holder})
 			}
 		}

@@ -133,7 +133,7 @@ func TestRewrite_SeveralOperatorsForOne(t *testing.T) {
 		t.Fatalf("changed %t, error %v", changed, err)
 	}
 	var got []string
-	err = content.VisitWholeStream(t.Context(), out, func(op content.Operation) { got = append(got, op.Operator) })
+	_, err = content.EachOperation(t.Context(), out, func(op content.Operation) { got = append(got, op.Operator) }, content.WholeStream())
 	if err != nil {
 		t.Fatal(err)
 	}

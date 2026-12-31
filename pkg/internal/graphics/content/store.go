@@ -100,8 +100,8 @@ type operationList struct {
 	next int
 	// size is the length of the stream in bytes.
 	size int64
-	// visit, when not nil, receives each operation, and the list keeps the
-	// last one alone ([VisitWholeStream]).
+	// visit, when set, takes each operation as it is read, and the list keeps
+	// none ([EachOperation]).
 	visit func(Operation)
 }
 
@@ -116,9 +116,9 @@ func newOperationList(n int) operationList {
 	}
 }
 
-// newVisitedList returns a list that gives each operation to visit and keeps
-// none for its caller.
-func newVisitedList(visit func(Operation)) operationList {
+// visitedOperations returns a list that hands each operation to visit and
+// keeps none.
+func visitedOperations(visit func(Operation)) operationList {
 	return operationList{ops: make([]Operation, 0, 1), next: minOperandBlock, visit: visit}
 }
 
@@ -174,10 +174,11 @@ func (l *operationList) add(operator string) *Operation {
 		l.start = end
 	}
 	if l.visit != nil {
-		// The next operation takes the room of this one.
+		// The room of the operation goes to the next one, so what it holds
+		// is good until then.
 		l.ops = append(l.ops[:0], Operation{Operator: operator, Operands: operands})
-		l.visit(l.ops[0])
 		l.block, l.start = l.block[:0], 0
+		l.visit(l.ops[0])
 		return &l.ops[0]
 	}
 	l.ops = append(l.ops, Operation{Operator: operator, Operands: operands})
@@ -189,10 +190,11 @@ func (l *operationList) add(operator string) *Operation {
 // [minReservedOperations] operations or [minOperandBlock] operands, is given
 // back: the operations are copied to their number, and the operands of the
 // last block to theirs, so that a caller keeps little room the stream did not
-// fill. A list whose operations were visited returns none.
+// fill. A list that hands its operations on returns none, in a slice that is
+// not nil.
 func (l *operationList) finish() []Operation {
 	if l.visit != nil {
-		return nil
+		return l.ops[:0]
 	}
 	l.dropOperands()
 	if used := len(l.block); cap(l.block)-used > used/4+minOperandBlock {

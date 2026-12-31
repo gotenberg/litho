@@ -70,19 +70,6 @@ func GlyphWidthRule(profile string) Rule {
 	return glyphWidthRule(judgedProfile(profile))
 }
 
-// ShownStrings returns, per font resource name, the string operands the text
-// operators of ops show, in order, as [ShownCharCodes] reads their codes.
-func ShownStrings(ops []content.Operation) map[string][]ast.PdfString {
-	usage := collectFontUsage(ops)
-	out := make(map[string][]ast.PdfString, len(usage))
-	for name, u := range usage {
-		if len(u.rawStrings) > 0 {
-			out[name] = u.rawStrings
-		}
-	}
-	return out
-}
-
 // PredefinedEncodingNames returns the glyph name each code of a predefined
 // simple-font encoding selects (ISO 32000-1, Annex D): WinAnsiEncoding,
 // MacRomanEncoding, MacExpertEncoding or StandardEncoding. It is nil for any

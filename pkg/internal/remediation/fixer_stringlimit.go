@@ -114,7 +114,7 @@ func truncatedOperandStrings(limit int) opRepair {
 			edits++
 		}
 		if edits == 0 {
-			return []content.Operation{op}, 0
+			return nil, 0
 		}
 		return []content.Operation{{Operator: op.Operator, Operands: operands}}, edits
 	}

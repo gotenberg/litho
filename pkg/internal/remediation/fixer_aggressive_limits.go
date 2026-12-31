@@ -204,7 +204,7 @@ type qNestingClip struct {
 	depth, skipped int
 }
 
-// repair returns op, or none when it is a q or a Q the clip drops.
+// repair drops op when it is a q or a Q past the limit, see [opRepair].
 func (c *qNestingClip) repair(op content.Operation) ([]content.Operation, int) {
 	switch op.Operator {
 	case "q":
@@ -222,7 +222,7 @@ func (c *qNestingClip) repair(op content.Operation) ([]content.Operation, int) {
 			c.depth--
 		}
 	}
-	return []content.Operation{op}, 0
+	return nil, 0
 }
 
 // truncateOversizedDicts walks every indirect dict, array, or stream

@@ -16,6 +16,9 @@ func stripControlBytesFromOps(ops []content.Operation, fonts map[string]textFont
 	removed := 0
 	for i, op := range ops {
 		written, n := s.repair(op)
+		if n == 0 {
+			continue
+		}
 		removed += n
 		if len(written) == 0 {
 			ops[i].Operator = ""

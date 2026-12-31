@@ -17,7 +17,7 @@ import "context"
 // operator, and none at all when the parse fails or ctx ends it.
 func InlineImageSamples(ctx context.Context, data []byte) ([]ByteRange, error) {
 	var spans []ByteRange
-	o := readOptions{whole: true, samples: &spans}
+	o := readOptions{whole: true, samples: &spans, visit: func(Operation) {}}
 	if _, err := parseOperations(ctx, newParser(data, o, interns(data)), o, data, nil, nil); err != nil {
 		return nil, err
 	}

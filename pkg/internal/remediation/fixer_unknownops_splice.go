@@ -210,9 +210,11 @@ func spliceOperations(ctx context.Context, data []byte, repair operationRepair) 
 }
 
 // opRepair is a fixer's repair of the operations of one content stream,
-// handed to it one at a time in stream order. It returns the operations one
-// operation is written as, the operation alone when it keeps it and none when
-// it drops it, and how many edits it made there, as its fixer counts them. It
+// handed to it one at a time in stream order. It returns how many edits it
+// makes there, as its fixer counts them, and the operations the edited
+// operation is written as, none when it drops it. An operation it makes no
+// edit to stays as it is, whatever it returns for it. It keeps no operand
+// slice, whose room may go to the next operation ([content.EachOperation]). It
 // may carry state from one operation to the next, such as the graphics state
 // a q saves, so every reading of a stream takes a fresh one.
 type opRepair func(content.Operation) ([]content.Operation, int)
@@ -222,6 +224,9 @@ type opRepair func(content.Operation) ([]content.Operation, int)
 // ([content.ForRepair]), go through a fresh repair of newRepair, and how many
 // edits the repair made. No edit means nothing is to be written. An error
 // leaves the stream as written.
+//
+// Most streams a fixer reads need no edit, so the first reading keeps no
+// operation and only counts the edits.
 //
 // A stream that holds no inline image is serialized again from its repaired
 // operations ([serializeOps]). One that holds an inline image cannot be: the
@@ -243,11 +248,26 @@ type opRepair func(content.Operation) ([]content.Operation, int)
 //     on the 840 outputs, their extracted text and their inline image bytes
 //     are unchanged.
 func repairContentOps(ctx context.Context, data []byte, newRepair func() opRepair) ([]byte, int, error) {
+	repair := newRepair()
+	edits := 0
+	read, err := content.EachOperation(ctx, data, func(op content.Operation) {
+		if !beginsInlineImage(op) {
+			_, n := repair(op)
+			edits += n
+		}
+	}, content.ForRepair())
+	if err != nil {
+		return nil, 0, fmt.Errorf("reading the content stream: %w", err)
+	}
+	if !read || edits == 0 {
+		return nil, 0, nil
+	}
+
 	ops, err := content.ParseStreamData(ctx, data, content.ForRepair())
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading the content stream: %w", err)
 	}
-	repair := newRepair()
+	repair = newRepair()
 	repaired := make([]content.Operation, 0, len(ops))
 	edits, images := 0, false
 	for i, op := range ops {
@@ -262,11 +282,12 @@ func repairContentOps(ctx context.Context, data []byte, newRepair func() opRepai
 			continue
 		}
 		written, n := repair(op)
+		if n == 0 {
+			repaired = append(repaired, op)
+			continue
+		}
 		repaired = append(repaired, written...)
 		edits += n
-	}
-	if edits == 0 {
-		return nil, 0, nil
 	}
 	if !images {
 		out, err := serializeOps(repaired)
@@ -279,6 +300,9 @@ func repairContentOps(ctx context.Context, data []byte, newRepair func() opRepai
 	repair = newRepair()
 	out, t, ok := spliceOperations(ctx, data, operationRepair{op: func(op content.Operation) ([]content.Operation, opSpliceTally, bool) {
 		written, n := repair(op)
+		if n == 0 {
+			written = []content.Operation{op}
+		}
 		return written, opSpliceTally{edits: n}, true
 	}})
 	if !ok || t.edits == 0 {

@@ -108,21 +108,21 @@ func fixMarkedContentClose(ctx context.Context, alloc *writer.ObjAllocator, doc 
 			}
 			continue
 		}
-		ops, err := content.ParseStreamData(ctx, data)
+		var open content.OpenSequences
+		read, err := content.EachOperation(ctx, data, func(op content.Operation) { open.Add(op) })
 		if err != nil {
 			doc.Logger.Debug("remediation: marked-content close skipped an unparsable page",
 				slog.Int("page", page.Ref.ObjectNum), slog.Any("err", err))
 			continue
 		}
-		_, open := content.UnclosedMarkedContent(ops)
-		if open == 0 {
+		if !read || open == 0 {
 			continue
 		}
 
 		// The closing stream starts on a new line: /Contents streams are read
 		// as one, and an EMC glued to the last operator of the stream before
 		// it would be read as part of that operator's name.
-		closing := append([]byte{'\n'}, bytes.Repeat([]byte("EMC\n"), open)...)
+		closing := append([]byte{'\n'}, bytes.Repeat([]byte("EMC\n"), int(open))...)
 		var contents ast.PdfObject
 		if end := content.TerminatedEnd(ctx, data); end < len(data) {
 			body := make([]byte, 0, end+len(closing))

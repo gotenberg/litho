@@ -227,12 +227,12 @@ func (cr *contentRewriter) rewriteRead(ctx context.Context, r reading) ([]byte, 
 	out = append(out, r.data[pos:]...)
 	want := rewritten{ops: r.ops, edits: edits}
 	same := true
-	err := content.VisitWholeStream(ctx, out, func(got content.Operation) {
+	_, err := content.EachOperation(ctx, out, func(got content.Operation) {
 		if same {
 			op := want.next()
 			same = op != nil && sameOperation(got, *op)
 		}
-	}, content.InlineImageData())
+	}, content.WholeStream(), content.InlineImageData())
 	if err != nil {
 		return nil, false, fmt.Errorf("reading the rewritten content back: %w", err)
 	}
