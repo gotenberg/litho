@@ -2,7 +2,6 @@ package compliance
 
 import (
 	"context"
-	"maps"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -73,7 +72,7 @@ func GlyphWidthRule(profile string) Rule {
 // PredefinedEncodingNames returns the glyph name each code of a predefined
 // simple-font encoding selects (ISO 32000-1, Annex D): WinAnsiEncoding,
 // MacRomanEncoding, MacExpertEncoding or StandardEncoding. It is nil for any
-// other name.
+// other name. Every caller shares the mapping, so none changes it.
 func PredefinedEncodingNames(name string) map[byte]string {
 	return predefinedEncodingNames(name)
 }
@@ -90,6 +89,8 @@ func PredefinedEncodingNames(name string) map[byte]string {
 // standard fonts, unless the descriptor flags the font symbolic: a symbolic
 // font's built-in encoding lives in the program the file does not carry, so
 // the result is nil and the codes are unknown.
+//
+// The mapping may be one others share, so no caller changes it.
 func UnembeddedFontGlyphNames(ctx context.Context, doc *document.Document, font ast.PdfDict) map[byte]string {
 	base := implicitUnembeddedEncoding(ctx, doc, font)
 	encObj, ok := font["Encoding"]
@@ -107,13 +108,12 @@ func UnembeddedFontGlyphNames(ctx context.Context, doc *document.Document, font 
 	if err != nil || encDict == nil {
 		return base
 	}
-	result := make(map[byte]string)
-	if baseName, err := document.ResolveName(ctx, doc, encDict["BaseEncoding"]); err == nil && predefinedEncodingNames(string(baseName)) != nil {
-		maps.Copy(result, predefinedEncodingNames(string(baseName)))
-	} else {
-		maps.Copy(result, base)
+	if baseName, err := document.ResolveName(ctx, doc, encDict["BaseEncoding"]); err == nil {
+		if names := predefinedEncodingNames(string(baseName)); names != nil {
+			base = names
+		}
 	}
-	maps.Copy(result, differencesGlyphNames(ctx, doc, encDict))
+	result := withDifferences(base, differencesGlyphNames(ctx, doc, encDict))
 	if len(result) == 0 {
 		return nil
 	}

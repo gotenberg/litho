@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf16"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -627,8 +628,7 @@ func predefinedEncodingTable(ctx context.Context, doc *document.Document, fontDi
 	if len(table) == 0 {
 		return nil
 	}
-	maps.Copy(table, differencesGlyphNames(ctx, doc, encDict))
-	return table
+	return withDifferences(table, differencesGlyphNames(ctx, doc, encDict))
 }
 
 // renderedUnencodedCode returns a character code the content stream shows that
@@ -874,6 +874,8 @@ func usedGlyphNamesResolvable(ctx context.Context, doc *document.Document, fontD
 //   - pdfjs bug1727053.pdf: shows code 80 through an embedded Arial,Bold whose
 //     three cmap subtables all map U+0050 to the glyph P, and veraPDF reports
 //     nothing. It backs the StandardEncoding base for a non-symbolic TrueType.
+//
+// The mapping may be a table others share, so no caller changes it.
 func resolveSimpleFontEncoding(ctx context.Context, doc *document.Document, fontDict ast.PdfDict) map[byte]string {
 	// The PDF-level /Encoding takes priority over the program's own.
 	if encObj, ok := fontDict["Encoding"]; ok {
@@ -889,7 +891,7 @@ func resolveSimpleFontEncoding(ctx context.Context, doc *document.Document, font
 		}
 		// Encoding dict with /Differences.
 		if encDict, err := document.ResolveDict(ctx, doc, encObj); err == nil && encDict != nil {
-			result := make(map[byte]string)
+			var base map[byte]string
 			// Start from BaseEncoding if present. Absent, /Differences describes
 			// differences from an implicit base encoding, which for an embedded
 			// program is that program's built-in encoding (ISO 32000-1, Table
@@ -898,15 +900,15 @@ func resolveSimpleFontEncoding(ctx context.Context, doc *document.Document, font
 			// the base leaves the shown codes unresolved and the width check
 			// silent.
 			if baseName, err := document.ResolveName(ctx, doc, encDict["BaseEncoding"]); err == nil && baseName != "" {
-				maps.Copy(result, predefinedEncodingNames(string(baseName)))
+				base = predefinedEncodingNames(string(baseName))
 			} else {
-				builtin := builtinProgramEncoding(ctx, doc, fontDict)
+				base = builtinProgramEncoding(ctx, doc, fontDict)
 				// ZapfDingbats is symbolic whether or not a font descriptor says
 				// so, so Table 114 gives it its built-in encoding, never
 				// StandardEncoding. Those built-in names (a1 to a191) carry no
 				// Unicode value, so a code its /Differences leave alone stays
 				// unnamed, and veraPDF reports it under ISO 14289-1 §7.21.7 t1.
-				if len(builtin) == 0 && !isSymbolicFont(ctx, doc, document.ResolveFontDescriptor(ctx, doc, fontDict)) &&
+				if len(base) == 0 && !isSymbolicFont(ctx, doc, document.ResolveFontDescriptor(ctx, doc, fontDict)) &&
 					!isZapfDingbatsByName(ctx, doc, fontDict) && fontNamesUnencodedCodes(ctx, doc, fontDict) {
 					// ISO 32000-1, 9.6.6.4 and Table 114: a non-symbolic font
 					// whose program offers no built-in encoding takes
@@ -915,12 +917,10 @@ func resolveSimpleFontEncoding(ctx context.Context, doc *document.Document, font
 					// a TrueType /FontFile2 lands here and every code the
 					// /Differences array leaves alone stayed unnamed, which the
 					// .notdef rule then read as a reference to glyph 0.
-					builtin = predefinedEncodingNames("StandardEncoding")
+					base = predefinedEncodingNames("StandardEncoding")
 				}
-				maps.Copy(result, builtin)
 			}
-			maps.Copy(result, differencesGlyphNames(ctx, doc, encDict))
-			if len(result) > 0 {
+			if result := withDifferences(base, differencesGlyphNames(ctx, doc, encDict)); len(result) > 0 {
 				return result
 			}
 		}
@@ -1035,9 +1035,7 @@ func builtinEncodingGoverns(ctx context.Context, doc *document.Document, fontDic
 func builtinEncodingNames(builtin *[256]string) map[byte]string {
 	switch builtin[0] {
 	case "":
-	case "StandardEncoding":
-		return encodingGlyphNames(builtin[0], encodings.StandardEncoding)
-	case "MacRomanEncoding", "WinAnsiEncoding", "MacExpertEncoding":
+	case "StandardEncoding", "MacRomanEncoding", "WinAnsiEncoding", "MacExpertEncoding":
 		return predefinedEncodingNames(builtin[0])
 	default:
 		// Every code carrying the same name is the reference form; litho holds
@@ -1208,22 +1206,54 @@ var annexDGlyphNames = map[string]map[byte]string{
 	},
 }
 
+// The glyph name each code of a predefined encoding selects, built at the
+// first use of the encoding. No caller changes them.
+var (
+	winAnsiNames = sync.OnceValue(func() map[byte]string {
+		return encodingGlyphNames("WinAnsiEncoding", encodings.WinAnsiEncoding)
+	})
+	macRomanNames = sync.OnceValue(func() map[byte]string {
+		return encodingGlyphNames("MacRomanEncoding", encodings.MacRomanEncoding)
+	})
+	macExpertNames = sync.OnceValue(func() map[byte]string {
+		return encodingGlyphNames("MacExpertEncoding", encodings.MacExpertEncoding)
+	})
+	standardNames = sync.OnceValue(func() map[byte]string {
+		return encodingGlyphNames("StandardEncoding", encodings.StandardEncoding)
+	})
+)
+
+// withDifferences returns base with the names differences gives in place of
+// its own (ISO 32000-1, Table 114). It changes neither, and returns base
+// itself when there is no difference, so no caller changes the result.
+func withDifferences(base, differences map[byte]string) map[byte]string {
+	switch {
+	case len(differences) == 0:
+		return base
+	case len(base) == 0:
+		return differences
+	}
+	out := maps.Clone(base)
+	maps.Copy(out, differences)
+	return out
+}
+
 // predefinedEncodingNames returns a charCode → glyphName mapping for a
-// named PDF encoding.
+// named PDF encoding, which every caller shares and none changes.
 func predefinedEncodingNames(name string) map[byte]string {
 	switch name {
 	case "WinAnsiEncoding":
-		return encodingGlyphNames(name, encodings.WinAnsiEncoding)
+		return winAnsiNames()
 	case "MacRomanEncoding":
-		return encodingGlyphNames(name, encodings.MacRomanEncoding)
+		return macRomanNames()
 	case "MacExpertEncoding":
-		return encodingGlyphNames(name, encodings.MacExpertEncoding)
+		return macExpertNames()
 	case "StandardEncoding":
 		// ISO 32000-2, Table 112 lists only the three above as /Encoding names,
 		// but producers write StandardEncoding too, and Table 114 makes it the
 		// implicit base for a non-symbolic font with no built-in encoding, so
 		// the table has to be reachable by name.
-		return encodingGlyphNames(name, encodings.StandardEncoding)
+		return standardNames()
 	}
 	return nil
 }
