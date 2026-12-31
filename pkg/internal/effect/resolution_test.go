@@ -204,6 +204,15 @@ func TestPage_TakePasses(t *testing.T) {
 	}
 }
 
+// TestPage_CountsAPassForItsOverhead checks that the passes over an image of a
+// few pixels count as those over [minPassPixels].
+func TestPage_CountsAPassForItsOverhead(t *testing.T) {
+	var p Page
+	if !p.TakePasses(Resolution{W: 3, H: 3}, 80) || p.used != 9+10*minPassPixels {
+		t.Errorf("%d pixels taken, want %d", p.used, 9+10*minPassPixels)
+	}
+}
+
 // TestPage_TakeCoarse checks that an effect at its lowest scale takes half of
 // the bound of a page past it, and no more.
 func TestPage_TakeCoarse(t *testing.T) {

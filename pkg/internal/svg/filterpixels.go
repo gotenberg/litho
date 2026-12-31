@@ -67,15 +67,7 @@ const maxKernelWeights = 256
 // [pixelPrims].
 func (r *renderer) pixelated(id string) bool {
 	fe := r.d.byID(id)
-	if fe == nil || fe.Data != "filter" {
-		return false
-	}
-	for c := fe.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode && c.Namespace == "svg" && pixelPrims[primName(c)] {
-			return true
-		}
-	}
-	return false
+	return fe != nil && fe.Data == "filter" && r.d.filterDef(fe).pixelated
 }
 
 // pixelPrimitive applies the primitive p of [pixelPrims] as
@@ -124,18 +116,15 @@ func (g *filterGraph) pixelPrimitive(ctx context.Context, p *html.Node, name str
 			channelOf(p, "xChannelSelector"), channelOf(p, "yChannelSelector"))
 	}
 	if name == "feConvolveMatrix" {
-		if w, h := orderOf(p); w*h > maxKernelWeights { // fits int: 257 a side at most
-			if len(attrOf(p, "kernelMatrix")) < 2*w*h-1 { // fits int: as above
-				// Too short to hold as many weights as order states.
-				return res, nil
-			}
+		k := pass.at.kernel
+		switch pass.at.kind {
+		case kernelTooLarge:
 			copy(out.Pix, src.s.Pix)
 			res.linear = src.linear
 			return res, nil
-		}
-		k, ok := kernelOf(p)
-		if !ok {
+		case kernelNone:
 			return res, nil
+		case kernelDraws:
 		}
 		in, rect, err := pass.in(ctx, 0, linear, true)
 		if err != nil {
@@ -224,18 +213,34 @@ func orderOf(p *html.Node) (columns, rows int) {
 	return numeric.ClampInt(v[0], 0, maxKernelWeights+1), numeric.ClampInt(v[len(v)-1], 0, maxKernelWeights+1)
 }
 
-// kernelOf returns the kernel of the feConvolveMatrix p, false for one that draws
-// nothing.
-func kernelOf(p *html.Node) (effect.Convolution, bool) {
+// kernelKind is what an feConvolveMatrix does with its input.
+type kernelKind uint8
+
+const (
+	// kernelNone draws nothing.
+	kernelNone kernelKind = iota
+	// kernelDraws weighs its pixels.
+	kernelDraws
+	// kernelTooLarge leaves it as it is ([maxKernelWeights]).
+	kernelTooLarge
+)
+
+// kernelOf returns the kernel of the feConvolveMatrix p.
+func kernelOf(p *html.Node) (effect.Convolution, kernelKind) {
 	k := effect.Convolution{Bias: attrNumber(p, "bias", 0), Edge: effect.EdgeDuplicate, KeepAlpha: attrOf(p, "preserveAlpha") == "true"}
 	k.Columns, k.Rows = orderOf(p)
 	n := k.Columns * k.Rows // fits int: 257 a side at most
-	if n < 1 || n > maxKernelWeights {
-		return k, false
+	matrix := attrOf(p, "kernelMatrix")
+	if n < 1 || len(matrix) < 2*n-1 { // fits int: as above
+		// Too short to hold as many weights as order states.
+		return k, kernelNone
+	}
+	if n > maxKernelWeights {
+		return k, kernelTooLarge
 	}
 	var ok bool
-	if k.Weights, ok = parseNumberList(attrOf(p, "kernelMatrix"), n); !ok || len(k.Weights) != n {
-		return k, false
+	if k.Weights, ok = parseNumberList(matrix, n); !ok || len(k.Weights) != n {
+		return k, kernelNone
 	}
 	if k.Divisor = attrNumber(p, "divisor", 0); k.Divisor == 0 {
 		for _, w := range k.Weights {
@@ -253,7 +258,10 @@ func kernelOf(p *html.Node) (effect.Convolution, bool) {
 	case "none":
 		k.Edge = effect.EdgeNone
 	}
-	return k, k.TargetX >= 0 && k.TargetX < k.Columns && k.TargetY >= 0 && k.TargetY < k.Rows
+	if k.TargetX < 0 || k.TargetX >= k.Columns || k.TargetY < 0 || k.TargetY >= k.Rows {
+		return k, kernelNone
+	}
+	return k, kernelDraws
 }
 
 // channelOf returns the channel the attribute key of p selects, from 0 for red

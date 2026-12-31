@@ -4,19 +4,21 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
-// workOf returns what the filter of the primitives prims costs a box of 100 by
-// 100 user units.
-func workOf(t *testing.T, prims string) filterWork {
+// passesOf returns the passes the filter of the primitives prims takes over a box
+// of 100 by 100 user units, at k pixels each.
+func passesOf(t *testing.T, prims string, k float64) int64 {
 	t.Helper()
 	g, found := parse(t, `<svg><filter id="f">`+prims+`</filter></svg>`).graph(context.Background(), "f", 100, 100)
 	if !found {
 		t.Fatal("no filter")
 	}
-	return g.work()
+	return g.passes(k)
 }
 
 func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
@@ -48,7 +50,7 @@ func TestFilterWork_CountsWhatIsSlow(t *testing.T) {
 		`<feDropShadow stdDeviation="5"/>`:                       2 + 1,
 	} {
 		// Four pixels a user unit: a deviation of 3 is one of 12 pixels.
-		if got := workOf(t, prims).passes(4); got != want {
+		if got := passesOf(t, prims, 4); got != want {
 			t.Errorf("%s: %d passes, want %d", prims, got, want)
 		}
 	}
@@ -73,11 +75,33 @@ func TestFilterWork_RealFiltersFit(t *testing.T) {
 	} {
 		var page effect.Page
 		n := 0
-		for page.TakePasses(tc.sheet, workOf(t, tc.prims).passes(tc.k)) {
+		for page.TakePasses(tc.sheet, passesOf(t, tc.prims, tc.k)) {
 			n++
 		}
 		if n < tc.times {
 			t.Errorf("%s: a page holds %d sheets, want %d", name, n, tc.times)
 		}
+	}
+}
+
+// TestFilterDef_ReadOnce checks that a filter is read once however many elements
+// name it, one the pixels of the page refuse among them.
+func TestFilterDef_ReadOnce(t *testing.T) {
+	const kernels, elements = 3000, 3000
+	d := parse(t, `<svg width="400" height="400"><filter id="f">`+strings.Repeat(`<feConvolveMatrix order="3" kernelMatrix="1 2 3 4 5 6 7 8 9"/>`, kernels)+`</filter>`+
+		strings.Repeat(`<rect width="400" height="400" filter="url(#f)"/>`, elements)+`</svg>`)
+	if len(d.filters) != 1 {
+		t.Fatalf("%d filters read, want 1", len(d.filters))
+	}
+	// Read for each element, they take a minute.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	d.Draw(ctx, typeset.Rect{Width: 300, Height: 300})
+	if ctx.Err() != nil {
+		t.Error("the drawing does not end in time")
+	}
+	fe := d.byID("f")
+	if d.filterDef(fe) != d.filterDef(fe) {
+		t.Error("the filter is read again")
 	}
 }

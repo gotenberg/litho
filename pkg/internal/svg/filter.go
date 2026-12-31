@@ -56,14 +56,10 @@ type filterGraph struct {
 	// box is the filtered element's bounding box, and obb reports
 	// primitiveUnits objectBoundingBox, whose lengths are fractions of
 	// it.
-	box   bbox
-	obb   bool
-	prims []*html.Node
-	// steps are those of prims the renderer draws, and last what [stepsOf]
-	// returns with them.
-	steps []filterStep
-	last  []int
-	st    *style
+	box bbox
+	obb bool
+	*filterDef
+	st *style
 	// ctm maps the user space to the root's.
 	ctm typeset.Matrix
 }
@@ -80,7 +76,7 @@ func (r *renderer) filterGraph(id string, box bbox) (g *filterGraph, found bool)
 		return nil, false
 	}
 	fs := r.styleOf(fe)
-	g = &filterGraph{r: r, el: fe, box: box, st: fs, ctm: r.ctm, obb: attrOf(fe, "primitiveUnits") == "objectBoundingBox"}
+	g = &filterGraph{r: r, el: fe, box: box, filterDef: r.d.filterDef(fe), st: fs, ctm: r.ctm, obb: attrOf(fe, "primitiveUnits") == "objectBoundingBox"}
 	bw, bh := box.x1-box.x0, box.y1-box.y0
 	hasBox := box.ok && numeric.Positive(bw) && numeric.Positive(bh)
 	user := attrOf(fe, "filterUnits") == "userSpaceOnUse"
@@ -109,13 +105,6 @@ func (r *renderer) filterGraph(id string, box bbox) (g *filterGraph, found bool)
 	if !user {
 		g.x, g.y = box.x0+g.x, box.y0+g.y
 	}
-	for c := fe.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type != html.ElementNode || c.Namespace != "svg" {
-			continue
-		}
-		g.prims = append(g.prims, c)
-	}
-	g.steps, g.last = stepsOf(g.prims)
 	return g, true
 }
 
@@ -128,41 +117,35 @@ func (g *filterGraph) empty() bool {
 // user units, 0 for a graph that blurs nothing: what sets its resolution. A
 // graph of a primitive that depends on the pixels counts as the sharpest.
 func (g *filterGraph) sigma() float64 {
-	if g.pixelated() {
+	if g.pixelated {
 		return sharpest
 	}
-	s := 0.0
-	for _, p := range g.prims {
-		name := primName(p)
-		if name != "feGaussianBlur" && name != "feDropShadow" {
-			continue
-		}
-		sx, sy := g.deviation(p)
-		for _, v := range []float64{sx, sy} {
-			if v > 0 && (s == 0 || v < s) {
-				s = v
-			}
-		}
+	x, y := g.length(g.sharp[0], axisX), g.length(g.sharp[1], axisY)
+	if x > 0 && (x < y || !(y > 0)) {
+		return x
 	}
-	return s
+	return max(y, 0)
 }
 
-// pixelated reports whether the graph holds a primitive of [pixelPrims].
-func (g *filterGraph) pixelated() bool {
-	return slices.ContainsFunc(g.prims, func(p *html.Node) bool { return pixelPrims[primName(p)] })
+// passes returns the passes the graph takes over an image of k pixels a user
+// unit.
+func (g *filterGraph) passes(k float64) int64 {
+	return g.work.passes(g.length(k, axisX), g.length(k, axisY))
 }
 
 // deviation returns the stdDeviation of p in user units along x and y.
 func (g *filterGraph) deviation(p *html.Node) (float64, float64) {
+	d := deviationOf(p)
+	return g.length(d[0], axisX), g.length(d[1], axisY)
+}
+
+// deviationOf returns the stdDeviation of p along x and y in primitiveUnits.
+func deviationOf(p *html.Node) [2]float64 {
 	v, ok := parseNumberList(attrOf(p, "stdDeviation"), 2)
 	if !ok || len(v) == 0 {
-		return 0, 0
+		return [2]float64{}
 	}
-	sx, sy := v[0], v[0]
-	if len(v) == 2 {
-		sy = v[1]
-	}
-	return g.length(sx, axisX), g.length(sy, axisY)
+	return [2]float64{v[0], v[len(v)-1]}
 }
 
 // blurEdge returns what the feGaussianBlur p reads past the edge of its input
@@ -576,8 +559,7 @@ func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixe
 		// whole number of pixels, so its copies do not drift.
 		res = cssfilter.Grid(res, float64(g.w*ptPerPx), float64(g.h*ptPerPx))
 	}
-	work := g.work()
-	res, lowered, ok := cssfilter.Take(pixels, res, float64(g.w*ptPerPx), float64(g.h*ptPerPx), 1, g.pixelated(), func(k float64) int64 { return work.passes(k * ptPerPx) })
+	res, lowered, ok := cssfilter.Take(pixels, res, float64(g.w*ptPerPx), float64(g.h*ptPerPx), 1, g.pixelated, func(k float64) int64 { return g.passes(k * ptPerPx) })
 	if reduced = reduced || lowered; !ok {
 		return nil, reduced, cssfilter.ErrPixels
 	}

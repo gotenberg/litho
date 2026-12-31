@@ -44,7 +44,7 @@ func TestStepsOf_ReadsTheLatestResult(t *testing.T) {
 		"an unknown element": {`<feFlood/><feNothing result="a"/><feOffset in="a"/>`, "|0"},
 	} {
 		var got []string
-		steps, _ := stepsOf(graphOf(t, tc.prims).prims)
+		steps := graphOf(t, tc.prims).steps
 		for _, st := range steps {
 			if !st.drawn {
 				got = append(got, "-")

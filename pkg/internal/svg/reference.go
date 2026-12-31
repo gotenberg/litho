@@ -98,6 +98,8 @@ type Filter struct {
 	d    *Document
 	id   string
 	w, h float64
+	// passes returns what its primitives cost at k pixels a CSS pixel.
+	passes func(k float64) int64
 	// X, Y, W and H are the filter region in that user space; Sigma the
 	// smallest standard deviation of its blurs, 0 for none.
 	X, Y, W, H float64
@@ -105,8 +107,6 @@ type Filter struct {
 	// Pixelated reports a filter that holds a primitive that works on the
 	// pixels of the page.
 	Pixelated bool
-	// work is what its primitives cost.
-	work filterWork
 }
 
 // Filter returns the filter element of id for an element of an HTML
@@ -125,13 +125,18 @@ func (d *Document) Filter(ctx context.Context, id string, w, h float64) (f *Filt
 	if g.empty() {
 		return f, true
 	}
-	f.X, f.Y, f.W, f.H, f.Sigma, f.Pixelated, f.work = g.x, g.y, g.w, g.h, g.sigma(), g.pixelated(), g.work()
+	f.X, f.Y, f.W, f.H, f.Sigma, f.Pixelated, f.passes = g.x, g.y, g.w, g.h, g.sigma(), g.pixelated, g.passes
 	return f, true
 }
 
 // Passes returns how many passes over an image of k pixels a CSS pixel the
 // filter takes ([effect.Page.TakePasses]).
-func (f *Filter) Passes(k float64) int64 { return f.work.passes(k) }
+func (f *Filter) Passes(k float64) int64 {
+	if f.passes == nil {
+		return 0
+	}
+	return f.passes(k)
+}
 
 // graph resolves the filter element of id for a box of w by h user units.
 func (d *Document) graph(ctx context.Context, id string, w, h float64) (*filterGraph, bool) {

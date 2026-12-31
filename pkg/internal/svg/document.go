@@ -197,8 +197,10 @@ type Document struct {
 type record struct {
 	mu     sync.Mutex
 	images map[string]*Picture
-	warns  []typeset.Warning
-	warned map[string]bool
+	// filters holds what each filter element named says ([Document.filterDef]).
+	filters map[*html.Node]*filterDef
+	warns   []typeset.Warning
+	warned  map[string]bool
 }
 
 // Parse parses a standalone SVG document. The text is read with the HTML

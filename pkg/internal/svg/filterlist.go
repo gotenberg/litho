@@ -153,13 +153,12 @@ func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func()
 		if g.empty() {
 			// No area draws nothing, as no primitive does.
 			b := box()
-			g.x, g.y, g.w, g.h, g.prims, g.steps = b.x0, b.y0, 0, 0, nil, nil
+			g.x, g.y, g.w, g.h, g.filterDef = b.x0, b.y0, 0, 0, &filterDef{}
 		}
-		work := g.work()
 		refs[i] = &cssfilter.Ref{
 			Region: m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
-			Sigma:  g.sigma() * m.A, Pixelated: g.pixelated(),
-			Passes: func(k float64) int64 { return work.passes(k * m.A) },
+			Sigma:  g.sigma() * m.A, Pixelated: g.pixelated,
+			Passes: func(k float64) int64 { return g.passes(k * m.A) },
 			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 				return g.run(ctx, s, s.Grid.Scale*m.A, (s.Grid.X-m.E)/m.A, (s.Grid.Y-m.F)/m.D)
 			},

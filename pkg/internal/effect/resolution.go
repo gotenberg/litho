@@ -192,6 +192,11 @@ func (p *Page) Take(r Resolution) bool { return p.TakePasses(r, 0) }
 //     than half of it.
 const passesPerDrawing = 8
 
+// minPassPixels is how many pixels a pass counts for at least: it reads the
+// attributes of its primitive and takes its surfaces however few it goes over,
+// which takes 2 to 5 microseconds. Anti-DoS guard, not spec-mandated.
+const minPassPixels = 1 << 9
+
 // TakePasses is [Page.Take] for an effect that goes over the pixels of r passes
 // times: each [passesPerDrawing] of them count its pixels once more.
 func (p *Page) TakePasses(r Resolution, passes int64) bool { return p.take(r, passes, 0) }
@@ -206,11 +211,11 @@ func (p *Page) TakeCoarse(r Resolution, passes int64) bool {
 // take is [Page.TakePasses] up to extra halves of the bounds past them.
 func (p *Page) take(r Resolution, passes, extra int64) bool {
 	n := int64(r.W) * int64(r.H)
-	drawings := 1 + max(passes, 0)/passesPerDrawing
-	if n <= 0 || drawings > MaxPagePixels/n {
+	again, each := max(passes, 0)/passesPerDrawing, max(n, minPassPixels)
+	if n <= 0 || n > MaxPagePixels || again > MaxPagePixels/each {
 		return false
 	}
-	n *= drawings // fits int64: MaxPagePixels at most
+	n += again * each // fits int64: twice MaxPagePixels at most
 	if p.used+n > MaxPagePixels+extra*(MaxPagePixels/2) {
 		return false
 	}

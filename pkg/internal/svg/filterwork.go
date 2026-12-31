@@ -8,28 +8,29 @@ import (
 
 // filterWork is what the primitives of a graph cost: passes over the pixels of
 // its image ([effect.Page.TakePasses]), and those of its Gaussian blurs, which
-// depend on how large a user unit is drawn.
+// depend on how large a unit is drawn.
 type filterWork struct {
 	fixed int64
-	// blurs are those of four channels, and shadows those of the one channel of
-	// an feDropShadow.
-	blurs, shadows []blurWork
+	// blurs counts those of four channels, and shadows those of the one channel
+	// of an feDropShadow, equal ones together.
+	blurs, shadows map[blurWork]int64
 }
 
-// blurWork is a Gaussian blur: its deviations in user units, and its edge.
+// blurWork is a Gaussian blur: its deviations in primitiveUnits, and its edge.
 type blurWork struct {
 	sx, sy float64
 	edge   effect.Edge
 }
 
-// passes returns the passes over an image of k pixels a user unit.
-func (w filterWork) passes(k float64) int64 {
+// passes returns the passes over an image of kx by ky pixels a unit of
+// primitiveUnits.
+func (w filterWork) passes(kx, ky float64) int64 {
 	n := w.fixed
-	for _, d := range w.blurs {
-		n += effect.BlurPasses(d.sx*k, d.sy*k, d.edge)
+	for b, count := range w.blurs {
+		n += count * effect.BlurPasses(b.sx*kx, b.sy*ky, b.edge)
 	}
-	for _, d := range w.shadows {
-		n += effect.BlurPasses(d.sx*k, d.sy*k, d.edge) / 4
+	for b, count := range w.shadows {
+		n += count * (effect.BlurPasses(b.sx*kx, b.sy*ky, b.edge) / 4)
 	}
 	return n
 }
@@ -38,7 +39,7 @@ func (w filterWork) passes(k float64) int64 {
 // of a pass ([effect.Convolution.Reads]).
 const readsPerPass = 7
 
-// work returns what the primitives of the graph cost: a pass each, and more for
+// workOf returns what the steps of a graph cost: a pass each, and more for
 // those that are slower than one.
 //
 // # Corpus evidence
@@ -48,9 +49,10 @@ const readsPerPass = 7
 //     color or luminosity 23 to 48, an octave of noise 7 to 19, a kernel 11
 //     and 1 to 1.5 for each pixel it reads, a surface 7 under a distant light and 37 under a spot, and 13 to
 //     19 more for its highlights.
-func (g *filterGraph) work() filterWork {
-	var w filterWork
-	for _, st := range g.steps {
+func workOf(steps []filterStep) filterWork {
+	w := filterWork{blurs: map[blurWork]int64{}, shadows: map[blurWork]int64{}}
+	for i := range steps {
+		st := &steps[i]
 		if !st.drawn {
 			continue
 		}
@@ -58,12 +60,12 @@ func (g *filterGraph) work() filterWork {
 		w.fixed++
 		switch name {
 		case "feGaussianBlur":
-			x, y := g.deviation(p)
-			w.blurs = append(w.blurs, blurWork{x, y, blurEdge(p)})
+			d := deviationOf(p)
+			w.blurs[blurWork{d[0], d[1], blurEdge(p)}]++
 		case "feDropShadow":
-			x, y := g.deviation(p)
+			d := deviationOf(p)
 			w.fixed++
-			w.shadows = append(w.shadows, blurWork{x, y, effect.EdgeNone})
+			w.shadows[blurWork{d[0], d[1], effect.EdgeNone}]++
 		case "feMerge":
 			w.fixed += int64(len(st.in))
 		case "feBlend":
@@ -76,8 +78,8 @@ func (g *filterGraph) work() filterWork {
 		case "feTurbulence":
 			w.fixed += 2 * int64(octavesOf(p))
 		case "feConvolveMatrix":
-			if k, ok := kernelOf(p); ok {
-				w.fixed += int64(k.Reads() / readsPerPass)
+			if st.kind == kernelDraws {
+				w.fixed += int64(st.kernel.Reads() / readsPerPass)
 			}
 		case "feSpecularLighting", "feDiffuseLighting":
 			if name == "feSpecularLighting" {

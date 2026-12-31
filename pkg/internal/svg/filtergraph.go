@@ -30,6 +30,9 @@ type filterStep struct {
 	in []int
 	// drawn reports a primitive the last one shows something of.
 	drawn bool
+	// kernel is that of an feConvolveMatrix, and kind what it does.
+	kernel effect.Convolution
+	kind   kernelKind
 }
 
 // stepsOf returns the primitives of prims, each with what it reads, and the
@@ -45,6 +48,9 @@ func stepsOf(prims []*html.Node) (steps []filterStep, last []int) {
 		st := filterStep{p: p, name: name}
 		read := func(n *html.Node, key string) {
 			st.in = append(st.in, inputOf(attrOf(n, key), names, previous))
+		}
+		if name == "feConvolveMatrix" {
+			st.kernel, st.kind = kernelOf(p)
 		}
 		switch name {
 		case "feFlood", "feTurbulence", "feImage":
