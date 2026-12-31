@@ -999,7 +999,8 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	})
 	if err != nil {
 		if limits.Stops(err) && b.slide != nil {
-			err = fmt.Errorf("the text of shape %s on slide %d: %w", quote(b.holder), b.number, err)
+			_, page := b.doc.nouns()
+			err = fmt.Errorf("the text of shape %s on %s %d: %w", quote(b.holder), page, b.number, err)
 		}
 		if !limits.Stop(b.ctx, err) {
 			b.warn(warn.TextNotLaidOut, warn.Omitted, "a text body could not be laid out: "+err.Error())

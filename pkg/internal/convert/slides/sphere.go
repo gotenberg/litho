@@ -59,7 +59,8 @@ func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 		// Each pixel is lit by every light: a slide's spheres together
 		// take no more pixels than its effects may, past which a sphere
 		// is its disc in its color.
-		b.warn(warn.LimitReached, warn.Approximated, "a 3-D sphere past the slide's effect pixels is drawn as a flat disc")
+		_, page := b.doc.nouns()
+		b.warn(warn.LimitReached, warn.Approximated, "a 3-D sphere past the "+page+"'s effect pixels is drawn as a flat disc")
 		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: typeset.Color(sp.Color)}}}
 	}
 	defer surf.Release()

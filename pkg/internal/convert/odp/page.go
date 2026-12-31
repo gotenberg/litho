@@ -25,6 +25,9 @@ type pageCtx struct {
 	date *odf.Element
 	// handout marks the handout master, whose header shows.
 	handout bool
+	// wholeMaster shows every shape of the master page, a placeholder too, as
+	// a drawing does.
+	wholeMaster bool
 }
 
 // decls reads which declarations and master fields the page pg shows
@@ -50,8 +53,11 @@ func (pc *pageCtx) decls(r *reader, pg *odf.Element, dp odf.Props) {
 // never print; the header shows on notes and handouts alone, on the
 // handout master as its flag says; the footer, date-time and page-number
 // placeholders as the page's flags say; a shape of no class always (ODF
-// 1.3, Part 3, 19.393).
+// 1.3, Part 3, 19.393). On a page of a drawing every shape shows.
 func (pc *pageCtx) masterShows(class string) bool {
+	if pc.wholeMaster {
+		return true
+	}
 	switch class {
 	case "":
 		return true

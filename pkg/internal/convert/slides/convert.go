@@ -245,10 +245,11 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	if err := opts.Validate(); err != nil {
 		return nil, err
 	}
+	document, _ := doc.nouns()
 	if opts.Comments == models.CommentsMargin {
 		// LibreOffice prints a presentation unchanged with its comments
 		// in the margin (see office.MarginNotes).
-		return nil, fmt.Errorf("%w: a presentation prints no comments in the margin", typeset.ErrInvalidOptions)
+		return nil, fmt.Errorf("%w: a %s prints no comments in the margin", typeset.ErrInvalidOptions, document)
 	}
 	if doc == nil || fonts == nil {
 		return nil, fmt.Errorf("%w: no document or no font index", typeset.ErrInvalidOptions)
@@ -257,7 +258,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		return nil, err
 	}
 	if fonts.Len() == 0 {
-		return nil, fmt.Errorf("laying the presentation out: %w", text.ErrNoFonts)
+		return nil, fmt.Errorf("laying the %s out: %w", document, text.ErrNoFonts)
 	}
 	b := &builder{ctx: ctx, mem: limits.BudgetFrom(ctx), doc: doc, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(), lang: cmp.Or(doc.Meta.Lang, statedLang(doc), opts.DefaultLang), warned: map[string]bool{}, metrics: map[string]faceEntry{}}
 	var shown []*Slide
@@ -708,7 +709,8 @@ func (b *builder) commentMarks(s *Slide, m typeset.Matrix, sect *typeset.StructE
 			continue
 		}
 		if !numeric.PositiveFinite(at.Width) || !numeric.PositiveFinite(at.Height) || !numeric.Finite(at.X) || !numeric.Finite(at.Y) {
-			b.warn(warn.ContentUnsupported, warn.Omitted, "a comment whose marker has no size on its slide is left out")
+			_, page := b.doc.nouns()
+			b.warn(warn.ContentUnsupported, warn.Omitted, "a comment whose marker has no size on its "+page+" is left out")
 			continue
 		}
 		annot := &typeset.StructElem{Role: "Annot"}

@@ -34,17 +34,17 @@ func TestSlideName(t *testing.T) {
 		{16, "Slide", "Slide"},
 	}
 	for _, c := range cases {
-		if got := slideName(c.stored, c.position); got != c.shown {
+		if got := impress.pageName(c.stored, c.position); got != c.shown {
 			t.Errorf("page %d named %q shows %q, want %q", c.position, c.stored, got, c.shown)
 		}
 	}
 	// Not measured: a page without a name, and names a number parser
 	// would take for the position.
-	if got := slideName("", 3); got != "Slide 3" {
+	if got := impress.pageName("", 3); got != "Slide 3" {
 		t.Errorf("a page without a name shows %q", got)
 	}
 	for _, name := range []string{"page", "page+3", "page-3", "page 3", "page99999999999999999999"} {
-		if got := slideName(name, 3); got != name {
+		if got := impress.pageName(name, 3); got != name {
 			t.Errorf("page 3 named %q shows %q", name, got)
 		}
 	}

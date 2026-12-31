@@ -20,6 +20,9 @@ import (
 type Document struct {
 	// Meta is the document information written to the PDF.
 	Meta typeset.Metadata
+	// Drawing marks a drawing, whose messages speak of its pages where a
+	// presentation's speak of its slides.
+	Drawing bool
 	// Fallback is the font fallback rule of the program the presentation
 	// is printed as: the zero value, fontconfig's, for PowerPoint;
 	// LibreOffice's for Impress.
@@ -93,6 +96,14 @@ type Document struct {
 	// Slides lists the slides in show order. A hidden slide is listed and
 	// not printed unless the options ask for it.
 	Slides []*Slide
+}
+
+// nouns returns what a message calls the document and one of its pages.
+func (d *Document) nouns() (document, page string) {
+	if d != nil && d.Drawing {
+		return "drawing", "page"
+	}
+	return "presentation", "slide"
 }
 
 // EffectRules names the program whose rules draw the shadows, glows and

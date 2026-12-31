@@ -1004,7 +1004,7 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 				r.warn("ruby", warn.ContentUnsupported, warn.Omitted, "ruby text over its base is not drawn")
 			}
 		case "note":
-			r.warn("text-note", warn.ContentUnsupported, warn.Omitted, "footnotes and endnotes in a presentation's text are not printed")
+			r.warn("text-note", warn.ContentUnsupported, warn.Omitted, "footnotes and endnotes in a "+r.app.document+"'s text are not printed")
 		case "soft-page-break", "bookmark", "bookmark-start", "bookmark-end", "reference-mark", "reference-mark-start",
 			"reference-mark-end", "change", "change-start", "change-end", "ruby-text":
 		default:

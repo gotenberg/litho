@@ -399,7 +399,8 @@ func WithPaper(paper models.Paper) ConvertOption {
 
 // WithDefaultPaper sets the paper of a source that names none: a text or
 // Markdown file, an email, a book or an HTML document without an @page size,
-// a section or a sheet without a page setup, a CSV file. Without it that paper is [models.PaperA4].
+// a section or a sheet without a page setup, a page of a drawing that names no
+// size, a CSV file. Without it that paper is [models.PaperA4].
 // It never replaces a size the source names, which [WithPaper] does: a
 // presentation always names its slide size, and an image its own. Each side
 // must lie between 3 and 14,400 points, as [WithPaper] asks, or the conversion

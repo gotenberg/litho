@@ -31,7 +31,10 @@ const (
 type reader struct {
 	// app is the application the document belongs to.
 	app *application
-	mem *limits.Budget
+	// defaultWidth and defaultHeight are the size of a page whose master page
+	// names none ([application.defaultSize]).
+	defaultWidth, defaultHeight float64
+	mem                         *limits.Budget
 	// model charges the slide model to mem as it is read.
 	model slides.Meter
 	// ctx is the conversion's: a reader does not outlive it.
@@ -240,7 +243,7 @@ func (r *reader) tick() bool {
 // with its master page.
 func (r *reader) document(body *odf.Element) *slides.Document {
 	// Impress wraps Korean at its spaces alone.
-	doc := &slides.Document{Meta: r.pkg.Metadata(), KeepHangulWords: true}
+	doc := &slides.Document{Meta: r.pkg.Metadata(), KeepHangulWords: true, Drawing: !r.app.slideShow}
 	if doc.Meta.Lang == "" {
 		// A presentation whose metadata names no language states the
 		// language of its text in its default graphic style, which the
@@ -265,7 +268,7 @@ func (r *reader) document(body *odf.Element) *slides.Document {
 			if n := el.A(odf.NSPresentation, "name"); n != "" {
 				r.dates[n] = el
 			}
-		case el.Is(odf.NSPresentation, "show"):
+		case el.Is(odf.NSPresentation, "show") && r.app.slideShow:
 			r.warn("custom-show", warn.ContentUnsupported, warn.Approximated, "custom slide shows are not applied: every slide prints in document order")
 		}
 	}
@@ -278,12 +281,16 @@ func (r *reader) document(body *odf.Element) *slides.Document {
 		first = r.masterOf(pages[0])
 	}
 	doc.Width, doc.Height = r.pageSize(first)
+	if len(pages) == 0 && !r.app.slideShow {
+		// The blank page of an empty drawing follows no master page.
+		doc.Width, doc.Height = r.defaultWidth, r.defaultHeight
+	}
 	doc.NotesWidth, doc.NotesHeight = r.notesSize(first)
 	r.notesMaster(doc, first)
 	r.pageCount = len(pages)
 	r.pageNames = map[string]int{}
 	for i, pg := range pages {
-		for _, name := range []string{pg.A(odf.NSDraw, "name"), slideName(pg.A(odf.NSDraw, "name"), i+1)} {
+		for _, name := range []string{pg.A(odf.NSDraw, "name"), r.app.pageName(pg.A(odf.NSDraw, "name"), i+1)} {
 			if _, dup := r.pageNames[name]; !dup && name != "" {
 				r.pageNames[name] = i + 1
 			}
@@ -320,24 +327,29 @@ func (r *reader) masterOf(pg *odf.Element) *odf.MasterPage {
 	return nil
 }
 
-// pageSize returns the slide size of a master page: its page layout's
-// fo:page-width and fo:page-height (ODF 1.3, Part 3, 16.5 and 20.215),
-// Impress's default where it gives none. A layout of no size takes the
-// printer's paper, A4 in the layout's orientation.
+// pageSize returns the page size of a master page: its page layout's
+// fo:page-width and fo:page-height (ODF 1.3, Part 3, 16.5 and 20.215), each the
+// default size's where it gives none or one that is not positive. A layout of
+// no size in a presentation takes the printer's paper, A4 in the layout's
+// orientation.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odp: sd/invalidCxAndCyAttribute.odp, 0 cm by 0 cm
 //     portrait, prints 595.28 by 841.89 points.
+//   - probe, odg: the pinned LibreOffice exports a drawing whose layout names
+//     a width of 10 cm alone at 283.465 by 841.89 points; one of 0 by 12 cm at
+//     595.276 by 340.157; one of 0 by 0 cm, landscape, at 595.276 by 841.89.
+//     It prints the page on the nearest of the printer's papers.
 func (r *reader) pageSize(mp *odf.MasterPage) (float64, float64) {
-	w, h := defaultSlideWidth, defaultSlideHeight
+	w, h := r.defaultWidth, r.defaultHeight
 	if mp == nil {
 		return w, h
 	}
 	if pl := r.styles.PageLayouts[mp.PageLayout]; pl != nil {
 		pw, okW := odf.Length(pl.Page.Get("fo:page-width"))
 		ph, okH := odf.Length(pl.Page.Get("fo:page-height"))
-		if okW && okH && (pw <= 0 || ph <= 0) {
+		if okW && okH && (pw <= 0 || ph <= 0) && r.app.slideShow {
 			// A layout of no size takes the printer's paper.
 			if pl.Page.Get("style:print-orientation") == "landscape" {
 				return a4Height, a4Width
@@ -432,11 +444,12 @@ func (r *reader) notesMaster(doc *slides.Document, mp *odf.MasterPage) {
 // not name, "Slide" and the page's position.
 const defaultSlidePrefix = "Slide "
 
-// slideName returns the name Impress shows for the n-th slide, named name
-// in the file: "Slide n" for no name, for "page" and the number n, which
-// is how Impress stores a page the user did not name (sd's API names), and
-// for any name that starts with "Slide ", which Impress takes for one it
-// showed and numbers again; else the name.
+// pageName returns the name the application shows for the n-th page, named
+// name in the file: "Slide n", or "Page n" in a drawing, for no name, for
+// "page" and the number n, which is how LibreOffice stores a page the user did
+// not name (sd's API names), and for any name that starts with "Slide ", which
+// both applications take for one Impress showed and number again; else the
+// name.
 //
 // # Corpus evidence
 //
@@ -447,8 +460,8 @@ const defaultSlidePrefix = "Slide "
 //     second place, "Slide x", "Slide 07" and "Slide 10 end" read "Slide"
 //     and their position. "Slides", "Slide", "slide 2" and "Page 12" keep
 //     their names.
-func slideName(name string, n int) string {
-	shown := fmt.Sprintf("%s%d", defaultSlidePrefix, n)
+func (a *application) pageName(name string, n int) string {
+	shown := fmt.Sprintf("%s%d", a.unnamed, n)
 	if name == "" || strings.HasPrefix(name, defaultSlidePrefix) {
 		return shown
 	}
@@ -471,7 +484,7 @@ func (r *reader) pastPages(pages []*odf.Element) bool {
 	}
 	printed := 0
 	for _, pg := range pages {
-		if r.hiddenSlides || !hidden(r.pageProps(pg)) {
+		if r.hiddenSlides || !r.hidden(r.pageProps(pg)) {
 			printed++
 		}
 	}
@@ -486,21 +499,23 @@ func (r *reader) pageProps(pg *odf.Element) odf.Props {
 
 // hidden reports a slide the show skips, dp its drawing-page properties
 // (ODF 1.3, Part 3, presentation:visibility).
-func hidden(dp odf.Props) bool { return dp.Get("presentation:visibility") == "hidden" }
+func (r *reader) hidden(dp odf.Props) bool {
+	return r.app.slideShow && dp.Get("presentation:visibility") == "hidden"
+}
 
 // slide reads one draw:page (ODF 1.3, Part 3, 10.2.4): its drawing-page
 // style's visibility and background (17.25), the master page's shapes
 // that show through, its own shapes, its title and its notes.
 func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
-	s := &slides.Slide{Name: slideName(pg.A(odf.NSDraw, "name"), n)}
+	s := &slides.Slide{Name: r.app.pageName(pg.A(odf.NSDraw, "name"), n)}
 	mp := r.masterOf(pg)
 	dp := r.pageProps(pg)
 	var mdp odf.Props
 	if mp != nil {
 		mdp = r.styles.Resolve(odf.ScopeStyles, odf.FamilyDrawingPage, mp.El.A(odf.NSDraw, "style-name"), odf.DrawingPageProps)
 	}
-	s.Hidden = hidden(dp)
-	if dp.Get("presentation:background-visible") != "false" {
+	s.Hidden = r.hidden(dp)
+	if !r.app.slideShow || dp.Get("presentation:background-visible") != "false" {
 		// A page's own fill replaces the master's background; none, or no
 		// fill at all, shows the master's (20.232).
 		if f := dp.Get("draw:fill"); f != "" && f != "none" {
@@ -509,9 +524,11 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 			s.Background = r.fill(mdp, "none")
 		}
 	}
-	pc := &pageCtx{scope: odf.ScopeContent, mp: mp, background: s.Background, number: n}
-	pc.decls(r, pg, dp)
-	if mp != nil && dp.Get("presentation:background-objects-visible") != "false" {
+	pc := &pageCtx{scope: odf.ScopeContent, mp: mp, background: s.Background, number: n, wholeMaster: !r.app.slideShow}
+	if r.app.slideShow {
+		pc.decls(r, pg, dp)
+	}
+	if mp != nil && (!r.app.slideShow || dp.Get("presentation:background-objects-visible") != "false") {
 		shared := r.masterShapes(pc)
 		if r.model.Take(len(shared), int64(unsafe.Sizeof(shared[0])), "shapes") {
 			s.Shapes = slices.Clone(shared)

@@ -28,7 +28,8 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		return nil
 	}
 	if !finite(s.Box) {
-		b.warn(warn.ContentUnsupported, warn.Omitted, "shape "+quote(s.Name)+" has no size or lies too far from its slide and is left out")
+		_, page := b.doc.nouns()
+		b.warn(warn.ContentUnsupported, warn.Omitted, "shape "+quote(s.Name)+" has no size or lies too far from its "+page+" and is left out")
 		return nil
 	}
 	if s.Decorative && parent != nil {

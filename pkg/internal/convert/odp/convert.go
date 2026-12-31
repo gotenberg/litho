@@ -48,8 +48,9 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 // ConvertDrawing reads the OpenDocument drawing src holds, an ODG or OTG
 // package or a flat FODG document, and lays it out as [Convert] lays a
 // presentation out, with the same options, warnings and errors, but as Draw
-// prints it ([application]). It fails with office.ErrMalformed for a document
-// that is not an OpenDocument drawing.
+// prints it ([application]): every page, with the whole of its master page.
+// It fails with office.ErrMalformed for a document that is not an
+// OpenDocument drawing.
 func ConvertDrawing(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.Options) (*typeset.Document, error) {
 	return convert(ctx, src, fonts, opts, &draw)
 }
@@ -126,6 +127,7 @@ func readDocument(ctx context.Context, in *office.Source, fonts *text.Fonts, opt
 		return nil, nil, err
 	}
 	r := newReader(ctx, pkg, fonts, app)
+	r.defaultWidth, r.defaultHeight = app.defaultSize(opts)
 	r.annotate = opts.Comments == models.CommentsAnnotations
 	r.notesPages = opts.Notes != models.NotesHidden
 	r.formFields = opts.FormFields
