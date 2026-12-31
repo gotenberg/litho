@@ -3,8 +3,14 @@ package flatten
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
 	"github.com/gotenberg/litho/pkg/models"
@@ -88,6 +94,116 @@ func TestFlattenBandsAreDeterministic(t *testing.T) {
 			t.Fatal("flattening in bands gave different bytes")
 		}
 	}
+}
+
+// twoBands is a render pixel budget one rendering of a 100-point page fits at
+// 72 dpi, and two do not: the page is drawn in two bands.
+var twoBands = models.Limits{MaxRenderPixels: 12_000}
+
+// TestFlattenReadsThePageOnceForItsBands pins that the bands of a page share
+// its parsed content: a page of many more operations takes two more readings
+// to flatten, the one its regions are found on and the renderings', however
+// many bands it is drawn in.
+func TestFlattenReadsThePageOnceForItsBands(t *testing.T) {
+	const operations = 200_000
+	flatten := func(content string) uint64 {
+		f := bandsPage
+		f.content = content + f.content
+		doc, pg := open(t, f.bytes(), document.WithLimits(twoBands))
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		report, err := Document(t.Context(), writer.NewObjAllocator(doc.HighestObjectNumber(t.Context())), doc, []*document.Page{pg}, Options{DPI: 72})
+		runtime.ReadMemStats(&after)
+		if err != nil || len(report.Pages) != 1 || report.Pages[0].Bands != 2 {
+			t.Fatalf("report %+v, error %v, want a page drawn in 2 bands", report, err)
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	flatten("")
+	short := flatten("")
+	per := (flatten(strings.Repeat("q Q ", operations/2)) - short) / operations
+	if per > 400 {
+		t.Errorf("%d bytes for each more operation, want 400 at most", per)
+	} else {
+		t.Logf("%d bytes for each more operation", per)
+	}
+}
+
+// TestFlattenDrawsAFormSharedWithThePageBefore flattens in one run two pages,
+// each composited in bands, that paint one form showing text, which the run
+// replaces by its text: each draws as it does when it is flattened alone.
+func TestFlattenDrawsAFormSharedWithThePageBefore(t *testing.T) {
+	t.Parallel()
+	const dict = "<< /Type /Page /Parent 2 0 R /Contents %d 0 R /MediaBox [0 0 100 100] /Resources << /ExtGState << /GS1 << /ca 0.5 >> >> /XObject << /Fm 7 0 R >> >> >>"
+	const text = "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"
+	data := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		fmt.Sprintf(dict, 5),
+		fmt.Sprintf(dict, 6),
+		stream("", "0 0 1 rg 10 10 60 60 re f /Fm Do /GS1 gs 1 0 0 rg 0 30 100 50 re f"),
+		stream("", "0 1 0 rg 30 30 60 60 re f /Fm Do /GS1 gs 0 0 0 rg 50 0 30 100 re f"),
+		stream(text, "1 0 1 rg 20 20 30 30 re f BT /F1 24 Tf 5 40 Td (Form) Tj ET"),
+	})
+	// flattened draws the pages which selects, in its order, once they are
+	// flattened in one run.
+	flattened := func(which ...int) []*image.NRGBA {
+		doc, _ := open(t, data, document.WithLimits(twoBands))
+		catalog, err := document.ResolveCatalog(t.Context(), doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := document.ResolvePages(t.Context(), doc, catalog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := make([]*document.Page, len(which))
+		for i, n := range which {
+			pages[i] = all[n]
+		}
+		alloc := writer.NewObjAllocator(doc.HighestObjectNumber(t.Context()))
+		report, err := Document(t.Context(), alloc, doc, pages, Options{DPI: 72})
+		if err != nil || len(report.Pages) != len(pages) {
+			t.Fatalf("report %+v, error %v", report, err)
+		}
+		after := doc.ForkStaged(alloc.Pending())
+		out := make([]*image.NRGBA, len(pages))
+		for i, pg := range pages {
+			if report.Pages[i].Bands != 2 {
+				t.Errorf("page %d drawn in %d bands, want 2", which[i]+1, report.Pages[i].Bands)
+			}
+			edited, err := after.Resolve(t.Context(), pg.Ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			flat := *pg
+			flat.Dict = edited.(ast.PdfDict)
+			flat.DrawResources = flat.Dict["Resources"].(ast.PdfDict)
+			out[i] = drawn(t, after, &flat)
+		}
+		return out
+	}
+	alone := []*image.NRGBA{flattened(0)[0], flattened(1)[0]}
+	if differing(alone[0], alone[1], 8) < 0.2 {
+		t.Fatal("the two pages draw alike")
+	}
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		for i, got := range flattened(order...) {
+			if d := differing(alone[order[i]], got, 0); d > 0 {
+				t.Errorf("pages %v: %.2f%% of the pixels of page %d differ from it flattened alone", order, 100*d, order[i]+1)
+			}
+		}
+	}
+}
+
+// drawn draws pg of doc at 72 dpi over white.
+func drawn(t *testing.T, doc *document.Document, pg *document.Page) *image.NRGBA {
+	t.Helper()
+	c, _, err := page.Render(t.Context(), doc, pg, page.Options{DPI: 72, Background: [4]float32{1, 1, 1, 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Image()
 }
 
 // TestFlattenLowersTheResolutionPastTheBudget checks that a page whose

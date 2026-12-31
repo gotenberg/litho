@@ -783,6 +783,10 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 		return nil, err
 	}
 	defer release()
+	// The renderings of every band read the same content, images and forms,
+	// and those of one band draw the same glyphs. No edit reaches f.doc: the
+	// run queues them on its allocator.
+	shared := page.NewShared(budget)
 	for y0 := 0; y0 < g.Height; y0 += rows {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -792,8 +796,6 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 		if out.bands > 0 {
 			window = band
 		}
-		// The renderings of one band draw the same pixels of the page.
-		shared := page.NewShared(budget)
 		res, report, err := page.RenderGroup(ctx, f.doc, pg, page.Options{
 			DPI:               dpi,
 			Background:        [4]float32{1, 1, 1, 1},
@@ -839,6 +841,7 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 			}
 		}
 		res.Release(f.pool)
+		shared.DropGlyphs()
 	}
 	return out, nil
 }
