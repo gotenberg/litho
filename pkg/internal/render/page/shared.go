@@ -17,12 +17,15 @@ import (
 
 // Shared carries what several renders at one resolution compute alike, passed
 // to each in [Options.Shared]: the coverage of each glyph outline they fill,
-// the content of each form XObject they paint and the reduced reading of each
-// image. A caller that renders the page whole and its text alone rasterises
-// each glyph once. The values a render computes do not depend on it. The
-// renders draw one document, or documents that hold the same data in every
-// stream and differ in no object an image's dictionary names, whose own
-// entries may differ.
+// the content of the page and of each form XObject they paint and the reduced
+// reading of each image. A caller that renders the page whole and its text
+// alone rasterises each glyph once. Renders of one page through several
+// [Options.Window] may share one. The values a render computes do not depend
+// on it. The renders draw one document, or documents that hold the same data
+// in every stream and differ in no object an image's dictionary names, whose
+// own entries may differ. The page kept is one, whose content the operation
+// that owns the Shared counts as it counts that of the page it reads
+// (HoldContent in pkg/internal/limits).
 //
 // A Shared is safe for concurrent use.
 type Shared struct {
