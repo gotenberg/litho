@@ -5,10 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -109,7 +112,8 @@ func TestFromODG_BesideItsShapes(t *testing.T) {
 
 // TestFromODG_Hostile converts drawings that ask for more than any drawing
 // does under low limits: each prints, with a warning for what is scaled down
-// or left out, or fails with an error that names the limit to raise.
+// or left out, or fails with an error that names the limit to raise, flat and
+// packed alike.
 func TestFromODG_Hostile(t *testing.T) {
 	t.Parallel()
 	const a4 = `fo:page-width="21cm" fo:page-height="29.7cm"`
@@ -144,6 +148,20 @@ func TestFromODG_Hostile(t *testing.T) {
 		{name: "layers", src: crowdedODG(a4, many(20_000, func(i int) string { return fmt.Sprintf(`<draw:layer draw:name="l%d"/>`, i) }), "", "", page(rect)), pages: 1},
 		{name: "a set of a million layers", src: crowdedODG(a4, "", "", views(`<config:config-item config:name="PrintableLayers">`+strings.Repeat("/w", 1<<20)+`</config:config-item>`), page(rect)), pages: 1},
 		{name: "views", src: crowdedODG(a4, "", "", views(strings.Repeat(`<config:config-item config:name="PrintableLayers">/w==</config:config-item>`, 5_000)), page(rect)), pages: 1},
+		{name: "pages that link to one another", src: crowdedODG(a4, "", "", "", many(100, func(i int) string {
+			return fmt.Sprintf(`<draw:page draw:name="p%d" draw:master-page-name="M">`, i) + many(20, func(k int) string {
+				return fmt.Sprintf(`<draw:a xlink:href="#p%d"><draw:rect svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2cm"/></draw:a>`, (i+k)%100)
+			}) + `</draw:page>`
+		})), pages: 100},
+		{name: "master pages", src: strings.Replace(crowdedODG(a4, "", "", "", many(100, func(i int) string { return fmt.Sprintf(`<draw:page draw:master-page-name="m%d"/>`, i*50) })),
+			`</office:master-styles>`, many(5_000, func(i int) string {
+				return fmt.Sprintf(`<style:master-page style:name="m%d" style:page-layout-name="L">%s</style:master-page>`, i, rect)
+			})+`</office:master-styles>`, 1), pages: 100},
+		{name: "groups beside one another", src: crowdedODG(a4, "", "", "", page(strings.Repeat(`<draw:g><draw:g/>`+rect+`</draw:g>`, 20_000))), says: "Limits.MaxConvertMemoryBytes", err: ErrConvertInputTooLarge},
+		{name: "a page of one point by kilometers", src: crowdedODG(`fo:page-width="1pt" fo:page-height="9000000cm"`, "", "", "", page(rect)), pages: 1, says: "scaled down to fit it"},
+		{name: "dimension lines", src: crowdedODG(a4, "", "", "", page(strings.Repeat(`<draw:measure svg:x1="4cm" svg:y1="8cm" svg:x2="9cm" svg:y2="8cm"/>`, 20_000))), says: "Limits.MaxConvertMemoryBytes", err: ErrConvertInputTooLarge},
+		{name: "captions", src: crowdedODG(a4, "", "", "", page(strings.Repeat(`<draw:caption svg:x="5cm" svg:y="5cm" svg:width="4cm" svg:height="2cm" draw:caption-point-x="-3cm" draw:caption-point-y="1cm"/>`, 20_000))), says: "Limits.MaxConvertMemoryBytes", err: ErrConvertInputTooLarge},
+		{name: "comments nobody asked for", src: crowdedODG(a4, "", "", "", page(rect+strings.Repeat(`<office:annotation svg:x="1e300cm"><text:p>noted</text:p></office:annotation>`, 5_000))), pages: 1, says: "comments are not printed"},
 		{name: "connectors in a ring", src: crowdedODG(a4, "", "", "", page(many(2_000, func(i int) string {
 			return fmt.Sprintf(`<draw:connector draw:id="c%d" svg:x1="1cm" svg:y1="1cm" svg:x2="9cm" svg:y2="9cm" draw:start-shape="c%d" draw:start-glue-point="9" draw:end-shape="c%[1]d"/>`, i, (i+1)%2_000)
 		}))), pages: 1},
@@ -155,24 +173,59 @@ func TestFromODG_Hostile(t *testing.T) {
 		{name: "pages", src: crowdedODG(a4, "", "", "", strings.Repeat(page(rect), 101)), says: "Limits.MaxConvertPages", err: ErrConvertTooManyPages},
 		{name: "shapes of one page", src: crowdedODG(a4, "", "", "", page(strings.Repeat(rect, 20_000))), says: "Limits.MaxConvertMemoryBytes", err: ErrConvertInputTooLarge},
 	} {
-		var out bytes.Buffer
-		rep, err := FromODG(strings.NewReader(tc.src), WithConvertFontDirs(convertFontDir(t)), WithConvertLimits(limits)).WriteTo(t.Context(), &out)
-		if tc.err != nil {
-			if !errors.Is(err, tc.err) || !strings.Contains(err.Error(), tc.says) {
-				t.Errorf("%s: %v, want %v naming %s", tc.name, err, tc.err, tc.says)
+		for form, src := range map[string][]byte{"flat": []byte(tc.src), "packed": packFlatODF(t, []byte(tc.src))} {
+			var out bytes.Buffer
+			rep, err := FromODG(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithConvertLimits(limits)).WriteTo(t.Context(), &out)
+			if tc.err != nil {
+				if !errors.Is(err, tc.err) || !strings.Contains(err.Error(), tc.says) {
+					t.Errorf("%s, %s: %v, want %v naming %s", tc.name, form, err, tc.err, tc.says)
+				}
+				continue
 			}
-			continue
+			if err != nil {
+				t.Errorf("%s, %s: %v", tc.name, form, err)
+				continue
+			}
+			if rep.Pages != tc.pages || (tc.says == "") != (len(rep.Warnings) == 0) || tc.says != "" && !strings.Contains(rep.Warnings[0].Message, tc.says) {
+				t.Errorf("%s, %s: %d pages, warnings %+v; want %d and %q", tc.name, form, rep.Pages, rep.Warnings, tc.pages, tc.says)
+			}
+			r := openBytes(t, out.Bytes())
+			if _, err := r.ExtractText(t.Context(), tc.pages); err != nil {
+				t.Errorf("%s, %s: the page written does not read: %v", tc.name, form, err)
+			}
 		}
-		if err != nil {
-			t.Errorf("%s: %v", tc.name, err)
-			continue
+	}
+}
+
+// TestFromODG_StopsWhenAsked converts the slowest of the hostile drawings, 500
+// pages each of a blurred shadow of its own, flat and packed: a context already
+// done writes nothing, and a deadline ends it soon after.
+func TestFromODG_StopsWhenAsked(t *testing.T) {
+	t.Parallel()
+	const deadline = 200 * time.Millisecond
+	var pages strings.Builder
+	for i := range 500 {
+		fmt.Fprintf(&pages, `<draw:page draw:master-page-name="M"><draw:rect draw:style-name="s" svg:x="1cm" svg:y="1cm" svg:width="%.3fcm" svg:height="15cm"/></draw:page>`, 10+float64(i)/500)
+	}
+	flat := []byte(strings.Replace(crowdedODG(`fo:page-width="21cm" fo:page-height="29.7cm"`, "", "", "", pages.String()), `<office:automatic-styles>`,
+		`<office:automatic-styles><style:style style:name="s" style:family="graphic"><style:graphic-properties xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" draw:fill="solid" draw:fill-color="#336699" draw:shadow="visible" draw:shadow-offset-x="1cm" draw:shadow-offset-y="1cm" loext:shadow-blur="0.5cm"/></style:style>`, 1))
+	for form, src := range map[string][]byte{"flat": flat, "packed": packFlatODF(t, flat)} {
+		convert := func(ctx context.Context, w io.Writer) error {
+			_, err := FromODG(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t))).WriteTo(ctx, w)
+			return err
 		}
-		if rep.Pages != tc.pages || (tc.says == "") != (len(rep.Warnings) == 0) || tc.says != "" && !strings.Contains(rep.Warnings[0].Message, tc.says) {
-			t.Errorf("%s: %d pages, warnings %+v; want %d and %q", tc.name, rep.Pages, rep.Warnings, tc.pages, tc.says)
+		var out bytes.Buffer
+		done, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := convert(done, &out); !errors.Is(err, context.Canceled) || out.Len() > 0 {
+			t.Errorf("%s, done: %v, %d bytes written", form, err, out.Len())
 		}
-		r := openBytes(t, out.Bytes())
-		if _, err := r.ExtractText(t.Context(), tc.pages); err != nil {
-			t.Errorf("%s: the page written does not read: %v", tc.name, err)
+		late, cancel := context.WithTimeout(t.Context(), deadline)
+		start := time.Now()
+		err := convert(late, &out)
+		cancel()
+		if past := time.Since(start) - deadline; !errors.Is(err, context.DeadlineExceeded) || past > testlimit.Duration(500*time.Millisecond) {
+			t.Errorf("%s: %v, %v past the deadline", form, err, past)
 		}
 	}
 }
