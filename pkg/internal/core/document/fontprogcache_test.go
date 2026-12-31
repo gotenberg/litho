@@ -139,9 +139,12 @@ func TestClearCachesDropsFontPrograms(t *testing.T) {
 }
 
 // countingFilter hands on its data and counts its runs.
-type countingFilter struct{ runs int }
+type countingFilter struct {
+	name string
+	runs int
+}
 
-func (*countingFilter) FilterName() string { return "CountDecode" }
+func (c *countingFilter) FilterName() string { return c.name }
 
 func (c *countingFilter) Decode(data []byte, _ map[string]any) ([]byte, error) {
 	c.runs++
@@ -180,7 +183,7 @@ func TestDecodeFontProgram_DecodesAProgramOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	counter := &countingFilter{}
+	counter := &countingFilter{name: "CountDecode"}
 	doc.Filters = filter.NewDecoder([]plugins.FilterDecoder{counter}, doc.Limits())
 	doc.limits.MaxStreamBytes = 40 // the cache is bound to a quarter
 	read := func(num int, want string, wantDecodes int) {
@@ -239,5 +242,32 @@ func TestDecodeFontProgram_DecodesAProgramOnce(t *testing.T) {
 	}
 	if counter.runs != 2 {
 		t.Errorf("the stream without an object number decoded %d times, want 2", counter.runs)
+	}
+}
+
+// TestDecodeFontProgram_KeepsAPluginsOutOfTheCache checks that a program
+// a plugin inflates never enters the cache, where the compliance checks take
+// a program as sound: they read its deflate data themselves.
+func TestDecodeFontProgram_KeepsAPluginsOutOfTheCache(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	const program = 7
+	doc := cacheTestDoc(t).ForkStaged(map[int]ast.PdfObject{
+		program: ast.NewStream(ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}, []byte("inflated")),
+	})
+	counter := &countingFilter{name: "FlateDecode"}
+	doc.Filters = filter.NewDecoder([]plugins.FilterDecoder{counter}, doc.Limits())
+	for range 2 {
+		got, err := doc.DecodeFontProgram(ctx, ast.PdfIndirectRef{ObjectNum: program})
+		if err != nil || string(got) != "inflated" {
+			t.Fatalf("the program is %q, %v", got, err)
+		}
+	}
+	if counter.runs != 1 {
+		t.Errorf("the program was inflated %d times over 2 readings, want once", counter.runs)
+	}
+	if data, ok := doc.CachedFontProgram(program); ok {
+		t.Errorf("the cache holds %q", data)
 	}
 }

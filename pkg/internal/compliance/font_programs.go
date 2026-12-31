@@ -343,8 +343,8 @@ func namesBytes[K comparable](m map[K]string) int64 {
 // The rules ask for the same program for every page that shows its font.
 //
 // The run judges each program from its own decode ([decodeFontProgram]), never
-// from the bytes the document's cache holds: rendering keeps there what a
-// damaged program decodes to before the damage, which is no program to a rule.
+// from the bytes the document's cache holds, so what it states does not depend
+// on what read the document before it.
 //
 // What it keeps, bytes and tables, stays within
 // [limits.MaxFontProgCacheBytes]. Past it, it lets go of every program: a rule

@@ -1670,9 +1670,10 @@ type lastFontProgram struct {
 //
 //   - in the cache of [Document.SetCachedFontProgram], when every filter
 //     decoded it whole and sound. A damaged program stays out, since the
-//     compliance checks weigh what they find there as a sound one, and so does
-//     one for which the cache holds an empty entry, which records a program
-//     its reader refuses: it is decoded all the same.
+//     compliance checks weigh what they find there as a sound one. So does one
+//     a plugin inflates, which may hand on damaged data as sound, and one for
+//     which the cache holds an empty entry, which records a program its reader
+//     refuses: it is decoded all the same.
 //   - as the last program read, when the cache does not take it, until the
 //     next such program. One larger than the bound of the cache is not kept.
 //
@@ -1693,7 +1694,7 @@ func (d *Document) DecodeFontProgram(ctx context.Context, obj ast.PdfObject) ([]
 	}
 	data, report, err := d.DecodeStreamReport(ctx, stream)
 	if err == nil && indirect && len(data) > 0 {
-		d.keepFontProgram(ref.ObjectNum, data, report.Clean())
+		d.keepFontProgram(ref.ObjectNum, data, report.Clean() && !d.Filters.Handles("FlateDecode"))
 	}
 	return data, err
 }
