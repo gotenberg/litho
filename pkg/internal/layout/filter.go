@@ -14,13 +14,9 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// errFilterUnsupported reports a filter list the layout cannot apply, and
-// errNoFilter one that names no filter element, which applies no filter
-// (Filter Effects 1, 6).
-var (
-	errFilterUnsupported = errors.New("filter not applied")
-	errNoFilter          = errors.New("filter names no filter element")
-)
+// errNoFilter reports a filter list that names no filter element, which
+// applies no filter (Filter Effects 1, 6).
+var errNoFilter = errors.New("filter names no filter element")
 
 // filterRefs resolves the url() entries of fs for an element whose border
 // box is box, nil at the other entries. A url that names no filter
@@ -45,9 +41,6 @@ func (e *engine) filterRefs(fs []css.Filter, box typeset.Rect) ([]*cssfilter.Ref
 		if !found || ref == nil {
 			return nil, errNoFilter
 		}
-		if ref.Skipped != nil {
-			return nil, fmt.Errorf("%w: %w", errFilterUnsupported, ref.Skipped)
-		}
 		refs[i] = ref
 	}
 	return refs, nil
@@ -63,8 +56,7 @@ func (e *engine) filterRefs(fs []css.Filter, box typeset.Rect) ([]*cssfilter.Ref
 // not nil, is the part of the flow page shows: the image covers no more
 // of it than the filter reaches past. A list holding a url() that
 // names no filter element leaves the content unfiltered (see filterRefs);
-// one naming a filter of a primitive the engine has not, or one the
-// page's effect pixels cannot hold, too, with a warning.
+// one the page's effect pixels cannot hold too, with a warning.
 //
 // # Corpus evidence
 //
@@ -93,9 +85,6 @@ func (e *engine) filtered(it *ditem, frags []typeset.Fragment, band *typeset.Rec
 		return frags
 	case errors.Is(err, cssfilter.ErrPixels):
 		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("an element is drawn unfiltered: %v", err), -1)
-		return frags
-	case errors.Is(err, errFilterUnsupported):
-		e.warnOnce(warn.CSSUnsupported, warn.Approximated, fmt.Sprintf("an element is drawn unfiltered: %v", err), -1)
 		return frags
 	default:
 		e.warnOnce(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("an element is drawn unfiltered: %v", err), -1)

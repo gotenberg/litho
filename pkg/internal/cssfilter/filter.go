@@ -27,11 +27,6 @@ var ErrPixels = errors.New("past " + effect.Caps() + " of filters")
 // changes no picture for a factor.
 const maxArgument = 1 << 20
 
-// passesPerDrawing is how many functions and primitives count as one drawing
-// of the image against the pixels filters may take: each is a pass over them.
-// Anti-DoS guard, not spec-mandated: a real list chains a handful.
-const passesPerDrawing = 64
-
 // Scaled returns fs with its lengths k times as long.
 func Scaled(fs []css.Filter, k float64) []css.Filter {
 	fs = slices.Clone(fs)
@@ -57,12 +52,9 @@ type Ref struct {
 	// Sigma is the smallest standard deviation of the filter's blurs, in
 	// points, 0 for none: it sets the resolution of the element's image.
 	Sigma float64
-	// Skipped, when not nil, says why the filter is not applied: the
-	// element is drawn unfiltered, with a warning.
-	Skipped error
-	// Primitives counts the filter's primitives past its first, each a pass
-	// over the image ([passesPerDrawing]).
-	Primitives int
+	// Passes is how many passes over the image the filter's primitives take
+	// ([effect.Page.TakePasses]).
+	Passes int64
 	// Apply filters s, the element's rendering on a grid in the content's
 	// coordinates, and returns the result: a new surface of s's size and
 	// grid, which the caller releases.
@@ -133,16 +125,14 @@ func Render(ctx context.Context, c Content, pixels *effect.Page) (img *typeset.I
 	res.Scale = float64(res.Scale * c.Zoom)
 	reduced = res.Reduced
 	res = Grid(res, x1-x0, y1-y0)
-	passes := len(c.Filters)
+	passes := int64(len(c.Filters))
 	for _, ref := range c.Refs {
 		if ref != nil {
-			passes += ref.Primitives
+			passes += ref.Passes
 		}
 	}
-	for range 1 + passes/passesPerDrawing {
-		if !pixels.Take(res) {
-			return nil, reduced, ErrPixels
-		}
+	if !pixels.TakePasses(res, passes) {
+		return nil, reduced, ErrPixels
 	}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: c.Fragments, Transform: c.Transform, Grid: effect.Grid{X: x0, Y: y0, Scale: res.Scale}, W: res.W, H: res.H}})
 	if err != nil {

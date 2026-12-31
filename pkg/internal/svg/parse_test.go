@@ -224,7 +224,7 @@ func TestDraw_Warnings(t *testing.T) {
 		src  string
 		code warn.Code
 	}{
-		{`<svg><filter id="f"><feTurbulence/></filter><rect width="1" height="1" filter="url(#f)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><video/></svg>`, warn.ContentUnsupported},
 		{`<svg><rect width="1" height="1" mask="url(other.svg#m)"/></svg>`, warn.ContentUnsupported},
 		{`<svg><linearGradient id="g" spreadMethod="repeat"><stop/><stop offset="1"/></linearGradient><rect width="1" height="1" fill="url(#g)"/></svg>`, warn.ContentUnsupported},
 		{`<svg><foreignObject/></svg>`, warn.ContentUnsupported},

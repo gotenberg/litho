@@ -211,9 +211,6 @@ func (e *engine) backdropped(it *ditem, frags []typeset.Fragment, page int) []ty
 	case errors.Is(err, cssfilter.ErrPixels):
 		e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("an element's backdrop is printed unfiltered: %v", err), -1)
 		return kept
-	case errors.Is(err, errFilterUnsupported):
-		e.warnOnce(warn.CSSUnsupported, warn.Approximated, fmt.Sprintf("an element's backdrop is printed unfiltered: %v", err), -1)
-		return kept
 	default:
 		e.warnOnce(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("an element's backdrop is printed unfiltered: %v", err), -1)
 		return kept

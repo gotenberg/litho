@@ -191,7 +191,7 @@ var svgAttributes = map[string]bool{
 	"marker-end": true, "overflow": true, "font-family": true, "font-size": true,
 	"font-weight": true, "font-style": true, "text-anchor": true, "mask-type": true,
 	"flood-color": true, "flood-opacity": true, "color-interpolation-filters": true,
-	"paint-order": true, "vector-effect": true, "shape-rendering": true,
+	"lighting-color": true, "paint-order": true, "vector-effect": true, "shape-rendering": true,
 	"transform": true, "transform-origin": true, "letter-spacing": true, "word-spacing": true,
 	"text-decoration": true, "dominant-baseline": true, "alignment-baseline": true, "baseline-shift": true,
 	"writing-mode": true, "direction": true,

@@ -2,7 +2,6 @@ package svg
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -22,24 +21,6 @@ import (
 // Effects 1, 9.6).
 const colourMatrixValues = 20
 
-// primitivesPerPass is how many primitives of a filter count as one drawing
-// of its region against the pixels a conversion filters
-// ([effect.Page.Take]): each is a pass over them. Anti-DoS guard, not
-// spec-mandated: real filters chain a handful.
-const primitivesPerPass = 64
-
-// errFilterSkipped reports a filter the renderer draws the content
-// through unfiltered: it names a primitive the effect engine has not.
-var errFilterSkipped = errors.New("filter primitive not drawn")
-
-// leftOutPrimitives are the filter primitives the effect engine has not
-// (see package effect): a filter holding one draws its content
-// unfiltered, with a warning.
-var leftOutPrimitives = map[string]bool{
-	"feTurbulence": true, "feConvolveMatrix": true, "feDisplacementMap": true,
-	"feDiffuseLighting": true, "feSpecularLighting": true, "feImage": true,
-}
-
 // primNames are the filter primitives' names by their lower case: an
 // HTML parser lowercases the names its table of SVG elements does not
 // list, feDropShadow among them (HTML Standard, 13.2.6.5).
@@ -47,9 +28,6 @@ var primNames = map[string]string{}
 
 func init() {
 	for name := range filterPrims {
-		primNames[strings.ToLower(name)] = name
-	}
-	for name := range leftOutPrimitives {
 		primNames[strings.ToLower(name)] = name
 	}
 }
@@ -65,6 +43,8 @@ var filterPrims = map[string]bool{
 	"feGaussianBlur": true, "feOffset": true, "feFlood": true, "feColorMatrix": true,
 	"feComponentTransfer": true, "feComposite": true, "feBlend": true, "feMerge": true,
 	"feMorphology": true, "feTile": true, "feDropShadow": true,
+	"feTurbulence": true, "feConvolveMatrix": true, "feDisplacementMap": true,
+	"feDiffuseLighting": true, "feSpecularLighting": true, "feImage": true,
 }
 
 // filterGraph is a filter element resolved for one element: its region
@@ -81,6 +61,8 @@ type filterGraph struct {
 	obb   bool
 	prims []*html.Node
 	st    *style
+	// ctm maps the user space to the root's.
+	ctm typeset.Matrix
 }
 
 // filterGraph returns the filter element of id resolved for an element
@@ -95,7 +77,7 @@ func (r *renderer) filterGraph(id string, box bbox) (g *filterGraph, found bool)
 		return nil, false
 	}
 	fs := r.styleOf(fe)
-	g = &filterGraph{r: r, el: fe, box: box, st: fs, obb: attrOf(fe, "primitiveUnits") == "objectBoundingBox"}
+	g = &filterGraph{r: r, el: fe, box: box, st: fs, ctm: r.ctm, obb: attrOf(fe, "primitiveUnits") == "objectBoundingBox"}
 	bw, bh := box.x1-box.x0, box.y1-box.y0
 	hasBox := box.ok && numeric.Positive(bw) && numeric.Positive(bh)
 	user := attrOf(fe, "filterUnits") == "userSpaceOnUse"
@@ -138,23 +120,17 @@ func (g *filterGraph) empty() bool {
 	return !(g.w > 0) || !(g.h > 0) || !numeric.Finite(g.x) || !numeric.Finite(g.y)
 }
 
-// check returns an error wrapping errFilterSkipped when the graph names a
-// primitive the renderer does not draw.
-func (g *filterGraph) check() error {
-	for _, p := range g.prims {
-		if name := primName(p); leftOutPrimitives[name] {
-			return fmt.Errorf("%w: %s", errFilterSkipped, name)
-		}
-	}
-	return nil
-}
-
 // sigma returns the smallest standard deviation of the graph's blurs in
-// user units, 0 for a graph that blurs nothing: what sets its resolution.
+// user units, 0 for a graph that blurs nothing: what sets its resolution. A
+// graph of a primitive that depends on the pixels counts as the sharpest.
 func (g *filterGraph) sigma() float64 {
 	s := 0.0
 	for _, p := range g.prims {
-		if name := primName(p); name != "feGaussianBlur" && name != "feDropShadow" {
+		name := primName(p)
+		if pixelPrims[name] {
+			return sharpest
+		}
+		if name != "feGaussianBlur" && name != "feDropShadow" {
 			continue
 		}
 		sx, sy := g.deviation(p)
@@ -291,23 +267,28 @@ func (g *filterGraph) run(ctx context.Context, src *effect.Surface, k, ox, oy fl
 		}
 		return c, res.rect, nil
 	}
+	pass := &filterPass{k: k, ox: ox, oy: oy, region: region, px: px, src: src, input: input, in: in, fresh: fresh, own: own}
 	for _, p := range g.prims {
 		name := primName(p)
 		if !filterPrims[name] {
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		ps := g.r.styleOf(p)
-		linear := !ps.sRGBFilters
-		out, rect, err := g.primitive(ctx, p, name, ps, linear, k, in, fresh, own)
+		res := &fresult{linear: !ps.sRGBFilters}
+		var err error
+		if pixelPrims[name] {
+			res, err = g.pixelPrimitive(ctx, p, name, ps, res.linear, pass)
+		} else {
+			res.s, res.rect, err = g.primitive(ctx, p, name, ps, res.linear, pass)
+		}
 		if err != nil {
 			return nil, err
 		}
-		if out == nil {
-			continue
-		}
-		sub := g.subregion(p, rect, region, px)
-		clearOutside(out, sub)
-		res := &fresult{s: out, rect: sub, linear: linear}
+		res.rect = g.subregion(p, res.rect, region, px)
+		clearOutside(res.s, res.rect)
 		if name := attrOf(p, "result"); name != "" {
 			results[name] = res
 		}
@@ -334,11 +315,10 @@ func (g *filterGraph) subregion(p *html.Node, def, region image.Rectangle, px fu
 	if def.Empty() {
 		def = region
 	}
-	_, hasX := attrOK(p, "x")
-	_, hasY := attrOK(p, "y")
-	_, hasW := attrOK(p, "width")
-	_, hasH := attrOK(p, "height")
-	if !hasX && !hasY && !hasW && !hasH {
+	if !slices.ContainsFunc([]string{"x", "y", "width", "height"}, func(key string) bool {
+		_, has := attrOK(p, key)
+		return has
+	}) {
 		return def.Intersect(region)
 	}
 	k := float64(region.Dx()) / g.w
@@ -346,10 +326,17 @@ func (g *filterGraph) subregion(p *html.Node, def, region image.Rectangle, px fu
 	// The default edges in user units.
 	dx0, dy0 := ox+float64(def.Min.X)/k, oy+float64(def.Min.Y)/k
 	dx1, dy1 := ox+float64(def.Max.X)/k, oy+float64(def.Max.Y)/k
-	at := func(key string, a axis, has bool, def float64) float64 {
-		if !has {
-			return def
-		}
+	x, y, w, h := g.place(p, dx0, dy0, dx1-dx0, dy1-dy0)
+	if !(w > 0) || !(h > 0) {
+		return image.Rectangle{}
+	}
+	return px(x, y, w, h).Intersect(region)
+}
+
+// place returns the x, y, width and height of the primitive p in user units,
+// those it does not state as they are given.
+func (g *filterGraph) place(p *html.Node, x, y, w, h float64) (px, py, pw, ph float64) {
+	at := func(key string, a axis, def float64) float64 {
 		l, ok := parseLength(attrOf(p, key))
 		if !ok {
 			return def
@@ -372,22 +359,34 @@ func (g *filterGraph) subregion(p *html.Node, def, region image.Rectangle, px fu
 		}
 		return float64(v * (g.box.y1 - g.box.y0))
 	}
-	x, y := at("x", axisX, hasX, dx0), at("y", axisY, hasY, dy0)
-	w, h := at("width", axisX, hasW, dx1-dx0), at("height", axisY, hasH, dy1-dy0)
-	if !(w > 0) || !(h > 0) {
-		return image.Rectangle{}
-	}
-	return px(x, y, w, h).Intersect(region)
+	return at("x", axisX, x), at("y", axisY, y), at("width", axisX, w), at("height", axisY, h)
+}
+
+// filterPass is one run of a graph, as its primitives see it.
+type filterPass struct {
+	// k is the pixels of a user unit, (ox, oy) the corner of the first one,
+	// and region the filter region in pixels; px returns the pixels a
+	// rectangle of user units touches.
+	k, ox, oy float64
+	region    image.Rectangle
+	px        func(x, y, w, h float64) image.Rectangle
+	// src is the source graphic, whose grid the results share.
+	src *effect.Surface
+	// input returns the result name names, and in its surface in the
+	// color space linear asks, a copy unless the caller only reads it.
+	input func(name string) (*fresult, error)
+	in    func(name string, linear, read bool) (*effect.Surface, image.Rectangle, error)
+	// fresh returns a transparent surface, and own keeps one: the run
+	// releases both.
+	fresh func() (*effect.Surface, error)
+	own   func(*effect.Surface)
 }
 
 // primitive applies the filter primitive p of name, styled ps, in the colour
-// space linear asks, at k pixels a user unit, and returns its result and
-// the union of its inputs' subregions, empty for a primitive with none.
-func (g *filterGraph) primitive(
-	ctx context.Context, p *html.Node, name string, ps *style, linear bool, k float64,
-	in func(string, bool, bool) (*effect.Surface, image.Rectangle, error), fresh func() (*effect.Surface, error),
-	own func(*effect.Surface),
-) (*effect.Surface, image.Rectangle, error) {
+// space linear asks, and returns its result and the union of its inputs'
+// subregions, empty for a primitive with none.
+func (g *filterGraph) primitive(ctx context.Context, p *html.Node, name string, ps *style, linear bool, pass *filterPass) (*effect.Surface, image.Rectangle, error) {
+	k, in, fresh := pass.k, pass.in, pass.fresh
 	// num reads a number attribute of p, 0 when it is absent or invalid,
 	// the default of every one the primitives read here.
 	num := func(key string) float64 {
@@ -511,7 +510,7 @@ func (g *filterGraph) primitive(
 		}
 		return dst, union, effect.Composite(ctx, dst, s, effect.Over)
 	case "feDropShadow":
-		return g.dropShadow(ctx, p, ps, linear, k, s, rect, own)
+		return g.dropShadow(ctx, p, ps, linear, k, s, rect, pass.own)
 	}
 	return s, rect, nil
 }
@@ -661,8 +660,8 @@ func convertSpace(ctx context.Context, s *effect.Surface, from, to bool) error {
 // invisible text: the source graphic drawn by effect.Paint over the filter
 // region at the resolution of package effect, the graph run on it, even over
 // no content. It returns the content itself for an id that names no filter
-// element and, with a warning, for a filter holding a primitive the engine
-// has not, and no image for a filter region without area.
+// element and, with a warning, for a filter past what [effect.Page] allows, and
+// no image for a filter region without area.
 //
 // # Corpus evidence
 //
@@ -678,10 +677,6 @@ func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []t
 	}
 	if g.empty() {
 		return hiddenText(content)
-	}
-	if err := g.check(); err != nil {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
-		return content
 	}
 	r.filterPixels.Bind(r.ctx)
 	img, err := g.draw(r.ctx, content, &r.filterPixels)
@@ -719,10 +714,8 @@ func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixe
 		w, h := int(math.Ceil(float64(g.w*n)-1e-9)), int(math.Ceil(float64(g.h*n)-1e-9)) // fits int: at most res.W and res.H
 		k, res.W, res.H = n, max(w, 1), max(h, 1)
 	}
-	for range 1 + len(g.prims)/primitivesPerPass {
-		if !pixels.Take(res) {
-			return nil, fmt.Errorf("filters past %s", effect.Caps())
-		}
+	if !pixels.TakePasses(res, g.passes()) {
+		return nil, fmt.Errorf("filters past %s", effect.Caps())
 	}
 	grid := effect.Grid{X: g.x, Y: g.y, Scale: k}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: content, Transform: identity, Grid: grid, W: res.W, H: res.H}})

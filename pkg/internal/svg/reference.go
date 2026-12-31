@@ -102,10 +102,8 @@ type Filter struct {
 	// smallest standard deviation of its blurs, 0 for none.
 	X, Y, W, H float64
 	Sigma      float64
-	// Skipped, when not nil, says why the filter is not drawn: it holds a
-	// primitive the renderer has not. The element is then drawn
-	// unfiltered.
-	Skipped error
+	// Passes is how many passes over the pixels its primitives take.
+	Passes int64
 }
 
 // Filter returns the filter element of id for an element of an HTML
@@ -124,7 +122,7 @@ func (d *Document) Filter(ctx context.Context, id string, w, h float64) (f *Filt
 	if g.empty() {
 		return f, true
 	}
-	f.X, f.Y, f.W, f.H, f.Sigma, f.Skipped = g.x, g.y, g.w, g.h, g.sigma(), g.check()
+	f.X, f.Y, f.W, f.H, f.Sigma, f.Passes = g.x, g.y, g.w, g.h, g.sigma(), g.passes()
 	return f, true
 }
 
@@ -145,6 +143,7 @@ func (f *Filter) Apply(ctx context.Context, src *effect.Surface, k, ox, oy float
 	if !found || g.empty() {
 		return effect.New(ctx, effect.RGBA, src.W, src.H, src.Grid)
 	}
+	defer g.r.end()
 	return g.run(ctx, src, k, ox, oy)
 }
 

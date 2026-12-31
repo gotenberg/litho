@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
+	"image/color"
 	"io/fs"
 	"math"
 	"strings"
@@ -275,7 +276,7 @@ func TestSVG_ImagesOfImagesAreCounted(t *testing.T) {
 }
 
 func TestSVG_UnsupportedFeaturesWarn(t *testing.T) {
-	src := `<svg width="10" height="10"><filter id="f"><feTurbulence/></filter><rect width="10" height="10" fill="red" filter="url(#f)"/></svg>`
+	src := `<svg width="10" height="10"><rect width="10" height="10" fill="red" filter="url(other.svg#f)"/></svg>`
 	doc := svgPage(t, src, nil)
 	if !hasWarning(doc.Warnings, warn.ContentUnsupported, "filter") {
 		t.Errorf("warnings %+v", doc.Warnings)
@@ -304,5 +305,97 @@ func TestSVG_MediaQueriesOfAnImageSeeItsDrawnSize(t *testing.T) {
 	}
 	if got := filled(doc, typeset.Color{R: 1, A: 1}); len(got) != 2 || math.Abs(got[0].Width-105) > 0.01 && math.Abs(got[0].Width-75) > 0.01 {
 		t.Errorf("drawn red at %v, want 105 and 75 points wide", got)
+	}
+}
+
+// filterImage returns the color in the middle of the first image page 1 of doc
+// shows, that of a filtered element.
+func filterImage(t *testing.T, doc *typeset.Document) color.NRGBA {
+	t.Helper()
+	var found []*typeset.Image
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Image:
+				found = append(found, v)
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(doc.Pages[0].Content)
+	if len(found) == 0 {
+		return color.NRGBA{} // all of it is transparent
+	}
+	img, err := found[0].Source.Decode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := img.Bounds()
+	return color.NRGBAModel.Convert(img.At((b.Min.X+b.Max.X)/2, (b.Min.Y+b.Max.Y)/2)).(color.NRGBA) //nolint:forcetypeassert // what the model returns
+}
+
+// TestSVG_FilterImagesLoadAsImages checks that an feImage loads what an image
+// element there would, and nothing else: a file of the document from an inline
+// drawing, a data: URL alone from an SVG image.
+func TestSVG_FilterImagesLoadAsImages(t *testing.T) {
+	const ns = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">`
+	lime := dataSVG(ns + `<rect width="20" height="20" fill="lime"/></svg>`)
+	drawing := func(ref string) string {
+		return ns + `<filter id="f" x="0" y="0" width="1" height="1"><feImage href="` + ref + `"/></filter><rect width="20" height="20" filter="url(#f)"/></svg>`
+	}
+	fsys := fstest.MapFS{
+		"lime.svg":  {Data: []byte(ns + `<rect width="20" height="20" fill="lime"/></svg>`)},
+		"file.svg":  {Data: []byte(drawing("lime.svg"))},
+		"data.svg":  {Data: []byte(drawing(lime))},
+		"loops.svg": {Data: []byte(drawing("loops.svg"))},
+	}
+	for _, tc := range []struct {
+		name, src string
+		drawn     bool
+		warning   string
+	}{
+		{"a file", drawing("lime.svg"), true, ""},
+		{"a data: URL", drawing(lime), true, ""},
+		{"a file outside the root", drawing("../lime.svg"), false, "leaves the resources root"},
+		{"no file", drawing("none.svg"), false, "an image of a filter"},
+		{"a file of an SVG image", `<img alt="" src="file.svg">`, false, "loads nothing from outside itself"},
+		{"a data: URL of an SVG image", `<img alt="" src="data.svg">`, true, ""},
+		{"a drawing that names itself", drawing("loops.svg"), false, "loads nothing from outside itself"},
+	} {
+		doc := svgPage(t, tc.src, fsys)
+		if got := filterImage(t, doc); tc.drawn != (got == color.NRGBA{G: 255, A: 255}) || !tc.drawn && got.A != 0 {
+			t.Errorf("%s: the filter draws %v", tc.name, got)
+		}
+		if tc.warning == "" && len(doc.Warnings) > 0 || tc.warning != "" && !hasWarning(doc.Warnings, warn.PictureUnreadable, tc.warning) && !hasWarning(doc.Warnings, warn.ResourceRefused, tc.warning) {
+			t.Errorf("%s: warnings %+v, want %q", tc.name, doc.Warnings, tc.warning)
+		}
+	}
+}
+
+// TestSVG_PixelPrimitivesOnABox draws an HTML box through a filter element that
+// holds each of the primitives that work on the pixels of the page.
+func TestSVG_PixelPrimitivesOnABox(t *testing.T) {
+	for prim, want := range map[string]color.NRGBA{
+		`<feTurbulence type="fractalNoise"/>`: {128, 128, 128, 128},
+		`<feDiffuseLighting lighting-color="#ff8000"><feDistantLight elevation="90"/></feDiffuseLighting>`:   {255, 128, 0, 255},
+		`<feSpecularLighting lighting-color="#ff8000"><feDistantLight elevation="90"/></feSpecularLighting>`: {255, 128, 0, 255},
+		`<feConvolveMatrix kernelMatrix="0 0 0 0 1 0 0 0 0" divisor="2"/>`:                                   {0, 0, 255, 128},
+		`<feFlood flood-color="red" result="r"/><feDisplacementMap in="SourceGraphic" in2="r" scale="1"/>`:   {0, 0, 255, 255},
+		`<feFlood flood-color="red" result="r"/><feDisplacementMap in="SourceGraphic" in2="r" scale="100"/>`: {},
+		`<feImage href="#mark"/>`: {0, 255, 0, 255},
+	} {
+		doc := svgPage(t, `<svg width="0" height="0" style="position:absolute"><defs><rect id="mark" width="40" height="40" fill="lime"/></defs>
+			<filter id="f" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">`+prim+`</filter></svg>
+			<div style="width:40px;height:40px;background:blue;filter:url(#f)"></div>`, nil)
+		got := filterImage(t, doc)
+		near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 1 }
+		if !near(got.R, want.R) || !near(got.G, want.G) || !near(got.B, want.B) || !near(got.A, want.A) {
+			t.Errorf("%s: %v, want %v", prim, got, want)
+		}
+		if len(doc.Warnings) > 0 {
+			t.Errorf("%s: warnings %+v", prim, doc.Warnings)
+		}
 	}
 }

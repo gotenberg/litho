@@ -26,7 +26,7 @@ type placedImage struct {
 func (r *renderer) placeImage(n *html.Node, st *style) (placedImage, bool) {
 	var pic *Picture
 	if ref := strings.TrimSpace(href(n)); ref != "" {
-		pic = r.picture(ref)
+		pic = r.picture(ref, "an image element")
 	}
 	wl, wok := parseCSSLength(geometryOf(n, st, "width"))
 	hl, hok := parseCSSLength(geometryOf(n, st, "height"))
@@ -85,8 +85,13 @@ func (r *renderer) image(n *html.Node, st *style, s sink) {
 		// group, which the nesting cap has run out of.
 		r.d.warn(warn.LimitReached, warn.Approximated, "a translucent image nested too deep is drawn opaque")
 	}
+	r.placePicture(inner, pic, x, y, w, h, par)
+}
+
+// placePicture draws pic into s, fitted by par into the box of w by h at (x, y).
+func (r *renderer) placePicture(s sink, pic *Picture, x, y, w, h float64, par aspect) {
 	if pic.Draw != nil && pic.Viewport {
-		r.drawing(inner, pic, typeset.Rect{X: x, Y: y, Width: w, Height: h}, par)
+		r.drawing(s, pic, typeset.Rect{X: x, Y: y, Width: w, Height: h}, par)
 		return
 	}
 	rect := fitRect(pic.Width, pic.Height, par, x, y, w, h)
@@ -99,12 +104,12 @@ func (r *renderer) image(n *html.Node, st *style, s sink) {
 	}
 	if par.slice && !par.none {
 		c := &container{}
-		paint(sink{c: c, pending: identity, alpha: 1, ctm: inner.ctm})
+		paint(sink{c: c, pending: identity, alpha: 1, ctm: s.ctm})
 		g := &typeset.Group{Clip: &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: x, Y: y, Width: w, Height: h}), Fill: &typeset.Fill{}}, Opacity: 1, Content: c.out}
-		r.emit(inner, g)
+		r.emit(s, g)
 		return
 	}
-	paint(inner)
+	paint(s)
 }
 
 // drawing draws the drawing pic, whose element's preserveAspectRatio is par,
@@ -145,8 +150,9 @@ func (p *Picture) concreteSize(w, h float64) (float64, float64) {
 	return p.Width, p.Height
 }
 
-// picture loads the picture ref names, once per reference.
-func (r *renderer) picture(ref string) *Picture {
+// picture loads the picture ref names, once per reference, for what a warning
+// calls who.
+func (r *renderer) picture(ref, who string) *Picture {
 	d := r.d
 	d.mu.Lock()
 	pic, done := d.images[ref]
@@ -160,9 +166,9 @@ func (r *renderer) picture(ref string) *Picture {
 		p, err := d.opts.Image(r.ctx, ref)
 		switch {
 		case err != nil:
-			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("an image element was left out: %v", err))
+			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("%s was left out: %v", who, err))
 		case p == nil || p.Source == nil && p.Draw == nil || !numeric.Positive(p.Width) || !numeric.Positive(p.Height):
-			d.warn(warn.PictureUnreadable, warn.Omitted, "an image element was left out: the picture has no size")
+			d.warn(warn.PictureUnreadable, warn.Omitted, who+" was left out: the picture has no size")
 		default:
 			pic = p
 		}

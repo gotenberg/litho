@@ -27,7 +27,7 @@ type region struct {
 // mask, whose content is painted, not placed (SVG 2, 13.7, 14.3 and CSS
 // Masking 1, 7): no link of theirs leads anywhere.
 func (r *renderer) anchorOf(n *html.Node) *region {
-	if r.d.opts.Link == nil || len(r.marking) > 0 || len(r.patterning) > 0 || len(r.masking) > 0 {
+	if r.d.opts.Link == nil || len(r.marking) > 0 || len(r.patterning) > 0 || len(r.masking) > 0 || len(r.imaging) > 0 {
 		return nil
 	}
 	uri := r.d.opts.Link(strings.TrimSpace(href(n)))

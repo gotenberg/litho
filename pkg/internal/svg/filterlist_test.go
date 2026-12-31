@@ -143,12 +143,13 @@ func TestFiltered_SharesEqualImages(t *testing.T) {
 func TestFilterList_Warnings(t *testing.T) {
 	for style, want := range map[string]string{
 		"filter: blur(1px)":                           "",
-		"filter: url(#t) blur(1px)":                   "feTurbulence",
+		"filter: url(#t) blur(1px)":                   "",
+		"filter: url(#t)":                             "",
 		"filter: url(other.svg#f) blur(1px)":          "outside the SVG drawing",
 		"filter: url(other.svg#f)":                    "outside the SVG drawing",
 		"filter: " + strings.Repeat("blur(0) ", 9999): "drawn unfiltered",
 	} {
-		d := parse(t, `<svg width="400" height="400"><filter id="t"><feTurbulence/></filter><rect width="400" height="400" style="`+style+`"/></svg>`)
+		d := parse(t, `<svg width="400" height="400"><filter id="t"><feTurbulence baseFrequency=".1"/></filter><rect width="400" height="400" style="`+style+`"/></svg>`)
 		d.Draw(context.Background(), typeset.Rect{Width: 300, Height: 300})
 		got := ""
 		for _, w := range d.Warnings() {

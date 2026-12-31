@@ -116,21 +116,6 @@ func TestFilter_DropShadowOfAnyNameCase(t *testing.T) {
 	}
 }
 
-func TestFilter_LeftOutPrimitiveDrawsUnfiltered(t *testing.T) {
-	d := parse(t, `<svg width="20" height="20"><filter id="f"><feTurbulence baseFrequency="0.1"/></filter>
-		<rect width="20" height="20" fill="red" filter="url(#f)"/></svg>`)
-	if c := at(drawDoc(t, d, 20, 20), 10, 10); c != [3]uint8{255, 0, 0} {
-		t.Errorf("the element %v, want red, unfiltered", c)
-	}
-	found := false
-	for _, w := range d.Warnings() {
-		found = found || strings.Contains(w.Message, "feTurbulence")
-	}
-	if !found {
-		t.Errorf("warnings %+v, want the left-out primitive named", d.Warnings())
-	}
-}
-
 func TestFilter_SameBytesOnEveryArchitecture(t *testing.T) {
 	d := parse(t, `<svg width="80" height="60"><filter id="f" x="-20%" y="-20%" width="160%" height="160%">
 		<feGaussianBlur in="SourceAlpha" stdDeviation="2 1.5" result="b"/>

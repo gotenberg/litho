@@ -63,11 +63,17 @@
 //     Effects 1, 7 to 9 and 17), drawn by package effect as one image of
 //     the filtered element: feGaussianBlur, feOffset, feFlood,
 //     feColorMatrix, feComponentTransfer, feComposite, feBlend, feMerge,
-//     feMorphology, feTile and feDropShadow. The source graphic is drawn
+//     feMorphology, feTile, feDropShadow, feTurbulence, feConvolveMatrix,
+//     feDisplacementMap, feDiffuseLighting and feSpecularLighting under one
+//     of their three light sources, and feImage, of a picture [Options.Image]
+//     loads or an element of the drawing. The source graphic is drawn
 //     by litho's PDF renderer at a whole number of pixels a user unit,
 //     at the resolution package effect plans for the smallest blur, a
 //     user unit taken as a CSS pixel. linearRGB is held in eight bits a
 //     channel: a round trip from sRGB moves a colour by up to 6 levels.
+//     A filter holding noise, light, a kernel, a displacement or an feImage
+//     is drawn at 300 pixels an inch of the page whatever the drawing is
+//     scaled by, as Chromium prints it.
 //     An element whose filter names no filter element is drawn without it.
 //     A list of filter functions and references (Filter Effects 1, 6)
 //     draws as package cssfilter does it for a box, its lengths in the
@@ -139,13 +145,11 @@
 // # Not supported
 //
 // A pattern text fill is drawn in the fallback colour, with a warning. A
-// filter holding feTurbulence, feConvolveMatrix, feDisplacementMap,
-// feDiffuseLighting, feSpecularLighting or feImage is not drawn, with a
-// warning: the content is drawn unfiltered. Of the background of the root
-// of a standalone document the color alone is drawn, an image with a
-// warning; its borders, padding and shadows are not. BackgroundImage,
-// BackgroundAlpha, FillPaint and StrokePaint read as transparent black. A
-// mask that names no mask element is not applied. A gradient spreadMethod
+// filter past the pixels a page may take is not drawn, with a warning: the
+// content is drawn unfiltered. Of the background of the root of a standalone
+// document the color alone is drawn, an image with a warning; its borders,
+// padding and shadows are not. BackgroundImage, BackgroundAlpha, FillPaint and
+// StrokePaint read as transparent black. A mask that names no mask element is not applied. A gradient spreadMethod
 // of reflect or repeat is drawn as pad, and a gradient text fill in the
 // gradient's middle colour, each with a warning. The method, spacing, side
 // and path of textPath, scripting and external style sheets are

@@ -279,11 +279,9 @@ var svgProperties = map[string]bool{
 	"stroke-dasharray": true, "stroke-dashoffset": true, "clip-rule": true, "stop-color": true,
 	"stop-opacity": true, "marker": true, "marker-start": true, "marker-mid": true, "marker-end": true,
 	"text-anchor": true, "flood-color": true, "flood-opacity": true, "color-interpolation-filters": true,
-	"vector-effect": true, "shape-rendering": true,
-	// The geometry properties (SVG 2, 6.7), and lighting-color, which only
-	// the lighting filter primitives read: package svg warns of those.
+	"lighting-color": true, "vector-effect": true, "shape-rendering": true,
+	// The geometry properties (SVG 2, 6.7).
 	"cx": true, "cy": true, "r": true, "rx": true, "ry": true, "x": true, "y": true, "d": true,
-	"lighting-color": true,
 }
 
 // knownProperty reports whether litho parses the property name.

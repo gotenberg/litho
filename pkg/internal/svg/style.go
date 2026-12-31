@@ -171,6 +171,9 @@ type values struct {
 	floodColor  paint
 	floodAlpha  float64
 	sRGBFilters bool
+	// lightingColor is the lighting-color of a lighting primitive, not
+	// inherited (Filter Effects 1, 9.9.5).
+	lightingColor paint
 	// markerStart, markerMid and markerEnd are the ids of the marker
 	// elements drawn at the vertices of a path, a line, a polyline or a
 	// polygon, "" for none; all three are inherited (SVG 2, 13.7.3).
@@ -193,6 +196,9 @@ type values struct {
 	units *css.Units
 }
 
+// whiteLight is the initial lighting-color.
+var whiteLight = paint{kind: paintColor, color: typeset.Color{R: 1, G: 1, B: 1, A: 1}}
+
 // initialStyle returns the initial values (SVG 1.1, Appendix N), with
 // color and the font properties from the embedding context.
 func initialStyle(ctx Context) *style {
@@ -211,6 +217,7 @@ func initialStyle(ctx Context) *style {
 		stopAlpha:     1,
 		floodColor:    paint{kind: paintColor, color: typeset.Black},
 		floodAlpha:    1,
+		lightingColor: whiteLight,
 		markersAt:     2,
 		families:      ctx.Families,
 		lang:          ctx.Lang,
@@ -299,6 +306,7 @@ func (p *values) inherit() *values {
 	st.overflowOK = false
 	st.mask, st.maskBad, st.maskAlpha, st.filter, st.filters, st.filterBad = "", false, false, "", nil, false
 	st.floodColor, st.floodAlpha = paint{kind: paintColor, color: typeset.Black}, 1
+	st.lightingColor = whiteLight
 	st.blend, st.plusLighter, st.isolate = typeset.BlendNormal, false, false
 	st.background, st.backgroundImage = typeset.Color{}, false
 	st.nonScalingStroke = false
@@ -546,12 +554,16 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		st.filters = list
 		st.filterBad = slices.ContainsFunc(fs, func(f css.Filter) bool { return namesOutside(f.URL) })
 		return true
-	case "flood-color":
+	case "flood-color", "lighting-color":
 		p, ok := parsePaint(v)
 		if !ok || p.kind == paintURL || p.kind == paintNone {
 			return false
 		}
-		st.floodColor = p
+		if d.Property == "flood-color" {
+			st.floodColor = p
+		} else {
+			st.lightingColor = p
+		}
 		return true
 	case "flood-opacity":
 		a, ok := parseAlpha(v)
@@ -757,6 +769,8 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.stopAlpha = parent.stopAlpha
 	case "flood-color":
 		st.floodColor = parent.floodColor
+	case "lighting-color":
+		st.lightingColor = parent.lightingColor
 	case "flood-opacity":
 		st.floodAlpha = parent.floodAlpha
 	case "color-interpolation-filters":

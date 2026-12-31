@@ -19,13 +19,13 @@ import (
 )
 
 // filterList adds content, what the element n styled st draws in the user
-// space of s, to s through the filter functions of st (Filter Effects 1, 6
-// and 13.1), box returning n's bounding box: one image, then the text of
-// content as invisible text, so that it still extracts. A length is one of
-// the element's user space, and one of the viewport on the root, which is a
-// box of CSS pixels. A url() that names no filter element is left out of
-// the list, and one of a primitive the engine has not leaves the content
-// unfiltered, with a warning, as filters past the pixels of a drawing do.
+// space of s, to s through the filter functions of st, or through the filter
+// element it names alone (Filter Effects 1, 6 and 13.1), box returning n's
+// bounding box: one image, then the text of content as invisible text, so that
+// it still extracts. A length is one of the element's user space, and one of
+// the viewport on the root, which is a box of CSS pixels. A url() that names no filter element is left out of
+// the list, and filters past the pixels of a drawing leave the content
+// unfiltered, with a warning.
 //
 // # Corpus evidence
 //
@@ -57,18 +57,16 @@ func (r *renderer) filterList(n *html.Node, st *style, s sink, box func() bbox, 
 	if !ok {
 		return
 	}
-	c.Filters = cssfilter.Scaled(st.filters.List(r.lc(st).css(), css.Color(st.color)), c.Zoom)
-	c.Zoom, c.Fragments = 1, content
-	refs, err := r.filterRefs(c.Filters, c.Transform, box)
-	if err != nil {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
-		add(content)
-		return
+	list := []css.Filter{{Kind: css.FilterURL, URL: "#" + st.filter}}
+	if st.filters != nil {
+		list = st.filters.List(r.lc(st).css(), css.Color(st.color))
 	}
-	c.Refs = refs
+	c.Filters = cssfilter.Scaled(list, c.Zoom)
+	c.Zoom, c.Fragments = 1, content
+	c.Refs = r.filterRefs(c.Filters, c.Transform, s.ctm, box)
 	drawn := false
 	for i, f := range c.Filters {
-		drawn = drawn || f.Kind != css.FilterURL || refs[i] != nil
+		drawn = drawn || f.Kind != css.FilterURL || c.Refs[i] != nil
 	}
 	if !drawn {
 		add(content)
@@ -117,9 +115,10 @@ func (r *renderer) filterSpace(n *html.Node, toPage typeset.Matrix) (c cssfilter
 	if back, ok = invert(c.Transform); !ok {
 		return c, identity, false
 	}
-	// A pattern and a mask are drawn apart from where they show, and the
-	// root's own transform moves the drawing under the viewport's clip.
-	if inv, ok := invert(toPage); ok && r.view.Width > 0 && len(r.masking) == 0 && len(r.patterning) == 0 && r.drawn.rootStyle.transforms == nil {
+	// A pattern, a mask and the content of an feImage are drawn apart from
+	// where they show, and the root's own transform moves the drawing under the
+	// viewport's clip.
+	if inv, ok := invert(toPage); ok && r.view.Width > 0 && len(r.masking) == 0 && len(r.patterning) == 0 && len(r.imaging) == 0 && r.drawn.rootStyle.transforms == nil {
 		w := c.Transform.Bounds(inv.Bounds(r.view))
 		c.Window = &w
 	}
@@ -127,10 +126,10 @@ func (r *renderer) filterSpace(n *html.Node, toPage typeset.Matrix) (c cssfilter
 }
 
 // filterRefs resolves the url() entries of fs, a filter list in the space m
-// maps the user space of the element to, box returning its bounding box:
-// nil for one that names no filter element. It returns an error wrapping
-// errFilterSkipped for a filter the renderer does not draw.
-func (r *renderer) filterRefs(fs []css.Filter, m typeset.Matrix, box func() bbox) ([]*cssfilter.Ref, error) {
+// maps the user space of the element to, box returning its bounding box and
+// ctm mapping that space to the root's: nil for one that names no filter
+// element.
+func (r *renderer) filterRefs(fs []css.Filter, m, ctm typeset.Matrix, box func() bbox) []*cssfilter.Ref {
 	refs := make([]*cssfilter.Ref, len(fs))
 	for i, f := range fs {
 		id, ok := strings.CutPrefix(f.URL, "#")
@@ -141,22 +140,20 @@ func (r *renderer) filterRefs(fs []css.Filter, m typeset.Matrix, box func() bbox
 		if !found {
 			continue
 		}
-		if err := g.check(); err != nil {
-			return nil, err
-		}
+		g.ctm = ctm
 		if g.empty() {
 			// No area draws nothing, as no primitive does.
 			b := box()
 			g.x, g.y, g.w, g.h, g.prims = b.x0, b.y0, 0, 0, nil
 		}
 		refs[i] = &cssfilter.Ref{
-			Region:     m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
-			Sigma:      g.sigma() * m.A,
-			Primitives: len(g.prims),
+			Region: m.Bounds(typeset.Rect{X: g.x, Y: g.y, Width: g.w, Height: g.h}),
+			Sigma:  g.sigma() * m.A,
+			Passes: g.passes(),
 			Apply: func(ctx context.Context, s *effect.Surface) (*effect.Surface, error) {
 				return g.run(ctx, s, s.Grid.Scale*m.A, (s.Grid.X-m.E)/m.A, (s.Grid.Y-m.F)/m.D)
 			},
 		}
 	}
-	return refs, nil
+	return refs
 }

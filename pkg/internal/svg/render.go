@@ -95,6 +95,8 @@ type renderer struct {
 	marking map[*html.Node]bool
 	// patterning holds the patterns whose content is being drawn.
 	patterning map[*html.Node]bool
+	// imaging holds the elements the feImage primitives being applied draw.
+	imaging map[*html.Node]bool
 	// gradients holds the gradients the shapes drawn refer to.
 	gradients map[gradientKey]*gradient
 	// contents holds what markers, patterns and masks drew of their
@@ -446,7 +448,7 @@ func (r *renderer) openBoxed(s sink, n *html.Node, st *style, known *bbox, measu
 		outer, closeOuter := inner, done
 		inner = sink{c: fc, pending: identity, nest: outer.nest, alpha: outer.alpha, ctm: outer.ctm}
 		done = func() {
-			if st.filters != nil {
+			if st.filters != nil || r.pixelated(st.filter) {
 				r.filterList(n, st, outer, boxOf, fc.out)
 			} else {
 				for _, f := range r.filtered(st.filter, boxOf(), fc.out) {
