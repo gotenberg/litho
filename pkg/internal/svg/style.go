@@ -614,12 +614,11 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		}
 		return true
 	case "font-family":
-		f := parseFamilies(v)
-		if len(f) == 0 {
-			return false
+		f, ok := css.ParseFontFamily(v)
+		if ok {
+			st.families = f
 		}
-		st.families = f
-		return true
+		return ok
 	case "font-size":
 		sz, ok := parseFontSize(v, parent, st.units)
 		if ok {
@@ -928,23 +927,6 @@ func parseAlpha(v string) (float64, bool) {
 		n /= 100
 	}
 	return min(max(n, 0), 1), true
-}
-
-// parseFamilies parses a font-family list (CSS Fonts 4, 3.1): names
-// separated by commas, quoted or as identifiers.
-func parseFamilies(v string) []string {
-	var out []string
-	for f := range strings.SplitSeq(v, ",") {
-		f = strings.TrimSpace(f)
-		if len(f) >= 2 && (f[0] == '"' || f[0] == '\'') && f[len(f)-1] == f[0] {
-			f = f[1 : len(f)-1]
-		}
-		f = strings.Join(strings.Fields(f), " ")
-		if f != "" {
-			out = append(out, f)
-		}
-	}
-	return out
 }
 
 // absoluteSizes maps the absolute-size keywords to pixels (CSS Fonts 4,

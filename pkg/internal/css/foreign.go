@@ -101,6 +101,16 @@ func LengthOf(d Dimension) *Length {
 	return &Length{l}
 }
 
+// ParseFontFamily parses the value of font-family: the names of its families,
+// a generic one in lower case, and in double quotes a quoted name that spells
+// a generic one, as the cascade computes them.
+func ParseFontFamily(s string) ([]string, bool) {
+	toks, _ := parseComponentValues(s, nil)
+	v, ok := parseFontFamily(significant(toks), nil)
+	names, _ := v.([]string)
+	return names, ok
+}
+
 // ParseDecorationLine parses the value of text-decoration-line.
 func ParseDecorationLine(s string) (TextDecoration, bool) {
 	toks, _ := parseComponentValues(s, nil)
