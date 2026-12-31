@@ -1,0 +1,155 @@
+package xlsb
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
+)
+
+// Workbook is what the parts of one workbook share as they are read: a record
+// of one names by its number what another holds. It is not safe for
+// concurrent use, as the package whose parts it reads is not.
+type Workbook struct {
+	// runFonts are the properties a run of a string has in each font of the
+	// styles part, which every run in that font shares.
+	runFonts []*ooxml.Element
+}
+
+// NewWorkbook returns a Workbook none of whose parts is read.
+func NewWorkbook() *Workbook { return &Workbook{} }
+
+// Reader returns what reads the parts of w's package.
+func (w *Workbook) Reader() ooxml.BinaryReader {
+	return ooxml.BinaryReader{Begins: begins, Read: w.read}
+}
+
+// kind is a kind of part: the element of its root, the record that closes it
+// and what each record between makes.
+type kind struct {
+	root   string
+	end    recordType
+	record func(p *part, typ recordType, f *fields)
+	// done, if any, is called with the root once the part is read.
+	done func(p *part, root *ooxml.Element)
+}
+
+// kindOf returns the kind of part the record typ begins, false for none
+// ([MS-XLSB] 2.1.7).
+func kindOf(typ recordType) (kind, bool) {
+	switch typ {
+	case brtBeginBook:
+		return kind{root: "workbook", end: brtEndBook, record: (*part).workbook}, true
+	case brtBeginSst:
+		return kind{root: "sst", end: brtEndSst, record: (*part).sharedString}, true
+	case brtBeginStyleSheet:
+		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, done: (*part).shareFonts}, true
+	}
+	return kind{}, false
+}
+
+// begins reports whether head begins a part this package reads. No XML does:
+// the type of each record that begins a part takes two bytes, the first of
+// them past ASCII and in no byte order mark.
+func begins(head []byte) bool {
+	if len(head) < ooxml.BinaryHead || head[0]&moreBytes == 0 {
+		return false
+	}
+	_, ok := kindOf(longType(head[0], head[1]))
+	return ok
+}
+
+// part is a part being read into its tree.
+type part struct {
+	tree
+	w *Workbook
+}
+
+// read reads the part in into the tree of its XML form, as
+// [ooxml.BinaryReader] says.
+func (w *Workbook) read(ctx context.Context, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
+	recs := &records{ctx: ctx, in: in}
+	typ, _, err := recs.next()
+	if err != nil {
+		return nil, unfinished(err)
+	}
+	k, ok := kindOf(typ)
+	if !ok {
+		return nil, fmt.Errorf("%w: record %d begins no part of a workbook", office.ErrMalformed, typ)
+	}
+	p := &part{tree: tree{charge: charge}, w: w}
+	p.begin(k.root, k.end)
+	root := p.open[0].el
+	// passed counts the groups open that are not for Excel as it is now, each
+	// in the one before.
+	passed := 0
+	for len(p.open) > 0 && p.err == nil {
+		typ, f, err := recs.next()
+		if err != nil {
+			return nil, unfinished(err)
+		}
+		switch {
+		case typ == brtFRTBegin, typ == brtACBegin && (passed > 0 || !current(f)):
+			passed++
+		case typ == brtFRTEnd, typ == brtACEnd:
+			passed = max(passed-1, 0)
+		case passed > 0, typ == brtACBegin, p.endBy(typ):
+		default:
+			k.record(p, typ, f)
+		}
+	}
+	if p.err == nil && k.done != nil {
+		k.done(p, root)
+	}
+	if p.err != nil {
+		return nil, p.err
+	}
+	return root, nil
+}
+
+// unfinished returns the error of a part that ends before its last record,
+// err for another failure.
+func unfinished(err error) error {
+	if errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: the part ends before its last record", office.ErrMalformed)
+	}
+	return err
+}
+
+// everLater is the bit of an ACProductVersion that gives the group to every
+// version from the one it names on, in the field that holds the application,
+// 0 for Excel ([MS-XLSB] 2.5.1).
+const everLater = 0x8000
+
+// current reports whether the group a BrtACBegin begins is for Excel as it is
+// now ([MS-XLSB] 2.1.6.2, 2.4.2): one of the versions it lists is of Excel
+// and stands for those after it. A version named alone is one of the past,
+// whose group Excel writes beside another for the versions since.
+//
+// The groups of BrtFRTBegin, which an application passes over when it does
+// not know them, hold nothing this package reads.
+func current(f *fields) bool {
+	for range f.u16() {
+		b := f.take(4)
+		if b == nil {
+			return false
+		}
+		if binary.LittleEndian.Uint16(b[2:]) == everLater {
+			return true
+		}
+	}
+	return false
+}
+
+// holds fails the part when the record of f is too short for its fields, and
+// reports whether it is not.
+func (p *part) holds(f *fields, what string) bool {
+	if f.short {
+		p.fail(fmt.Errorf("%w: the record of %s is too short for its fields", office.ErrMalformed, what))
+	}
+	return !f.short
+}
