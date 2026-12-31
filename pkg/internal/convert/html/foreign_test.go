@@ -355,3 +355,43 @@ func TestForeignObject_NamesTheDefinitionsAroundIt(t *testing.T) {
 		}
 	}
 }
+
+// A foreign object that its own content draws again, through a filter or a
+// mask of any drawing, draws nothing there, and the conversion ends.
+func TestForeignObject_CircularReferences(t *testing.T) {
+	object := func(id, style string) string {
+		return `<foreignObject id="` + id + `" width="90" height="90"><p style="background:red;` + style + `">Word</p></foreignObject>`
+	}
+	const image, mask = `<filter id="f"><feImage href="#g"/></filter>`, `<mask id="f"><use href="#g"/></mask>`
+	for name, src := range map[string]string{
+		"a filter of the drawing":  `<svg width="99" height="99">` + image + object("g", "filter:url(#f)") + `</svg>`,
+		"a filter of another":      `<svg width="0" height="0">` + image + `</svg><svg width="99" height="99">` + object("g", "filter:url(#f)") + `</svg>`,
+		"a mask of the drawing":    `<svg width="99" height="99">` + mask + object("g", "mask:url(#f)") + `</svg>`,
+		"a backdrop filter":        `<svg width="99" height="99">` + image + object("g", "backdrop-filter:url(#f)") + `</svg>`,
+		"one through the other":    `<svg width="99" height="99">` + image + `<filter id="e"><feImage href="#h"/></filter>` + object("g", "filter:url(#e)") + object("h", "filter:url(#f)") + `</svg>`,
+		"through what it contains": `<svg width="99" height="99">` + image + `<g id="g">` + object("h", "filter:url(#f)") + `</g></svg>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if doc := convertWithin(t, `<!doctype html>`+src); len(doc.Pages) != 1 {
+				t.Errorf("%d pages", len(doc.Pages))
+			}
+		})
+	}
+}
+
+// Foreign objects that each draw the next one lay out within the depth
+// [maxForeignChain] allows, and those past it are left out with a warning.
+func TestForeignObject_LongChain(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><svg width="99" height="99">`)
+	const n = maxForeignChain + 50
+	for i := range n {
+		fmt.Fprintf(&b, `<filter id="f%d"><feImage href="#g%d"/></filter><foreignObject id="g%d" width="9" height="9"><p style="filter:url(#f%d)">a</p></foreignObject>`, i, i+1, i, i)
+	}
+	doc := convertWithin(t, b.String()+`</svg>`)
+	if !slices.ContainsFunc(doc.Warnings, func(w typeset.Warning) bool {
+		return w.Code == warn.LimitReached && strings.Contains(w.Message, "foreign objects past")
+	}) {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+}

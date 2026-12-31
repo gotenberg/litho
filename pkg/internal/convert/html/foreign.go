@@ -26,6 +26,23 @@ const foreignPageHeight = 14400
 // any other the object is laid out each time.
 const maxForeignSizes = 16
 
+// maxForeignChain bounds how many foreign objects lay out one within another,
+// each drawn by the content of the one before: an svg element there, or a
+// filter or a mask it names. Anti-DoS guard, not spec-mandated: a page nests a
+// few, and 64 take under a megabyte of stack.
+const maxForeignChain = 64
+
+// foreignChain is the foreign objects being laid out, the innermost first,
+// which the context of a layout carries.
+type foreignChain struct {
+	n     *dom.Node
+	depth int
+	outer *foreignChain
+}
+
+// foreignChainKey is the context key of the [foreignChain].
+type foreignChainKey struct{}
+
 // foreignSet is the foreign objects of the inline SVG drawings of one
 // document (SVG 2, 5.9): the content of each, built from the document's
 // cascade as the tree is built, and laid out at the size a drawing gives
@@ -166,7 +183,9 @@ func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *fore
 // returns what it paints and its links in points from the box's top left,
 // nil when it does not lay out. A link to
 // a fragment keeps it, for the document around the drawing to resolve. A
-// layout that fails draws nothing, with a warning.
+// layout that fails draws nothing, with a warning. So does an object its own
+// content leads back to, through a filter or a mask that draws it, as every
+// circular reference of a drawing does (SVG 2, 5.6).
 func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64) ([]typeset.Fragment, []typeset.Link) {
 	if f == nil {
 		return nil, nil
@@ -175,6 +194,21 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64) ([]t
 	if root == nil {
 		return nil, nil
 	}
+	chain, _ := ctx.Value(foreignChainKey{}).(*foreignChain)
+	for c := chain; c != nil; c = c.outer {
+		if c.n == n {
+			return nil, nil
+		}
+	}
+	link := &foreignChain{n: n, depth: 1, outer: chain}
+	if chain != nil {
+		link.depth = chain.depth + 1
+	}
+	if link.depth > maxForeignChain {
+		f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: fmt.Sprintf("the content of foreign objects past %d within one another was left out", maxForeignChain)})
+		return nil, nil
+	}
+	ctx = context.WithValue(ctx, foreignChainKey{}, link)
 	// The layouts of one object share its content's nodes: one at a time.
 	// The lock is the object's own, since its layout draws the inline
 	// drawings of its content, whose foreign objects lay out within it.
