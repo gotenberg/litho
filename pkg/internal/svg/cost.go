@@ -168,6 +168,9 @@ func sourceVisits(root *html.Node) int64 {
 // visit counts n elements more that the drawings of p visit, root being one's,
 // and returns how many of them are charged [repeatCost].
 func (p *Page) visit(root *html.Node, n int64) int64 {
+	if p.whole != nil {
+		p = p.whole
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	before := p.visited
@@ -189,8 +192,24 @@ const chargeStep = 4096
 // svgName is what a refusal calls the memory of a drawing.
 const svgName = "an SVG drawing"
 
+// repeatsName is what a refusal calls the elements charged [repeatCost].
+const repeatsName = "the elements SVG drawings repeat"
+
 // hold charges n bytes the document keeps: a refusal ends the conversion.
-func (d *Document) hold(n int64) { d.mem.Take(1, n, svgName) }
+func (d *Document) hold(n int64) {
+	if d.mem.Take(1, n, svgName) {
+		d.held.Add(n)
+	}
+}
+
+// release gives back what [Document.hold] charged: nothing keeps d.
+func (d *Document) release() { d.mem.Release(d.held.Swap(0)) }
+
+// repeats counts n elements more that the drawing visits outside a rendering
+// ([Page.visit]): a refusal ends the conversion.
+func (d *Document) repeats(n int) {
+	d.mem.Take(d.page.visit(d.root, int64(n)), repeatCost, repeatsName)
+}
 
 // hold charges count units of cost bytes that the drawing keeps, and
 // reports whether drawing goes on.
@@ -234,17 +253,17 @@ func (r *renderer) pass(count int, cost int64) bool {
 
 // settleVisits charges the elements visited since the last call
 // ([Page.visit]). A drawing drawn again, at another size, counts those past
-// [freeVisits] alone.
+// [freeVisits] alone, unless the size styles each of them anew.
 func (r *renderer) settleVisits() bool {
 	due := int64(r.count)
-	if r.d.drawn {
+	if r.d.drawn && !r.d.resized {
 		due -= freeVisits
 	}
 	if due -= r.settled; due <= 0 {
 		return !r.full
 	}
 	r.settled += due
-	return r.charge(r.d.page.visit(r.d.root, due), repeatCost, "the elements SVG drawings repeat")
+	return r.charge(r.d.page.visit(r.d.root, due), repeatCost, repeatsName)
 }
 
 // tick counts n operations that nothing charges, and reports whether

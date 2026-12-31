@@ -55,8 +55,9 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 	}
 	ctx = context.WithValue(ctx, svgCtxKey{}, true)
 	opts := svg.Options{
-		Fonts:    r.svg.fonts,
-		Fallback: text.FallbackChromium,
+		Fonts:           r.svg.fonts,
+		Fallback:        text.FallbackChromium,
+		ViewportAsDrawn: true,
 		Image: func(ctx context.Context, href string) (*svg.Raster, error) {
 			// An SVG image's image elements load data: URLs alone (SVG 2,
 			// Conformance Criteria, secure static mode).

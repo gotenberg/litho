@@ -193,3 +193,17 @@ func TestSVG_DepthFitsTheLayout(t *testing.T) {
 		t.Errorf("svg.MaxGroupDepth %d > layout.MaxVectorDepth %d", svg.MaxGroupDepth, layout.MaxVectorDepth)
 	}
 }
+
+// TestSVG_MediaQueriesOfAnImageSeeItsDrawnSize checks that an img and a
+// background show one SVG file by the size each draws it at.
+func TestSVG_MediaQueriesOfAnImageSeeItsDrawnSize(t *testing.T) {
+	fsys := fstest.MapFS{"a.svg": {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 2 1"><style>rect{fill:#0f0}@media(max-width:150px){rect{fill:#f00}}</style><rect width="2" height="1"/></svg>`)}}
+	doc := svgPage(t, `<style>*{margin:0}div{width:100px;height:50px;background:url(a.svg) 0 0/100% 100% no-repeat}img{display:block}</style>
+		<img src="a.svg" width="200" height="100"><img src="a.svg" width="140" height="70"><div></div>`, fsys)
+	if got := filled(doc, typeset.Color{G: 1, A: 1}); len(got) != 1 || math.Abs(got[0].Width-150) > 0.01 {
+		t.Errorf("drawn green at %v, want 150 points wide alone", got)
+	}
+	if got := filled(doc, typeset.Color{R: 1, A: 1}); len(got) != 2 || math.Abs(got[0].Width-105) > 0.01 && math.Abs(got[0].Width-75) > 0.01 {
+		t.Errorf("drawn red at %v, want 105 and 75 points wide", got)
+	}
+}

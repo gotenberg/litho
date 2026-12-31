@@ -103,7 +103,8 @@
 //     inheritance, its lengths and math functions. An inline drawing
 //     ([Options.Page]) takes the style sheets of its document, and inherits
 //     from the elements around it; a standalone one takes its own style
-//     elements alone, on a screen of its natural size. The geometry
+//     elements alone, on a screen of its natural size, or of the size it is
+//     drawn at ([Options.ViewportAsDrawn]). The geometry
 //     properties cx, cy, r, rx, ry, x, y, width, height and d apply over the
 //     attributes of the same name (SVG 2, 6.7).
 //   - References: an inline drawing reaches the elements of the other
@@ -125,8 +126,8 @@
 // method, spacing, side and path of textPath, animation, scripting and
 // external style sheets are not supported, nor are the font shorthand, letter-
 // spacing, word-spacing, text-decoration, writing-mode and the baseline
-// properties, each with a warning. A width or height media feature of a
-// standalone drawing sees its natural size, whatever size it is drawn at.
+// properties, each with a warning. The media queries of the content of a
+// foreignObject do not see the size a standalone drawing is drawn at.
 // Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG elements
 // only when the prefix is bound to the SVG namespace. Of a standalone

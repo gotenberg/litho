@@ -12,11 +12,13 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding/unicode"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -72,8 +74,20 @@ type Options struct {
 	// Image loads the raster picture an image element names by its href,
 	// as written in the document: the caller resolves it against the
 	// document's URL. nil leaves every image element out with a warning.
-	// It is called while parsing, at most once per distinct href.
+	// It is called at most once per distinct href, while parsing, or while
+	// drawing for an element that shows at another size alone.
 	Image func(ctx context.Context, href string) (*Raster, error)
+	// ViewportAsDrawn reports a drawing whose media queries and viewport
+	// units see the size [Document.Draw] places it at, as a browser shows an
+	// image, instead of its own size. A drawing with a Page sees the page's.
+	//
+	// # Corpus evidence
+	//
+	//   - probe, odt: LibreOffice 26.8 draws an SVG picture whose media
+	//     queries ask for its width, height and orientation, and one of
+	//     lengths in vw, the same at five sizes: office documents leave it
+	//     unset.
+	ViewportAsDrawn bool
 	// Context is the inherited state of the embedding document.
 	Context Context
 	// Page is the document an inline SVG sits in, which gives it its
@@ -137,11 +151,24 @@ type Document struct {
 	rootStyle *style
 	disabled  bool
 	// drawn is set once the drawing was drawn at its default size.
-	drawn  bool
-	images map[string]*Raster
+	drawn bool
+	// sizing styles the drawing for the size it is drawn at, nil where that
+	// changes nothing, and resized reports a drawing it styled.
+	sizing  *sizing
+	resized bool
+	// held is what the budget holds for the styles of the drawing.
+	held atomic.Int64
 
+	*record
+	cache map[[2]float64]rendering
+}
+
+// record is what the drawings of one source styled for different sizes share:
+// the images loaded and the warnings met. Its mutex guards the cache of each
+// of them too.
+type record struct {
 	mu     sync.Mutex
-	cache  map[[2]float64]rendering
+	images map[string]*Raster
 	warns  []typeset.Warning
 	warned map[string]bool
 }
@@ -355,8 +382,8 @@ func findSVG(n *html.Node, depth int) *html.Node {
 // viewport growing around them.
 func newDocument(ctx context.Context, root *html.Node, opts Options, image bool) (*Document, error) {
 	d := &Document{
-		root: root, opts: opts, mem: limits.BudgetFrom(ctx), ids: map[string]*html.Node{}, images: map[string]*Raster{},
-		cache: map[[2]float64]rendering{}, warned: map[string]bool{}, page: opts.Page,
+		root: root, opts: opts, mem: limits.BudgetFrom(ctx), ids: map[string]*html.Node{}, page: opts.Page,
+		cache: map[[2]float64]rendering{}, record: &record{images: map[string]*Raster{}, warned: map[string]bool{}},
 	}
 	var sheets []sheetText
 	limit := d.mem.Limits().MaxConvertDepth
@@ -394,9 +421,13 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 	}
 	d.size, d.viewBox, d.par, d.disabled = rootGeometry(root)
 	if d.page == nil {
+		var parsed []css.Sheet
 		var err error
-		if d.page, err = d.ownPage(ctx, sheets); err != nil {
+		if d.page, parsed, err = d.ownPage(ctx, sheets); err != nil {
 			return nil, err
+		}
+		if opts.ViewportAsDrawn {
+			d.sizing = d.newSizing(parsed, sheets)
 		}
 	}
 	d.rootStyle = d.styleOf(ctx, root)
@@ -476,11 +507,13 @@ const ptPerPx = 0.75
 // Draw returns the drawing placed in the viewport r, in the caller's
 // coordinates in points: the root's viewBox maps onto r as its
 // preserveAspectRatio asks (SVG 1.1, 7.8), and what falls outside r is
-// clipped. The result is one group whose nesting is at most
-// [MaxGroupDepth]. The fragments may be shared between calls: the caller
-// copies one before changing it. An empty viewport, or one whose content
-// cannot be drawn, yields nil.
+// clipped. With [Options.ViewportAsDrawn] the drawing is styled for the size
+// of r. The result is one group whose nesting is at most [MaxGroupDepth]. The
+// fragments may be shared between calls: the caller copies one before changing
+// it. An empty viewport, or one whose content cannot be drawn, yields nil.
 func (d *Document) Draw(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+	d, done := d.sizedFor(ctx, r.Width/ptPerPx, r.Height/ptPerPx)
+	defer done()
 	rd, m, w, h, ok := d.placed(ctx, r)
 	if !ok || len(rd.content) == 0 && d.rootStyle.background.A <= 0 {
 		return nil
@@ -522,6 +555,11 @@ func (d *Document) Draw(ctx context.Context, r typeset.Rect) []typeset.Fragment 
 //     translate, scale and rotate, over the box of their turned corners;
 //     a link a foreign object's hidden overflow cuts away gets none.
 func (d *Document) Links(ctx context.Context, r typeset.Rect) []typeset.Link {
+	if d.opts.Link == nil {
+		return nil
+	}
+	d, done := d.sizedFor(ctx, r.Width/ptPerPx, r.Height/ptPerPx)
+	defer done()
 	rd, m, w, h, ok := d.placed(ctx, r)
 	if !ok || len(rd.links) == 0 || !numeric.Positive(w) || !numeric.Positive(h) {
 		return nil

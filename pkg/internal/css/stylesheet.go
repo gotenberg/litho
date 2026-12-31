@@ -82,6 +82,9 @@ type Stylesheet struct {
 // capped. The slice is a copy.
 func (s *Stylesheet) Warnings() []Warning { return append([]Warning(nil), s.warns...) }
 
+// Rules returns how many style rules s holds.
+func (s *Stylesheet) Rules() int { return len(s.rules) }
+
 // DropPageRules removes the @page rules of s and of the sheets it imported,
 // for a caller whose pages the document does not lay out. It is called
 // before s joins a [Resolver].

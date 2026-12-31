@@ -32,6 +32,10 @@ type Page struct {
 	// its FontSize aside.
 	Units css.Units
 
+	// whole is the page that counts what the drawings of this one visit, nil
+	// for itself: a drawing styled for another size has a page of its own.
+	whole *Page
+
 	mu sync.Mutex
 	// visited counts the elements the drawings visited, and paid is how
 	// many the source pays for ([Page.visit]), 0 until it is asked for.
@@ -44,10 +48,10 @@ type Page struct {
 }
 
 // ownPage returns the page of a drawing that is a document of its own, styled
-// by sheets alone.
-func (d *Document) ownPage(ctx context.Context, sheets []sheetText) (*Page, error) {
+// by the style sheets texts alone, at its default size, and the sheets parsed.
+func (d *Document) ownPage(ctx context.Context, texts []sheetText) (*Page, []css.Sheet, error) {
 	var parsed []css.Sheet
-	for _, s := range sheets {
+	for _, s := range texts {
 		src := s.text
 		if s.media != "" {
 			src = "@media " + s.media + "{" + src + "}"
@@ -57,18 +61,21 @@ func (d *Document) ownPage(ctx context.Context, sheets []sheetText) (*Page, erro
 			return nil, "", nil
 		}})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		parsed = append(parsed, css.Sheet{Sheet: sheet, Origin: css.Author})
 	}
-	// Chromium shows an SVG image on a screen of the image's size, whatever
-	// medium shows the image.
-	w, h := d.defaultViewport()
-	r := css.NewResolver(css.Media{Type: "screen", Width: w * ptPerPx, Height: h * ptPerPx}, parsed)
+	w, h := viewportSize(d.defaultViewport())
+	return &Page{Styles: d.stylesOn(mediaOf(w, h), parsed), Units: css.Units{RootFontSize: 16, ViewportWidth: w, ViewportHeight: h}}, parsed, nil
+}
+
+// stylesOn returns the styles sheets give the drawing on the medium m.
+func (d *Document) stylesOn(m css.Media, sheets []css.Sheet) *css.SVGStyles {
+	r := css.NewResolver(m, sheets)
 	if len(r.FontFaces()) > 0 {
 		d.warn(warn.ContentUnsupported, warn.Approximated, "an @font-face rule of an SVG drawing was left out: the font it names is not loaded")
 	}
-	return &Page{Styles: r.SVGStyles(d.mem, css.ComputeOptions{}, nil), Units: css.Units{RootFontSize: 16, ViewportWidth: w, ViewportHeight: h}}, nil
+	return r.SVGStyles(d.mem, css.ComputeOptions{}, nil)
 }
 
 // sheetText is the text of a style element and its media attribute.
