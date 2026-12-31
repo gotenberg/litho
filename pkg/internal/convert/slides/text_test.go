@@ -1188,6 +1188,19 @@ func TestText_BoxAnchored(t *testing.T) {
 	}
 }
 
+// TestText_HorizontalLeft checks that a block at the left keeps its centered
+// lines centered on each other there.
+func TestText_HorizontalLeft(t *testing.T) {
+	first, second := para("A longer line", arial(20)), para("Short", arial(20))
+	first.Align, second.Align = css.AlignCenter, css.AlignCenter
+	sh := box(100, 100, 400, 100, first, second)
+	sh.Text.HorizontalAnchor = HorizontalLeft
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+	if a, b := find(t, pg, "A longer"), find(t, pg, "Short"); !near(a.x, 100, 1) || b.x < 120 || b.x > 180 {
+		t.Errorf("lines start at %.1f and %.1f, want 100 and the middle of the first", a.x, b.x)
+	}
+}
+
 // TestText_ImpressTurnsBlock checks that under Impress's rules a block of
 // text turned a quarter turn, centred by its text area's horizontal
 // anchor, sits in the middle of its lines' length, the bottom to top text

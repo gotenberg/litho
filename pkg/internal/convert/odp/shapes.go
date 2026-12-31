@@ -494,7 +494,7 @@ func boxAnchored(tb *slides.TextBody, p odf.Props) {
 		tb.OverflowBefore = 0.5
 	case slides.HorizontalEnd:
 		tb.OverflowBefore = 1
-	case slides.HorizontalStart:
+	case slides.HorizontalStart, slides.HorizontalLeft:
 	}
 	if tb.Autofit == slides.AutofitGrow {
 		tb.Autofit = slides.AutofitNone

@@ -832,6 +832,9 @@ const (
 	// HorizontalEnd puts a block as wide as its widest line at the end
 	// edge.
 	HorizontalEnd
+	// HorizontalLeft puts a block as wide as its widest line at the left
+	// edge, or at the start of vertical lines.
+	HorizontalLeft
 )
 
 // Autofit is what a text body does with text that does not fit (ECMA-376

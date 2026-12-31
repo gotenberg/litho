@@ -262,6 +262,10 @@ func (r *reader) line(p odf.Props) slides.Line {
 //     shapes of loext:writing-mode bt-lr and tb-rl90 under a parent style
 //     of style:writing-mode lr-tb, print their text turned a quarter turn
 //     counterclockwise and clockwise.
+//   - probe, odg, odp, ods: two centered lines under a
+//     textarea-horizontal-align of left stand centered on each other at the
+//     left of a rectangle, a custom shape, a frame and a line, and in the
+//     middle of them under justify, whether the lines wrap or not.
 func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textHolder) {
 	if tb == nil {
 		return
@@ -282,9 +286,10 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 		tb.Anchor = slides.AnchorBottom
 	}
 	// The block of lines across the text area (20.385
-	// draw:textarea-horizontal-align): justify, Impress's block, and left
-	// span the area.
+	// draw:textarea-horizontal-align): justify, Impress's block, spans it.
 	switch p.Get("draw:textarea-horizontal-align") {
+	case "left":
+		tb.HorizontalAnchor = slides.HorizontalLeft
 	case "center":
 		tb.HorizontalAnchor = slides.HorizontalCenter
 	case "right":
@@ -382,7 +387,10 @@ func turnTextArea(tb *slides.TextBody, p odf.Props) {
 	case slides.AnchorBottom:
 		tb.HorizontalAnchor = slides.HorizontalEnd
 	case slides.AnchorTop:
-		tb.HorizontalAnchor = slides.HorizontalStart
+		tb.HorizontalAnchor = slides.HorizontalLeft
+		if p.Get("draw:textarea-vertical-align") == "justify" {
+			tb.HorizontalAnchor = slides.HorizontalStart
+		}
 	}
 	switch p.Get("draw:textarea-horizontal-align") {
 	case "center":

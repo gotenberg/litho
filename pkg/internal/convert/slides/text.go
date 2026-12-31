@@ -349,14 +349,17 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		natural = b.naturalWidth(body, f)
 	}
 	if anchored {
-		// A block of lines anchored at the centre or the end is as wide as
-		// its widest line, each line aligned in it, and sits at the
-		// rectangle's centre or end (SdrTextObj::TakeTextRect,
-		// SDRTEXTHORZADJUST_CENTER and _RIGHT).
+		// A block of lines anchored at the left, the center or the end is as
+		// wide as its widest line, each line aligned in it, and sits there in
+		// the rectangle.
 		if nat := natural + blockSlack; nat < lw {
 			dx = lw - nat
-			if body.HorizontalAnchor == HorizontalCenter {
+			switch body.HorizontalAnchor {
+			case HorizontalLeft:
+				dx = 0
+			case HorizontalCenter:
 				dx /= 2
+			case HorizontalStart, HorizontalEnd:
 			}
 			lw = nat
 		}

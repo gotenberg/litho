@@ -46,9 +46,12 @@ type shapeText struct {
 	// vertical is the draw:textarea-vertical-align: "top", "middle" or
 	// "bottom".
 	vertical string
-	// centred centres the block of lines in the area, its lines aligned
-	// within it (draw:textarea-horizontal-align center).
-	centred bool
+	// narrow makes the block of lines as wide as the widest, across the share
+	// of the room this leaves in the area before it
+	// (draw:textarea-horizontal-align left, center and right); the block spans
+	// the area otherwise (justify).
+	narrow bool
+	across float64
 	// late takes the error of a paragraph that does not lay out.
 	late *lateText
 }
@@ -72,6 +75,9 @@ type shapeText struct {
 //     custom shape is centred across it, its lines starting at one edge;
 //     textarea-vertical-align bottom and middle put it at the bottom and
 //     in the middle.
+//   - probe, ods: two centered lines stand centered on each other at the left
+//     or the right of a rectangle, a custom shape and a text box under a
+//     textarea-horizontal-align of left or right.
 func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, custom bool) *shapeText {
 	paras := paragraphsOf(r.ctx, container)
 	if r.fonts == nil || len(paras) == 0 {
@@ -88,12 +94,16 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	if !hasSize(r.styles.Layers(odf.ScopeContent, odf.FamilyGraphic, styleName, odf.TextProps)) {
 		base.Size = shapeTextSize
 	}
-	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), centred: custom, late: r.late}
+	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), narrow: custom, across: 0.5, late: r.late}
 	switch p.Get("draw:textarea-horizontal-align") {
+	case "left":
+		st.narrow, st.across = true, 0
 	case "center":
-		st.centred = true
-	case "left", "right", "justify":
-		st.centred = false
+		st.narrow = true
+	case "right":
+		st.narrow, st.across = true, 1
+	case "justify":
+		st.narrow = false
 	}
 	for i, side := range [4]string{"top", "right", "bottom", "left"} {
 		if v, ok := odf.Length(p.Get("fo:padding-" + side)); ok {
@@ -218,8 +228,8 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		top += inner - height
 	}
 	left, span := box.X+st.pad[3], avail
-	if st.centred && widest < avail {
-		left += float64((avail - widest) / 2)
+	if st.narrow && widest < avail {
+		left += float64((avail - widest) * st.across)
 		span = widest
 	}
 	out := make([]typeset.Fragment, 0, len(lines))

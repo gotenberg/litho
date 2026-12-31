@@ -89,3 +89,43 @@ func TestRead_ShapeTextAndTextBoxes(t *testing.T) {
 		}
 	}
 }
+
+// TestShapeText_Across checks where draw:textarea-horizontal-align puts a block
+// of centered lines: as wide as its widest line at the left, in the middle or
+// at the right, or over the whole area.
+func TestShapeText_Across(t *testing.T) {
+	fonts := testFonts(t)
+	for align, want := range map[string]func(x, w float64) bool{
+		"left":    func(x, _ float64) bool { return x < 1 },
+		"center":  func(x, w float64) bool { return x > 1 && x < w/2 },
+		"right":   func(x, w float64) bool { return x > w/2 },
+		"justify": func(x, w float64) bool { return x > 1 && x < w/2 },
+	} {
+		f := flat{
+			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:textarea-horizontal-align="` + align + `"/></style:style>` +
+				`<style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:rect draw:style-name="gr" svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in"><text:p text:style-name="P">Some words</text:p><text:p text:style-name="P">x</text:p></draw:rect></table:shapes></table:table>`,
+		}
+		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		var xs []float64
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					xs = append(xs, v.Origin.X)
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}))
+		if len(xs) < 2 || !want(xs[0], d.Width) || xs[len(xs)-1] <= xs[0] {
+			t.Errorf("%s: lines start at %v in %v", align, xs, d.Width)
+		}
+	}
+}
