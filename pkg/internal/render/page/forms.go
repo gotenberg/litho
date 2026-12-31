@@ -12,10 +12,10 @@ import (
 )
 
 // maxCachedFormOperators bounds the operators of the parsed form XObjects, and
-// of the page's content, one [formCache] keeps. Anti-DoS guard, not spec-mandated: a page that paints
-// a form many times, as a two-up page paints the same form twice, parses it
-// once, and past the bound a form is parsed again on each use, which draws the
-// same page.
+// of the page's content, one [formCache] keeps. Anti-DoS guard, not
+// spec-mandated: a page that paints a form many times, as a two-up page paints
+// the same form twice, parses it once, and past the bound a form is parsed
+// again on each use, which draws the same page.
 //
 // # Corpus evidence
 //

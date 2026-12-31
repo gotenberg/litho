@@ -9,8 +9,8 @@ import (
 // guard, not spec-mandated: each buffer may hold a whole page at the render
 // pixel budget, so the bound caps the memory a pool keeps idle. 8 holds the
 // rasters of a transparency group and of the soft mask it is composited
-// through, four each, which are released together. Buffers of one size that lie
-// idle were all in use at once before, whatever the bound.
+// through, four each, which are released together. Idle buffers do not raise the
+// peak: those of one size were all in use at once before they were released.
 const maxPooledBuffers = 8
 
 // Pool keeps the pixel buffers of rasters a caller is done with, so the next
