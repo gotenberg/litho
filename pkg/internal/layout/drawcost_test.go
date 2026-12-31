@@ -13,8 +13,9 @@ import (
 )
 
 // heapNoise is what the live heap moves by between two readings with
-// nothing allocated in between: a measurement compares above it.
-const heapNoise = 4 << 10
+// nothing allocated in between, what the runtime allocates for itself
+// included: a measurement compares above it.
+const heapNoise = 8 << 10
 
 // liveHeap returns the bytes the live objects hold, after a collection.
 func liveHeap() int64 {
