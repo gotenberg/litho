@@ -268,6 +268,7 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 			if !cs.displayed {
 				continue
 			}
+			r.keepsMode(cs, tc)
 			outer := tc.link
 			if c.Data == "a" {
 				if g := r.anchorOf(c); g != nil {
@@ -282,10 +283,19 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				continue
 			}
 			// A textPath that names no path draws nothing (SVG 2, 11.8.1).
+			r.keepsMode(cs, tc)
 			if tp := r.resolveTextPath(c, cs); tp != nil {
 				r.collectText(c, cs, chain, tc, preserve, depth+1, tp)
 			}
 		}
+	}
+}
+
+// keepsMode warns of a part of the text tc styled st whose writing-mode is not
+// that of the text, which it is drawn in.
+func (r *renderer) keepsMode(st *style, tc *textCtx) {
+	if st.writing != tc.line.root.writing {
+		r.d.warn(warn.CSSUnsupported, warn.Approximated, `property "writing-mode" is not drawn on a part of an SVG text`)
 	}
 }
 

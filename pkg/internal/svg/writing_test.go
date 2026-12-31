@@ -220,3 +220,24 @@ func TestDraw_VerticalTextShapesAsUprightText(t *testing.T) {
 		t.Errorf("runs %q, want %q", got, want)
 	}
 }
+
+// TestDraw_WritingModeOfAPart checks that a part of a text that turns another
+// way than the text, which is not drawn so, has a warning.
+func TestDraw_WritingModeOfAPart(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		`<text writing-mode="tb">É<tspan>É</tspan></text>`:                                                  false,
+		`<text writing-mode="tb">É<tspan writing-mode="tb-rl">É</tspan></text>`:                             false,
+		`<text>É<tspan writing-mode="tb">É</tspan></text>`:                                                  true,
+		`<text writing-mode="tb">É<a style="writing-mode:horizontal-tb">É</a></text>`:                       true,
+		`<path id="p" d="M0 0H90"/><text><textPath href="#p" writing-mode="tb">É</textPath></text>`:         true,
+		`<text>É<tspan writing-mode="tb" display="none">É</tspan><tspan writing-mode="lr">É</tspan></text>`: false,
+	} {
+		d := parse(t, ahemText(text))
+		drawDoc(t, d, 100, 100)
+		got := slices.ContainsFunc(d.Warnings(), func(w typeset.Warning) bool { return strings.Contains(w.Message, "writing-mode") })
+		if got != want {
+			t.Errorf("%s: warned %v, want %v", text, got, want)
+		}
+	}
+}

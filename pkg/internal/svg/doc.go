@@ -149,7 +149,7 @@
 // of reflect or repeat is drawn as pad, and a gradient text fill in the
 // gradient's middle colour, each with a warning. The method, spacing, side
 // and path of textPath, scripting and external style sheets are
-// not supported, nor is a writing-mode on part of a text. An
+// not supported, nor is a writing-mode on part of a text, with a warning. An
 // animation spaces the values of calcMode paced evenly, and leaves out min, the
 // events and the custom properties of a drawing's elements. The media queries of
 // the content of a foreignObject do not see the size a standalone drawing
