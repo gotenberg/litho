@@ -23,7 +23,7 @@ const (
 )
 
 // layerPrinted reports whether the printer prints a layer of the draw:display v
-// (ODF 1.3, Part 3, 19.153): always, the default, and printer, not screen, none
+// (ODF 1.3, Part 3, 19.132): always, the default, and printer, not screen, none
 // and any other value.
 func layerPrinted(v string) bool { return v == "" || v == "always" || v == "printer" }
 
