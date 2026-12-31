@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -930,7 +931,7 @@ func TestFrame_WithoutReplacement(t *testing.T) {
 // the caller's context refuses, where the shape would be missing.
 func TestShape_Refused(t *testing.T) {
 	t.Parallel()
-	b := newTestBuilder(t, doc{body: `<text:p><draw:polygon svg:width="2cm" svg:height="2cm" svg:viewBox="0 0 2 2" draw:points="0,0 2,0 2,2"/></text:p>`})
+	b := newTestBuilder(t, doc{body: `<text:p><draw:ellipse svg:width="2cm" svg:height="2cm" draw:kind="section" draw:start-angle="0" draw:end-angle="90"/></text:p>`})
 	c := odfBody(b).Children[0].Children[0]
 	ctx, cancel := context.WithCancel(b.ctx)
 	cancel()
@@ -961,8 +962,8 @@ func TestGeometry_StackLevel(t *testing.T) {
 func TestShape_PaintReported(t *testing.T) {
 	t.Parallel()
 	const (
-		fill   = "a shape's gradient, hatch or picture is drawn as a plain colour"
-		opaque = "a transparent shape is drawn opaque"
+		fill = "a shape's gradient, hatch or picture is drawn as a plain colour"
+		part = `ellipse draw:kind="cut" draw:start-angle="0" draw:end-angle="90"`
 	)
 	for _, c := range []struct {
 		shape, props string
@@ -971,12 +972,18 @@ func TestShape_PaintReported(t *testing.T) {
 		{"rect", `draw:fill="solid" draw:stroke="solid" draw:opacity="100%" draw:shadow="hidden"`, nil},
 		{"rect", `draw:fill="gradient"`, []string{fill}},
 		{"rect", `draw:fill="hatch"`, []string{fill}},
-		{"rect", `draw:fill="bitmap" draw:opacity="40%"`, []string{fill, opaque}},
+		{"rect", `draw:fill="gradient" draw:fill-gradient-name="g"`, nil},
+		{"rect", `draw:fill="hatch" draw:fill-hatch-name="h"`, nil},
+		{part, `draw:fill="hatch" draw:fill-hatch-name="h"`, []string{fill}},
+		{part, `draw:fill="solid" draw:opacity-name="o"`, []string{"the transparency gradient of a part of an ellipse is not applied"}},
+		{`path svg:d="?"`, `draw:fill="hatch" draw:opacity-name="o"`, []string{"the shape path is drawn as its empty box"}},
+		{"rect", `draw:fill="bitmap" draw:opacity="40%"`, []string{fill}},
 		{"rect", `draw:fill="none" draw:opacity="40%"`, nil},
 		{"rect", `draw:stroke="dash" draw:shadow="visible"`, []string{"a dashed line is drawn solid", "the shadow of a shape is not drawn"}},
 		{"line", `draw:stroke="dash" draw:fill="gradient" draw:opacity="40%"`, []string{"a dashed line is drawn solid"}},
 	} {
 		b := newTestBuilder(t, doc{
+			styles:      `<draw:gradient draw:name="g"/><draw:hatch draw:name="h" draw:distance="0.2cm"/><draw:opacity draw:name="o" draw:start="100%" draw:end="0%"/>`,
 			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties ` + c.props + `/></style:style>`,
 			body:        `<text:p><draw:` + c.shape + ` draw:style-name="s" text:anchor-type="as-char" svg:x1="0cm" svg:y1="0cm" svg:x2="3cm" svg:y2="0cm" svg:width="2cm" svg:height="2cm"/></text:p>`,
 		})
@@ -984,6 +991,103 @@ func TestShape_PaintReported(t *testing.T) {
 		b.shapeBody(el, b.geometry(el))
 		if got := warnedMessages(b); !slices.Equal(got, c.want) {
 			t.Errorf("%s %s: warnings %q, want %q", c.shape, c.props, got, c.want)
+		}
+	}
+}
+
+// TestGeometryFill checks how opaque a shape's color, gradient and hatch are.
+func TestGeometryFill(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{Width: 40, Height: 40}
+	for _, c := range []struct {
+		props     string
+		paint     float64
+		hatch     float64
+		wantColor typeset.Color
+	}{
+		{`draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="30%"`, 0.3, 0, typeset.Color{R: 1, A: 0.3}},
+		{`draw:fill="gradient" draw:fill-gradient-name="g" draw:opacity="40%"`, 0.4, 0, typeset.Color{}},
+		{`draw:fill="hatch" draw:fill-hatch-name="h" draw:fill-color="#ff0000" draw:opacity="40%"`, 0, 0.4, typeset.Color{}},
+		{`draw:fill="hatch" draw:fill-hatch-name="h" draw:fill-hatch-solid="true" draw:fill-color="#ff0000"`, 1, 1, typeset.Color{R: 1, A: 1}},
+		{`draw:fill="none" draw:opacity="40%"`, 0, 0, typeset.Color{}},
+	} {
+		b := newTestBuilder(t, doc{
+			styles:      `<draw:gradient draw:name="g"/><draw:hatch draw:name="h" draw:distance="0.2cm"/>`,
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties ` + c.props + `/></style:style>`,
+		})
+		f := b.geometryFill(b.graphicProps("s"))
+		var paint, hatch float64
+		if f.paint != nil {
+			paint = f.paint.Color.A
+			if len(f.paint.Stops) > 0 {
+				paint = f.paint.Stops[0].Color.A
+			}
+		}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, fr := range frags {
+				switch v := fr.(type) {
+				case *typeset.Path:
+					if v.Stroke != nil {
+						hatch = v.Stroke.Color.A
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(f.draw(nil, shape.Path{Ops: typeset.RectOps(box)}, box))
+		if paint != c.paint || hatch != c.hatch || (f.paint != nil && len(f.paint.Stops) == 0 && f.paint.Color != c.wantColor) {
+			t.Errorf("%s: paint %v, hatch opacity %g", c.props, f.paint, hatch)
+		}
+	}
+}
+
+// TestShape_Outlines checks that paths, polygons and polylines are drawn with
+// their line ends, in their gradient, a polyline without a fill.
+func TestShape_Outlines(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		shape string
+		fills bool
+		paths int
+	}{
+		{`path svg:viewBox="0 0 10 10" svg:d="M0 0L10 0L10 10Z"`, true, 1},
+		{`path svg:viewBox="0 0 10 10" svg:d="M0 0L10 0L10 10"`, false, 2},
+		{`polygon svg:viewBox="0 0 10 10" draw:points="0,0 10,0 10,10"`, true, 1},
+		{`polyline svg:viewBox="0 0 10 10" draw:points="0,0 10,0 10,10"`, false, 2},
+		{`rect draw:corner-radius="0.2cm"`, true, 1},
+	} {
+		b := newTestBuilder(t, doc{
+			styles:      `<draw:gradient draw:name="g"/><draw:marker draw:name="m" svg:viewBox="0 0 20 30" svg:d="M10 0L0 30H20Z"/>`,
+			contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties draw:fill="gradient" draw:fill-gradient-name="g" draw:marker-end="m" draw:marker-end-width="0.3cm"/></style:style>`,
+			body:        `<text:p><draw:` + c.shape + ` draw:style-name="s" text:anchor-type="as-char" svg:width="2cm" svg:height="2cm"/></text:p>`,
+		})
+		el := odfBody(b).Children[0].Children[0]
+		n := b.shapeBody(el, b.geometry(el))
+		if n.Picture == nil {
+			t.Errorf("%s: no picture", c.shape)
+			continue
+		}
+		fills, paths := false, 0
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Path:
+					if v.Fill != nil && v.Fill.Shading != nil {
+						fills = true
+					} else {
+						paths++
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(n.Picture.Vector(t.Context(), typeset.Rect{Width: 57, Height: 57}))
+		if fills != c.fills || paths != c.paths {
+			t.Errorf("%s: gradient %v and %d paths, want %v and %d", c.shape, fills, paths, c.fills, c.paths)
 		}
 	}
 }

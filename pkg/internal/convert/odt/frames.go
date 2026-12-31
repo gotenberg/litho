@@ -1904,89 +1904,41 @@ func (b *builder) textAreaAlign(n *layout.Node, g frameGeom) {
 	n.Children = []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: body, Children: n.Children})}
 }
 
-// shapeSVG returns an SVG drawing of a shape (ODF 1.3, Part 3, 10.3) in
-// its own box: rectangles, ellipses and circles whole or in part, polylines, polygons
-// and paths with their viewBox; "" for a shape it does not draw (a custom
-// shape draws through [geometryPicture]).
-func shapeSVG(c *odf.Element, g frameGeom) string {
-	fill := "#729fcf"
-	if g.props.Get("draw:fill") == "none" {
-		fill = "none"
-	} else if col, ok := odf.ParseColor(g.props.Get("draw:fill-color")); ok {
-		fill = fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
+// ellipsePartSVG returns an SVG drawing of the section, the cut or the arc a
+// draw:ellipse or draw:circle shows (ODF 1.3, Part 3, 10.3.8 and 10.3.9) in the
+// box of the part ([ellipsePart]); "" for any other shape.
+func ellipsePartSVG(c *odf.Element, g frameGeom, alpha float64) string {
+	fw, okW := odf.Length(c.A(odf.NSSVG, "width"))
+	fh, okH := odf.Length(c.A(odf.NSSVG, "height"))
+	if !c.Is(odf.NSDraw, "ellipse") && !c.Is(odf.NSDraw, "circle") || !okW || !okH {
+		return ""
 	}
-	stroke := "#3465a4"
-	if g.props.Get("draw:stroke") == "none" {
-		stroke = "none"
-	} else if col, ok := odf.ParseColor(g.props.Get("svg:stroke-color")); ok {
-		stroke = fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
+	d, open, r := ellipsePart(c, fw, fh)
+	if d == "" {
+		return ""
+	}
+	paint := func(property, kind string, col odf.Color) string {
+		if g.props.Get(kind) == "none" {
+			return "none"
+		}
+		if own, ok := odf.ParseColor(g.props.Get(property)); ok {
+			col = own
+		}
+		return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
+	}
+	fill, stroke := paint("draw:fill-color", "draw:fill", odf.ShapeFill), paint("svg:stroke-color", "draw:stroke", odf.ShapeStroke)
+	if open {
+		fill = "none"
 	}
 	sw, ok := odf.Length(g.props.Get("svg:stroke-width"))
 	if !ok || sw <= 0 {
 		sw = 0.75
 	}
-	w, h := math.Max(g.w, 1), math.Max(g.h, 1)
-	paint := fmt.Sprintf(`fill="%s" stroke="%s" stroke-width="%g"`, fill, stroke, sw)
-	var body string
-	switch c.Name.Local {
-	case "rect":
-		r, _ := odf.Length(c.A(odf.NSDraw, "corner-radius"))
-		body = fmt.Sprintf(`<rect x="0" y="0" width="%g" height="%g" rx="%g" %s/>`, w, h, r, paint)
-	case "ellipse", "circle":
-		fw, okW := odf.Length(c.A(odf.NSSVG, "width"))
-		fh, okH := odf.Length(c.A(odf.NSSVG, "height"))
-		if d, open, r := ellipsePart(c, fw, fh); d != "" && okW && okH {
-			if open {
-				paint = fmt.Sprintf(`fill="none" stroke="%s" stroke-width="%g"`, stroke, sw)
-			}
-			// The box bounds the part, the ellipse's own box around it.
-			return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%gpt" height="%gpt" viewBox="%g %g %g %g" preserveAspectRatio="none" overflow="visible"><path d="%s" %s/></svg>`,
-				w, h, r.X, r.Y, math.Max(r.Width, 1), math.Max(r.Height, 1), d, paint)
-		}
-		body = fmt.Sprintf(`<ellipse cx="%g" cy="%g" rx="%g" ry="%g" %s/>`, w/2, h/2, w/2, h/2, paint)
-	case "path", "polyline", "polygon":
-		vb := c.A(odf.NSSVG, "viewBox")
-		if vb == "" {
-			return ""
-		}
-		var attr string
-		switch c.Name.Local {
-		case "path":
-			attr = fmt.Sprintf(`<path d="%s" %s/>`, xmlEscape(c.A(odf.NSSVG, "d")), paint)
-		case "polyline":
-			attr = fmt.Sprintf(`<polyline points="%s" fill="none" stroke="%s" stroke-width="%g"/>`, xmlEscape(c.A(odf.NSDraw, "points")), stroke, sw)
-		default:
-			attr = fmt.Sprintf(`<polygon points="%s" %s/>`, xmlEscape(c.A(odf.NSDraw, "points")), paint)
-		}
-		return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%gpt" height="%gpt" viewBox="%s" preserveAspectRatio="none">%s</svg>`, w, h, xmlEscape(vb), attr)
-	default:
-		return ""
-	}
-	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%gpt" height="%gpt" viewBox="0 0 %g %g" overflow="visible">%s</svg>`, w, h, w, h, body)
+	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%gpt" height="%gpt" viewBox="%g %g %g %g" preserveAspectRatio="none" overflow="visible"><path d="%s" fill="%s" fill-opacity="%g" stroke="%s" stroke-width="%g"/></svg>`,
+		math.Max(g.w, 1), math.Max(g.h, 1), r.X, r.Y, math.Max(r.Width, 1), math.Max(r.Height, 1), d, fill, alpha, stroke, sw)
 }
 
-// xmlEscape escapes s for an XML attribute.
-func xmlEscape(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch r {
-		case '<':
-			b.WriteString("&lt;")
-		case '>':
-			b.WriteString("&gt;")
-		case '&':
-			b.WriteString("&amp;")
-		case '"':
-			b.WriteString("&quot;")
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// shape builds a drawing shape through [shapeSVG], or its bounding box
-// with a warning for one it does not draw, its text laid over it
+// shape builds a drawing shape ([builder.shapeBody]), its text laid over it
 // ([builder.withText]).
 //
 // A shape that shows text is a Div holding its paragraphs, as a text box
@@ -2153,11 +2105,11 @@ func (b *builder) customGeometry(c *odf.Element) *shape.Geometry {
 	return geom
 }
 
-// basicGeometry returns the geometry of a draw:rect without rounded
-// corners, a draw:ellipse or a draw:circle drawn whole (ODF 1.3, Part
-// 3, 10.3.2 to 10.3.5), nil for any other shape: the engine strokes its
-// outline on the edge of its box, half the line outside it, as
-// LibreOffice draws it.
+// geometryOf returns the geometry of a drawing shape w by h points (ODF 1.3,
+// Part 3, 10.3): a rectangle, a whole ellipse or circle, a path, a polygon, a
+// polyline or a custom shape; nil for any other, and for one whose outline does
+// not parse. The engine strokes its outline on the edge of its box, half the
+// line outside it, as LibreOffice draws it.
 //
 // # Corpus evidence
 //
@@ -2166,53 +2118,100 @@ func (b *builder) customGeometry(c *odf.Element) *shape.Geometry {
 //     centred on the edge of its box.
 //   - litho/odt: tracked-changes-bars-ref draws its change bars as
 //     draw:rect of no width, which LibreOffice prints as lines.
-func basicGeometry(c *odf.Element) *shape.Geometry {
+func (b *builder) geometryOf(c *odf.Element, w, h float64) *shape.Geometry {
 	switch c.Name.Local {
+	case "custom-shape":
+		return b.customGeometry(c)
 	case "rect":
-		if r, _ := odf.Length(c.A(odf.NSDraw, "corner-radius")); r == 0 {
-			return &shape.Geometry{Preset: "rect"}
+		if g := odf.RoundRect(c, w, h); g != nil {
+			return g
 		}
+		return &shape.Geometry{Preset: "rect"}
 	case "ellipse", "circle":
 		if k := c.A(odf.NSDraw, "kind"); k == "" || k == "full" {
 			return &shape.Geometry{Preset: "ellipse"}
 		}
+	case "path", "polygon", "polyline", "regular-polygon":
+		return odf.Outline(limits.BudgetFrom(b.ctx), c)
 	}
 	return nil
 }
 
-// geometryFill returns the fill (draw:fill, draw:fill-color,
-// draw:fill-gradient-name) of a shape of the graphic properties p, under the
-// opacity gradient of its draw:opacity-name, nil for none, LibreOffice's
-// default blue where the style says none.
-func (b *builder) geometryFill(p odf.Props) *shape.Paint {
-	_, fade := b.fillAlpha(p)
-	switch p.Get("draw:fill") {
-	case "none":
-		return nil
-	case "gradient":
-		if g := b.draws().Gradients[p.Get("draw:fill-gradient-name")]; g != nil {
-			fill := b.gradient(g.Paint(1))
-			if fade != nil {
-				fill.Fade = new(b.gradient(fade.Fade(typeset.Color{A: 1})))
-			}
-			return &fill
-		}
-	}
-	fill := &shape.Paint{Kind: shape.PaintSolid, Color: typeset.Color(odf.ShapeFill.CSS())}
-	if col, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
-		fill.Color = typeset.Color(col.CSS())
-	}
-	if fade != nil {
-		return new(b.gradient(fade.Fade(fill.Color)))
-	}
-	return fill
+// shapeFill is what fills a drawing shape: a paint, nil for none, under the
+// lines of a hatch, nil for none, alpha opaque or as opaque as fade.
+type shapeFill struct {
+	paint *shape.Paint
+	hatch *odf.Hatch
+	alpha float64
+	fade  *shape.Paint
 }
 
-// geometryPicture returns the picture of the geometry geom drawn with fill,
-// nil for none, and the stroke (draw:stroke, svg:stroke-color,
-// svg:stroke-width) of g with its line ends, LibreOffice's darker blue line
-// where the style says none.
-func (b *builder) geometryPicture(geom *shape.Geometry, fill *shape.Paint, g frameGeom) *layout.Picture {
+// draw returns the fill of the outline p within box.
+func (f *shapeFill) draw(mem *limits.Budget, p shape.Path, box typeset.Rect) []typeset.Fragment {
+	var out []typeset.Fragment
+	if f.paint != nil {
+		paint := *f.paint
+		paint.Color = shape.Shade(paint.Color, p.Mode)
+		out = shape.Fill(p.Ops, box, paint)
+	}
+	if f.hatch != nil {
+		lines := f.hatch.Lines(writerHatchScale, f.alpha).Draw(mem, p.Ops, box, typeset.Identity)
+		if f.fade != nil {
+			lines = shape.Faded(p.Ops, box, *f.fade, lines)
+		}
+		out = append(out, lines...)
+	}
+	return out
+}
+
+// geometryFill returns the fill (draw:fill and the properties it selects) of a
+// shape of the graphic properties p, as opaque as they make it, LibreOffice's
+// default blue where the style says none.
+//
+// # Corpus evidence
+//
+//   - probe, odt: rectangles, ellipses, custom shapes and paths of a
+//     draw:opacity of 30% print their color and their gradient that opaque, and
+//     their hatches in lines as far apart as those of a page
+//     ([writerHatchScale]), over the draw:fill-color of a solid one.
+func (b *builder) geometryFill(p odf.Props) shapeFill {
+	alpha, fade := b.fillAlpha(p)
+	out := shapeFill{alpha: alpha}
+	if fade != nil {
+		out.fade = new(b.gradient(fade.Fade(typeset.Color{A: 1})))
+	}
+	switch p.Get("draw:fill") {
+	case "none":
+		return out
+	case "gradient":
+		if g := b.draws().Gradients[p.Get("draw:fill-gradient-name")]; g != nil {
+			out.paint = new(b.gradient(g.Paint(alpha)))
+			out.paint.Fade = out.fade
+			return out
+		}
+	case "hatch":
+		out.hatch = b.draws().Hatches[p.Get("draw:fill-hatch-name")]
+		if p.Get("draw:fill-hatch-solid") != "true" {
+			return out
+		}
+	}
+	col := typeset.Color(odf.ShapeFill.CSS())
+	if c, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
+		col = typeset.Color(c.CSS())
+	}
+	if fade != nil {
+		out.paint = new(b.gradient(fade.Fade(col)))
+		return out
+	}
+	col.A = alpha
+	out.paint = &shape.Paint{Kind: shape.PaintSolid, Color: col}
+	return out
+}
+
+// geometryPicture returns the picture of the geometry geom drawn with fill
+// and the stroke (draw:stroke, svg:stroke-color, svg:stroke-width) of g with
+// its line ends, LibreOffice's darker blue line where the style says none.
+func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameGeom) *layout.Picture {
 	line := shape.Line{Width: 0.75, Color: typeset.Color(odf.ShapeStroke.CSS()), Join: typeset.RoundJoin}
 	if g.props.Get("draw:stroke") == "none" {
 		line.Width = 0
@@ -2236,10 +2235,8 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill *shape.Paint, g fra
 		r.Height = float64(r.Height * math.Max(g.h, 0) / h)
 		var out, strokes []typeset.Fragment
 		for _, p := range shape.Paths(geom, r) {
-			if p.Fill && fill != nil {
-				paint := *fill
-				paint.Color = shape.Shade(paint.Color, p.Mode)
-				out = append(out, shape.Fill(p.Ops, r, paint)...)
+			if p.Fill {
+				out = append(out, fill.draw(limits.BudgetFrom(ctx), p, r)...)
 			}
 			if p.Stroke {
 				strokes = append(strokes, shape.Stroke(limits.BudgetFrom(ctx), p.Ops, line)...)
@@ -2252,16 +2249,16 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill *shape.Paint, g fra
 
 // shapeBody builds the drawing of a shape without its text.
 func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
-	geom := basicGeometry(c)
-	if c.Is(odf.NSDraw, "custom-shape") {
-		geom = b.customGeometry(c)
-	}
-	if geom != nil {
+	if geom := b.geometryOf(c, g.w, g.h); geom != nil {
 		fill := b.geometryFill(g.props)
-		b.warnShapePaint(c, g.props, g.props.Get("draw:fill") == "gradient" && fill != nil && fill.Kind == shape.PaintGradient)
+		if c.Is(odf.NSDraw, "polyline") {
+			fill = shapeFill{}
+		}
+		b.warnShapePaint(c, g.props, &fill)
 		return b.shapeNode(c, b.geometryPicture(geom, fill, g))
 	}
-	b.warnShapePaint(c, g.props, false)
+	b.warnShapePaint(c, g.props, nil)
+	alpha, _ := b.fillAlpha(g.props)
 	if c.Is(odf.NSDraw, "line") {
 		return b.shapeNode(c, b.lineOf(c, g).picture())
 	}
@@ -2272,7 +2269,7 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 		}
 		return b.shapeNode(c, measurePicture(m))
 	}
-	if src := shapeSVG(c, g); src != "" {
+	if src := ellipsePartSVG(c, g, alpha); src != "" {
 		doc, err := svg.Parse(b.ctx, []byte(src), svg.Options{})
 		if err == nil {
 			return b.shapeNode(c, &layout.Picture{Width: math.Max(g.w, 1), Height: math.Max(g.h, 1), Vector: doc.Draw})
@@ -2289,29 +2286,31 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 	return b.node(&layout.Node{Kind: layout.Element, Style: st})
 }
 
-// warnShapePaint reports what the graphic properties p ask of the drawing
-// of the shape c and its picture leaves out; filled is whether the picture
-// draws its fill.
-func (b *builder) warnShapePaint(c *odf.Element, p odf.Props, filled bool) {
+// warnShapePaint reports what the graphic properties p ask of the drawing of
+// the shape c and its picture leaves out; fill is what the picture fills it
+// with, nil for a line, for a part of an ellipse, drawn in plain colors
+// alone, and for a shape drawn as its box, which is filled as a frame's is
+// ([builder.frameFill]).
+func (b *builder) warnShapePaint(c *odf.Element, p odf.Props, fill *shapeFill) {
 	if p.Get("draw:stroke") == "dash" {
 		b.warn("shape-dash", warn.ContentUnsupported, warn.Approximated, "a dashed line is drawn solid")
 	}
 	if p.Get("draw:shadow") == "visible" {
 		b.warn("shape-shadow", warn.ContentUnsupported, warn.Omitted, "the shadow of a shape is not drawn")
 	}
-	if c.Is(odf.NSDraw, "line") || c.Is(odf.NSDraw, "measure") || c.Is(odf.NSDraw, "connector") {
+	if c.Is(odf.NSDraw, "polyline") || fill == nil && !c.Is(odf.NSDraw, "ellipse") && !c.Is(odf.NSDraw, "circle") {
 		return
 	}
 	switch p.Get("draw:fill") {
 	case "none":
 		return
 	case "gradient", "hatch", "bitmap":
-		if !filled {
+		if fill == nil || fill.hatch == nil && (fill.paint == nil || fill.paint.Kind != shape.PaintGradient) {
 			b.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "a shape's gradient, hatch or picture is drawn as a plain colour")
 		}
 	}
-	if alpha, _ := b.fillAlpha(p); alpha < 1 {
-		b.warn("shape-opacity", warn.ContentUnsupported, warn.Approximated, "a transparent shape is drawn opaque")
+	if _, fade := b.fillAlpha(p); fade != nil && fill == nil {
+		b.warn("shape-opacity", warn.ContentUnsupported, warn.Approximated, "the transparency gradient of a part of an ellipse is not applied")
 	}
 }
 

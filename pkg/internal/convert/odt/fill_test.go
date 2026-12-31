@@ -99,10 +99,10 @@ func TestFrameFill_Faded(t *testing.T) {
 	if st.BackgroundRest == nil || !red(st.BackgroundRest.Images[0].Gradient) {
 		t.Errorf("under the hatch: %+v, want red from transparent to opaque", st.BackgroundRest)
 	}
-	if p := b.geometryFill(b.graphicProps("solid")); p.Kind != shape.PaintGradient || p.Fade != nil || p.Stops[0].Color.A != 0 {
+	if p := b.geometryFill(b.graphicProps("solid")).paint; p.Kind != shape.PaintGradient || p.Fade != nil || p.Stops[0].Color.A != 0 {
 		t.Errorf("solid shape: %+v", p)
 	}
-	if p := b.geometryFill(b.graphicProps("grad")); p.Kind != shape.PaintGradient || p.Fade == nil || p.Stops[0].Color.A != 1 {
+	if p := b.geometryFill(b.graphicProps("grad")).paint; p.Kind != shape.PaintGradient || p.Fade == nil || p.Stops[0].Color.A != 1 {
 		t.Errorf("gradient shape: %+v", p)
 	}
 	if b.fadedPicture("fade:x:gradient:g") != nil || b.fadedPicture("fade:a%3Ab:gradient:x") != nil || b.fadedPicture("odf:x") != nil {
