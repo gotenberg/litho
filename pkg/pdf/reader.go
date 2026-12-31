@@ -1036,6 +1036,9 @@ type extractTextOpts struct {
 	// whiteApart, when not nil, takes the text invisible by its white paint
 	// alone, which is then read as invisible, unjudged ([withWhiteTextApart]).
 	whiteApart *whiteText
+	// readArtifact, when not nil, takes whether artifacts show in the reading
+	// ([withArtifactsTold]).
+	readArtifact *bool
 }
 
 // whiteText is what a reading found of the text invisible by its white paint
@@ -1058,6 +1061,16 @@ type whiteText struct {
 func withWhiteTextApart(white *whiteText) ExtractTextOption {
 	return func(o *extractTextOpts) {
 		o.whiteApart = white
+	}
+}
+
+// withArtifactsTold sets *told when the page draws something the reading of
+// [withPaginationArtifacts] leaves out ([graphics.Machine.ReadArtifact]).
+// While it stays unset, a reading given [WithArtifacts] is that one too.
+// Remediation's integrity probe uses it, see [probeIntegrityText].
+func withArtifactsTold(told *bool) ExtractTextOption {
+	return func(o *extractTextOpts) {
+		o.readArtifact = told
 	}
 }
 
@@ -1245,6 +1258,9 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 	machine, config := r.textExtraction(targetPage, o)
 	config.Scratch = scratch
 	shown, err := typography.ExtractShownText(ctx, r.doc, machine, targetPage, ops, config)
+	if o.readArtifact != nil && machine.ReadArtifact {
+		*o.readArtifact = true
+	}
 	if err != nil {
 		if errors.Is(err, typography.ErrFontNotFound) {
 			return "", fmt.Errorf("text extraction halted: %w", ErrFontMissing)

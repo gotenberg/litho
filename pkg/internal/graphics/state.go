@@ -145,16 +145,22 @@ type MarkedContentState struct {
 	// asking for them reads the whole stack.
 	inHiddenOC bool // optional content that is off
 	inSkipped  bool // left out of the extraction, by the machine's settings as the sequence opened
+	inArtifact bool // an artifact of another type than pagination
 }
 
 // Machine is the graphics state machine that processes content stream
 // operations. It is not safe for concurrent use.
 type Machine struct {
-	Stack              []State
-	MarkedContent      []MarkedContentState
-	IgnoreTextOps      bool
-	StripArtifacts     bool // When true, text inside /Artifact marked content is discarded
-	KeepPagination     bool // When true with StripArtifacts, text inside a pagination artifact (/Type /Pagination) is kept
+	Stack          []State
+	MarkedContent  []MarkedContentState
+	IgnoreTextOps  bool
+	StripArtifacts bool // When true, text inside /Artifact marked content is discarded
+	KeepPagination bool // When true with StripArtifacts, text inside a pagination artifact (/Type /Pagination) is kept
+	// ReadArtifact is set by the text extraction when it read text, a change
+	// of font or an XObject inside an artifact of another type than
+	// pagination. While it is unset, the page reads the same with
+	// StripArtifacts and KeepPagination set as with neither.
+	ReadArtifact       bool
 	IgnoreOCVisibility bool // When true, optional-content layer visibility does not drive SkipExtraction; the machine still records IsHiddenOC for callers that care.
 	PendingActualText  string
 	ActiveOCs          map[string]bool

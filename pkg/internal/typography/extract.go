@@ -251,6 +251,14 @@ func extractTextRecursive(ctx context.Context, doc *document.Document, machine *
 		if state.SkipExtraction {
 			continue
 		}
+		if !machine.ReadArtifact && machine.InArtifact() {
+			switch op.Operator {
+			case "Tf", "Tj", "'", "\"", "TJ", "Do":
+				machine.ReadArtifact = true
+			default:
+				machine.ReadArtifact = state.Text.Tf != currentFontName
+			}
+		}
 
 		// Operators that touch the graphics state (q, Q, cm, gs, …) may
 		// have popped a different Tf onto the active state. Re-resolve

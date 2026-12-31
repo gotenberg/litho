@@ -3454,7 +3454,9 @@ type pageSample struct {
 }
 
 // samplePage samples the text of page p of r in mode, the page's operations
-// read by shared, or by the extraction when shared is nil.
+// read by shared, or by the extraction when shared is nil. The text a reader
+// of the structure is given is read on its own only when the page draws an
+// artifact that reader skips.
 func samplePage(ctx context.Context, r *Reader, p int, mode probeMode, shared pageOperations) pageSample {
 	// parse returns the operations of the page, parsed once for its readings.
 	var parse pageOperations
@@ -3489,10 +3491,16 @@ func samplePage(ctx context.Context, r *Reader, p int, mode probeMode, shared pa
 		}
 		return utf8.RuneCountInString(text), white.characters
 	}
-	s.text, s.white = count(WithArtifacts())
-	if mode.tree {
-		s.tree, s.treeWhite = count(withPaginationArtifacts())
+	artifacts := false
+	s.text, s.white = count(WithArtifacts(), withArtifactsTold(&artifacts))
+	if !mode.tree {
+		return s
 	}
+	if !artifacts {
+		s.tree, s.treeWhite = s.text, s.white
+		return s
+	}
+	s.tree, s.treeWhite = count(withPaginationArtifacts())
 	return s
 }
 

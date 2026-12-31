@@ -1241,10 +1241,12 @@ func handleBMC(_ context.Context, m *Machine, state *State, op content.Operation
 func (m *Machine) openMarkedContent(mc MarkedContentState) {
 	mc.inHiddenOC = mc.IsHiddenOC
 	mc.inSkipped = mc.IsHiddenOC && !m.IgnoreOCVisibility || m.stripsArtifact(mc)
+	mc.inArtifact = mc.IsArtifact && !mc.IsPagination
 	if n := len(m.MarkedContent); n > 0 {
 		around := &m.MarkedContent[n-1]
 		mc.inHiddenOC = mc.inHiddenOC || around.inHiddenOC
 		mc.inSkipped = mc.inSkipped || around.inSkipped
+		mc.inArtifact = mc.inArtifact || around.inArtifact
 	}
 	m.MarkedContent = append(m.MarkedContent, mc)
 }
@@ -1254,6 +1256,14 @@ func (m *Machine) openMarkedContent(mc MarkedContentState) {
 // artifact excepted while [Machine.KeepPagination] is.
 func (m *Machine) stripsArtifact(mc MarkedContentState) bool {
 	return mc.IsArtifact && m.StripArtifacts && (!mc.IsPagination || !m.KeepPagination)
+}
+
+// InArtifact reports whether the operator now executing is inside an artifact
+// of another type than pagination, which [Machine.StripArtifacts] leaves out
+// of the text even while [Machine.KeepPagination] is set.
+func (m *Machine) InArtifact() bool {
+	n := len(m.MarkedContent)
+	return n > 0 && m.MarkedContent[n-1].inArtifact
 }
 
 func handleEMC(_ context.Context, m *Machine, state *State, _ content.Operation) {

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -74,5 +75,64 @@ func TestIntegritySnapJudge_ReadsThePagesOfWhiteTextAgain(t *testing.T) {
 	}
 	if want := []int{mark, len("HEADING"), mark}; !reflect.DeepEqual(got.pageText, want) {
 		t.Errorf("pages count %v characters judged, want %v: only the page of white text is read again", got.pageText, want)
+	}
+}
+
+// TestProbeIntegrityText_ReadsAPageOnceWithoutArtifacts samples pages for
+// both readings of a tagged document: the reading a reader of the structure is
+// given costs a second extraction only where the page draws an artifact that
+// reader skips, and equals that extraction either way.
+func TestProbeIntegrityText_ReadsAPageOnceWithoutArtifacts(t *testing.T) {
+	ctx := context.Background()
+	text := func(s string) string { return "BT /F1 12 Tf 72 700 Td (" + s + ") Tj ET\n" }
+	for name, tc := range map[string]struct {
+		content string
+		twice   bool
+	}{
+		"no artifact":             {text("body"), false},
+		"pagination":              {"/Artifact <</Type /Pagination>> BDC " + text("1") + "EMC " + text("body"), false},
+		"an artifact of a rule":   {"/Artifact BMC 0 0 10 10 re f EMC " + text("body"), false},
+		"text":                    {"/Artifact BMC " + text("rule") + "EMC " + text("body"), true},
+		"text in a nested span":   {"/Artifact BMC /Span BMC " + text("rule") + "EMC EMC " + text("body"), true},
+		"pagination in layout":    {"/Artifact <</Type /Layout>> BDC /Artifact <</Type /Pagination>> BDC " + text("1") + "EMC EMC " + text("body"), true},
+		"a font chosen":           {"/Artifact BMC BT /F1 12 Tf ET EMC BT 72 700 Td (body) Tj ET\n", true},
+		"a font chosen before":    {"/F2 9 Tf q /F1 12 Tf " + "/Artifact BMC Q 0 g EMC BT 72 700 Td (body) Tj ET\n", true},
+		"a move of the text line": {"/F1 12 Tf 72 700 Td /Artifact BMC 0 -20 Td EMC (body) Tj\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := openLimited(t, textPagesPDF(tc.content), models.Limits{})
+			snap, err := probeIntegrityText(ctx, r, probeMode{tree: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, read := range []struct {
+				opt  ExtractTextOption
+				got  int
+				name string
+			}{{WithArtifacts(), snap.pageText[0], "every artifact"}, {withPaginationArtifacts(), snap.pageTree[0], "pagination artifacts"}} {
+				want, err := r.ExtractText(ctx, 1, read.opt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if read.got != utf8.RuneCountInString(want) {
+					t.Errorf("%d characters with %s, the page reads %q", read.got, read.name, want)
+				}
+			}
+			told := false
+			if _, err := r.ExtractText(ctx, 1, WithArtifacts(), withArtifactsTold(&told)); err != nil {
+				t.Fatal(err)
+			}
+			if told != tc.twice {
+				t.Errorf("the page draws an artifact a reader of the structure skips: %t, want %t", told, tc.twice)
+			}
+			// The two readings share the parse, so a second one shows in what
+			// the extraction allocates.
+			allocs := func(tree bool) float64 {
+				return testing.AllocsPerRun(5, func() { samplePage(ctx, r, 1, probeMode{tree: tree}, r.parsePageOperations) })
+			}
+			if one, both := allocs(false), allocs(true); (both > one+1) != tc.twice {
+				t.Errorf("%.0f allocations for one reading, %.0f for both, want a second extraction: %t", one, both, tc.twice)
+			}
+		})
 	}
 }
