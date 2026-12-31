@@ -18,7 +18,7 @@ import (
 // TestConvert_RefusesTheOtherPageDocument checks that FromODP refuses a
 // drawing and FromODG a presentation, flat or packed, with
 // ErrConvertMalformed and an error that names what the document is, and that
-// FromODG reads a drawing template.
+// each reads a template of its own.
 func TestConvert_RefusesTheOtherPageDocument(t *testing.T) {
 	t.Parallel()
 	fonts := WithConvertFontDirs(convertFontDir(t))
@@ -36,7 +36,11 @@ func TestConvert_RefusesTheOtherPageDocument(t *testing.T) {
 		{"flat presentation as ODG", formatODG, odp, `"application/vnd.oasis.opendocument.presentation", not a drawing`},
 		{"presentation as ODG", formatODG, packFlatODF(t, odp), `"application/vnd.oasis.opendocument.presentation", not a drawing`},
 		{"presentation body in an ODG", formatODG, bytes.ReplaceAll(odp, []byte("opendocument.presentation"), []byte("opendocument.graphics")), "no office:drawing body"},
-		{"drawing template", formatODG, packFlatODF(t, bytes.ReplaceAll(odg, []byte("opendocument.graphics"), []byte("opendocument.graphics-template"))), ""},
+		{"drawing template", formatODG, packFlatODF(t, asTemplate(odg)), ""},
+		{"flat drawing template", formatODG, asTemplate(odg), ""},
+		{"presentation template", formatODP, packFlatODF(t, asTemplate(odp)), ""},
+		{"flat presentation template", formatODP, asTemplate(odp), ""},
+		{"drawing template as ODP", formatODP, packFlatODF(t, asTemplate(odg)), `"application/vnd.oasis.opendocument.graphics-template", not a presentation`},
 	} {
 		_, err := fromFormat(tc.format, bytes.NewReader(tc.src), fonts).WriteTo(context.Background(), &bytes.Buffer{})
 		if tc.names == "" {

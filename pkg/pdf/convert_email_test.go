@@ -267,7 +267,7 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		return "Content-Type: " + typ + "; name=" + name + "\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n" + base64.StdEncoding.EncodeToString(data)
 	}
 	odg := []byte(asDrawing(testODP("28cm", "21cm")))
-	otg := packFlatODF(t, bytes.ReplaceAll(odg, []byte("opendocument.graphics"), []byte("opendocument.graphics-template")))
+	otg := packFlatODF(t, asTemplate(odg))
 	src := emailOf("\nMessage",
 		file("application/octet-stream", "drawing.EMF", rectangleEMF()),
 		file("image/x-emf", "untitled", rectangleEMF()),
@@ -276,12 +276,13 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		file("application/octet-stream", "plan.fodg", odg),
 		file("application/octet-stream", "plan.odg", packFlatODF(t, odg)),
 		file("application/octet-stream", "plan.otg", otg),
+		file("application/octet-stream", "deck.otp", packFlatODF(t, asTemplate([]byte(testODP("28cm", "21cm"))))),
 		file("application/vnd.oasis.opendocument.graphics", "untitled", packFlatODF(t, odg)),
 		"Content-Type: application/vnd.oasis.opendocument.graphics-template\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n"+base64.StdEncoding.EncodeToString(otg),
 	)
 	r, rep := openConverted(t, t.Context(), FromEML(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithEmailAttachments(models.EmailAttachmentsMerged)))
-	if rep.Pages != 15 || len(rep.Warnings) != 0 {
-		t.Errorf("report %+v, want 15 pages and no warning", rep)
+	if rep.Pages != 17 || len(rep.Warnings) != 0 {
+		t.Errorf("report %+v, want 17 pages and no warning", rep)
 	}
 	if got := attached(t, r); len(got) != 0 {
 		t.Errorf("attached %q, want none", got)

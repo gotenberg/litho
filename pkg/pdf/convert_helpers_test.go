@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -86,6 +87,11 @@ func optionsAs[T any](opts []ConvertOption) []T {
 // holds a presentation's draw:page elements in a body of its own.
 func asDrawing(odp string) string {
 	return strings.NewReplacer("opendocument.presentation", "opendocument.graphics", "<office:presentation", "<office:drawing", "</office:presentation>", "</office:drawing>").Replace(odp)
+}
+
+// asTemplate returns the flat ODP or ODG src as a template.
+func asTemplate(src []byte) []byte {
+	return regexp.MustCompile(`opendocument\.(presentation|graphics)"`).ReplaceAll(src, []byte(`opendocument.$1-template"`))
 }
 
 // withSpool forces the spool files of a conversion on (a hold of 1 byte)
