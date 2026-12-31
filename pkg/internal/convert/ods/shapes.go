@@ -571,7 +571,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	}
 	m := typeset.Translate(x, y)
 	if tr := el.A(odf.NSDraw, "transform"); tr != "" {
-		t, ok := odf.ParseTransform(tr)
+		t, ok := odf.ParseTransform(tr, odf.Length)
 		if !ok {
 			r.warn("transform", warn.ContentUnsupported, warn.Approximated, "a draw:transform that does not parse is not applied")
 		} else {
@@ -721,7 +721,7 @@ func (ts *tableState) colHidden(c int) bool {
 // drawn under the draw:transform tr (ODF 1.3, Part 3, 19.228) from the
 // corner of its anchor cell at, or the sheet's origin when at is nil.
 func (r *reader) transformedPicture(ts *tableState, el *odf.Element, at *sheet.Anchor, pic *layout.Picture, tr string, w, h float64) {
-	m, ok := odf.ParseTransform(tr)
+	m, ok := odf.ParseTransform(tr, odf.Length)
 	if !ok {
 		r.warn("transform", warn.ContentUnsupported, warn.Approximated, "a draw:transform that does not parse is not applied")
 		m = typeset.Identity

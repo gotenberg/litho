@@ -3,6 +3,7 @@ package odp
 import (
 	"bytes"
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -148,15 +149,34 @@ func TestReadDrawing_Size(t *testing.T) {
 }
 
 // TestReadDrawing_FarShapes checks that a shape too far from its page to be
-// drawn stays there, where the conversion warns of it, rather than coming to
-// the corner of the page.
+// drawn, or too large, stays so, where the conversion warns of it, rather than
+// coming to the corner of the page or losing its size: by each length that
+// places it, a transform's among them.
 func TestReadDrawing_FarShapes(t *testing.T) {
 	t.Parallel()
-	doc, _ := readDrawing(t, flat{body: page(`<draw:rect svg:x="2000000cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>` +
-		`<draw:line svg:x1="1cm" svg:y1="-2000000cm" svg:x2="2cm" svg:y2="-1999999cm"/>`)}, office.Options{})
-	for i, want := range []typeset.Rect{rect(2000000, 1, 1, 1), rect(1, -2000000, 1, 1)} {
-		if got := doc.Slides[0].Shapes[i].Box; !nearRect(got, want) {
-			t.Errorf("shape %d lies at %+v, want %+v", i+1, got, want)
+	const far = 2000000
+	for body, want := range map[string]typeset.Rect{
+		`<draw:rect svg:x="2000000cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>`:                          rect(far, 1, 1, 1),
+		`<draw:rect svg:x="1cm" svg:y="2000000cm" svg:width="1cm" svg:height="1cm"/>`:                          rect(1, far, 1, 1),
+		`<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2000000cm" svg:height="1cm"/>`:                          rect(1, 1, far, 1),
+		`<draw:rect svg:x="1cm" svg:y="1cm" svg:width="1cm" svg:height="2000000cm"/>`:                          rect(1, 1, 1, far),
+		`<draw:line svg:x1="2000000cm" svg:y1="1cm" svg:x2="1999999cm" svg:y2="2cm"/>`:                         rect(far-1, 1, 1, 1),
+		`<draw:line svg:x1="1cm" svg:y1="-2000000cm" svg:x2="2cm" svg:y2="-1999999cm"/>`:                       rect(1, -far, 1, 1),
+		`<draw:rect svg:width="1cm" svg:height="1cm" draw:transform="translate (2000000cm 1cm)"/>`:             rect(far, 1, 1, 1),
+		`<draw:rect svg:width="1cm" svg:height="1cm" draw:transform="matrix (1 0 0 1 1cm 2000000cm)"/>`:        rect(1, far, 1, 1),
+		`<draw:rect svg:width="1cm" svg:height="1cm" draw:transform="rotate (1) translate (-2000000cm 0cm)"/>`: {},
+	} {
+		doc, w := readDrawing(t, flat{body: page(body)}, office.Options{})
+		got := doc.Slides[0].Shapes[0].Box
+		if want == (typeset.Rect{}) {
+			if got.X > cm(-far+10) {
+				t.Errorf("%s: lies at %+v, want it far to the left", body, got)
+			}
+		} else if d := cm(1e-3); math.Abs(got.X-want.X) > d || math.Abs(got.Y-want.Y) > d || math.Abs(got.Width-want.Width) > d || math.Abs(got.Height-want.Height) > d {
+			t.Errorf("%s: lies at %+v, want %+v", body, got, want)
+		}
+		if len(w) != 0 {
+			t.Errorf("%s: warnings %+v", body, w)
 		}
 	}
 }

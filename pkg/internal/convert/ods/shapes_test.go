@@ -28,7 +28,7 @@ func TestParseTransform(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.in, func(t *testing.T) {
-			m, ok := odf.ParseTransform(tc.in)
+			m, ok := odf.ParseTransform(tc.in, odf.Length)
 			if ok != tc.ok {
 				t.Fatalf("ok = %v, want %v", ok, tc.ok)
 			}
@@ -47,7 +47,7 @@ func FuzzParseTransform(f *testing.F) {
 	f.Add("rotate (0.5) translate (1cm 2cm)")
 	f.Add("skewX (0.1) rotate (")
 	f.Fuzz(func(t *testing.T, s string) {
-		odf.ParseTransform(s)
+		odf.ParseTransform(s, odf.Length)
 	})
 }
 

@@ -39,7 +39,7 @@ func FuzzParseTransform(f *testing.F) {
 	f.Add("matrix (1 0 0 1 1cm 2cm) scale (2)")
 	f.Add("rotate (")
 	f.Fuzz(func(t *testing.T, s string) {
-		if m, ok := odf.ParseTransform(s); ok {
+		if m, ok := odf.ParseTransform(s, odf.FarLength); ok {
 			_ = place(m, 10, 10)
 		}
 	})

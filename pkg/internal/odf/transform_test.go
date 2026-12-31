@@ -25,7 +25,7 @@ func TestParseTransform(t *testing.T) {
 		{strings.Repeat("scale (1e9) ", 40), 0, 0, false},
 	}
 	for _, tt := range tests {
-		m, ok := ParseTransform(tt.in)
+		m, ok := ParseTransform(tt.in, Length)
 		if ok != tt.ok {
 			t.Errorf("ParseTransform(%q): ok %v, want %v", tt.in, ok, tt.ok)
 			continue

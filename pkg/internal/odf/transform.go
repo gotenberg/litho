@@ -21,16 +21,17 @@ const maxTransformNumber = 1e9
 // in the order they are listed, as LibreOffice applies them. A rotate or
 // skew angle is in radians, as ODF 1.4 states and LibreOffice writes and
 // reads it (ODF 1.3 said degrees), counterclockwise on the page; translate
-// and the matrix's translation are ODF lengths. A positive skew angle leans
-// a shape's top to the right of its bottom on the page. It returns the
-// composed transform and whether it parsed to finite numbers.
+// and the matrix's translation are ODF lengths, read by length, [Length] or
+// [FarLength]. A positive skew angle leans a shape's top to the right of its
+// bottom on the page. It returns the composed transform and whether it parsed
+// to finite numbers.
 //
 // # Corpus evidence
 //
 //   - probe, odp: skewX (0.5) on a 4 cm square moves its bottom edge tan
 //     0.5 times its height, 2.2 cm, left of its top edge in the pinned
 //     LibreOffice's Impress, whose drawing layer Calc shares.
-func ParseTransform(s string) (typeset.Matrix, bool) {
+func ParseTransform(s string, length func(string) (float64, bool)) (typeset.Matrix, bool) {
 	m := typeset.Identity
 	rest := strings.TrimSpace(s)
 	for rest != "" {
@@ -42,12 +43,12 @@ func ParseTransform(s string) (typeset.Matrix, bool) {
 		name := strings.TrimSpace(rest[:open])
 		args := strings.FieldsFunc(rest[open+1:end], func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
 		rest = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rest[end+1:]), ","))
-		num := func(i int, length bool) (float64, bool) {
+		num := func(i int, dimension bool) (float64, bool) {
 			if i >= len(args) {
 				return 0, false
 			}
-			if length {
-				if v, ok := Length(args[i]); ok {
+			if dimension {
+				if v, ok := length(args[i]); ok {
 					return v, true
 				}
 			}
