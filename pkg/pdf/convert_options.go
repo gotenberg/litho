@@ -1381,9 +1381,9 @@ func WithComments(view models.Comments) OfficeOption {
 //
 // A sheet of an ODS source prints its push buttons and check boxes as
 // Calc prints them, and nothing of its other controls; a page of an ODP
-// or ODG source prints none of its controls. With the option, each control of
-// either prints as LibreOffice prints it with its fields: on the page,
-// the frame of a text, list or combo control, a check box's square or a
+// or ODG source prints every control with its value. With the option, each
+// control of either prints as LibreOffice prints it with its fields: on the
+// page, the frame of a text, list or combo control, a check box's square or a
 // radio button's circle with its label, a push button's grey box with its
 // label; in the field, the value of a text, list or combo control inside
 // its frame, the mark of a check box or a radio button on its square or
