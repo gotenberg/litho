@@ -230,16 +230,17 @@ type Limits struct {
 	// costs.
 	//
 	// For a DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG or EPUB package it bounds the
-	// document and not what the package carries beside it: the compressed bytes of
-	// the parts a conversion parses, its XML, XHTML and relationships, as the
-	// package's directory states them. Pictures, fonts, media and embedded
-	// files, told by their file extension, do not count: a picture is
-	// bounded by MaxImagePixels and by MaxConvertOutputBytes, which bounds
-	// the file itself too, to 1 GiB at most. A 30 MB presentation of 28 MB
-	// of photographs converts under the default; a document of 20 MB of
-	// XML does not. A package up to a sixty-fourth of
-	// MaxConvertMemoryBytes, 16 MiB by default, is held whole; a larger one
-	// lies in a temporary file
+	// document and not what the package carries beside it: the compressed
+	// bytes of the parts a conversion parses, its XML, XHTML, relationships
+	// and binary records, as the package's directory states them. Pictures,
+	// fonts, media and embedded files, told by their file extension, do not
+	// count: a picture is bounded by MaxImagePixels and by
+	// MaxConvertOutputBytes, which bounds the file itself too, to 1 GiB at
+	// most. The parts of a binary workbook count, though they are named as
+	// embedded files are. A 30 MB presentation of 28 MB of photographs
+	// converts under the default; a document of 20 MB of XML does not. A
+	// package up to a sixty-fourth of MaxConvertMemoryBytes, 16 MiB by
+	// default, is held whole; a larger one lies in a temporary file
 	// ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir]) while it is
 	// converted, and its parts are read from there as they are needed, so
 	// it costs the budget what the conversion parses of it. An encrypted

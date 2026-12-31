@@ -106,7 +106,7 @@ type borderSet struct {
 
 // nsX14ac is the namespace of the Excel 2010 attributes of the styles and
 // rows (MS-XLSX, CT_Fonts knownFonts).
-const nsX14ac = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+const nsX14ac = ooxml.NSX14ac
 
 // styleSheet is the workbook's resolved styles part (ECMA-376 Part 1,
 // 18.8).

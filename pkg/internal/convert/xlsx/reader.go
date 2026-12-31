@@ -21,12 +21,13 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/internal/xlsb"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
 // nsMain is the SpreadsheetML namespace (ECMA-376 Part 1, 18; the Strict
 // one reads as it).
-const nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+const nsMain = ooxml.NSSpreadsheet
 
 // The relationship types the reader follows (ECMA-376 Part 1, 12.3).
 const (
@@ -206,6 +207,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	r.formFields = opts.FormFields
 	r.workbookPart = main
 	pkg.ReportTo(r.warn, r.stop)
+	pkg.ReadBinary(xlsb.NewWorkbook().Reader())
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {
 		return nil, nil, err
