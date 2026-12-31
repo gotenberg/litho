@@ -11,9 +11,13 @@ import (
 )
 
 // recentValues is how many computed values a [Page] keeps for the elements
-// that follow, each in the slot its declarations hash to: a chart, a map and
-// a page of icons repeat a few styles.
+// that follow, each in one of the [slotsPerHash] slots its declarations hash
+// to: a chart, a map and a page of icons repeat a few styles.
 const recentValues = 64
+
+// slotsPerHash is how many slots values of one hash share: two styles that
+// alternate through a drawing are both kept, whatever they hash to.
+const slotsPerHash = 2
 
 // sharedValues are the values the declarations decls compute under parent on
 // an element name.
@@ -22,7 +26,7 @@ type sharedValues struct {
 	name   string
 	decls  []css.SVGDeclaration
 	values *values
-	// slot is the place in [Page.recent], -1 for none.
+	// slot is the first of the places in [Page.recent], -1 for none.
 	slot int
 }
 
@@ -68,30 +72,40 @@ func (p *Page) shared(n *html.Node, parent *values, list []css.SVGDeclaration) s
 		h.WriteString(dc.Property)
 		h.WriteString(dc.Value)
 	}
-	key.slot = int(h.Sum64() % recentValues) // fits int: below recentValues
+	key.slot = int(h.Sum64()%(recentValues/slotsPerHash)) * slotsPerHash // fits int: below recentValues
 	p.mu.Lock()
-	kept := p.recent[key.slot]
+	kept := [slotsPerHash]sharedValues(p.recent[key.slot:])
 	p.mu.Unlock()
-	if kept.parent != parent || kept.name != n.Data {
-		return key
+	for i := range kept {
+		if kept[i].of(n.Data, parent, list) {
+			key.values = kept[i].values
+			break
+		}
+	}
+	return key
+}
+
+// of reports whether v holds the values that list computes under parent on an
+// element name.
+func (v *sharedValues) of(name string, parent *values, list []css.SVGDeclaration) bool {
+	if v.values == nil || v.parent != parent || v.name != name {
+		return false
 	}
 	i := 0
 	for _, dc := range list {
 		if ofElement(dc) {
 			continue
 		}
-		if i == len(kept.decls) || kept.decls[i] != dc {
-			return key
+		if i == len(v.decls) || v.decls[i] != dc {
+			return false
 		}
 		i++
 	}
-	if i == len(kept.decls) {
-		key.values = kept.values
-	}
-	return key
+	return i == len(v.decls)
 }
 
-// share keeps v, which list computes, under the key [Page.shared] returned.
+// share keeps v, which list computes, under the key [Page.shared] returned, in
+// place of the older of the values of its hash.
 func (p *Page) share(key sharedValues, v *values, list []css.SVGDeclaration) {
 	if key.slot < 0 {
 		return
@@ -99,7 +113,9 @@ func (p *Page) share(key sharedValues, v *values, list []css.SVGDeclaration) {
 	key.values = v
 	key.decls = slices.DeleteFunc(slices.Clone(list), ofElement)
 	p.mu.Lock()
-	p.recent[key.slot] = key
+	slots := p.recent[key.slot : key.slot+slotsPerHash]
+	copy(slots[1:], slots)
+	slots[0] = key
 	p.mu.Unlock()
 }
 

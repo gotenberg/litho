@@ -62,6 +62,24 @@ func TestStyle_SharesValues(t *testing.T) {
 	}
 }
 
+// TestStyle_SharesAlternatingValues checks that two styles that alternate both
+// share their values, whatever their declarations hash to: the seed of the
+// hash changes from run to run, and one pair in 32 falls on the same slots.
+func TestStyle_SharesAlternatingValues(t *testing.T) {
+	t.Parallel()
+	for i := range 256 {
+		one := `<rect fill="#0000` + hex(i) + `" width="5" height="5"/>`
+		two := `<rect fill="#ff00` + hex(i) + `" width="5" height="5"/>`
+		_, st := shapesOf(t, `<svg width="40" height="40">`+one+two+one+two+`</svg>`)
+		if st[0].values != st[2].values || st[1].values != st[3].values {
+			t.Fatalf("pair %d: styles that alternate do not share their values", i)
+		}
+	}
+}
+
+// hex returns i, below 256, as two hexadecimal digits.
+func hex(i int) string { return strconv.FormatInt(int64(i)+256, 16)[1:] }
+
 // TestDraw_ChartAllocations bounds what a drawing of many shapes of a few
 // styles allocates for each: its path and little more, a style of its own
 // taking most of a kilobyte.
