@@ -79,6 +79,37 @@ func TestTransform_Parse(t *testing.T) {
 	}
 }
 
+// TestTransform_TranslatesByMixedCalculations checks the translations whose
+// math function mixes a percentage and a length (CSS Values 4, 10.11): they
+// resolve against the reference box, 80 by 40 points here.
+func TestTransform_TranslatesByMixedCalculations(t *testing.T) {
+	t.Parallel()
+	list := func(s *Style) []TransformFunc { return s.Transform }
+	for decls, tt := range map[string]struct {
+		get  func(*Style) []TransformFunc
+		x, y float64
+	}{
+		"transform: translate(calc(50% + 4px), calc(25% - 4px))": {list, 43, 7},
+		"transform: translateX(calc(-1 * (10% + 4px)))":          {list, -11, 0},
+		"transform: translateY(max(50%, 4px))":                   {list, 0, 20},
+		"transform: translateX(min(50%, 4px))":                   {list, 3, 0},
+		"transform: translateX(clamp(4px, 1%, 50%))":             {list, 3, 0},
+		"transform: translate3d(calc(50% + 4px), calc(1em), 0)":  {list, 43, 15},
+		"transform: translate3d(0, calc(50% + 4px), 8px)":        {list, 0, 23},
+		"translate: calc(50% + 4px) min(100%, 8px)":              {func(s *Style) []TransformFunc { return s.Translate }, 43, 6},
+		"transform: translateX(var(--x)); --x: calc(50% + 4px)":  {list, 43, 0},
+	} {
+		l := tt.get(styleOf(t, decls))
+		if len(l) != 1 || l[0].Kind != TransformTranslate {
+			t.Errorf("%q: %+v, want one translation", decls, l)
+			continue
+		}
+		if x, y := l[0].X.Resolve(80), l[0].Y.Resolve(40); math.Abs(x-tt.x) > 1e-9 || math.Abs(y-tt.y) > 1e-9 {
+			t.Errorf("%q: translates by (%v, %v), want (%v, %v)", decls, x, y, tt.x, tt.y)
+		}
+	}
+}
+
 func TestIndividualTransforms_Parse(t *testing.T) {
 	t.Parallel()
 	// CSS Transforms 2, 5: translate, rotate and scale hold one function

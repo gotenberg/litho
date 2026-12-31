@@ -134,7 +134,7 @@ func transformFunc(t token) (tfSpec, bool) {
 		}
 		return d * math.Pi / 180, ok
 	}
-	lenAt := func(i int) (length, bool) { return parseLength(args[i][0], allowPct) }
+	lenAt := func(i int) (length, bool) { return parseLength(args[i][0], allowPct|allowMixed) }
 	switch lower(t.value) {
 	case "matrix":
 		if n != 6 {
@@ -291,10 +291,10 @@ func translateProp() propDef {
 		if len(l) > 3 {
 			return tfSpec{}, false
 		}
-		x, ok := parseLength(l[0], allowPct)
+		x, ok := parseLength(l[0], allowPct|allowMixed)
 		y := length{hasLen: true}
 		if ok && len(l) > 1 {
-			y, ok = parseLength(l[1], allowPct)
+			y, ok = parseLength(l[1], allowPct|allowMixed)
 		}
 		sp := tfSpec{kind: TransformTranslate, x: x, y: y}
 		if ok && len(l) > 2 {

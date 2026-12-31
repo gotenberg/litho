@@ -82,6 +82,8 @@ func TestDraw_TransformProperties(t *testing.T) {
 		"about the viewport's origin":  {`style="transform:scale(3)"`, 45, 45},
 		"a percentage of the viewport": {`style="transform:translate(50%,0)"`, 65, 15},
 		"a percentage of the box":      {`style="transform:translate(300%,0);transform-box:fill-box"`, 45, 15},
+		"calc() of the viewport":       {`style="transform:translate(calc(50% - 10px),min(50%,20px))"`, 55, 35},
+		"calc() of the box":            {`style="translate:calc(200% + 10px);transform-box:fill-box"`, 45, 15},
 		"about the center of the box":  {`style="transform:scale(3) translate(10px,0);transform-box:fill-box;transform-origin:center"`, 45, 15},
 		"about a point":                {`style="transform:rotate(180deg);transform-origin:40px 30px"`, 65, 45},
 		"the attribute about a point":  {`transform="rotate(180)" style="transform-origin:40px 30px"`, 65, 45},

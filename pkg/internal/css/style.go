@@ -199,8 +199,8 @@ const (
 // TransformFunc is one function of a transform list (CSS Transforms 1, 13).
 type TransformFunc struct {
 	Kind TransformKind
-	// X and Y are the offsets of a translation, Points or Percent of the
-	// border box's width and height (CSS Transforms 1, 13.1).
+	// X and Y are the offsets of a translation, Points, or Percent or Calc
+	// of the border box's width and height (CSS Transforms 1, 13.1).
 	X, Y Dimension
 	// V holds the numbers of the other functions.
 	V [6]float64

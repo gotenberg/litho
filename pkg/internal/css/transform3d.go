@@ -181,8 +181,8 @@ func transformFunc3D(name string, args [][]token) (tfSpec, bool) {
 		if n != 3 {
 			return tfSpec{}, false
 		}
-		x, ok1 := parseLength(args[0][0], allowPct)
-		y, ok2 := parseLength(args[1][0], allowPct)
+		x, ok1 := parseLength(args[0][0], allowPct|allowMixed)
+		y, ok2 := parseLength(args[1][0], allowPct|allowMixed)
 		z, ok3 := parseLength(args[2][0], 0)
 		return tfSpec{kind: TransformTranslate, x: x, y: y, z: z, hasZ: true}, ok1 && ok2 && ok3
 	case "translatez":

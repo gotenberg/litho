@@ -353,7 +353,8 @@ const (
 	// properties whose percentages resolve at computed-value time
 	// (font-size, the decoration thickness and offset), and those the
 	// layout engine resolves as a [Calc] (the box sizes, margins,
-	// paddings, insets, gaps, flex-basis and corner radii).
+	// paddings, insets, gaps, flex-basis, corner radii and
+	// translations).
 	allowMixed
 	// signedBasis marks a property whose percentage basis can be
 	// negative, the positions of CSS Backgrounds 3, 3.6 (the area less
