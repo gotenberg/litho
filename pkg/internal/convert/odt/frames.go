@@ -2040,10 +2040,9 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 	st.Position = css.Relative
 	st.BoxSizing = css.BorderBox
 	st.Width, st.Height = css.Pts(math.Max(g.w, 1)), css.Pts(math.Max(g.h, 1))
-	var pad [4]float64
-	_, pad = foldBox(st.Border, pad, g.props)
+	pad := b.shapePadding(c, g.props)
 	for i := range pad {
-		st.Padding[i] = css.Pts(max(pad[i], 0))
+		st.Padding[i] = css.Pts(pad[i])
 	}
 	area := baseStyle()
 	area.Display = css.Flex
@@ -2086,6 +2085,29 @@ func (b *builder) withText(c *odf.Element, n, text *layout.Node, g frameGeom) *l
 	}
 	inner := b.node(&layout.Node{Kind: layout.Element, Style: area, Children: []*layout.Node{text}})
 	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Div", Children: []*layout.Node{n, inner}})
+}
+
+// shapePadding returns the insets of the text of the shape c, of the graphic
+// properties p ([odf.ShapePadding]): fo:padding states them too for a custom
+// shape whose style's parent is Frame, which Writer sets as a text frame.
+//
+// # Corpus evidence
+//
+//   - probe, odt: under a fo:padding of 0.5 cm in the parent style Frame, the
+//     text of a custom shape stands 0.5 cm inside it, and that of a rectangle
+//     and an ellipse at their sides; a parent of another name insets none.
+//   - libreoffice/odt: odfexport/gerrit13858.odt prints the table of a custom
+//     shape of the parent style Frame inside its fo:padding.
+func (b *builder) shapePadding(c *odf.Element, p odf.Props) [4]float64 {
+	chain := b.styles.Chain(b.scope, odf.FamilyGraphic, c.A(odf.NSDraw, "style-name"))
+	if !c.Is(odf.NSDraw, "custom-shape") || len(chain) == 0 || chain[len(chain)-1].Parent != "Frame" {
+		return odf.ShapePadding(p, [4]float64{})
+	}
+	_, pad := foldBox([4]css.Border{}, [4]float64{}, p)
+	for i := range pad {
+		pad[i] = max(pad[i], 0)
+	}
+	return pad
 }
 
 // turnShapeText turns the lines text holds in area as the writing modes of the

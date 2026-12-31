@@ -263,8 +263,9 @@ func TestRead_TextBodyProps(t *testing.T) {
 		want        slides.TextBody
 	}{
 		{"frame defaults", ``, "frame", slides.TextBody{Wrap: true, SizeAcross: true}},
+		{"padding of all sides", `fo:padding="0.4cm" fo:padding-top="0.1cm"`, "frame", slides.TextBody{Insets: [4]float64{0: cm(0.1)}, Wrap: true, SizeAcross: true}},
 		{
-			"frame", `fo:padding="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" fo:column-count="2" fo:column-gap="0.5cm" style:writing-mode="tb-rl"`, "frame",
+			"frame", `fo:padding-top="0.1cm" fo:padding-right="0.1cm" fo:padding-bottom="0.1cm" fo:padding-left="0.2cm" draw:textarea-vertical-align="bottom" draw:auto-grow-height="false" style:shrink-to-fit="true" fo:column-count="2" fo:column-gap="0.5cm" style:writing-mode="tb-rl"`, "frame",
 			slides.TextBody{Insets: [4]float64{cm(0.2), cm(0.1), cm(0.1), cm(0.1)}, HorizontalAnchor: slides.HorizontalEnd, Wrap: true, Autofit: slides.AutofitShrink, Columns: 2, ColumnGap: cm(0.5), Vertical: css.VerticalRL},
 		},
 		{

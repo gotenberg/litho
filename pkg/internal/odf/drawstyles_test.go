@@ -153,3 +153,12 @@ func TestLegacyAngles(t *testing.T) {
 		}
 	}
 }
+
+// TestShapePadding checks that each stated side replaces the one given, none
+// below zero, and that fo:padding replaces none.
+func TestShapePadding(t *testing.T) {
+	p := Props{attrs: map[string]string{"fo:padding": "9pt", "fo:padding-left": "4pt", "fo:padding-top": "-3pt"}}
+	if got := ShapePadding(p, [4]float64{1, 2, 3, 5}); got != [4]float64{0, 2, 3, 4} {
+		t.Errorf("padding = %v, want 0, 2, 3 and 4", got)
+	}
+}

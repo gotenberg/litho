@@ -138,13 +138,7 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	if st.mode == css.VerticalRL {
 		st.alignLines(p)
 	}
-	for i, side := range [4]string{"top", "right", "bottom", "left"} {
-		if v, ok := odf.Length(p.Get("fo:padding-" + side)); ok {
-			st.pad[i] = max(v, 0)
-		} else if v, ok := odf.Length(p.Get("fo:padding")); ok {
-			st.pad[i] = max(v, 0)
-		}
-	}
+	st.pad = odf.ShapePadding(p, st.pad)
 	for _, c := range paras {
 		name := c.A(odf.NSText, "style-name")
 		f := r.foldFont(base, r.styles.Layers(odf.ScopeContent, odf.FamilyParagraph, name, odf.TextProps))

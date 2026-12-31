@@ -531,6 +531,26 @@ func OwnWritingMode(chain []*Style) string {
 	return mode
 }
 
+// ShapePadding returns pad, top, right, bottom and left, under the paddings
+// (ODF 1.3, Part 3, 20.240) the graphic properties p state for the text of a
+// drawing shape. The fo:padding shorthand states none of them.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, ods, odt: a rectangle, an ellipse, a custom shape and
+//     a dimension line of fo:padding alone, in their own style, its parent's
+//     or the default one, print their text where they do without; a
+//     fo:padding-left beside it moves the text. A Writer text frame reads
+//     fo:padding.
+func ShapePadding(p Props, pad [4]float64) [4]float64 {
+	for i, side := range [4]string{"top", "right", "bottom", "left"} {
+		if v, ok := Length(p.Get("fo:padding-" + side)); ok {
+			pad[i] = max(v, 0)
+		}
+	}
+	return pad
+}
+
 // ShapeWritingMode returns the writing mode of the text of a drawing shape or
 // a text box of a spreadsheet or a text document, of the graphic properties p
 // and the style chain ([Styles.Chain]); custom marks a custom shape. The own

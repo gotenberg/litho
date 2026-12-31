@@ -41,6 +41,35 @@ func TestRead_TableGrid(t *testing.T) {
 	}
 }
 
+// TestRead_TableCellPadding checks that the fo:padding of a cell's table-cell
+// properties insets its text, one side over it, and that of its graphic
+// properties does not.
+func TestRead_TableCellPadding(t *testing.T) {
+	t.Parallel()
+	style := func(name, graphic, cell string) string {
+		return `<style:style style:name="` + name + `" style:family="table-cell"><style:graphic-properties ` + graphic + `/><style:table-cell-properties ` + cell + `/></style:style>`
+	}
+	const all = `fo:padding="0.6cm"`
+	s := firstShape(t, flat{
+		auto: style("cell", "", all) + style("side", `fo:padding-left="0.1cm"`, all) + style("graphic", all, ""),
+		body: page(`<draw:frame svg:width="8cm" svg:height="3cm"><table:table><table:table-row>` +
+			`<table:table-cell table:style-name="cell"><text:p>x</text:p></table:table-cell>` +
+			`<table:table-cell table:style-name="side"><text:p>x</text:p></table:table-cell>` +
+			`<table:table-cell table:style-name="graphic"><text:p>x</text:p></table:table-cell>` +
+			`</table:table-row></table:table></draw:frame>`),
+	})
+	in := cm(0.6)
+	for i, want := range [][4]float64{{in, in, in, in}, {in, in, in, cm(0.1)}, {}} {
+		got := s.Table.Rows[0].Cells[i].Text.Insets
+		for side := range want {
+			if !near(got[side], want[side]) {
+				t.Errorf("cell %d: insets %v, want %v", i, got, want)
+				break
+			}
+		}
+	}
+}
+
 // TestRead_TableHeaderFlags locks the header row and column of a table to
 // the flags that select its template's first row and first column (ODF 1.3,
 // Part 3, 9.1.2 table:use-first-row-styles and

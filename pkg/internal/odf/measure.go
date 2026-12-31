@@ -28,9 +28,8 @@ type MeasureApp struct {
 	// Inch writes the measured value in inches, its unit the inch sign,
 	// as Impress does; millimetres otherwise.
 	Inch bool
-	// Pad is the inset of the value's text box, top, right, bottom and
-	// left, when the style states no fo:padding: Impress's default
-	// graphic style's.
+	// Pad is the inset of the value's text box, top, right, bottom and left,
+	// where the style states none: Impress's default graphic style's.
 	Pad [4]float64
 }
 
@@ -228,15 +227,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 	gap := length("draw:guide-distance", 100)
 	startGuide := max(length("draw:start-guide", 0), 0)
 	endGuide := max(length("draw:end-guide", 0), 0)
-	var pad [4]float64
-	for i, side := range [4]string{"top", "right", "bottom", "left"} {
-		pad[i] = app.Pad[i]
-		if v, ok := Length(p.Get("fo:padding-" + side)); ok {
-			pad[i] = max(v, 0)
-		} else if v, ok := Length(p.Get("fo:padding")); ok {
-			pad[i] = max(v, 0)
-		}
-	}
+	pad := ShapePadding(p, app.Pad)
 	// u runs along the dimension line from the first point's side to the
 	// second's; v turns it a quarter counterclockwise on the page, from
 	// the points towards the dimension line.

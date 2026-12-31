@@ -1150,6 +1150,25 @@ func TestShapeText_Left(t *testing.T) {
 	}
 }
 
+// TestShapeText_FramePadding checks that fo:padding insets the text of a custom
+// shape whose style's parent is Frame, and of no other shape.
+func TestShapeText_FramePadding(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		shape, parent string
+		want          float64
+	}{{"custom-shape", "Frame", 59}, {"custom-shape", "Other", 50}, {"rect", "Frame", 50}} {
+		pg := convertDoc(t, doc{
+			styles:      `<style:style style:name="` + tt.parent + `" style:family="graphic"><style:graphic-properties fo:padding="9pt"/></style:style>`,
+			contentAuto: `<style:style style:name="s" style:family="graphic" style:parent-style-name="` + tt.parent + `"><style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`,
+			body:        `<draw:` + tt.shape + ` draw:style-name="s" text:anchor-type="page" text:anchor-page-number="1" svg:x="50pt" svg:width="200pt" svg:height="60pt"><text:p>a</text:p></draw:` + tt.shape + `><text:p/>`,
+		}.pack(t), office.Options{}).Pages[0]
+		if at, _ := placedRuns(pg.Content); len(at) != 1 || math.Abs(at[0].X-tt.want) > 0.01 {
+			t.Errorf("%s of parent %s: text at %v, want x %.0f", tt.shape, tt.parent, at, tt.want)
+		}
+	}
+}
+
 // TestShapeText_RunOn checks where a line of text longer than its shape is wide
 // starts: at the left, the middle or the right of a shape that runs it on, and
 // along a line; and that a custom shape and a caption wrap it.

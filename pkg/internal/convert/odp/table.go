@@ -310,10 +310,32 @@ func (r *reader) tableCell(c *odf.Element, tmpl string, pc *pageCtx) slides.Tabl
 	}
 	if hasParagraphs(c) {
 		out.Text = r.textBody(c, ss, pc)
+		out.Text.Insets = r.cellPadding(out.Text.Insets, odf.ScopeStyles, tmpl)
+		out.Text.Insets = r.cellPadding(out.Text.Insets, pc.scope, c.A(odf.NSTable, "style-name"))
 		r.textBodyProps(out.Text, ss, holdsOther)
 		out.Text.Wrap = true
 	}
 	return out
+}
+
+// cellPadding returns pad under the fo:padding of the cell properties of the
+// cell style family:name. Its graphic properties state one side at a time
+// ([odf.ShapePadding]).
+//
+// # Corpus evidence
+//
+//   - probe, odp: a cell of fo:padding 0.6 cm in its table-cell properties
+//     prints its text 0.6 cm in, and one of it in its graphic properties where
+//     it does without.
+func (r *reader) cellPadding(pad [4]float64, scope odf.Scope, name string) [4]float64 {
+	if name == "" {
+		return pad
+	}
+	if v, ok := odf.Length(r.styles.Resolve(scope, odf.FamilyCell, name, odf.CellProps).Get("fo:padding")); ok {
+		v = max(v, 0)
+		return [4]float64{v, v, v, v}
+	}
+	return pad
 }
 
 // borderLine reads an fo:border value (ODF 1.3, Part 3, 20.183; XSL 1.0,

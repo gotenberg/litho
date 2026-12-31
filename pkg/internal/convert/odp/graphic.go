@@ -236,14 +236,7 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 		return
 	}
 	p := ss.graphic
-	if v, ok := odf.Length(p.Get("fo:padding")); ok {
-		tb.Insets = [4]float64{v, v, v, v}
-	}
-	for i, side := range [4]string{"top", "right", "bottom", "left"} {
-		if v, ok := odf.Length(p.Get("fo:padding-" + side)); ok {
-			tb.Insets[i] = v
-		}
-	}
+	tb.Insets = odf.ShapePadding(p, tb.Insets)
 	switch p.Get("draw:textarea-vertical-align") {
 	case "middle":
 		tb.Anchor = slides.AnchorMiddle
