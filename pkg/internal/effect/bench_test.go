@@ -3,7 +3,6 @@ package effect
 import (
 	"context"
 	"image"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -198,16 +197,27 @@ func BenchmarkRelight(b *testing.B) {
 	}
 }
 
+// BenchmarkConvolve weighs kernels of equal weights, of a column times a row
+// and of neither.
 func BenchmarkConvolve(b *testing.B) {
 	src := benchHeights(b)
-	for _, n := range []int{3, 9} {
-		for _, keep := range []bool{false, true} {
-			b.Run(strconv.Itoa(n)+" keep alpha "+strconv.FormatBool(keep), func(b *testing.B) {
-				k := Convolution{Columns: n, Rows: n, Weights: slices.Repeat([]float64{1}, n*n), TargetX: n / 2, TargetY: n / 2, Divisor: float64(n * n), Edge: EdgeDuplicate, KeepAlpha: keep}
-				benchRun(b, RGBA, func(ctx context.Context, s *Surface) error {
-					return Convolve(ctx, s, src, image.Rect(0, 0, s.W, s.H), k)
+	for name, weight := range map[string]func(x, y int) float64{
+		"box":   func(int, int) float64 { return 1 },
+		"tent":  func(x, y int) float64 { return float64((1 + x) * (1 + y)) },
+		"other": func(x, y int) float64 { return float64(1 + x + 3*y*y) },
+	} {
+		for _, n := range []int{3, 9, 16} {
+			for _, keep := range []bool{false, true} {
+				b.Run(name+"/"+strconv.Itoa(n)+"/keepalpha="+strconv.FormatBool(keep), func(b *testing.B) {
+					k := Convolution{Columns: n, Rows: n, TargetX: n / 2, TargetY: n / 2, Divisor: float64(n * n), Edge: EdgeDuplicate, KeepAlpha: keep}
+					for i := range n * n {
+						k.Weights = append(k.Weights, weight(i%n, i/n))
+					}
+					benchRun(b, RGBA, func(ctx context.Context, s *Surface) error {
+						return Convolve(ctx, s, src, image.Rect(0, 0, s.W, s.H), k)
+					})
 				})
-			})
+			}
 		}
 	}
 }

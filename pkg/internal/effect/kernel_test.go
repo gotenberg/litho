@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"testing"
 )
@@ -108,5 +109,124 @@ func TestConvolve_Hostile(t *testing.T) {
 	cancel()
 	if err := Convolve(ctx, dst, src, r, k); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled context gives %v", err)
+	}
+}
+
+// byDefinition returns the pixels Convolve draws over the whole of src, each
+// from the sum of every weight at the pixel it reads, in the kernel's order.
+func byDefinition(src *Surface, k Convolution) []uint8 {
+	out := make([]uint8, len(src.Pix))
+	for y := range src.H {
+		for x := range src.W {
+			var sum [4]float64
+			for i, w := range k.Weights {
+				col, okX := edgeIndex(x+k.Columns-1-i%k.Columns-k.TargetX, src.W, k.Edge)
+				row, okY := edgeIndex(y+k.Rows-1-i/k.Columns-k.TargetY, src.H, k.Edge)
+				if !okX || !okY || math.IsNaN(w) || math.IsInf(w, 0) {
+					continue
+				}
+				q := src.Pix[4*(row*src.W+col):][:4]
+				for c := range sum {
+					v := q[c]
+					if k.KeepAlpha {
+						v = unpremultiply(v, q[3])
+					}
+					sum[c] += float64(w * float64(v))
+				}
+			}
+			p := out[4*(y*src.W+x):][:4]
+			for c := range sum {
+				p[c] = byteOf((float64(sum[c]/k.Divisor) + float64(k.Bias*255)) / 255)
+			}
+			if k.KeepAlpha {
+				p[3] = src.Pix[4*(y*src.W+x)+3]
+			}
+			for c := range 3 {
+				if k.KeepAlpha {
+					p[c] = premultiply(p[c], p[3])
+				}
+				p[c] = min(p[c], p[3])
+			}
+		}
+	}
+	return out
+}
+
+// checkConvolve compares Convolve with the definition over src.
+func checkConvolve(t *testing.T, src *Surface, k Convolution) {
+	t.Helper()
+	dst := newSurface(t, RGBA, src.W, src.H)
+	if err := Convolve(context.Background(), dst, src, image.Rect(0, 0, src.W, src.H), k); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(dst.Pix, byDefinition(src, k)) {
+		_, split := k.split()
+		t.Errorf("%d by %d weights %v, target %d,%d, edge %d, alpha kept %t, split %t: not the pixels of the definition", k.Columns, k.Rows, k.Weights, k.TargetX, k.TargetY, k.Edge, k.KeepAlpha, split)
+	}
+}
+
+// TestConvolve_DrawsTheDefinition compares the ways to weigh a kernel, a column
+// times a row, equal weights and each weight alone, with the sum the
+// definition states, over surfaces smaller and larger than the kernel.
+func TestConvolve_DrawsTheDefinition(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	split := 0
+	for range 3000 {
+		src := newSurface(t, RGBA, 1+rnd.IntN(9), 1+rnd.IntN(9))
+		for i := 0; i < len(src.Pix); i += 4 {
+			a := rnd.IntN(256)
+			for c := range 3 {
+				src.Pix[i+c] = uint8(rnd.IntN(a + 1))
+			}
+			src.Pix[i+3] = uint8(a)
+		}
+		k := Convolution{Columns: 1 + rnd.IntN(5), Rows: 1 + rnd.IntN(5), Divisor: float64(rnd.IntN(9)) - 3.5, Bias: rnd.Float64() - 0.5, Edge: Edge(rnd.IntN(4)), KeepAlpha: rnd.IntN(2) == 0}
+		k.TargetX, k.TargetY = rnd.IntN(k.Columns), rnd.IntN(k.Rows)
+		unit, most := []float64{1, 0.25, 0.1}[rnd.IntN(3)], 1+rnd.IntN(4)
+		column, row := make([]float64, k.Rows), make([]float64, k.Columns)
+		for _, side := range [][]float64{column, row} {
+			for i := range side {
+				side[i] = float64(rnd.IntN(2*most) - most)
+			}
+		}
+		if rnd.IntN(3) == 0 {
+			column, row = slices.Repeat([]float64{2}, k.Rows), slices.Repeat([]float64{-1}, k.Columns)
+		}
+		for i := range k.Columns * k.Rows {
+			k.Weights = append(k.Weights, unit*column[i/k.Columns]*row[i%k.Columns])
+		}
+		if rnd.IntN(3) == 0 {
+			k.Weights[rnd.IntN(len(k.Weights))] += unit
+		}
+		if _, ok := k.split(); ok {
+			split++
+		}
+		checkConvolve(t, src, k)
+	}
+	if split < 500 {
+		t.Errorf("%d kernels split, want 500 of the 3,000 at least", split)
+	}
+}
+
+func TestConvolution_Reads(t *testing.T) {
+	for _, tc := range []struct {
+		columns int
+		weights []float64
+		want    int
+	}{
+		{3, []float64{1, 1, 1, 1, 1, 1, 1, 1, 1}, 4},
+		{3, []float64{1, 2, 1, 2, 4, 2, 1, 2, 1}, 6},
+		{3, []float64{-1, 0, 1, -2, 0, 2, -1, 0, 1}, 6},
+		{2, []float64{0.25, 0.5, 0.75, 1.5}, 4},
+		{3, []float64{0, -1, 0, -1, 5, -1, 0, -1, 0}, 5},
+		{2, []float64{0.1, 0.2, 0.1, 0.2}, 4},
+		{2, []float64{1 << 52, 1, 1 << 52, 1}, 4},
+		{2, []float64{math.Inf(1), 1, math.NaN(), 1}, 2},
+		{2, []float64{0, 0, 0, 0}, 4},
+	} {
+		k := Convolution{Columns: tc.columns, Rows: len(tc.weights) / tc.columns, Weights: tc.weights}
+		if got := k.Reads(); got != tc.want {
+			t.Errorf("%v: %d reads, want %d", tc.weights, got, tc.want)
+		}
 	}
 }
