@@ -101,10 +101,10 @@ type Paint struct {
 //     at the preset's pitch and weight, the others as the foreground at
 //     the preset's ink coverage.
 //
-// An outline that encloses no area, a line, paints nothing: a renderer
-// would draw its zero-width fill as a hairline. A
-// picture's source rectangle and tile alignment are not modelled, nor is
-// the turn of a radial gradient's box.
+// A color or a gradient that is transparent throughout paints nothing, and so
+// does an outline that encloses no area, a line: a renderer would draw its
+// zero-width fill as a hairline. A picture's source rectangle and tile
+// alignment are not modelled, nor is the turn of a radial gradient's box.
 //
 // Fill takes no context: it reads ops in passes linear in their length,
 // and makes at most [maxPictureTiles] tiles or [maxPatternLines] pattern
@@ -118,10 +118,13 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 	}
 	switch p.Kind {
 	case PaintSolid:
+		if p.Color.A <= 0 {
+			return nil
+		}
 		return []typeset.Fragment{flat(p.Color)}
 	case PaintGradient:
 		stops := normalStops(p.Stops)
-		if len(stops) == 0 {
+		if !slices.ContainsFunc(stops, func(s typeset.ColorStop) bool { return s.Color.A > 0 }) {
 			return nil
 		}
 		if p.Rect {
@@ -131,7 +134,7 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		}
 		sh := gradientShading(box, stops, p)
 		if sh == nil {
-			return []typeset.Fragment{flat(stops[0].Color)}
+			return Fill(ops, box, Paint{Kind: PaintSolid, Color: stops[0].Color})
 		}
 		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: FillRule, Shading: sh}}}
 	case PaintPicture:

@@ -208,6 +208,21 @@ func TestFill_Kinds(t *testing.T) {
 	if f := Fill(ops, box, Paint{Kind: PaintNone}); f != nil {
 		t.Errorf("none %v", f)
 	}
+	// The writer refuses a paint that is transparent throughout.
+	clear := []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1}}, {Offset: 1, Color: typeset.Color{B: 1}}}
+	for _, p := range []Paint{
+		{Kind: PaintSolid, Color: typeset.Color{R: 1}},
+		{Kind: PaintGradient, Stops: clear},
+		{Kind: PaintGradient, Stops: clear, Rect: true},
+	} {
+		if f := Fill(ops, box, p); f != nil {
+			t.Errorf("a transparent paint of kind %d filled: %v", p.Kind, f)
+		}
+	}
+	half := []typeset.ColorStop{clear[0], {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}
+	if f := Fill(ops, typeset.Rect{Width: 60}, Paint{Kind: PaintGradient, Stops: half, Angle: 90}); f != nil {
+		t.Errorf("a gradient of no length from a transparent stop: %v", f)
+	}
 	src := &typeset.ImageSource{}
 	pic := Fill(ops, box, Paint{Kind: PaintPicture, Picture: src})[0].(*typeset.Group)
 	if pic.Clip == nil || len(pic.Content) != 1 {

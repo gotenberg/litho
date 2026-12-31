@@ -59,6 +59,17 @@ func TestHatchLines(t *testing.T) {
 	}
 }
 
+// TestHatch_Transparent checks that a hatch of no opacity paints nothing: the
+// writer refuses a transparent paint.
+func TestHatch_Transparent(t *testing.T) {
+	r := typeset.Rect{Width: 30, Height: 40}
+	for _, distance := range []float64{5, HatchLineWidth} {
+		if got := Hatch(nil, HatchSingle, distance, 0, typeset.Color{R: 1}, typeset.RectOps(r), r); got != nil {
+			t.Errorf("%g points apart: %v, want nothing", distance, got)
+		}
+	}
+}
+
 // TestHatch_DenseLines draws every line of a hatch too dense for a print to
 // tell them apart, paints the whole area once they touch, and refuses the
 // lines the memory budget cannot hold.

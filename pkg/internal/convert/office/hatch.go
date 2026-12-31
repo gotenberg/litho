@@ -44,9 +44,9 @@ const HatchLineWidth = 0.1
 // top-left corner, as LibreOffice lays a hatch on the area it fills. A double
 // hatch adds a set at a right angle, a triple one also a set 45 degrees
 // clockwise of the first. Lines no further apart than they are wide leave
-// nothing of the area bare, which is painted whole. It returns nil for a hatch
-// without spacing, an area that is not finite and lines mem cannot hold, which
-// refuses them.
+// nothing of the area bare, which is painted whole. It returns nil for a
+// transparent hatch or one without spacing, an area that is not finite and
+// lines mem cannot hold, which refuses them.
 //
 // # Corpus evidence
 //
@@ -55,7 +55,7 @@ const HatchLineWidth = 0.1
 //     area's top-left corner; draw:rotation 30 degrees of a triple hatch
 //     prints sets at 30, 120 and 165 degrees.
 func Hatch(mem *limits.Budget, style HatchStyle, distance, angle float64, col typeset.Color, ops []typeset.PathOp, r typeset.Rect) []typeset.Fragment {
-	if !numeric.PositiveFinite(distance) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) || !numeric.Finite(r.Width) || !numeric.Finite(r.Height) {
+	if !(col.A > 0) || !numeric.PositiveFinite(distance) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) || !numeric.Finite(r.Width) || !numeric.Finite(r.Height) {
 		return nil
 	}
 	if distance <= HatchLineWidth {
