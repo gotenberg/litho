@@ -2,6 +2,7 @@ package odp
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -154,5 +155,21 @@ func TestFontwork_TypeAloneWarpsToItsPreset(t *testing.T) {
 	})
 	if s.Text == nil || s.Text.Warp == nil || s.Text.Warp.Preset != "textArchUp" {
 		t.Errorf("text %+v, want the textArchUp warp", s.Text)
+	}
+}
+
+// TestFontwork_OwnTextProperties checks that a Fontwork text takes the slant of
+// its shape's own style, and an ordinary one does not.
+func TestFontwork_OwnTextProperties(t *testing.T) {
+	for _, textPath := range []bool{true, false} {
+		s := firstShape(t, flat{
+			auto: `<style:style style:name="gr1" style:family="graphic"><style:text-properties fo:font-style="italic"/></style:style>`,
+			body: page(`<draw:custom-shape draw:style-name="gr1" svg:width="6cm" svg:height="3cm"><text:p>Fontwork</text:p>` +
+				`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="` + strconv.FormatBool(textPath) + `" draw:text-path-mode="shape" draw:type="fontwork-wave" ` +
+				`draw:enhanced-path="M 0 0 L 21600 0 N M 0 21600 L 21600 21600 N"/></draw:custom-shape>`),
+		})
+		if got := s.Text.Paragraphs[0].Runs[0].Style.Italic; got != textPath {
+			t.Errorf("text path %v: italic %v", textPath, got)
+		}
 	}
 }

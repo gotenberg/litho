@@ -145,20 +145,12 @@ type paraState struct {
 	defaultTab               float64
 }
 
-// applyPara lays the paragraph properties p over ps; direction says
-// whether their style:writing-mode sets the paragraphs' direction, which
-// an automatic graphic or presentation style's does not: Impress takes
-// it for the shape's text writing mode, so a paragraph keeps the
-// direction of the default style or a common style. Start and end read
-// as left and right in a document LibreOffice wrote
+// applyPara lays the paragraph properties p over ps. Start and end read as
+// left and right in a document LibreOffice wrote
 // ([odf.AbsoluteStartEnd]).
 //
 // # Corpus evidence
 //
-//   - probe, odp: frames of a flat presentation whose default graphic style
-//     is rl-tb print right to left with an automatic graphic or
-//     presentation style of lr-tb, left to right with a common graphic
-//     style or a paragraph style of lr-tb.
 //   - libreoffice/odp: sd/tdf128985's outline, of an automatic lr-tb style,
 //     prints its bullet right of its text, and its paragraph of
 //     fo:text-align start at the left: LibreOfficeDev 7.2 wrote it.
@@ -166,7 +158,7 @@ type paraState struct {
 //     paragraphs aligned start print at the left of their frame and those
 //     aligned end at the right under the generator LibreOffice 7.4; at the
 //     right and the left under none and Apache OpenOffice 4.1.
-func (r *reader) applyPara(ps *paraState, p odf.Props, direction bool) {
+func (r *reader) applyPara(ps *paraState, p odf.Props) {
 	switch p.Get("fo:text-align") {
 	case "start":
 		ps.align = css.AlignStart
@@ -218,11 +210,10 @@ func (r *reader) applyPara(ps *paraState, p odf.Props, direction bool) {
 	if l, ok := odf.Length(p.Get("style:line-spacing")); ok && l != 0 {
 		r.warn("line-spacing", warn.ContentUnsupported, warn.Approximated, "a paragraph's leading is not applied")
 	}
-	switch v := p.Get("style:writing-mode"); {
-	case !direction:
-	case v == "rl-tb", v == "rl":
+	switch p.Get("style:writing-mode") {
+	case "rl-tb", "rl":
 		ps.rtl = true
-	case v == "lr-tb", v == "lr":
+	case "lr-tb", "lr":
 		ps.rtl = false
 	}
 	if ts := p.Child("style:tab-stops"); ts != nil {
@@ -671,8 +662,26 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 // alone, so a shape folds them once for each level and style, not once a
 // paragraph. A paragraph that takes a kept resolution misses no warning:
 // the fold that kept it wrote every warning its layers give.
+//
+// The shape's own style, an automatic one, sets no paragraph or text
+// property: the paragraphs take those of the common styles under it. Its
+// style:writing-mode is the shape's ([odf.OwnWritingMode]). Fontwork alone
+// takes its text properties.
+//
 // The slices the result holds are shared with every paragraph that takes
 // it, and no reader writes through them.
+//
+// # Corpus evidence
+//
+//   - probe, odp: a rectangle, a custom shape, a text box, a line, a title, a
+//     subtitle and an outline whose own style states a color, a size, a weight,
+//     an alignment, a margin and a line height print their text in their
+//     parent's; a dimension line takes its own style's, and Fontwork its face
+//     and slant.
+//   - probe, odp: frames of a flat presentation whose default graphic style
+//     is rl-tb print right to left with an automatic graphic or
+//     presentation style of lr-tb, left to right with a common graphic
+//     style or a paragraph style of lr-tb.
 func (r *reader) paraLayers(ss *shapeStyle, lv int, name string) (paraState, runState) {
 	k := paraKey{level: ss.levelIndex(lv), name: name, fontwork: r.inFontwork}
 	if res, ok := ss.paras[k]; ok {
@@ -686,7 +695,11 @@ func (r *reader) paraLayers(ss *shapeStyle, lv int, name string) (paraState, run
 	// A text no style colors has the automatic color.
 	rs := runState{auto: true}
 	for i, l := range layers {
-		r.applyPara(&ps, l.para, !l.shapeAuto)
+		if !l.shapeAuto {
+			r.applyPara(&ps, l.para)
+		} else if !r.inFontwork {
+			continue
+		}
 		r.applyText(&rs, l.text)
 		if i >= len(layers)-len(own) && l.text.Has("fo:color") {
 			rs.colored = true

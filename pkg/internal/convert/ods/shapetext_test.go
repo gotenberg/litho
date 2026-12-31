@@ -149,8 +149,9 @@ func TestShapeText_RunOn(t *testing.T) {
 	} {
 		name, _, _ := strings.Cut(tt.shape, " ")
 		f := flat{
-			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:textarea-horizontal-align="` + tt.align + `"/><style:text-properties fo:font-size="10pt"/></style:style>`,
-			body: `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr"><text:p>aa bb cc</text:p></draw:` + name + `></table:shapes></table:table>`,
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties draw:textarea-horizontal-align="` + tt.align + `"/></style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr"><text:p>aa bb cc</text:p></draw:` + name + `></table:shapes></table:table>`,
 		}
 		doc, warnings, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
 		if err != nil || len(warnings) > 0 {
@@ -286,8 +287,9 @@ func TestShapeText_Vertical(t *testing.T) {
 		{"custom-shape", `loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left"`, `<style:paragraph-properties style:writing-mode="lr-tb"/>`, typeset.Point{X: 144, Y: 80}, typeset.Point{X: 1}},
 	} {
 		f := flat{
-			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties ` + tt.props + `/>` + tt.para + `<style:text-properties fo:font-size="10pt"/></style:style>`,
-			body: `<table:table table:name="S"><table:shapes><draw:` + tt.name + ` draw:style-name="gr" ` + shape + `><text:p>ab</text:p></draw:` + tt.name + `></table:shapes></table:table>`,
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.props + `/>` + tt.para + `</style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.name + ` draw:style-name="gr" ` + shape + `><text:p>ab</text:p></draw:` + tt.name + `></table:shapes></table:table>`,
 		}
 		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
 		if err != nil {
@@ -317,7 +319,8 @@ func TestShapeText_Vertical(t *testing.T) {
 }
 
 // TestShapeText_Automatic checks that text without a color prints white in a
-// shape or a text box of a dark fill, and black in one of a light fill or none.
+// shape or a text box of a dark fill, and black in one of a light fill or none,
+// and that the text properties of the shape's own style set nothing.
 func TestShapeText_Automatic(t *testing.T) {
 	fonts := testFonts(t)
 	const rect, box = `<draw:rect %s><text:p>x</text:p></draw:rect>`, `<draw:frame %s><draw:text-box><text:p>x</text:p></draw:text-box></draw:frame>`
@@ -334,8 +337,9 @@ func TestShapeText_Automatic(t *testing.T) {
 		{"box without a fill", box, `draw:fill-color="#202020"`, "", typeset.Color{A: 1}},
 	} {
 		f := flat{
-			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties ` + tt.fill + `/><style:text-properties ` + tt.text + `/></style:style>`,
-			body: `<table:table table:name="S"><table:shapes>` + fmt.Sprintf(tt.shape, `draw:style-name="gr" svg:width="4in" svg:height="1in"`) + `</table:shapes></table:table>`,
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="named"><style:graphic-properties ` + tt.fill + `/><style:text-properties fo:color="#0000ff" fo:font-size="30pt"/></style:style>`,
+			styles: `<style:style style:name="named" style:family="graphic"><style:text-properties ` + tt.text + `/></style:style>`,
+			body:   `<table:table table:name="S"><table:shapes>` + fmt.Sprintf(tt.shape, `draw:style-name="gr" svg:width="4in" svg:height="1in"`) + `</table:shapes></table:table>`,
 		}
 		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
 		if err != nil {

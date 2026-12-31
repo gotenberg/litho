@@ -606,6 +606,24 @@ func (s *Styles) Layers(scope Scope, family, name, kind string) []Props {
 	return out
 }
 
+// ShapeTextLayers returns the property elements of kind that set the text of
+// a drawing shape of the graphic style name, in merge order: those
+// [Styles.Layers] returns but its own automatic style's, which sets none.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, ods: a rectangle, a custom shape, a text box and a line
+//     whose own style states a color, a size and a weight print their text in
+//     their parent's.
+func (s *Styles) ShapeTextLayers(scope Scope, name, kind string) []Props {
+	for _, st := range slices.Backward(s.Chain(scope, FamilyGraphic, name)) {
+		if !st.Auto {
+			return s.Layers(scope, FamilyGraphic, st.Name, kind)
+		}
+	}
+	return s.Layers(scope, FamilyGraphic, "", kind)
+}
+
 // Has reports whether the property key is set.
 func (p Props) Has(key string) bool {
 	_, ok := p.attrs[key]

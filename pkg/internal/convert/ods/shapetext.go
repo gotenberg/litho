@@ -114,12 +114,12 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	if container.Child(odf.NSText, "list") != nil {
 		r.warn("shape-list", warn.ContentUnsupported, warn.Approximated, "the bullets and numbers of a drawing's lists are not drawn")
 	}
-	base := newFont()
-	base = r.foldFont(base, r.styles.Layers(odf.ScopeContent, odf.FamilyGraphic, styleName, odf.TextProps))
+	own := r.styles.ShapeTextLayers(odf.ScopeContent, styleName, odf.TextProps)
+	base := r.foldFont(newFont(), own)
 	if len(base.Families) == 0 {
 		base.Families = []string{shapeTextFamily}
 	}
-	if !hasSize(r.styles.Layers(odf.ScopeContent, odf.FamilyGraphic, styleName, odf.TextProps)) {
+	if !hasSize(own) {
 		base.Size = shapeTextSize
 	}
 	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), narrow: custom, across: 0.5, late: r.late}

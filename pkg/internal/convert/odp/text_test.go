@@ -19,11 +19,14 @@ const presStyles = `<style:style style:name="Default-title" style:family="presen
 	`<style:style style:name="Default-outline2" style:family="presentation" style:parent-style-name="Default-outline1"><style:paragraph-properties fo:margin-top="0.4cm"/><style:text-properties fo:font-size="28pt"/></style:style>` +
 	`<style:style style:name="Default-outline3" style:family="presentation" style:parent-style-name="Default-outline2"><style:text-properties fo:font-size="24pt"/></style:style>`
 
+// TestRead_ParagraphStyles checks that each paragraph of a title and an outline
+// takes the master's style of its level, then its own, and nothing of its
+// frame's automatic style.
 func TestRead_ParagraphStyles(t *testing.T) {
 	f := flat{
 		fonts:  `<style:font-face style:name="DejaVu Sans1" svg:font-family="'DejaVu Sans'"/>`,
 		styles: presStyles,
-		auto: `<style:style style:name="pr1" style:family="presentation" style:parent-style-name="Default-outline1"><style:text-properties fo:color="#00ff00"/></style:style>` +
+		auto: `<style:style style:name="pr1" style:family="presentation" style:parent-style-name="Default-outline1"><style:paragraph-properties fo:margin-top="3cm"/><style:text-properties fo:color="#00ff00" fo:font-size="9pt"/></style:style>` +
 			`<style:style style:name="pr2" style:family="presentation" style:parent-style-name="Default-title"/>` +
 			`<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:line-height="150%" fo:margin-bottom="0.2cm"/><style:text-properties fo:font-size="50%"/></style:style>` +
 			`<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic" style:text-underline-style="solid" style:text-position="super 58%" style:font-name="DejaVu Sans1" fo:language="de" fo:country="DE"/></style:style>`,
@@ -42,14 +45,13 @@ func TestRead_ParagraphStyles(t *testing.T) {
 	if len(ps) != 3 {
 		t.Fatalf("paragraphs = %d", len(ps))
 	}
-	green := css.Color{G: 1, A: 1}
 	for i, want := range []struct {
 		level  int
 		size   float64
 		before float64
 	}{{0, 32, cm(0.5)}, {1, 28, cm(0.4)}, {2, 24, cm(0.4)}} {
 		p := ps[i]
-		if p.Level != want.level || !near(p.Style.Size, want.size) || !near(p.SpaceBefore, want.before) || p.Style.Color != green {
+		if p.Level != want.level || !near(p.Style.Size, want.size) || !near(p.SpaceBefore, want.before) || p.Style.Color != (css.Color{A: 1}) {
 			t.Errorf("paragraph %d = level %d size %v before %v colour %v, want %+v", i, p.Level, p.Style.Size, p.SpaceBefore, p.Style.Color, want)
 		}
 	}

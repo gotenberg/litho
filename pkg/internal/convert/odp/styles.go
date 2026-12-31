@@ -80,8 +80,8 @@ func parseStyles(ctx context.Context, xml string) *odf.Styles {
 type layer struct {
 	graphic, para, text odf.Props
 	// shapeAuto marks an automatic graphic or presentation style, whose
-	// style:writing-mode is the shape's text writing mode and not the
-	// direction of its paragraphs.
+	// paragraph and text properties style no paragraph
+	// ([reader.paraLayers]).
 	shapeAuto bool
 }
 
