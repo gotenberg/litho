@@ -179,7 +179,7 @@ func TestShape_Fills(t *testing.T) {
 		if len(pat) != 2 {
 			t.Fatalf("hatch %+v", pat)
 		}
-		if bg, ok := pat[0].(*typeset.Path); !ok || bg.Fill == nil || bg.Fill.Color.A != 1 {
+		if bg, ok := pat[0].(*typeset.Path); !ok || bg.Fill == nil || bg.Fill.Color.A != 1 || bg.Fill.Rule != shape.FillRule {
 			t.Errorf("hatch background %+v", pat[0])
 		}
 		drawn, m := pat[1].(*typeset.Group).Content[0], place.OrIdentity()

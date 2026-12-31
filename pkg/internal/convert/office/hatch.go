@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -79,16 +80,17 @@ type Hatch struct {
 	Color           typeset.Color
 }
 
-// Draw returns the lines of h over the area ops encloses within r, clipped to
-// it, every set through r's top-left corner, as LibreOffice lays a hatch on the
-// area it fills. onPage is the transform the area is painted under, up to a
-// move: the lines keep their angle and their distance on the page whatever it
-// turns, mirrors or skews, and pass through the top-left corner of the bounds
-// of r there. Lines are 0.3 points apart at least, those of a hatch that states
-// no distance included. Past [maxHatchCells] the area is painted in a blend
-// instead, with a warning to the collector of ctx ([svg.Collect]). Draw returns
-// nil for a transparent hatch, an area that is not finite and lines the budget
-// of ctx cannot hold, which refuses them.
+// Draw returns the lines of h over the area ops encloses within r by
+// [shape.FillRule], clipped to it, every set through r's top-left corner, as
+// LibreOffice lays a hatch on the area it fills. onPage is the transform the
+// area is painted under, up to a move: the lines keep their angle and their
+// distance on the page whatever it turns, mirrors or skews, and pass through
+// the top-left corner of the bounds of r there. Lines are 0.3 points apart at
+// least, those of a hatch that states no distance included. Past
+// [maxHatchCells] the area is painted in a blend instead, with a warning to the
+// collector of ctx ([svg.Collect]). Draw returns nil for a transparent hatch,
+// an area that is not finite and lines the budget of ctx cannot hold, which
+// refuses them.
 //
 // # Corpus evidence
 //
@@ -103,6 +105,9 @@ type Hatch struct {
 //     their lines at the hatch's own angle, through the top-left corner of the
 //     bounds of their turned box; a custom shape whose outline keeps clear of
 //     its box prints them through the corner of the box.
+//   - probe, odg, odp, odt, ods: a square within a square, both outlines
+//     running the same way round, is left bare by the lines and by the color
+//     under them, as by a solid fill.
 //   - probe, odg, odp, odt, ods: hatches of no draw:distance and of one of 0,
 //     -0.3, 0.001 and 0.005 cm print their lines 0.30 to 0.32 points apart.
 func (h Hatch) Draw(ctx context.Context, ops []typeset.PathOp, r typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {
@@ -128,14 +133,14 @@ func (h Hatch) Draw(ctx context.Context, ops []typeset.PathOp, r typeset.Rect, o
 			bare *= 1 - HatchLineWidth/h.Distance
 		}
 		h.Color.A *= 1 - bare
-		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: h.Color}}}
+		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: h.Color, Rule: shape.FillRule}}}
 	case count > maxHatchLines:
 		if !takeLines(ctx, int64(len(set.lines))*hatchCellLines) {
 			return nil
 		}
 		out := make([]typeset.Fragment, len(set.lines))
 		for i, l := range set.lines {
-			out[i] = &typeset.Path{Ops: ops, Fill: &typeset.Fill{Tiling: set.tiling(l, h.Distance, stroke, back)}}
+			out[i] = &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: shape.FillRule, Tiling: set.tiling(l, h.Distance, stroke, back)}}
 		}
 		return out
 	}
@@ -149,7 +154,7 @@ func (h Hatch) Draw(ctx context.Context, ops []typeset.PathOp, r typeset.Rect, o
 	}
 	return []typeset.Fragment{&typeset.Group{
 		Transform: typeset.Identity, Opacity: 1,
-		Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{}},
+		Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: shape.FillRule}},
 		Content: drawn,
 	}}
 }

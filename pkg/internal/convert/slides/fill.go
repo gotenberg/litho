@@ -158,7 +158,7 @@ func (b *builder) patternFill(f *Fill, box typeset.Rect, ops []typeset.PathOp) [
 	}
 	var out []typeset.Fragment
 	if f.Background.A > 0 {
-		out = append(out, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: typeset.Color(f.Background)}})
+		out = append(out, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: typeset.Color(f.Background), Rule: shape.FillRule}})
 	}
 	h := *f.Hatch
 	h.Color = typeset.Color(f.Color)

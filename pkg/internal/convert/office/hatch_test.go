@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -180,5 +181,25 @@ func TestHatch_OnPage(t *testing.T) {
 	}
 	if got := (Hatch{Distance: 6, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, typeset.Matrix{A: 1}); got != nil {
 		t.Errorf("an area flat on the page drew %d fragments", len(got))
+	}
+}
+
+// TestHatch_Hole checks that the lines, the patterns and the blend of a hatch
+// leave a hole of the area bare, as its other fills do ([shape.FillRule]).
+func TestHatch_Hole(t *testing.T) {
+	for name, tc := range map[string]struct{ side, distance float64 }{"lines": {60, 6}, "patterns": {3000, 1}, "blend": {1e6, 1}} {
+		r := typeset.Rect{Width: tc.side, Height: tc.side}
+		for _, f := range (Hatch{Style: HatchDouble, Distance: tc.distance, Color: typeset.Black}).Draw(t.Context(), typeset.RectOps(r), r, typeset.Identity) {
+			var area *typeset.Path
+			switch f := f.(type) {
+			case *typeset.Path:
+				area = f
+			case *typeset.Group:
+				area = f.Clip
+			}
+			if area.Fill.Rule != shape.FillRule {
+				t.Errorf("%s: the area fills by rule %v, want %v", name, area.Fill.Rule, shape.FillRule)
+			}
+		}
 	}
 }
