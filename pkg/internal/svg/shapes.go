@@ -165,8 +165,10 @@ func roundRect(x, y, w, h, rx, ry float64) []typeset.PathOp {
 //
 //   - resvg filters/filter/with-region-and-skew-on-intermediate-result: a
 //     rectangle of fill none whose filter floods green.
+//   - probe, svg: Chromium prints the flood of the filter of a rectangle that
+//     visibility hides.
 func (r *renderer) shape(n *html.Node, st *style, s sink) {
-	if !st.visible {
+	if !st.visible && !st.filtered() {
 		return
 	}
 	ops := r.geometry(n, st)
@@ -183,6 +185,9 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 	scaleDashes(n, stroke, ops)
 	marked := n.Data != "rect" && n.Data != "circle" && n.Data != "ellipse" &&
 		(st.markerStart != "" || st.markerMid != "" || st.markerEnd != "")
+	if !st.visible {
+		fill, stroke, strokeSh, marked = nil, nil, nil, false
+	}
 	if fill == nil && stroke == nil && (!r.read(ops) || !marked && !st.filtered()) {
 		return
 	}

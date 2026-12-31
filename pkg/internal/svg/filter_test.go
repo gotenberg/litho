@@ -64,7 +64,11 @@ func TestFilter_NamingNoFilterDrawsTheElement(t *testing.T) {
 }
 
 func TestFilter_FloodsTheRegionOfAnElementThatPaintsNothing(t *testing.T) {
-	for _, element := range []string{`<g filter="url(#f)"/>`, `<rect width="9" height="9" fill="none" filter="url(#f)"/>`} {
+	for _, element := range []string{
+		`<g filter="url(#f)"/>`,
+		`<rect width="9" height="9" fill="none" filter="url(#f)"/>`,
+		`<rect width="9" height="9" stroke="red" visibility="hidden" filter="url(#f)"/>`,
+	} {
 		img := draw(t, `<svg width="20" height="20"><filter id="f" filterUnits="userSpaceOnUse" x="5" y="5" width="10" height="10">
 		<feFlood flood-color="lime"/></filter>`+element+`</svg>`, 20, 20)
 		if c := at(img, 10, 10); c != [3]uint8{0, 255, 0} {
@@ -72,6 +76,20 @@ func TestFilter_FloodsTheRegionOfAnElementThatPaintsNothing(t *testing.T) {
 		}
 		if c := at(img, 2, 2); c != [3]uint8{255, 255, 255} {
 			t.Errorf("%s: outside the region %v, want white", element, c)
+		}
+	}
+}
+
+// TestFilter_OfAHiddenShape checks that nothing of a shape visibility hides is
+// drawn through its filter, its markers included.
+func TestFilter_OfAHiddenShape(t *testing.T) {
+	img := draw(t, `<svg width="20" height="20"><filter id="f"><feOffset dx="1"/></filter><marker id="m" markerWidth="4" markerHeight="4" visibility="visible"><rect width="4" height="4"/></marker>
+		<path d="M2 2H18V18H2Z" fill="red" stroke="blue" stroke-width="2" marker-start="url(#m)" visibility="hidden" filter="url(#f)"/></svg>`, 20, 20)
+	for y := range 20 {
+		for x := range 20 {
+			if c := at(img, x, y); c != white {
+				t.Fatalf("pixel (%d, %d) is %v, want white", x, y, c)
+			}
 		}
 	}
 }
