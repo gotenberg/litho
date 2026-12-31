@@ -33,12 +33,21 @@ var (
 	ErrNotSVG = errors.New("svg: no svg root element")
 )
 
-// Raster is a decoded raster picture an image element draws.
-type Raster struct {
+// Picture is a picture an image element draws: a raster one, or a drawing.
+type Picture struct {
+	// Source is a raster picture, nil for a drawing.
 	Source *typeset.ImageSource
-	// Width and Height are the picture's size in CSS pixels, both
-	// positive.
+	// Draw paints a drawing in r, in points, Source being nil.
+	Draw func(ctx context.Context, r typeset.Rect) []typeset.Fragment
+	// Viewport reports a drawing that fits itself in the rectangle it is
+	// drawn in and cuts what falls outside, as [Document.Draw] does.
+	Viewport bool
+	// Width and Height are the size it takes when nothing else sizes it, in
+	// CSS pixels.
 	Width, Height float64
+	// NoWidth and NoHeight report a drawing without a width or a height of
+	// its own, and NoRatio one without a ratio (CSS Images 3, 4.1).
+	NoWidth, NoHeight, NoRatio bool
 }
 
 // Context is what an SVG drawing inherits from the document that embeds
@@ -71,12 +80,12 @@ type Options struct {
 	// resolves in the language of the text ([text.BrowserFamilies]), as
 	// Chromium draws it.
 	Fallback text.Fallback
-	// Image loads the raster picture an image element names by its href,
+	// Image loads the picture an image element names by its href,
 	// as written in the document: the caller resolves it against the
 	// document's URL. nil leaves every image element out with a warning.
 	// It is called at most once per distinct href, while parsing, or while
 	// drawing for an element that shows at another size alone.
-	Image func(ctx context.Context, href string) (*Raster, error)
+	Image func(ctx context.Context, href string) (*Picture, error)
 	// ViewportAsDrawn reports a drawing whose media queries and viewport
 	// units see the size [Document.Draw] places it at, as a browser shows an
 	// image, instead of its own size. A drawing with a Page sees the page's.
@@ -168,7 +177,7 @@ type Document struct {
 // of them too.
 type record struct {
 	mu     sync.Mutex
-	images map[string]*Raster
+	images map[string]*Picture
 	warns  []typeset.Warning
 	warned map[string]bool
 }
@@ -383,7 +392,7 @@ func findSVG(n *html.Node, depth int) *html.Node {
 func newDocument(ctx context.Context, root *html.Node, opts Options, image bool) (*Document, error) {
 	d := &Document{
 		root: root, opts: opts, mem: limits.BudgetFrom(ctx), ids: map[string]*html.Node{}, page: opts.Page,
-		cache: map[[2]float64]rendering{}, record: &record{images: map[string]*Raster{}, warned: map[string]bool{}},
+		cache: map[[2]float64]rendering{}, record: &record{images: map[string]*Picture{}, warned: map[string]bool{}},
 	}
 	var sheets []sheetText
 	limit := d.mem.Limits().MaxConvertDepth
@@ -598,8 +607,9 @@ func (d *Document) placed(ctx context.Context, r typeset.Rect) (rendering, types
 }
 
 // MaxGroupDepth is the deepest group nesting [Document.Draw] returns, its
-// outer group included and the content [Options.Foreign] lays out aside: a caller nesting the drawing under its own groups
-// keeps the total within the typeset model's bound.
+// outer group included and the content of [Options.Foreign] and [Picture.Draw]
+// aside: a caller nesting the drawing under its own groups keeps the total
+// within the typeset model's bound.
 const MaxGroupDepth = maxGroupNesting + 2
 
 // rendering is what the drawing draws for one viewport size, in user

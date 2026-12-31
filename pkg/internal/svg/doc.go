@@ -14,7 +14,8 @@
 //     (5.8), title and desc ignored, unknown elements skipped.
 //   - Shapes: rect with rounded corners, circle, ellipse, line, polyline,
 //     polygon, and path with the whole path grammar (8.3), arcs converted
-//     to Bézier curves (F.6); image with a raster picture (5.7).
+//     to Bézier curves (F.6); image with a raster picture, or
+//     a drawing in a viewport of its own (5.7).
 //   - Painting: fill and stroke with colours, none, currentColor and
 //     url() references with a fallback (11.2), their opacities and fill
 //     rules, stroke width, caps, joins, miter limit and dashes (11.4), the

@@ -14,16 +14,12 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/cssfilter"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
-
-// errNestedSVG refuses an SVG image an SVG image's image element names:
-// litho draws raster pictures there, which also keeps a drawing from
-// including itself.
-var errNestedSVG = errors.New("an SVG image inside an SVG image is not drawn")
 
 // svgState is what the SVG pictures of one conversion share: the fonts
 // their text is shaped with and the drawings whose warnings the conversion
@@ -43,28 +39,31 @@ type svgState struct {
 	foreignImage func(ctx context.Context, doc *dom.Node, u string) *foreignSet
 }
 
-// svgCtxKey marks a context that is decoding an SVG picture.
+// svgCtxKey keys how many SVG pictures a context is decoding one inside
+// another, an int.
 type svgCtxKey struct{}
 
 // decodeSVG decodes the SVG picture data, read from u, into a vector
 // picture: drawn with the svg package at the size the layout gives it,
-// its image elements resolved against u.
+// its image elements resolved against u. A picture nested in others deeper
+// than [models.Limits.MaxConvertDepth] ends the conversion.
 func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layout.Picture, error) {
-	if ctx.Value(svgCtxKey{}) != nil {
-		return nil, errNestedSVG
+	depth, _ := ctx.Value(svgCtxKey{}).(int)
+	if mem := limits.BudgetFrom(ctx); depth >= mem.Limits().MaxConvertDepth {
+		return nil, mem.Refuse(limits.TooDeep(depth))
 	}
-	ctx = context.WithValue(ctx, svgCtxKey{}, true)
+	ctx = context.WithValue(ctx, svgCtxKey{}, depth+1)
 	opts := svg.Options{
 		Fonts:           r.svg.fonts,
 		Fallback:        text.FallbackChromium,
 		ViewportAsDrawn: true,
-		Image: func(ctx context.Context, href string) (*svg.Raster, error) {
+		Image: func(ctx context.Context, href string) (*svg.Picture, error) {
 			// An SVG image's image elements load data: URLs alone (SVG 2,
 			// Conformance Criteria, secure static mode).
 			if !isDataURL(href) {
 				return nil, errSealed
 			}
-			return r.svgRaster(ctx, href)
+			return r.svgPicture(ctx, href)
 		},
 	}
 	if prepare := r.svg.foreignImage; prepare != nil {
@@ -86,8 +85,8 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 	return vectorPicture(doc), nil
 }
 
-// svgRaster loads the raster picture an SVG image element names.
-func (r *resources) svgRaster(ctx context.Context, u string) (*svg.Raster, error) {
+// svgPicture loads the picture an SVG image element names.
+func (r *resources) svgPicture(ctx context.Context, u string) (*svg.Picture, error) {
 	if u == "" {
 		return nil, errBadURL
 	}
@@ -95,10 +94,13 @@ func (r *resources) svgRaster(ctx context.Context, u string) (*svg.Raster, error
 	if err != nil {
 		return nil, err
 	}
-	if pic.Vector != nil || pic.Source == nil {
-		return nil, errNestedSVG
-	}
-	return &svg.Raster{Source: pic.Source, Width: pic.Width / css.Pt, Height: pic.Height / css.Pt}, nil
+	return &svg.Picture{
+		Source: pic.Source, Draw: pic.Vector,
+		// An SVG drawing has links, a metafile none.
+		Viewport: pic.Links != nil,
+		Width:    pic.Width / css.Pt, Height: pic.Height / css.Pt,
+		NoWidth: pic.NoNaturalWidth, NoHeight: pic.NoNaturalHeight, NoRatio: pic.NoRatio,
+	}, nil
 }
 
 // errBadURL reports a reference that does not parse.
@@ -258,8 +260,8 @@ func (b *builder) svgOptions() svg.Options {
 	opts := svg.Options{
 		Fonts:    b.res.svg.fonts,
 		Fallback: text.FallbackChromium,
-		Image: func(ctx context.Context, href string) (*svg.Raster, error) {
-			return b.res.svgRaster(ctx, resolveRef(b.scan.resourceBase, href))
+		Image: func(ctx context.Context, href string) (*svg.Picture, error) {
+			return b.res.svgPicture(ctx, resolveRef(b.scan.resourceBase, href))
 		},
 		Page: b.svgPage,
 		// The links of an inline SVG are the document's (SVG 2, 5.4); an

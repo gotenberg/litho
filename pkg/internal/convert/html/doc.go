@@ -248,8 +248,9 @@
 //     outside itself (SVG 2, secure static mode): its image elements and
 //     the stylesheets, fonts and pictures its foreign objects name load
 //     from data: URLs alone, anything else left out with a warning. An
-//     image element inside an SVG image draws a raster picture; an SVG
-//     one is left out with a warning. The svg package's warnings join the document's.
+//     image element of a drawing draws an SVG file as an <img> does, a
+//     document of its own whose media queries see its box. The svg
+//     package's warnings join the document's.
 //   - srcset, sizes and <picture> with its <source media type srcset sizes>
 //     choose the picture as the HTML Standard's source selection does
 //     (4.8.4.3), at a device pixel ratio of 1: the first <source> whose

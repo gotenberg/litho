@@ -1,16 +1,20 @@
 package html
 
 import (
+	"cmp"
 	"context"
+	"encoding/base64"
 	"math"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // svgPage converts src on a 400 by 400 point page without margins.
@@ -162,16 +166,110 @@ func TestSVG_InlineInheritsTheDocument(t *testing.T) {
 	}
 }
 
-func TestSVG_NestedSVGImageRefused(t *testing.T) {
+// dataSVG returns the data: URL of the SVG source src.
+func dataSVG(src string) string {
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(src))
+}
+
+// TestSVG_ImageElementDrawsADrawing checks how an image element of an inline
+// drawing shows an SVG file: as an img does, a document of its own, in the
+// viewport its width, height and preserveAspectRatio give it.
+func TestSVG_ImageElementDrawsADrawing(t *testing.T) {
+	const ns = `<svg xmlns="http://www.w3.org/2000/svg" `
 	fsys := fstest.MapFS{
-		"a.svg": {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" width="10" height="10"/><rect width="5" height="5" fill="red"/></svg>`)},
+		"box.svg":    {Data: []byte(ns + `width="60" height="30" viewBox="0 0 60 30"><style>@media (max-width:20px){rect{display:none}}</style><rect width="60" height="30"/></svg>`)},
+		"none.svg":   {Data: []byte(ns + `width="60" height="30" viewBox="0 0 60 30" preserveAspectRatio="none"><rect width="60" height="30"/></svg>`)},
+		"plain.svg":  {Data: []byte(ns + `width="60" height="30"><rect width="60" height="30"/></svg>`)},
+		"nosize.svg": {Data: []byte(ns + `><rect width="100%" height="50%"/></svg>`)},
+		"ratio.svg":  {Data: []byte(ns + `viewBox="0 0 60 30"><rect width="60" height="30"/></svg>`)},
+		"color.svg":  {Data: []byte(ns + `width="60" height="30"><rect width="60" height="30" fill="currentColor"/></svg>`)},
 	}
-	doc := svgPage(t, `<img src="a.svg">`, fsys)
-	if got := filled(doc, svgRed); len(got) != 1 {
-		t.Errorf("red paths %v, want the rect", got)
+	px := func(x, y, w, h float64) typeset.Rect {
+		return typeset.Rect{X: x * 0.75, Y: y * 0.75, Width: w * 0.75, Height: h * 0.75}
 	}
-	if !hasWarning(doc.Warnings, warn.PictureUnreadable, "inside an SVG image") {
-		t.Errorf("warnings %+v, want the nested image refused", doc.Warnings)
+	for _, tc := range []struct {
+		image string
+		want  typeset.Rect
+	}{
+		{`href="box.svg" width="60" height="60"`, px(10, 25, 60, 30)},
+		{`href="box.svg" width="60" height="60" preserveAspectRatio="xMinYMin slice"`, px(10, 25, 60, 30)},
+		{`href="box.svg" width="60" height="60" preserveAspectRatio="none"`, px(10, 10, 60, 60)},
+		{`href="box.svg"`, px(10, 10, 60, 30)},
+		{`href="box.svg" width="120"`, px(10, 10, 120, 60)},
+		{`href="box.svg" width="20" height="10"`, typeset.Rect{}},
+		{`href="box.svg" width="20" height="10" preserveAspectRatio="none"`, px(10, 10, 20, 10)},
+		{`href="none.svg" width="60" height="60"`, px(10, 10, 60, 60)},
+		{`href="plain.svg" width="100" height="60"`, px(10, 10, 100, 60)},
+		{`href="nosize.svg" width="100" height="60"`, px(10, 10, 100, 30)},
+		{`href="nosize.svg" width="100"`, px(10, 10, 100, 75)},
+		{`href="ratio.svg" height="60"`, px(10, 10, 120, 60)},
+		{`href="ratio.svg" width="60" height="60" preserveAspectRatio="none"`, px(10, 10, 60, 60)},
+		{`href="color.svg"`, px(10, 10, 60, 30)},
+		{`href="` + dataSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><image href="`+dataSVG(ns+`viewBox="0 0 2 1"><rect width="2" height="1"/></svg>`)+`" width="2" height="1"/></svg>`) + `" width="60"`, px(10, 10, 60, 30)},
+	} {
+		doc := svgPage(t, `<style>*{margin:0}rect{fill:red}svg{display:block;color:red;fill:red}</style><svg width="200" height="200"><image x="10" y="10" `+tc.image+`/></svg>`, fsys)
+		got := filled(doc, typeset.Color{A: 1})
+		if tc.want == (typeset.Rect{}) {
+			if len(got) != 0 {
+				t.Errorf("%s: drawn at %v, want nothing", tc.image, got)
+			}
+			continue
+		}
+		if len(got) != 1 || !rectNear(got[0], tc.want) {
+			t.Errorf("%s: drawn at %v, want %v", tc.image, got, tc.want)
+		}
+		if len(doc.Warnings) > 0 {
+			t.Errorf("%s: warnings %+v", tc.image, doc.Warnings)
+		}
+	}
+}
+
+// TestSVG_ImagesOfAnImage checks that an SVG image draws the SVG images its
+// image elements name by a data: URL, and loads none of another file.
+func TestSVG_ImagesOfAnImage(t *testing.T) {
+	const ns = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">`
+	fsys := fstest.MapFS{
+		"a.svg": {Data: []byte(ns + `<image href="` + dataSVG(ns+`<rect width="5" height="5" fill="red"/></svg>`) + `"/><image href="b.svg"/></svg>`)},
+		"b.svg": {Data: []byte(ns + `<rect width="9" height="9" fill="red"/></svg>`)},
+	}
+	for _, src := range []string{`<img src="a.svg">`, `<svg width="10" height="10"><image href="a.svg"/></svg>`} {
+		doc := svgPage(t, src, fsys)
+		if got := filled(doc, svgRed); len(got) != 1 || math.Abs(got[0].Width-3.75) > 0.01 {
+			t.Errorf("%s: red paths %v, want that of the data: URL", src, got)
+		}
+		if !hasWarning(doc.Warnings, warn.PictureUnreadable, "loads nothing from outside itself") {
+			t.Errorf("%s: warnings %+v, want the file refused", src, doc.Warnings)
+		}
+	}
+}
+
+// TestSVG_ImagesOfImagesAreCounted checks that images nested in images end with
+// the limit they pass: how often they repeat one another, and how deep they
+// nest.
+func TestSVG_ImagesOfImagesAreCounted(t *testing.T) {
+	nest := func(levels, uses int) string {
+		u := dataSVG(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="1" height="1"/></svg>`)
+		for range levels {
+			u = dataSVG(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image id="a" href="` + u + `"/>` + strings.Repeat(`<use href="#a"/>`, uses) + `</svg>`)
+		}
+		return `<svg width="9" height="9"><image href="` + u + `"/></svg>`
+	}
+	for _, tc := range []struct {
+		name, src string
+		lim       models.Limits
+		field     string
+	}{
+		{"repeated", nest(8, 20), models.Limits{MaxConvertMemoryBytes: 64 << 20}, "MaxConvertMemoryBytes"},
+		{"deep", nest(12, 0), models.Limits{MaxConvertDepth: 10}, "MaxConvertDepth"},
+		{"allowed", nest(4, 3), models.Limits{}, ""},
+	} {
+		ctx, mem, done := limits.WithBudget(t.Context(), tc.lim)
+		_, err := Convert(ctx, strings.NewReader(tc.src), testFonts(t), Options{PageWidth: 400, PageHeight: 400})
+		err = cmp.Or(mem.Err(), err)
+		done()
+		if limits.Field(err) != tc.field || tc.field == "" && err != nil {
+			t.Errorf("%s: %v, want the limit %q", tc.name, err, tc.field)
+		}
 	}
 }
 
