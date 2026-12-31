@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SVG filters across a page and beyond it</title>
+<style>
+  @page { size: 600px 800px; margin: 20px; }
+  body { font: 11px "DejaVu Sans", sans-serif; margin: 0; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 12px 0 6px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 24px; padding: 8px 16px; }
+  .cards > div { width: 150px; height: 60px; padding: 6px; box-sizing: border-box; background: #fff; filter: url(#layers); }
+  .new { break-before: page; }
+  .row { display: flex; gap: 10px; }
+  .row > div { width: 80px; height: 50px; }
+  .row > .tall { width: 130px; height: 900px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="layers" x="-40%" y="-60%" width="180%" height="260%">
+    <feDropShadow in="SourceGraphic" dx="0" dy="1" stdDeviation="1" flood-opacity=".4" result="near"/>
+    <feDropShadow in="SourceGraphic" dx="0" dy="8" stdDeviation="12" flood-opacity=".25" result="far"/>
+    <feMerge><feMergeNode in="far"/><feMergeNode in="near"/></feMerge>
+  </filter>
+  <filter id="soft" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="40"/></filter>
+  <filter id="softgrain" x="0" y="0" width="1" height="1">
+    <feGaussianBlur stdDeviation="40" result="blur"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2"/>
+    <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .3 0"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode/></feMerge>
+  </filter>
+  <filter id="grain" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".1"/></filter>
+  <filter id="flood" x="0" y="0" width="1" height="1"><feFlood flood-color="green"/></filter>
+  <filter id="here" filterUnits="userSpaceOnUse" x="0" y="0" width="40" height="30"><feFlood flood-color="blue"/></filter>
+  <filter id="tiles" x="0" y="0" width="1" height="1"><feFlood flood-color="green" x="0" y="0" width="16" height="16"/><feOffset x="0" y="0" width="32" height="32"/><feTile/></filter>
+  <filter id="pictures" x="0" y="0" width="1" height="1"><feImage href="#dot" x="0" y="0" width="32" height="32"/><feTile/></filter>
+  <filter id="moved" x="0" y="0" width="1" height="1"><feFlood flood-color="black"/><feDisplacementMap in="SourceGraphic" scale="200" xChannelSelector="R" yChannelSelector="R"/></filter>
+  <defs><circle id="dot" cx="16" cy="16" r="10" fill="navy"/></defs>
+</svg>
+
+<h1>SVG filters across a page and beyond it</h1>
+<h2>Twelve cards under two shadows each</h2>
+<div class="cards">
+  <div>Card 1</div><div>Card 2</div><div>Card 3</div><div>Card 4</div>
+  <div>Card 5</div><div>Card 6</div><div>Card 7</div><div>Card 8</div>
+  <div>Card 9</div><div>Card 10</div><div>Card 11</div><div>Card 12</div>
+</div>
+<h2>Elements that paint nothing</h2>
+<div class="row">
+  <div style="filter:url(#grain)"></div>
+  <div style="filter:url(#flood)"></div>
+  <div style="filter:url(#flood);visibility:hidden">hidden</div>
+  <div style="filter:url(#here);width:0;height:0;margin-right:40px"></div>
+  <div><span style="display:inline-block;width:40px;height:20px;filter:url(#flood)"></span></div>
+  <div style="filter:url(#flood);opacity:.5"></div>
+</div>
+<h2>What a filter reads from outside the view</h2>
+<svg width="300" height="60" aria-hidden="true" style="outline:1px solid #ccc">
+  <filter id="in" filterUnits="userSpaceOnUse" x="-120" y="0" width="420" height="60"><feOffset dx="150"/><feConvolveMatrix order="3" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter>
+  <rect x="-100" y="10" width="60" height="40" fill="green" filter="url(#in)"/>
+  <rect x="100" y="10" width="60" height="40" visibility="hidden" filter="url(#flood)"/>
+</svg>
+
+<h2 class="new">A blur of the page</h2>
+<div style="width:560px;height:660px;background:linear-gradient(135deg,gold 0 30%,teal 30% 60%,crimson 60%);filter:url(#soft)"></div>
+
+<h2 class="new">A blur of the page under grain</h2>
+<div style="width:560px;height:660px;background:linear-gradient(135deg,gold 0 30%,teal 30% 60%,crimson 60%);filter:url(#softgrain)"></div>
+
+<h2 class="new">Boxes over two pages</h2>
+<div class="row" style="position:relative">
+  <div class="tall" style="background:#eee;filter:url(#tiles)"></div>
+  <div class="tall" style="background:#eee;filter:url(#pictures)"></div>
+  <div class="tall" style="background:repeating-linear-gradient(red 0 50px,blue 50px 100px);filter:url(#moved)"></div>
+  <div class="tall" style="filter:url(#grain)"></div>
+</div>
+</body>
+</html>
