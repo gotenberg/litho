@@ -464,7 +464,8 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 // boxAnchored lays the text tb of a rectangle, an ellipse, a path or a line out
 // as Impress does: its lines run on whatever fo:wrap-option says, in the whole
 // box of the shape, which does not grow with them ([slides.TextBody]
-// BoxAnchored). Only draw:fit-to-contour wraps them, inside the shape.
+// BoxAnchored). Only draw:fit-to-contour wraps them, inside the shape, and a
+// draw:fit-to-size of shrink-to-fit, at the width of the box.
 //
 // # Corpus evidence
 //
@@ -481,12 +482,17 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 //     top stands where it does without padding, that of bottom 0.5 cm lower;
 //     under a fo:padding-bottom of 0.5 cm alone the first stands 0.5 cm higher
 //     and the second where it does without.
+//   - probe, odg, odp, odt, ods: a rectangle, an ellipse and a path of a
+//     draw:fit-to-size of shrink-to-fit print a line longer than they are in
+//     lines as wide as their box, scaled down where their height asks, under
+//     each fo:wrap-option and draw:auto-grow-height. The ODT and ODS readers
+//     do not scale them ([odf.WrappedTextLosses]).
 func boxAnchored(tb *slides.TextBody, p odf.Props) {
 	if tb == nil {
 		return
 	}
 	contour := p.Get("draw:fit-to-contour") == "true"
-	tb.Wrap, tb.BoxAnchored, tb.AnchoredOverflow = contour, !contour, true
+	tb.Wrap, tb.BoxAnchored, tb.AnchoredOverflow = contour || tb.Autofit == slides.AutofitShrink, !contour, true
 	switch tb.HorizontalAnchor {
 	case slides.HorizontalCenter:
 		tb.OverflowBefore = 0.5
@@ -645,12 +651,11 @@ func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, box typeset.
 	if vertical {
 		narrow = box.Height <= tb.Insets[css.Top]+tb.Insets[css.Bottom]
 	}
+	if narrow && tb.Autofit == slides.AutofitShrink {
+		tb.Autofit = slides.AutofitNone
+	}
 	if tb.Autofit != slides.AutofitStretch {
-		shrinks := p.Get("style:shrink-to-fit") == "true" || p.Get("draw:fit-to-size") == "shrink-to-fit"
-		tb.Wrap, tb.Autofit = false, slides.AutofitNone
-		if shrinks && !narrow {
-			tb.Wrap, tb.Autofit = true, slides.AutofitShrink
-		}
+		tb.Wrap = tb.Autofit == slides.AutofitShrink
 	}
 	tb.BoxAnchored, tb.WholeInsets, tb.AnchoredOverflow = true, true, true
 	if vertical {

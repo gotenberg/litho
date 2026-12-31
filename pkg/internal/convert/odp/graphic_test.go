@@ -202,6 +202,7 @@ func TestRead_BoxAnchored(t *testing.T) {
 		{"ellipse " + own, "", false, true, 0},
 		{"ellipse " + own, `draw:fit-to-contour="true" fo:wrap-option="no-wrap"`, true, false, 0},
 		{`polygon svg:viewBox="0 0 1 1" draw:points="0,0 1,0 1,1" ` + own, "", false, true, 0},
+		{"rect " + own, `draw:fit-to-size="shrink-to-fit" fo:wrap-option="no-wrap" draw:auto-grow-height="true"`, true, true, 0},
 		{"custom-shape " + own, "", true, false, 0},
 		{"caption " + own, "", true, false, 0},
 		{"line " + ends, `fo:padding-top="0.1cm" fo:padding-bottom="0.2cm"`, false, true, -126.87},
@@ -292,6 +293,7 @@ func TestRead_TextBodyProps(t *testing.T) {
 		{"vertical frame grows left", `draw:auto-grow-width="true" draw:auto-grow-height="false" style:writing-mode="tb-rl"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Vertical: css.VerticalRL}},
 		{"caption", ``, "caption", slides.TextBody{Wrap: true, SizeAcross: true}},
 		{"rectangle", `draw:auto-grow-height="true" draw:auto-grow-width="true"`, "rect", slides.TextBody{}},
+		{"rectangle shrinks its text", `draw:auto-grow-height="true" draw:fit-to-size="shrink-to-fit"`, "rect", slides.TextBody{Wrap: true, Autofit: slides.AutofitShrink}},
 		{"clip in the style namespace", `style:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, SizeAcross: true, Clip: true}},
 	}
 	for _, tt := range tests {
