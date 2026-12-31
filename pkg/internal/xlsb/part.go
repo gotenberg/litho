@@ -48,6 +48,8 @@ func kindOf(typ recordType) (kind, bool) {
 		return kind{root: "sst", end: brtEndSst, record: (*part).sharedString}, true
 	case brtBeginStyleSheet:
 		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, done: (*part).shareFonts}, true
+	case brtBeginSheet:
+		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet}, true
 	}
 	return kind{}, false
 }
@@ -67,6 +69,7 @@ func begins(head []byte) bool {
 type part struct {
 	tree
 	w *Workbook
+	sheetState
 }
 
 // read reads the part in into the tree of its XML form, as
@@ -81,7 +84,7 @@ func (w *Workbook) read(ctx context.Context, in *office.TokenReader, charge *oox
 	if !ok {
 		return nil, fmt.Errorf("%w: record %d begins no part of a workbook", office.ErrMalformed, typ)
 	}
-	p := &part{tree: tree{charge: charge}, w: w}
+	p := &part{tree: tree{charge: charge}, w: w, sheetState: sheetState{defaultHeight: -1}}
 	p.begin(k.root, k.end)
 	root := p.open[0].el
 	// passed counts the groups open that are not for Excel as it is now, each

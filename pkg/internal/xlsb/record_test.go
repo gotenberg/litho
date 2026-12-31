@@ -1,0 +1,299 @@
+package xlsb
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"runtime"
+	"strings"
+	"testing"
+	"testing/iotest"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/models"
+)
+
+// TestRecords_Next reads records of every length of type and size, and a
+// source that gives a byte at a time.
+func TestRecords_Next(t *testing.T) {
+	t.Parallel()
+	data := bytes.Join([][]byte{
+		{0x01, 0x02, 0xAA, 0xBB}, // a type of one byte
+		{0x83, 0x01, 0x00},       // BrtBeginBook: 131 in two bytes, without fields
+		append([]byte{0x05, 0x80, 0x01}, make([]byte, 128)...), // a size of two bytes
+		{0x06, 0x81, 0x80, 0x80, 0x00, 0xCC},                   // a size of four bytes that needs one
+	}, nil)
+	for _, src := range []io.Reader{bytes.NewReader(data), iotest.OneByteReader(bytes.NewReader(data))} {
+		r := &records{ctx: context.Background(), in: office.NewTokenReader(src, nil)}
+		for _, want := range []struct {
+			typ  recordType
+			size int
+		}{{1, 2}, {131, 0}, {5, 128}, {6, 1}} {
+			typ, f, err := r.next()
+			if err != nil || typ != want.typ || len(f.b) != want.size {
+				t.Fatalf("record %d of %d bytes, %v, want %d of %d", typ, len(f.b), err, want.typ, want.size)
+			}
+		}
+		if _, _, err := r.next(); err != io.EOF { //nolint:errorlint // must stay unwrapped
+			t.Errorf("the end of the part is %v", err)
+		}
+	}
+}
+
+// TestRecords_Damaged checks that a part cut anywhere is malformed, and that
+// a size past it holds no more than the bytes it has.
+func TestRecords_Damaged(t *testing.T) {
+	whole := bytes.Join([][]byte{record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1", "S"), record(brtEndBundleShs), record(brtEndBook)}, nil)
+	for n := range len(whole) {
+		if _, err := readPart(context.Background(), NewWorkbook(), whole[:n]); !errors.Is(err, office.ErrMalformed) {
+			t.Fatalf("the first %d bytes: %v", n, err)
+		}
+	}
+	for _, size := range []int{100, 1<<28 - 1} {
+		part := append(record(brtBeginSheet), append(header(brtCellReal, size), 1, 2, 3)...)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := readPart(context.Background(), NewWorkbook(), part)
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, office.ErrMalformed) || !strings.Contains(err.Error(), "ends within a record") {
+			t.Errorf("a record of %d bytes of which 3 are there: %v", size, err)
+		}
+		if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+			t.Errorf("a record of %d bytes of which 3 are there took %d bytes", size, got)
+		}
+	}
+}
+
+// budget returns a context whose conversion may hold n bytes.
+func budget(t *testing.T, n int64) (context.Context, *limits.Budget) {
+	t.Helper()
+	l := limits.Default()
+	l.MaxConvertMemoryBytes = n
+	ctx, mem, end := limits.WithBudget(context.Background(), l)
+	t.Cleanup(end)
+	return ctx, mem
+}
+
+// repeated is a source of n times a record between the records that begin and
+// end a part.
+func repeated(begin, rec, end []byte, n int) io.Reader {
+	return io.MultiReader(bytes.NewReader(begin), &repeater{b: rec, n: n}, bytes.NewReader(end))
+}
+
+type repeater struct {
+	b     []byte
+	n, at int
+}
+
+func (r *repeater) Read(p []byte) (int, error) {
+	if r.n == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.b[r.at:])
+	if r.at += n; r.at == len(r.b) {
+		r.at, r.n = 0, r.n-1
+	}
+	return n, nil
+}
+
+// TestRecords_LongRecordCharged checks that a long record counts against the
+// memory budget before it is held, and is given back after.
+func TestRecords_LongRecordCharged(t *testing.T) {
+	const size = 64 << 20
+	ctx, mem := budget(t, 32<<20)
+	src := io.MultiReader(bytes.NewReader(record(brtBeginSheet)), bytes.NewReader(header(brtCellSt, size)), &repeater{b: make([]byte, 4096), n: size / 4096})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := NewWorkbook().read(ctx, office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, limits.ErrMemoryBudget) {
+		t.Errorf("a record of 64 MiB in 32: %v", err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 32<<20 {
+		t.Errorf("a record refused at 32 MiB took %d bytes", got)
+	}
+}
+
+// TestRead_ManyRecords checks the tree many small records make against what
+// it is charged: an element costs more than the bytes of its record, so what
+// it takes must be counted, and before the elements after it are made.
+func TestRead_ManyRecords(t *testing.T) {
+	row := record(brtRowHdr, uint32(0), uint32(0), uint16(300), uint16(0), uint8(0), uint32(0))
+	open := bytes.Join([][]byte{record(brtBeginSheet), record(brtBeginSheetData), row}, nil)
+	shut := bytes.Join([][]byte{record(brtEndSheetData), record(brtEndSheet)}, nil)
+	sheet, sheetEnd := record(brtBeginSheet), record(brtEndSheet)
+	styles, stylesEnd := bytes.Join([][]byte{record(brtBeginStyleSheet), record(brtBeginCellXFs)}, nil), bytes.Join([][]byte{record(brtEndCellXFs), record(brtEndStyleSheet)}, nil)
+	for name, tc := range map[string]struct{ begin, rec, end []byte }{
+		"blank cells that follow":  {open, record(shortCells, uint32(0)), shut},
+		"blank cells of one place": {open, record(brtCellBlank, uint32(16000), uint32(70000)), shut},
+		"cells with metadata":      {open, bytes.Join([][]byte{record(brtCellMeta, int32(1)), record(brtValueMeta, int32(1)), record(brtCellIsst, uint32(16000), uint32(70000), uint32(1))}, nil), shut},
+		"rows":                     {bytes.Join([][]byte{record(brtBeginSheet), record(brtBeginSheetData)}, nil), record(brtRowHdr, uint32(1), uint32(9), uint16(300), uint16(0xFFFF)), shut},
+		"page setups":              {sheet, record(brtPageSetup, make([]byte, 32), uint16(0xFFFF)), sheetEnd},
+		"formats":                  {styles, record(brtXF, uint16(1), uint16(1), uint16(1), uint16(1), uint16(1), uint8(1), uint8(1), uint32(0xFFF)), stylesEnd},
+		"shared strings":           {record(brtBeginSst), record(brtSSTItem, uint8(0), "a"), record(brtEndSst)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const n = 100_000
+			ctx, mem := budget(t, 1<<30)
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			root, err := NewWorkbook().read(ctx, office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			runtime.KeepAlive(root)
+			live, charged := int64(after.HeapAlloc)-int64(before.HeapAlloc), mem.Peak() //nolint:gosec // fits int64
+			t.Logf("%d records of %d bytes: %d bytes live, %d charged", n, len(tc.rec), live/n, charged/n)
+			// The strings of a digit or two take eight bytes each.
+			if live > charged+charged/20 {
+				t.Errorf("a tree of %d bytes is charged %d", live, charged)
+			}
+			ctx, mem = budget(t, 8<<20)
+			_, err = NewWorkbook().read(ctx, office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
+			if !errors.Is(err, limits.ErrMemoryBudget) {
+				t.Errorf("records without end in 8 MiB: %v", err)
+			}
+		})
+	}
+}
+
+// TestRead_Cancelled checks that a part without end stops with its context.
+func TestRead_Cancelled(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	src := &cancelling{r: repeated(record(brtBeginSheet), record(3000), nil, 1<<30), after: 1 << 20, cancel: cancel}
+	_, err := NewWorkbook().read(ctx, office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled read: %v", err)
+	}
+	if src.after < -(1 << 20) {
+		t.Errorf("a cancelled read went on for %d bytes", -src.after)
+	}
+}
+
+type cancelling struct {
+	r      io.Reader
+	after  int
+	cancel func()
+}
+
+func (c *cancelling) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if c.after -= n; c.after < 0 {
+		c.cancel()
+	}
+	return n, err
+}
+
+// TestRead_Groups reads the groups of alternate content and of future records
+// ([MS-XLSB] 2.1.6): the ones for every Excel from a version on count, those
+// of one version alone and the future ones do not, however they nest.
+func TestRead_Groups(t *testing.T) {
+	t.Parallel()
+	later := record(brtACBegin, uint16(1), uint16(0x0E02), uint16(0x8000))
+	alone := record(brtACBegin, uint16(1), uint16(0x0C00), uint16(0))
+	other := record(brtACBegin, uint16(1), uint16(0x0E02), uint16(0x8001))
+	format := func(code string) []byte { return record(brtFmt, uint16(164), code) }
+	checkParts(t, brtBeginStyleSheet, brtEndStyleSheet, "styleSheet", []partCase{
+		{
+			"one of two versions",
+			[][]byte{record(brtBeginFmts), alone, format("old"), record(brtACEnd), later, format("new"), record(brtACEnd), record(brtEndFmts)},
+			`<numFmts><numFmt numFmtId="164" formatCode="new"/></numFmts>`,
+		},
+		{
+			"another application",
+			[][]byte{record(brtBeginFmts), other, format("no"), record(brtACEnd), format("yes"), record(brtEndFmts)},
+			`<numFmts><numFmt numFmtId="164" formatCode="yes"/></numFmts>`,
+		},
+		{
+			"future records",
+			[][]byte{record(brtBeginFmts), record(brtFRTBegin, uint32(0)), format("a"), later, format("b"), record(brtACEnd), record(brtFRTBegin, uint32(0)), record(brtFRTEnd), format("c"), record(brtFRTEnd), format("d"), record(brtEndFmts)},
+			`<numFmts><numFmt numFmtId="164" formatCode="d"/></numFmts>`,
+		},
+		{
+			"ends without begins",
+			[][]byte{record(brtFRTEnd), record(brtACEnd), record(brtEndFonts), record(brtBeginFmts), format("a"), record(brtEndFmts)},
+			`<numFmts><numFmt numFmtId="164" formatCode="a"/></numFmts>`,
+		},
+		{
+			"a section without its end",
+			[][]byte{record(brtBeginFmts), format("a"), record(brtBeginFonts), record(brtEndFonts)},
+			`<numFmts><numFmt numFmtId="164" formatCode="a"/></numFmts><fonts/>`,
+		},
+	})
+}
+
+// TestRead_NestedBegins checks that begins without ends take no more depth
+// than their elements have.
+func TestRead_NestedBegins(t *testing.T) {
+	t.Parallel()
+	for _, typ := range []recordType{brtBeginSheetData, brtBeginMergeCells, brtFRTBegin, brtACBegin, brtBeginSheet} {
+		src := repeated(record(brtBeginSheet), record(typ), record(brtEndSheet), 100_000)
+		_, err := NewWorkbook().read(context.Background(), office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+		if err != nil && !errors.Is(err, office.ErrMalformed) {
+			t.Errorf("record %d again and again: %v", typ, err)
+		}
+	}
+}
+
+// TestBegins tells the parts this package reads from any other.
+func TestBegins(t *testing.T) {
+	t.Parallel()
+	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet} {
+		if !begins(record(typ)) {
+			t.Errorf("record %d begins no part", typ)
+		}
+	}
+	for _, head := range []string{"", "<", "<?", "<w", "\xEF\xBB", "\xFE\xFF", "\xFF\xFE", "\x00<", "<\x00", "\x83", "\x84\x01", "PK", "\xD0\xCF", "\x89P", "\xFF\xD8"} {
+		if begins([]byte(head)) {
+			t.Errorf("%q begins a part", head)
+		}
+	}
+}
+
+// FuzzRead reads damaged parts: whatever they hold, the reading ends, and
+// what it makes was charged.
+func FuzzRead(f *testing.F) {
+	for _, part := range fuzzParts() {
+		f.Add(part)
+		f.Add(part[:len(part)/2])
+		f.Add(part[:len(part)-1])
+	}
+	f.Fuzz(func(t *testing.T, part []byte) {
+		if len(part) > 1<<16 || !begins(part) {
+			return
+		}
+		ctx, _, end := limits.WithBudget(context.Background(), limits.WithDefaults(models.Limits{}))
+		defer end()
+		w := NewWorkbook()
+		if _, err := readPart(ctx, w, fuzzStyles()); err != nil {
+			t.Fatal(err)
+		}
+		root, err := readPart(ctx, w, part)
+		if err != nil {
+			if !errors.Is(err, office.ErrMalformed) {
+				t.Fatalf("unexpected failure: %v", err)
+			}
+			return
+		}
+		// A record makes six elements at most but for the runs of a string
+		// and the stops of a gradient, which take four bytes or more each.
+		if n := count(root); n > 1+6*len(part) {
+			t.Fatalf("%d bytes make %d elements", len(part), n)
+		}
+	})
+}
+
+func count(e *ooxml.Element) int {
+	n := 1
+	for _, k := range e.Children {
+		n += count(k)
+	}
+	return n
+}
