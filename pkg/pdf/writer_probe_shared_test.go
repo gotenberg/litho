@@ -46,7 +46,7 @@ func TestSharedPageOperations_ParsesASharedContentOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolvePages: %v", err)
 	}
-	read := r.sharedPageOperations(ctx)
+	read := r.sharedPageOperations(ctx, nil)
 	first := map[string]*any{}
 	for i, pg := range pages {
 		ops, err := read(ctx, pg)

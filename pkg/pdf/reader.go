@@ -1033,21 +1033,31 @@ type extractTextOpts struct {
 	// keepPagination reads the text of pagination artifacts while other
 	// artifacts are left out ([withPaginationArtifacts]).
 	keepPagination bool
-	// whiteApart, when not nil, takes the characters of the text invisible by
-	// its white paint alone, which is then read as invisible, unjudged
-	// ([withWhiteTextApart]).
-	whiteApart *int
+	// whiteApart, when not nil, takes the text invisible by its white paint
+	// alone, which is then read as invisible, unjudged ([withWhiteTextApart]).
+	whiteApart *whiteText
+}
+
+// whiteText is what a reading found of the text invisible by its white paint
+// alone, told by [withWhiteTextApart].
+type whiteText struct {
+	// characters counts those of the text, less those of the glyphs the
+	// extraction leaves out for their place.
+	characters int
+	// found says that the page holds such text: without any, the page reads
+	// the same judged.
+	found bool
 }
 
 // withWhiteTextApart leaves out the text invisible by its white paint alone,
 // without drawing the page to tell which of it shows
-// ([Reader.revealWhiteText]), and adds its characters to *count, less those of
-// the glyphs the extraction leaves out for their place. Remediation's integrity
-// probe uses it, see [probeIntegrityText]. It is unexported: a caller reads
-// what the page shows, or all invisible text ([WithInvisibleText]).
-func withWhiteTextApart(count *int) ExtractTextOption {
+// ([Reader.revealWhiteText]), and adds what it leaves out to *white.
+// Remediation's integrity probe uses it, see [probeIntegrityText]. It is
+// unexported: a caller reads what the page shows, or all invisible text
+// ([WithInvisibleText]).
+func withWhiteTextApart(white *whiteText) ExtractTextOption {
 	return func(o *extractTextOpts) {
-		o.whiteApart = count
+		o.whiteApart = white
 	}
 }
 
@@ -1319,10 +1329,11 @@ func (r *Reader) textExtraction(page *document.Page, o extractTextOpts) (*graphi
 			if o.whiteApart == nil {
 				return r.revealWhiteText(ctx, page, elements, whiteFills)
 			}
+			o.whiteApart.found = true
 			for i := range elements {
 				el := &elements[i]
 				if whiteFills[i] && el.Invisible && (!config.StripHidden || !el.Hidden) && (!config.StripClipped || !el.IsClipped) {
-					*o.whiteApart += utf8.RuneCountInString(el.Text)
+					o.whiteApart.characters += utf8.RuneCountInString(el.Text)
 				}
 			}
 			return nil

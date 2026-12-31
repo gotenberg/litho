@@ -3309,6 +3309,9 @@ type integritySnap struct {
 	// pageTree and pageTreeWhite count the characters of each page outside
 	// every artifact but a pagination one, see [probeIntegrityText].
 	pageTree, pageTreeWhite []int
+	// pageUnjudged says which pages hold white text a judged probe weighs:
+	// the others read the same judged ([integritySnap.judge]).
+	pageUnjudged []bool
 }
 
 // probeMode is what an integrity probe reads. Two samples compare only when
@@ -3391,51 +3394,20 @@ func probeIntegrityText(ctx context.Context, r *Reader, mode probeMode) (integri
 		return snap, fmt.Errorf("page count: %w", err)
 	}
 	snap.pageCount = pages
-	shared := r.sharedPageOperations(ctx)
-	// parse returns the operations of the page being sampled, parsed once for
-	// all its readings.
-	var parse pageOperations
-	// count returns the characters page p reads under opts, and those of its
-	// white text when that is counted apart.
-	count := func(p int, opts ...ExtractTextOption) (text, white int) {
-		opts = append(opts, withUnvaluedMarked())
-		switch {
-		case mode.invisible:
-			opts = append(opts, WithInvisibleText())
-		case !mode.judged:
-			opts = append(opts, withWhiteTextApart(&white))
-		}
-		s, err := r.extractText(ctx, p, parse, nil, opts...)
-		if err != nil {
-			return 0, white
-		}
-		return utf8.RuneCountInString(s), white
-	}
+	shared := r.sharedPageOperations(ctx, nil)
 	for p := 1; p <= pages; p++ {
 		if err := ctx.Err(); err != nil {
 			return snap, err
 		}
-		if shared != nil {
-			var ops []content.Operation
-			var parseErr error
-			parsed := false
-			parse = func(ctx context.Context, page *document.Page) ([]content.Operation, error) {
-				if !parsed {
-					ops, parseErr = shared(ctx, page)
-					parsed = true
-				}
-				return ops, parseErr
-			}
-		}
-		text, white := count(p, WithArtifacts())
-		snap.textLen += text
-		snap.whiteLen += white
-		snap.pageText = append(snap.pageText, text)
-		snap.pageWhite = append(snap.pageWhite, white)
+		s := samplePage(ctx, r, p, mode, shared)
+		snap.textLen += s.text
+		snap.whiteLen += s.white
+		snap.pageText = append(snap.pageText, s.text)
+		snap.pageWhite = append(snap.pageWhite, s.white)
+		snap.pageUnjudged = append(snap.pageUnjudged, s.unjudged)
 		if mode.tree {
-			text, white := count(p, withPaginationArtifacts())
-			snap.pageTree = append(snap.pageTree, text)
-			snap.pageTreeWhite = append(snap.pageTreeWhite, white)
+			snap.pageTree = append(snap.pageTree, s.tree)
+			snap.pageTreeWhite = append(snap.pageTreeWhite, s.treeWhite)
 		}
 		images, imagesErr := r.ExtractImages(ctx, p)
 		if imagesErr == nil {
@@ -3443,6 +3415,85 @@ func probeIntegrityText(ctx context.Context, r *Reader, mode probeMode) (integri
 		}
 	}
 	return snap, nil
+}
+
+// judge returns the sample [probeIntegrityText] takes of r, the document s
+// samples, with its white text judged. Only the pages that hold some are read
+// again: the others read the same, with no white text to count.
+func (s integritySnap) judge(ctx context.Context, r *Reader) (integritySnap, error) {
+	judged := s
+	judged.judged = true
+	judged.textLen, judged.whiteLen = 0, 0
+	judged.pageText = slices.Clone(s.pageText)
+	judged.pageTree = slices.Clone(s.pageTree)
+	judged.pageWhite = make([]int, len(s.pageWhite))
+	judged.pageTreeWhite = make([]int, len(s.pageTreeWhite))
+	judged.pageUnjudged = make([]bool, len(s.pageUnjudged))
+	shared := r.sharedPageOperations(ctx, func(p int) bool { return p <= len(s.pageUnjudged) && s.pageUnjudged[p-1] })
+	for i, unjudged := range s.pageUnjudged {
+		if unjudged {
+			if err := ctx.Err(); err != nil {
+				return judged, err
+			}
+			page := samplePage(ctx, r, i+1, judged.probeMode, shared)
+			judged.pageText[i] = page.text
+			if s.tree {
+				judged.pageTree[i] = page.tree
+			}
+		}
+		judged.textLen += judged.pageText[i]
+	}
+	return judged, nil
+}
+
+// pageSample is what an integrity probe reads of one page, see
+// [integritySnap].
+type pageSample struct {
+	text, white, tree, treeWhite int
+	unjudged                     bool
+}
+
+// samplePage samples the text of page p of r in mode, the page's operations
+// read by shared, or by the extraction when shared is nil.
+func samplePage(ctx context.Context, r *Reader, p int, mode probeMode, shared pageOperations) pageSample {
+	// parse returns the operations of the page, parsed once for its readings.
+	var parse pageOperations
+	if shared != nil {
+		var ops []content.Operation
+		var parseErr error
+		parsed := false
+		parse = func(ctx context.Context, page *document.Page) ([]content.Operation, error) {
+			if !parsed {
+				ops, parseErr = shared(ctx, page)
+				parsed = true
+			}
+			return ops, parseErr
+		}
+	}
+	var s pageSample
+	// count returns the characters the page reads under opts, and those of its
+	// white text when that is counted apart.
+	count := func(opts ...ExtractTextOption) (int, int) {
+		var white whiteText
+		opts = append(opts, withUnvaluedMarked())
+		switch {
+		case mode.invisible:
+			opts = append(opts, WithInvisibleText())
+		case !mode.judged:
+			opts = append(opts, withWhiteTextApart(&white))
+		}
+		text, err := r.extractText(ctx, p, parse, nil, opts...)
+		s.unjudged = s.unjudged || white.found
+		if err != nil {
+			return 0, white.characters
+		}
+		return utf8.RuneCountInString(text), white.characters
+	}
+	s.text, s.white = count(WithArtifacts())
+	if mode.tree {
+		s.tree, s.treeWhite = count(withPaginationArtifacts())
+	}
+	return s
 }
 
 // maxSharedContents bounds the parsed contents [Reader.sharedPageOperations]
@@ -3459,14 +3510,19 @@ const maxSharedContents = 4
 // (ISO 32000-1, 7.7.3.3), so the pages naming one read the same operations.
 // The operations are held from the first page naming the content to the
 // last, at most [maxSharedContents] contents at once; a page whose content
-// no other page names is parsed as [Reader.ExtractText] parses it.
-func (r *Reader) sharedPageOperations(ctx context.Context) pageOperations {
+// no other page names is parsed as [Reader.ExtractText] parses it. A pass over
+// some of the pages gives reads, which says whether it reads the page of a
+// 1-based number; nil reads them all.
+func (r *Reader) sharedPageOperations(ctx context.Context, reads func(page int) bool) pageOperations {
 	pages, err := r.resolvePages(ctx)
 	if err != nil {
 		return nil
 	}
 	left := make(map[string]int)
-	for _, pg := range pages {
+	for i, pg := range pages {
+		if reads != nil && !reads(i+1) {
+			continue
+		}
 		if key, ok := contentsKey(pg.Dict["Contents"]); ok {
 			left[key]++
 		}
@@ -4214,7 +4270,7 @@ func (w *Writer) remediate(
 	// band drawn past the page's numbers or a colour, so the white text that
 	// shows is then told from the one that does not, on both sides.
 	if judgesWhite(report, baseline) {
-		judged, err := probeIntegrityText(ctx, w.reader, probeMode{tree: baseline.tree, judged: true})
+		judged, err := baseline.judge(ctx, w.reader)
 		if err := ctx.Err(); err != nil {
 			restorePreState()
 			return nil, fmt.Errorf("remediation canceled: %w", err)
@@ -4675,7 +4731,7 @@ func (w *Writer) remediationRound(
 	// as it is, as the first round leaves it.
 	var rebased *integritySnap
 	if judgesWhite(rep, baseline) {
-		snap, err := probeIntegrityText(ctx, w.reader, probeMode{tree: baseline.tree, judged: true})
+		snap, err := baseline.judge(ctx, w.reader)
 		if err == nil {
 			baseline, rebased = snap, &snap
 		}
