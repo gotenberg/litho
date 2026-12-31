@@ -213,6 +213,24 @@ func TestPaths_GuidesPastAnyLength(t *testing.T) {
 	}
 }
 
+// TestPaths_ViewPastAnyLength draws paths whose points and coordinate space
+// scale past the range of a float64: every point stays within [maxPoint].
+func TestPaths_ViewPastAnyLength(t *testing.T) {
+	line := []Cmd{{Kind: CmdMove, Args: []Arg{{Value: 1e308}, {Value: -1e308}}}, {Kind: CmdLine, Args: []Arg{{Value: 1000}, {Value: 0}}}}
+	for _, view := range []typeset.Rect{{Width: 1000, Height: 1000}, {Width: 1e-300, Height: 5e-324}} {
+		for _, p := range Paths(&Geometry{Custom: &Custom{View: &view, Paths: []PathDef{{Stroke: true, Cmds: line}}}}, typeset.Rect{Width: 100, Height: 50}) {
+			if len(p.Ops) != 2 {
+				t.Errorf("%+v: %d operations, want 2", view, len(p.Ops))
+			}
+			for _, op := range p.Ops {
+				if q := op.P[0]; !(math.Abs(q.X) <= maxPoint && math.Abs(q.Y) <= maxPoint) {
+					t.Errorf("%+v: a point at %v, want it within %v", view, q, float64(maxPoint))
+				}
+			}
+		}
+	}
+}
+
 // TestPaths_PathSpaceAndModes checks a path with its own coordinate space
 // and fill and stroke settings.
 func TestPaths_PathSpaceAndModes(t *testing.T) {

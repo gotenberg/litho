@@ -259,13 +259,28 @@ func (pb *pathBuilder) at(args []Arg, i int) float64 {
 	return 0
 }
 
-// emit appends an operation of kind k over path-space points.
+// maxPoint bounds a coordinate of an outline on the page, in points. Anti-DoS
+// guard, not spec-mandated: it lies thousands of times past the longest page,
+// and keeps what a file scales past the range of a float64 a number a PDF can
+// write.
+const maxPoint = 1e9
+
+// bounded returns v within [maxPoint] either way, 0 for no number.
+func bounded(v float64) float64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return max(-maxPoint, min(v, maxPoint))
+}
+
+// emit appends an operation of kind k over path-space points, each kept within
+// [maxPoint] on the page.
 func (pb *pathBuilder) emit(k typeset.OpKind, pts ...float64) {
 	var op typeset.PathOp
 	op.Kind = k
 	for i := 0; i+1 < len(pts) && i/2 < 3; i += 2 {
 		x, y := pb.ev.mirror(pb.ox+float64(pts[i]*pb.sx), pb.oy+float64(pts[i+1]*pb.sy))
-		op.P[i/2] = typeset.Point{X: x, Y: y}
+		op.P[i/2] = typeset.Point{X: bounded(x), Y: bounded(y)}
 	}
 	pb.ops = append(pb.ops, op)
 }
