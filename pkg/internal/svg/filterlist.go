@@ -74,19 +74,13 @@ func (r *renderer) filterList(n *html.Node, st *style, s sink, box func() bbox, 
 	}
 	r.filterPixels.Bind(r.ctx)
 	img, reduced, err := cssfilter.Render(r.ctx, c, &r.filterPixels)
-	switch {
-	case limits.Stops(err):
-		r.err, r.full = err, true
-		return
-	case err != nil:
-		code := warn.ContentUnsupported
-		if errors.Is(err, cssfilter.ErrPixels) {
-			code = warn.LimitReached
+	if err != nil {
+		if r.filterFailed(err) {
+			add(content)
 		}
-		r.d.warn(code, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
-		add(content)
 		return
-	case reduced:
+	}
+	if reduced {
 		r.d.warn(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a filtered element"))
 	}
 	if img != nil {
@@ -95,6 +89,21 @@ func (r *renderer) filterList(n *html.Node, st *style, s sink, box func() bbox, 
 		r.emit(placed, img)
 	}
 	add(hiddenText(content))
+}
+
+// filterFailed reports whether the drawing goes on once a filter failed with
+// err, its content drawn unfiltered, with a warning.
+func (r *renderer) filterFailed(err error) bool {
+	if limits.Stops(err) {
+		r.err, r.full = err, true
+		return false
+	}
+	code := warn.ContentUnsupported
+	if errors.Is(err, cssfilter.ErrPixels) {
+		code = warn.LimitReached
+	}
+	r.d.warn(code, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
+	return true
 }
 
 // filterSpace returns the space an element n is filtered in, its user space

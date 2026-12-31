@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -178,14 +179,42 @@ func TestFilterList_HoldsWhatItKeeps(t *testing.T) {
 	}
 }
 
-func TestFilterList_PastTheMemory(t *testing.T) {
-	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
-	defer done()
-	d, err := Parse(ctx, []byte(`<svg width="900" height="900"><rect width="900" height="900" style="filter: blur(1px)"/></svg>`), Options{})
-	if err != nil {
-		t.Fatal(err)
+// TestFiltered_PastTheMemory checks that a filter the memory budget refuses ends
+// the drawing: it names no other reason, and draws nothing unfiltered.
+func TestFiltered_PastTheMemory(t *testing.T) {
+	for _, filter := range []string{"blur(1px)", "url(#f)"} {
+		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+		defer done()
+		d := &Document{record: &record{warned: map[string]bool{}}}
+		var frags []typeset.Fragment
+		if got, err := Parse(ctx, []byte(`<svg width="900" height="900"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><rect width="900" height="900" style="filter: `+filter+`"/></svg>`), Options{}); err == nil {
+			d, frags = got, got.Draw(ctx, typeset.Rect{Width: 675, Height: 675})
+		}
+		if err := limits.BudgetFrom(ctx).Err(); !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: error %v, want the limit", filter, err)
+		}
+		if w := d.Warnings(); len(w) > 0 || len(frags) > 0 {
+			t.Errorf("%s: warnings %+v, %d fragments, want none", filter, w, len(frags))
+		}
 	}
-	if d.Draw(ctx, typeset.Rect{Width: 675, Height: 675}); !errors.Is(limits.BudgetFrom(ctx).Err(), limits.ErrMemoryBudget) {
-		t.Errorf("error %v, want the limit", limits.BudgetFrom(ctx).Err())
+}
+
+// TestFiltered_PastThePixels checks that a filter the pixels of a drawing do not
+// hold says so by the same code whatever names it.
+func TestFiltered_PastThePixels(t *testing.T) {
+	offsets := strings.Repeat(`<feOffset dx="0"/>`, 2000)
+	for name, filter := range map[string]string{
+		"a filter element":   `style="filter: url(#f)"`,
+		"a list":             `style="filter: url(#f) invert(1)"`,
+		"one of the pixels":  `style="filter: url(#g)"`,
+		"a filter attribute": `filter="url(#f)"`,
+	} {
+		d := parse(t, `<svg width="900" height="900"><filter id="f">`+offsets+`</filter><filter id="g">`+offsets+`<feConvolveMatrix/></filter><rect width="900" height="900" `+filter+`/></svg>`)
+		if len(images(t, d, 900, 900)) > 0 {
+			t.Errorf("%s: an image drawn", name)
+		}
+		if w := d.Warnings(); len(w) != 1 || w[0].Code != warn.LimitReached || !strings.Contains(w[0].Message, "drawn unfiltered") {
+			t.Errorf("%s: warnings %+v, want the limit", name, w)
+		}
 	}
 }

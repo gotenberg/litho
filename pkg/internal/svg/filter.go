@@ -2,7 +2,6 @@ package svg
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"math"
 	"slices"
@@ -539,8 +538,10 @@ func (r *renderer) filtered(id string, box bbox, content []typeset.Fragment) []t
 	r.filterPixels.Bind(r.ctx)
 	img, reduced, err := g.draw(r.ctx, content, &r.filterPixels)
 	if err != nil {
-		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
-		return content
+		if r.filterFailed(err) {
+			return content
+		}
+		return nil
 	}
 	if reduced {
 		r.d.warn(warn.LimitReached, warn.Approximated, cssfilter.Lowered("a filtered element"))
