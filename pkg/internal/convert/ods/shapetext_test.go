@@ -3,6 +3,7 @@ package ods
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,6 +117,141 @@ func TestShapeText_Across(t *testing.T) {
 		eachText(d.Picture.Vector(context.Background(), typeset.Rect{Width: d.Width, Height: d.Height}), func(tx *typeset.Text) { xs = append(xs, tx.Origin.X) })
 		if len(xs) < 2 || !want(xs[0], d.Width) || xs[len(xs)-1] <= xs[0] {
 			t.Errorf("%s: lines start at %v in %v", align, xs, d.Width)
+		}
+	}
+}
+
+// tenPoints is a common graphic style of 10-point text.
+const tenPoints = `<style:style style:name="ten" style:family="graphic"><style:text-properties fo:font-size="10pt"/></style:style>`
+
+// TestShapeText_RunOn checks where a line of text longer than its shape is
+// wide starts: at the left, the middle or the right of a shape that runs it
+// on, along a line and level in a connector; and that a caption and a custom
+// shape wrap it.
+func TestShapeText_RunOn(t *testing.T) {
+	fonts := testFonts(t)
+	const own, ends = `svg:x="2in" svg:y="1in" svg:width="0.5in" svg:height="0.5in"`, `svg:x1="3in" svg:y1="3in" svg:x2="2in" svg:y2="3in"`
+	for _, tt := range []struct {
+		shape, align string
+		lines        int
+		// start is where on the sheet the first line starts, at least and at
+		// the most, across and downward.
+		start [4]float64
+	}{
+		{"rect " + own, "left", 1, [4]float64{144, 145, 72, 100}},
+		{"rect " + own, "justify", 1, [4]float64{144, 145, 72, 100}},
+		{"ellipse " + own, "center", 1, [4]float64{121, 123, 72, 100}},
+		{"rect " + own, "right", 1, [4]float64{99, 101, 72, 100}},
+		{"line " + ends, "left", 1, [4]float64{215, 217, 200, 216}},
+		{"connector " + ends, "left", 1, [4]float64{143, 145, 216, 240}},
+		{"caption " + own, "left", 3, [4]float64{144, 145, 72, 100}},
+		{"custom-shape " + own, "left", 3, [4]float64{144, 145, 72, 100}},
+	} {
+		name, _, _ := strings.Cut(tt.shape, " ")
+		f := flat{
+			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:textarea-horizontal-align="` + tt.align + `"/><style:text-properties fo:font-size="10pt"/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr"><text:p>aa bb cc</text:p></draw:` + name + `></table:shapes></table:table>`,
+		}
+		doc, warnings, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%s: warnings %v, error %v", tt.shape, warnings, err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		baselines := map[float64]bool{}
+		var x, y float64
+		var walk func([]typeset.Fragment, typeset.Matrix)
+		walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+			for _, fr := range frags {
+				switch v := fr.(type) {
+				case *typeset.Text:
+					if len(baselines) == 0 {
+						p := m.Apply(v.Origin)
+						x, y = p.X, p.Y
+					}
+					baselines[v.Origin.Y] = true
+				case *typeset.Group:
+					walk(v.Content, v.Transform.Then(m))
+				}
+			}
+		}
+		walk(d.Picture.Vector(context.Background(), typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}), typeset.Translate(0, 0))
+		if len(baselines) != tt.lines || x < tt.start[0] || x > tt.start[1] || y < tt.start[2] || y > tt.start[3] {
+			t.Errorf("%s %s: %d lines from %.1f, %.1f", tt.shape, tt.align, len(baselines), x, y)
+		}
+		if y > d.Y+d.Height || d.Text != "aa bb cc" {
+			t.Errorf("%s: the drawing %.1f to %.1f does not hold its text %q", tt.shape, d.Y, d.Y+d.Height, d.Text)
+		}
+	}
+}
+
+// TestShapeText_Losses checks that a sheet reports the shapes and text boxes that
+// their text does not fit by the lines it lays out, along its height.
+func TestShapeText_Losses(t *testing.T) {
+	fonts := testFonts(t)
+	const sized, scaled, shrink = "a shape sized to its text", "the text scaled to fit", `draw:fit-to-size="shrink-to-fit"`
+	// The three words set three lines of ten points, and one of eighty.
+	for _, tt := range []struct{ shape, size, prop, warning string }{
+		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, scaled},
+		{"rect", `svg:width="36pt" svg:height="31pt"`, shrink, ""},
+		{"rect", `svg:width="90pt" svg:height="11pt"`, shrink, ""},
+		{"custom-shape", `svg:width="36pt" svg:height="50pt"`, "", ""},
+		{"custom-shape", `svg:width="36pt" svg:height="70pt"`, "", sized},
+		{"frame", `svg:width="36pt" svg:height="25pt"`, "", sized},
+		{"frame", `svg:width="36pt" svg:height="31pt"`, "", ""},
+	} {
+		text := `<text:p>aa bb cc</text:p>`
+		if tt.shape == "frame" {
+			text = `<draw:text-box>` + text + `</draw:text-box>`
+		}
+		_, warnings, err := Read(context.Background(), flat{
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/></style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` svg:x="2in" svg:y="1in" ` + tt.size + ` draw:style-name="gr">` + text + `</draw:` + tt.shape + `></table:shapes></table:table>`,
+		}.bytes(), fonts, office.Options{})
+		if err != nil || len(warnings) > 1 || (len(warnings) == 1) != (tt.warning != "") || tt.warning != "" && !hasWarningAbout(warnings, warn.ContentUnsupported, tt.warning) {
+			t.Errorf("%s %s %s: warnings %v, %v, want %q", tt.shape, tt.size, tt.prop, warnings, err, tt.warning)
+		}
+	}
+}
+
+// TestShapeText_LinePadding checks how far under and over an unstroked line the
+// padding of its text puts it: the area runs from the bottom padding over the
+// line to the top one under it.
+func TestShapeText_LinePadding(t *testing.T) {
+	fonts := testFonts(t)
+	at := func(align, padding string) float64 {
+		f := flat{
+			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:textarea-vertical-align="` + align + `" ` + padding + `/><style:text-properties fo:font-size="10pt"/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:line draw:style-name="gr" svg:x1="1in" svg:y1="2in" svg:x2="3in" svg:y2="2in"><text:p>x</text:p></draw:line></table:shapes></table:table>`,
+		}
+		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil || len(doc.Sheets[0].Drawings) != 1 {
+			t.Fatalf("%s: error %v", align, err)
+		}
+		d, y := doc.Sheets[0].Drawings[0], 0.0
+		var walk func([]typeset.Fragment, typeset.Matrix)
+		walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+			for _, fr := range frags {
+				switch v := fr.(type) {
+				case *typeset.Text:
+					y = m.Apply(v.Origin).Y
+				case *typeset.Group:
+					walk(v.Content, v.Transform.Then(m))
+				}
+			}
+		}
+		walk(d.Picture.Vector(context.Background(), typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}), typeset.Identity)
+		return y
+	}
+	const above, below = `fo:padding-bottom="7pt"`, `fo:padding-top="9pt"`
+	for _, tt := range []struct {
+		align, padding string
+		want           float64
+	}{
+		{"top", below, 0}, {"top", above, -7}, {"bottom", below, 9}, {"bottom", above, 0}, {"middle", above + " " + below, 1},
+	} {
+		if got := at(tt.align, tt.padding) - at(tt.align, ""); math.Abs(got-tt.want) > 0.01 {
+			t.Errorf("%s %s: moved by %.2f, want %.2f", tt.align, tt.padding, got, tt.want)
 		}
 	}
 }

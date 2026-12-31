@@ -76,7 +76,7 @@ type logicBox struct {
 // drawing whose picture paints its geometry with its fill and stroke, under
 // its draw:transform, as Calc's drawing layer prints it, its text over it
 // ([reader.shapeTextOf]); at is its anchor cell, nil for a shape of the
-// sheet. The text of a line or a connector is not drawn.
+// sheet.
 //
 // # Corpus evidence
 //
@@ -106,6 +106,7 @@ func (r *reader) shape(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	switch el.Name.Local {
 	case "line", "connector":
 		art, ok = lineArt(el, line, dx, dy)
+		ok = ok && (line != nil || len(paragraphsOf(r.ctx, el)) > 0)
 	case "measure":
 		art, ok = r.measureArt(el, p, dx, dy)
 	default:
@@ -115,10 +116,14 @@ func (r *reader) shape(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 		return
 	}
 	if len(paragraphsOf(r.ctx, el)) > 0 && el.Name.Local != "measure" {
-		if art.logic == nil {
-			r.warn("shape-text", warn.ContentUnsupported, warn.Omitted, "the text of lines and connectors is not drawn")
+		st := r.shapeTextOf(el, el.A(odf.NSDraw, "style-name"), p, "solid")
+		if x1, y1, x2, y2, ends := lineEnds(el, dx, dy); ends && art.logic == nil {
+			art = r.alongLine(art, st, el.Name.Local == "connector", x1, y1, x2, y2)
 		} else {
-			art = r.withText(art, r.shapeTextOf(el, el.A(odf.NSDraw, "style-name"), p, "solid", el.Name.Local == "custom-shape"))
+			if art.logic != nil {
+				r.losses(el, p, st, art.logic.w, art.logic.h)
+			}
+			art = r.withText(art, st)
 		}
 	}
 	r.place(ts, el, at, art)
@@ -416,8 +421,11 @@ func lineEnds(el *odf.Element, dx, dy float64) (x1, y1, x2, y2 float64, ok bool)
 // 10.3.10) as the straight line between its ends, with its arrowheads.
 func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	x1, y1, x2, y2, ok := lineEnds(el, dx, dy)
-	if !ok || s == nil {
+	if !ok {
 		return shapeArt{}, false
+	}
+	if s == nil {
+		s = &shape.Line{}
 	}
 	pad := s.Width
 	for _, e := range [2]*shape.LineEnd{s.Head.Outline, s.Tail.Outline} {

@@ -2,12 +2,14 @@ package ods
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -52,6 +54,9 @@ type shapeText struct {
 	// the area otherwise (justify).
 	narrow bool
 	across float64
+	// runOn never wraps the lines: a block wider than the area runs past the
+	// sides across leaves it, past the right one when the block is not narrow.
+	runOn bool
 	// late takes the error of a paragraph that does not lay out.
 	late *lateText
 }
@@ -67,6 +72,10 @@ type shapeText struct {
 // block of lines centred across a custom shape and wherever the style
 // asks. fill is the draw:fill of a shape whose styles state none.
 //
+// The lines of a shape that is neither a custom shape, a caption nor a text
+// box run on past its sides, whatever fo:wrap-option says, but where
+// [odf.PlainTextWraps].
+//
 // # Corpus evidence
 //
 //   - probe, ods: through gotenberg/gotenberg:9.4.1, the text of a
@@ -78,9 +87,14 @@ type shapeText struct {
 //   - probe, ods: two centered lines stand centered on each other at the left
 //     or the right of a rectangle, a custom shape and a text box under a
 //     textarea-horizontal-align of left or right.
+//   - probe, ods: a rectangle, an ellipse and a polygon print a line longer
+//     than they are wide in one line, under a fo:wrap-option of wrap too,
+//     from the left edge under a textarea-horizontal-align of left or
+//     justify, centered under center and up to the right edge under right.
 //   - probe, ods: text of no color in a shape or a text box prints in the
 //     automatic color, white on a dark fill ([odf.DrawStyles.Behind]).
-func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, fill string, custom bool) *shapeText {
+func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, fill string) *shapeText {
+	custom := container.Is(odf.NSDraw, "custom-shape")
 	paras := paragraphsOf(r.ctx, container)
 	if r.fonts == nil || len(paras) == 0 {
 		return nil
@@ -97,6 +111,7 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 		base.Size = shapeTextSize
 	}
 	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), narrow: custom, across: 0.5, late: r.late}
+	st.runOn = !custom && !container.Is(odf.NSDraw, "caption") && !container.Is(odf.NSDraw, "text-box") && !odf.PlainTextWraps(p)
 	switch p.Get("draw:textarea-horizontal-align") {
 	case "left":
 		st.narrow, st.across = true, 0
@@ -209,14 +224,21 @@ func runStyle(f sheet.Font) text.Style {
 }
 
 // draw lays the text out in box, the shape's own box, and returns its
-// glyph runs. A paragraph that does not lay out draws nothing and is reported
-// to st.late.
+// glyph runs ([shapeText.lay]).
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect) []typeset.Fragment {
+	frags, _ := st.lay(ctx, fonts, box)
+	return frags
+}
+
+// lay lays the text out in box, the shape's own box, and returns its glyph runs
+// and the block its lines fill. A paragraph that does not lay out draws nothing
+// and is reported to st.late.
+func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rect) ([]typeset.Fragment, typeset.Rect) {
 	avail := box.Width - st.pad[1] - st.pad[3]
 	w := avail
-	if w <= 0 {
-		// Padding that leaves no room wraps nothing: the lines lay out in
-		// a width far past a line's.
+	if w <= 0 || st.runOn {
+		// Nothing wraps, nor does it where padding leaves no room: the lines
+		// lay out in a width far past a line's.
 		w = 1 << 16
 	}
 	type placed struct {
@@ -250,9 +272,12 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		top += inner - height
 	}
 	left, span := box.X+st.pad[3], avail
-	if st.narrow && widest < avail {
+	switch {
+	case st.narrow && (widest < avail || st.runOn):
 		left += float64((avail - widest) * st.across)
 		span = widest
+	case st.runOn:
+		span = max(avail, widest)
 	}
 	out := make([]typeset.Fragment, 0, len(lines))
 	y := top
@@ -263,7 +288,26 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		out = append(out, l.At(x, y)...)
 		y += l.Descent + l.LineGap
 	}
-	return out
+	return out, typeset.Rect{X: left, Y: top, Width: span, Height: height}
+}
+
+// losses reports what LibreOffice does to the text st of the shape or text box
+// el, w by h points and of the graphic properties p, and the sheet does not
+// ([odf.WrappedTextLosses], [odf.TextSizing]).
+func (r *reader) losses(el *odf.Element, p odf.Props, st *shapeText, w, h float64) {
+	if st == nil {
+		return
+	}
+	lost := odf.WrappedTextLosses(el, p)
+	if t := odf.TextSizingOf(el, p, false); t != (odf.TextSizing{}) {
+		_, block := st.lay(limits.WithLayoutRuns(r.ctx), r.fonts, typeset.Rect{Width: w, Height: h})
+		if msg := t.Loss(block.Height, h-st.pad[0]-st.pad[2]); msg != "" {
+			lost = append(lost, msg)
+		}
+	}
+	for _, msg := range lost {
+		r.warn(msg, warn.ContentUnsupported, warn.Approximated, msg)
+	}
 }
 
 // shown returns the text st shows, charged against mem ([sheet.Drawing.Text]).
@@ -302,6 +346,47 @@ func (r *reader) withText(art shapeArt, st *shapeText) shapeArt {
 	return art
 }
 
+// alongLine returns art, a draw:line or a draw:connector between (x1, y1) and
+// (x2, y2), with the text st drawn over it: along a line, from its first point
+// to its second, and level in the box of a connector.
+//
+// # Corpus evidence
+//
+//   - probe, ods: the text of a draw:line runs along it from its start to its
+//     end, upside down where it goes left, under it, across it or over it as
+//     draw:textarea-vertical-align says; that of a connector stands level in
+//     its box. Text under the last line of a sheet prints whole, and that of
+//     a line of draw:stroke none prints.
+//   - probe, ods: under a fo:padding-top of 0.5 cm and no padding at the
+//     bottom, the text of a line of draw:textarea-vertical-align top stands
+//     where it does without padding, that of bottom 0.5 cm lower; a
+//     fo:padding-bottom of 0.5 cm alone moves the first 0.5 cm up and not the
+//     second.
+func (r *reader) alongLine(art shapeArt, st *shapeText, connector bool, x1, y1, x2, y2 float64) shapeArt {
+	if st == nil {
+		return art
+	}
+	m, box := typeset.Translate(min(x1, x2), min(y1, y2)), typeset.Rect{Width: math.Abs(x2 - x1), Height: math.Abs(y2 - y1)}
+	if l := detmath.Hypot(x2-x1, y2-y1); !connector && l > 0 {
+		cos, sin := (x2-x1)/l, (y2-y1)/l
+		m, box = typeset.Matrix{A: cos, B: sin, C: -sin, D: cos, E: x1, F: y1}, typeset.Rect{Width: l}
+		// Without a height, the text area is what the padding spans.
+		st.pad[0], st.pad[2] = -st.pad[2], -st.pad[0]
+	}
+	fonts, line := r.fonts, art.draw
+	// The text widens the drawing, but not past the sheet's origin, which would
+	// move it.
+	_, block := st.lay(limits.WithLayoutRuns(r.ctx), fonts, box)
+	b := m.Bounds(block)
+	left, top := min(max(b.X, 0), art.bounds.X), min(max(b.Y, 0), art.bounds.Y)
+	art.bounds = art.bounds.Union(typeset.Rect{X: left, Y: top, Width: max(b.X+b.Width-left, 0), Height: max(b.Y+b.Height-top, 0)})
+	art.text = st.shown(limits.BudgetFrom(r.ctx))
+	art.draw = func(ctx context.Context) []typeset.Fragment {
+		return append(line(ctx), &typeset.Group{Transform: m, Opacity: 1, Content: st.draw(ctx, fonts, box)})
+	}
+	return art
+}
+
 // textBox adds the text box tb of the frame el (ODF 1.3, Part 3, 10.4.3)
 // as a drawing of its text in the frame's box, with the fill and the line
 // its graphic style sets: a frame fills and strokes nothing unless its
@@ -312,7 +397,7 @@ func (r *reader) textBox(ts *tableState, el, tb *odf.Element, at *sheet.Anchor) 
 	}
 	styleName := el.A(odf.NSDraw, "style-name")
 	p := r.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, styleName, odf.GraphicProps)
-	st := r.shapeTextOf(tb, styleName, p, "none", false)
+	st := r.shapeTextOf(tb, styleName, p, "none")
 	if st == nil {
 		return
 	}
@@ -330,6 +415,9 @@ func (r *reader) textBox(ts *tableState, el, tb *odf.Element, at *sheet.Anchor) 
 	art, ok := r.geometryArt(el, paint, hatch, line, dx, dy)
 	if !ok {
 		return
+	}
+	if art.logic != nil {
+		r.losses(tb, p, st, art.logic.w, art.logic.h)
 	}
 	r.place(ts, el, at, r.withText(art, st))
 }
