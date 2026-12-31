@@ -96,14 +96,14 @@ const (
 	// JPEG XL, and inside a document JPEG 2000 and CUR, inside an
 	// OpenDocument one ICO too, or an unknown one. WMF and EMF pictures are drawn. It is left out; the message names
 	// the format when known. HTML,
-	// Markdown, DOCX, ODT, RTF, XLSX, ODS, PPTX and ODP report it.
+	// Markdown, DOCX, ODT, RTF, XLSX, ODS, PPTX, ODP and ODG report it.
 	//
 	// Its effect is always [EffectOmitted].
 	WarningPictureFormatUnsupported ConvertWarningCode = "picture-format-unsupported"
-	// WarningPictureMissing is a picture whose data the file does not hold:
-	// a picture linked outside the file, which is never fetched, a part
-	// that is absent or does not read, a picture fill or bullet with no
-	// picture. It is left out. DOCX, ODT, RTF, XLSX, ODS, PPTX and ODP report it.
+	// WarningPictureMissing is a picture whose data the file does not hold: a
+	// picture linked outside the file, which is never fetched, a part that is
+	// absent or does not read, a picture fill or bullet with no picture. It
+	// is left out. DOCX, ODT, RTF, XLSX, ODS, PPTX, ODP and ODG report it.
 	//
 	// Its effect is always [EffectOmitted].
 	WarningPictureMissing ConvertWarningCode = "picture-missing"
@@ -120,15 +120,15 @@ const (
 	// values for it. It prints empty, unless the spreadsheet that holds the
 	// chart gives the values of the cells its range names. Saving the file
 	// again in its office suite stores the values. DOCX, ODT, RTF, XLSX, ODS,
-	// PPTX and ODP report it.
+	// PPTX, ODP and ODG report it.
 	//
 	// Its effect is always [EffectOmitted].
 	WarningChartNoCache ConvertWarningCode = "chart-no-cache"
 	// WarningPartMalformed is a part of an Office package that is missing
 	// or does not parse: a sheet, a slide, a chart, notes, a header, a
 	// theme, the styles, a formula. The part is left out, prints empty or a
-	// default stands in, as the message says. DOCX, ODT, RTF, XLSX, ODS, PPTX
-	// and ODP report it; a main part that does not parse fails the
+	// default stands in, as the message says. DOCX, ODT, RTF, XLSX, ODS, PPTX,
+	// ODP and ODG report it; a main part that does not parse fails the
 	// conversion with [github.com/gotenberg/litho/pkg/pdf.ErrConvertMalformed]
 	// instead.
 	//
@@ -138,8 +138,8 @@ const (
 	// a SmartArt diagram, a chart drawn as its replacement picture.
 	WarningPartMalformed ConvertWarningCode = "part-malformed"
 	// WarningFormWidgetOmitted is a form control that prints without its
-	// widget: as its text, as its empty frame, or not at all. ODT, ODS and
-	// ODP report it; HTML and Markdown draw every control's widget.
+	// widget: as its text, as its empty frame, or not at all. ODT, ODS, ODP
+	// and ODG report it; HTML and Markdown draw every control's widget.
 	//
 	// Its effect is [EffectApproximated] for a control printed as its text,
 	// and [EffectOmitted] for one printed as its empty frame or not at all.
@@ -162,8 +162,8 @@ const (
 	// WarningValueFormatUnsupported is a number, date or list numbering
 	// format litho does not know. The value prints in a default format:
 	// General for a cell, Arabic numbers for a list, the default format of
-	// a date field. The message names the format. XLSX, ODS, PPTX and ODP
-	// report it.
+	// a date field. The message names the format. XLSX, ODS, PPTX, ODP and
+	// ODG report it.
 	//
 	// Its effect is always [EffectApproximated].
 	WarningValueFormatUnsupported ConvertWarningCode = "value-format-unsupported"

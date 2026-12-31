@@ -60,7 +60,7 @@ func TestRead_CommentsAreWhole(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 100_000)
 	data := flat{body: page(`<office:annotation><dc:creator>A</dc:creator><text:p>` + long + `</text:p></office:annotation>`)}.bytes()
-	doc, warnings, err := readDocument(t.Context(), office.NewSource(data), nil, office.Options{Comments: models.CommentsAnnotations})
+	doc, warnings, err := readDocument(t.Context(), office.NewSource(data), nil, office.Options{Comments: models.CommentsAnnotations}, &impress)
 	if err != nil {
 		t.Fatal(err)
 	}

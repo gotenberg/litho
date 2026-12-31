@@ -160,7 +160,7 @@ type WebOption interface {
 // MarginOption is an option of the sources whose pages have margins:
 // [FromText], [FromHTML], [FromMarkdown], [FromEPUB], [FromDOCX], [FromODT],
 // [FromRTF], [FromXLSX], [FromODS], [FromCSV], [FromEML] and [FromMSG] take it.
-// A presentation and an image have none.
+// A presentation, a drawing and an image have none.
 type MarginOption interface {
 	TextOption
 	WebOption
@@ -209,8 +209,8 @@ type SheetOption interface {
 
 // LocaleOption is an option of the sources whose values print in a
 // locale or whose encoding it may tell: [FromDOCX], [FromODT], [FromRTF],
-// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromText],
-// [FromEML] and [FromMSG] take it.
+// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromODG],
+// [FromText], [FromEML] and [FromMSG] take it.
 type LocaleOption interface {
 	OfficeOption
 	CSVOption
@@ -232,13 +232,21 @@ type PresentationOption interface {
 	presentationOption()
 }
 
+// DrawingOption tunes a conversion [FromODG] makes. Every [ConvertOption] and
+// every [OfficeOption] is one too.
+type DrawingOption interface {
+	applyConvert(c *convertConfig)
+	drawingOption()
+}
+
 // OfficeOption is an option of the sources that are Office packages:
-// [FromDOCX], [FromODT], [FromRTF], [FromXLSX], [FromODS], [FromPPTX] and
-// [FromODP] take it.
+// [FromDOCX], [FromODT], [FromRTF], [FromXLSX], [FromODS], [FromPPTX],
+// [FromODP] and [FromODG] take it.
 type OfficeOption interface {
 	WordProcessingOption
 	SpreadsheetOption
 	PresentationOption
+	DrawingOption
 }
 
 // ImageOption tunes a conversion [FromImage] makes. Every [ConvertOption]
@@ -250,8 +258,8 @@ type ImageOption interface {
 
 // ConvertOption is an option every conversion takes: each of [FromText],
 // [FromHTML], [FromMarkdown], [FromEPUB], [FromDOCX], [FromODT], [FromRTF],
-// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromImage],
-// [FromEML] and [FromMSG] accepts it.
+// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromODG],
+// [FromImage], [FromEML] and [FromMSG] accepts it.
 type ConvertOption interface {
 	MarginOption
 	OfficeOption
@@ -287,6 +295,7 @@ func (convertOption) wordProcessingOption()           {}
 func (convertOption) spreadsheetOption()              {}
 func (convertOption) csvOption()                      {}
 func (convertOption) presentationOption()             {}
+func (convertOption) drawingOption()                  {}
 func (convertOption) imageOption()                    {}
 func (convertOption) emailOption()                    {}
 
@@ -326,6 +335,7 @@ func (f officeOption) applyConvert(c *convertConfig) { f(c) }
 func (officeOption) wordProcessingOption()           {}
 func (officeOption) spreadsheetOption()              {}
 func (officeOption) presentationOption()             {}
+func (officeOption) drawingOption()                  {}
 
 func (f wordProcessingOption) applyConvert(c *convertConfig) { f(c) }
 func (wordProcessingOption) wordProcessingOption()           {}
@@ -348,6 +358,7 @@ func (localeOption) wordProcessingOption()           {}
 func (localeOption) spreadsheetOption()              {}
 func (localeOption) csvOption()                      {}
 func (localeOption) presentationOption()             {}
+func (localeOption) drawingOption()                  {}
 func (localeOption) textOption()                     {}
 func (localeOption) emailOption()                    {}
 
@@ -375,6 +386,8 @@ func (emailOption) emailOption()                    {}
 //   - [FromPPTX], [FromODP]: each slide, notes page and handout page is
 //     scaled down to fit the paper, never up, and centred on it. A handout
 //     page takes the paper's orientation first (see [WithHandouts]).
+//   - [FromODG]: each page is scaled down to fit the paper, never up, and
+//     centred on it.
 //   - [FromImage]: each picture is scaled down to fit the paper, never up,
 //     and centred on it.
 //
@@ -442,11 +455,11 @@ func WithPageRanges(spec string) ConvertOption {
 }
 
 // WithOutline sets whether the conversion writes a document outline: the
-// headings of an HTML or Markdown source, the paragraphs of a DOCX, ODT or RTF
-// source whose style has an outline level, the sheets of a spreadsheet, the
-// slides of a presentation, the table of contents of a book, the messages of
-// an email and the headings of each. true is the default. A text source and an
-// image have no outline either way.
+// headings of an HTML or Markdown source, the paragraphs of a DOCX, ODT or
+// RTF source whose style has an outline level, the sheets of a spreadsheet,
+// the slides of a presentation, the pages of a drawing, the table of contents
+// of a book, the messages of an email and the headings of each. true is the
+// default. A text source and an image have no outline either way.
 func WithOutline(outline bool) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.omitOutline = !outline })
 }
@@ -488,8 +501,9 @@ func WithColorGlyphs(color bool) ConvertOption {
 //     doubt: a Word caption paragraph beside the paragraph that holds the
 //     picture alone, an OpenDocument caption in the frame that holds the
 //     picture alone, the caption of an HTML figure the image alone fills.
-//     An inline SVG image also takes its desc element. A spreadsheet or a
-//     presentation gives a picture no caption: its pictures take none.
+//     An inline SVG image also takes its desc element. A spreadsheet, a
+//     presentation or a drawing gives a picture no caption: its pictures take
+//     none.
 //
 // An HTML image's own name is its description whatever this option says:
 // the text of the elements its aria-labelledby names, else its
@@ -508,15 +522,15 @@ func WithDerivedAltText(derived bool) ConvertOption {
 }
 
 // WithDate sets the one date of the conversion, which the fields of the
-// source that show the current date or time take: the date and time fields
-// of a spreadsheet's headers and footers and of a slide, and in a text
-// document the fields of the current date, the current time and the print
-// date that the file neither fixes nor locks. A web source (see [WebOption])
-// has no such field, the date of an email being the one it was sent: a band of [WithHeader] shows a date written in its
-// HTML. A field of the date a document was created or
-// saved keeps what the file stores. The zero time, the default, leaves
-// every field showing what its file stored, or nothing where the file
-// stores none. The output never depends on the clock.
+// source that show the current date or time take: the date and time fields of
+// a spreadsheet's headers and footers, of a slide and of a drawing, and in a
+// text document the fields of the current date, the current time and the
+// print date that the file neither fixes nor locks. A web source (see
+// [WebOption]) has no such field, the date of an email being the one it was
+// sent: a band of [WithHeader] shows a date written in its HTML. A field of
+// the date a document was created or saved keeps what the file stores. The
+// zero time, the default, leaves every field showing what its file stored, or
+// nothing where the file stores none. The output never depends on the clock.
 func WithDate(t time.Time) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.date = t })
 }
@@ -533,16 +547,17 @@ func WithDate(t time.Time) ConvertOption {
 //   - ODS: the file name fields of a header or footer, and CELL("filename"),
 //     which gives "'budget.ods'#$Sheet1", as LibreOffice Calc writes it.
 //   - DOCX and RTF: the FILENAME fields that are not locked.
-//   - ODT and ODP: the file name fields that are not fixed.
+//   - ODT, ODP and ODG: the file name fields that are not fixed.
 //   - CSV: the name of the sheet, "budget", which the outline shows.
 //
 // A file attached to an email and merged with it
 // ([models.EmailAttachmentsMerged]) has the name the email gives it.
 //
-// No field shows a folder the source does not store. In a text document or a
-// presentation, a field that shows the folder, with the file name or without
-// it, keeps the path the source stores, which its last application wrote. A
-// workbook stores none: &Z&F shows the name alone, and &Z nothing.
+// No field shows a folder the source does not store. In a text document, a
+// presentation or a drawing, a field that shows the folder, with the file
+// name or without it, keeps the path the source stores, which its last
+// application wrote. A workbook stores none: &Z&F shows the name alone, and
+// &Z nothing.
 //
 // Empty, the default, leaves every field showing what the source stores, or
 // nothing where it stores nothing, which
@@ -671,17 +686,18 @@ func WithConvertLogger(logger *slog.Logger) ConvertOption {
 // failure. Empty, the default, is the operating system's temporary
 // directory, or the pipeline's when the conversion runs in a [Pipeline].
 //
-// A conversion whose output passes a few MiB keeps the page contents and
-// font programs it writes there until the file is complete, instead of in
-// memory, and one whose pictures pass 8 MiB, compressed as the file stores
-// them, keeps the rest of them there from the moment it reads them. Both
-// count against [models.Limits.MaxConvertOutputBytes], so these files hold
-// no more than it together. A DOCX, XLSX, PPTX, ODT, ODS, ODP or RTF source past
+// A conversion whose output passes a few MiB keeps the page contents and font
+// programs it writes there until the file is complete, instead of in memory,
+// and one whose pictures pass 8 MiB, compressed as the file stores them,
+// keeps the rest of them there from the moment it reads them. Both count
+// against [models.Limits.MaxConvertOutputBytes], so these files hold no more
+// than it together. A DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG or RTF source past
 // a sixty-fourth of [models.Limits.MaxConvertMemoryBytes] is copied there
 // whole as it is read, within [models.Limits.MaxConvertOutputBytes] and 1
 // GiB, and read from there; so are an EPUB source and an email. An email
-// merged with its attachments ([models.EmailAttachmentsMerged]) is copied there
-// whatever its size, with each file it carries and the pages each converts to.
+// merged with its attachments ([models.EmailAttachmentsMerged]) is copied
+// there whatever its size, with each file it carries and the pages each
+// converts to.
 func WithConvertTempDir(dir string) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.tempDir = dir })
 }
@@ -728,8 +744,9 @@ func WithConvertTempDir(dir string) ConvertOption {
 // header that lies under the cells in the file, a watermark, stays under
 // them.
 //
-// The margins apply after [WithPaper] and [WithOrientation]. A presentation
-// and an image have no page margins, and take none of these options.
+// The margins apply after [WithPaper] and [WithOrientation]. A presentation,
+// a drawing and an image print at the size of their page, and take none of
+// these options.
 func WithMargins(top, right, bottom, left float64) MarginOption {
 	return marginOption(func(c *convertConfig) {
 		c.margins = office.PageMargins{Points: [4]float64{top, right, bottom, left}, Set: [4]bool{true, true, true, true}}
@@ -1214,8 +1231,8 @@ func WithMarkdownTemplate(tmpl string) MarkdownOption {
 	return markdownOption(func(c *convertConfig) { c.markdownTemplate, c.markdownTemplateSet = tmpl, true })
 }
 
-// WithOfficePassword opens an encrypted DOCX, ODT, XLSX, ODS, PPTX or ODP
-// source with password. Without it, or with a wrong one, an encrypted
+// WithOfficePassword opens an encrypted DOCX, ODT, XLSX, ODS, PPTX, ODP or
+// ODG source with password. Without it, or with a wrong one, an encrypted
 // source fails with [ErrConvertEncrypted]. A source that is not encrypted
 // ignores it.
 func WithOfficePassword(password string) OfficeOption {
@@ -1240,8 +1257,8 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // [models.CommentsAnnotations] writes them as annotations (ISO 32000-1,
 // 12.5.6); [models.CommentsMargin] prints those of a DOCX, ODT or RTF
 // source beside its pages. Any other value, and [models.CommentsMargin] for a
-// spreadsheet or a presentation, which LibreOffice prints unchanged with
-// its comments in the margin, fails the conversion with
+// spreadsheet, a presentation or a drawing, which LibreOffice prints unchanged
+// with its comments in the margin, fails the conversion with
 // [ErrInvalidConvertOptions].
 //
 // Under [models.CommentsAnnotations], a comment is a Text annotation (ISO
@@ -1275,13 +1292,13 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 //     author, date, replies and resolved state in place of the note Excel
 //     keeps for older versions. A sheet that prints its notes at its end
 //     or as displayed prints them as before.
-//   - PPTX and ODP: a slide's comment at the place the file gives it on
-//     the slide's page, a box of the size of the marker LibreOffice draws,
-//     moved onto the slide when the file places it past an edge: a PPTX
-//     comment (with its thread, PowerPoint 2013's replies included) and a
-//     modern comment of PowerPoint 365 (placed from the shape it is
-//     anchored to, with its replies and resolved state), an ODP page's
-//     office:annotation. Handout and notes pages write no comment.
+//   - PPTX, ODP and ODG: the comment of a slide or a page at the place the
+//     file gives it on the slide's page, a box of the size of the marker
+//     LibreOffice draws, moved onto the slide when the file places it past an
+//     edge: a PPTX comment (with its thread, PowerPoint 2013's replies
+//     included) and a modern comment of PowerPoint 365 (placed from the shape
+//     it is anchored to, with its replies and resolved state), an ODP or ODG
+//     page's office:annotation. Handout and notes pages write no comment.
 //
 // Under [models.CommentsMargin], each page prints as LibreOffice Writer
 // prints it with its comments in the margin: its content at three
@@ -1320,21 +1337,22 @@ func WithComments(view models.Comments) OfficeOption {
 //
 // In a DOCX source, an inline content control (ECMA-376 Part 1, 17.5.2)
 // becomes a field: a plain or rich text control or a date picker a text
-// field, a drop-down list a combo box, a combo box an editable combo box,
-// an Office 2010 check box a check box; and so does a legacy form field, of an
-// RTF source too, FORMTEXT a text field, FORMDROPDOWN a combo box, FORMCHECKBOX
-// a check box. In an ODT source, a form control drawn by a draw:control (ODF
-// 1.3, Part 3, 13) becomes a field: a text, text area, formatted, date, time or
-// number field a text field, a check box a check box, the radio buttons of one
-// name one radio button group, a list box a list box, a drop-down list box or a
-// combo box a combo box. In an ODS or ODP source, a draw:control of a sheet or
-// a page becomes a field of the same kinds. In an XLSX source, a form control
-// of a sheet's legacy drawing (ECMA-376 Part 4, 14.4) becomes a field: a check
-// box a check box, the option buttons from one that starts a group to the next
-// one radio button group, a drop-down a combo box and a list a list box of the
-// cells of their range; its name is its caption, else Excel's ("Drop Down 4").
-// A PPTX source's controls are ActiveX controls, which PowerPoint prints as
-// their picture: the option leaves a presentation unchanged.
+// field, a drop-down list a combo box, a combo box an editable combo box, an
+// Office 2010 check box a check box; and so does a legacy form field, of an
+// RTF source too, FORMTEXT a text field, FORMDROPDOWN a combo box,
+// FORMCHECKBOX a check box. In an ODT source, a form control drawn by a
+// draw:control (ODF 1.3, Part 3, 13) becomes a field: a text, text area,
+// formatted, date, time or number field a text field, a check box a check
+// box, the radio buttons of one name one radio button group, a list box a
+// list box, a drop-down list box or a combo box a combo box. In an ODS, ODP
+// or ODG source, a draw:control of a sheet or a page becomes a field of the
+// same kinds. In an XLSX source, a form control of a sheet's legacy drawing
+// (ECMA-376 Part 4, 14.4) becomes a field: a check box a check box, the
+// option buttons from one that starts a group to the next one radio button
+// group, a drop-down a combo box and a list a list box of the cells of their
+// range; its name is its caption, else Excel's ("Drop Down 4"). A PPTX
+// source's controls are ActiveX controls, which PowerPoint prints as their
+// picture: the option leaves a presentation unchanged.
 //
 // A field holds the value its control shows, the items of a list, and its
 // control's state: checked, read-only (a locked or disabled control),
@@ -1363,7 +1381,7 @@ func WithComments(view models.Comments) OfficeOption {
 //
 // A sheet of an ODS source prints its push buttons and check boxes as
 // Calc prints them, and nothing of its other controls; a page of an ODP
-// source prints none of its controls. With the option, each control of
+// or ODG source prints none of its controls. With the option, each control of
 // either prints as LibreOffice prints it with its fields: on the page,
 // the frame of a text, list or combo control, a check box's square or a
 // radio button's circle with its label, a push button's grey box with its
@@ -1590,7 +1608,7 @@ func WithRowAndColumnHeadings(show bool) SheetOption {
 // booleans, dates and times of a CSV source read under type detection and
 // the formats they take.
 //
-// In a DOCX, ODT, RTF, PPTX or ODP source that states no language of its
+// In a DOCX, ODT, RTF, PPTX, ODP or ODG source that states no language of its
 // own, it is the language of the date and time fields:
 //
 //   - DOCX and RTF: a DATE field without a \@ picture prints the locale's short
@@ -1604,23 +1622,24 @@ func WithRowAndColumnHeadings(show bool) SheetOption {
 //     states no language prints as in a run of the locale's language,
 //     with its names, whatever language the presentation's text styles
 //     state, as PowerPoint prints such a run in its own language.
-//   - ODP: a date or time field takes Impress's format of the same kind in
-//     the locale, with its names, and one without a data style the
-//     locale's short date or default time.
+//   - ODP and ODG: a date or time field takes LibreOffice's format of the
+//     same kind in the locale, with its names, and one without a data style
+//     the locale's short date or default time.
 //
 // In a CSV or a plain text source that has no byte order mark and is not
 // UTF-8, the language of the locale tells the Windows code page the text is
 // read in: 1251 for ru-RU, 1250 for pl-PL, Shift_JIS for ja-JP ([FromText]).
 //
-// In a text document or a presentation it changes only fields that print the
-// conversion date ([WithDate]): without it they print the result the file
-// saved. A DOCX, ODT, RTF or ODP document whose styles state a language, a run
-// or a data style that names its own, and a field's own format keep theirs. A
-// locale of an Asian or a right-to-left or Indic script (zh, ja, ko, ar, he,
-// hi, th and the like) changes nothing in a text document or a presentation, as
-// LibreOffice gives it to their text of those scripts alone. Page numbers and
-// page counts, which print in the section's numbering, the paper of a source
-// that names none ([WithDefaultPaper]) and the text's declared language
+// In a text document, a presentation or a drawing it changes only fields that
+// print the conversion date ([WithDate]): without it they print the result
+// the file saved. A DOCX, ODT, RTF, ODP or ODG document whose styles state a
+// language, a run or a data style that names its own, and a field's own
+// format keep theirs. A locale of an Asian or a right-to-left or Indic script
+// (zh, ja, ko, ar, he, hi, th and the like) changes nothing in a text
+// document, a presentation or a drawing, as LibreOffice gives it to their
+// text of those scripts alone. Page numbers and page counts, which print in
+// the section's numbering, the paper of a source that names none
+// ([WithDefaultPaper]) and the text's declared language
 // ([WithDefaultLanguage]) do not follow it. Number fields and formulas of a
 // text document are not computed again, so they keep their saved text.
 //

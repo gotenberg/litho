@@ -57,6 +57,11 @@ func reducedPictureConversions(t *testing.T, data []byte, lim models.Limits, ext
 				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
 				`<office:presentation><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:presentation>`)), fonts, limit))
 		},
+		"odg": func() *Conversion {
+			return with(FromODG(strings.NewReader(flatODF("graphics", pageLayout("PM1", "28cm", "21cm", ""),
+				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
+				`<office:drawing><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:drawing>`)), fonts, limit))
+		},
 		"epub": func() *Conversion {
 			return with(FromEPUB(bytes.NewReader(zipOf(t, []string{
 				"mimetype", "application/epub+zip",

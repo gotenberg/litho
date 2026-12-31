@@ -67,6 +67,15 @@ func TestConvert_ODFRelativeLinks(t *testing.T) {
 			},
 			append([]string{"shape.docx", "click.docx"}, links...),
 		},
+		{
+			formatODG, "graphics", pageLayout("PM1", "28cm", "21cm", ""), `<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
+			func(up string) string {
+				return `<office:drawing` + spaces + `><draw:page draw:name="S1" draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="26cm" svg:height="3cm"><draw:text-box><text:p>` + texts(up) +
+					`</text:p></draw:text-box></draw:frame><draw:a xlink:href="` + up + `shape.docx"><draw:rect` + box("1cm") + `/></draw:a>` +
+					`<draw:rect` + box("8cm") + event + up + `click.docx"/></office:event-listeners></draw:rect></draw:page></office:drawing>`
+			},
+			append([]string{"shape.docx", "click.docx"}, links...),
+		},
 	} {
 		styles := `<office:automatic-styles>` + tc.auto + `</office:automatic-styles>`
 		for name, src := range map[string][]byte{

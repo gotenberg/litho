@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -25,6 +26,7 @@ const (
 	formatCSV      testFormat = "csv"
 	formatPPTX     testFormat = "pptx"
 	formatODP      testFormat = "odp"
+	formatODG      testFormat = "odg"
 	formatEPUB     testFormat = "epub"
 	formatEML      testFormat = "eml"
 	formatMSG      testFormat = "msg"
@@ -58,6 +60,8 @@ func fromFormat(format testFormat, src io.Reader, opts ...ConvertOption) *Conver
 		return FromPPTX(src, optionsAs[PresentationOption](opts)...)
 	case formatODP:
 		return FromODP(src, optionsAs[PresentationOption](opts)...)
+	case formatODG:
+		return FromODG(src, optionsAs[DrawingOption](opts)...)
 	case formatEPUB:
 		return FromEPUB(src, optionsAs[EPUBOption](opts)...)
 	case formatEML:
@@ -76,6 +80,12 @@ func optionsAs[T any](opts []ConvertOption) []T {
 		out[i] = o.(T)
 	}
 	return out
+}
+
+// asDrawing returns the flat ODP odp as the ODG of the same pages: a drawing
+// holds a presentation's draw:page elements in a body of its own.
+func asDrawing(odp string) string {
+	return strings.NewReplacer("opendocument.presentation", "opendocument.graphics", "<office:presentation", "<office:drawing", "</office:presentation>", "</office:drawing>").Replace(odp)
 }
 
 // withSpool forces the spool files of a conversion on (a hold of 1 byte)

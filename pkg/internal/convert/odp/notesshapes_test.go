@@ -33,7 +33,7 @@ func TestNotes_OtherShapes(t *testing.T) {
 		"notes not printed": {notes + loose + rect, "note", office.Options{}, nil},
 	} {
 		data := flat{body: page(`<presentation:notes>` + tc.content + `</presentation:notes>`)}.bytes()
-		doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, tc.opts)
+		doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, tc.opts, &impress)
 		if err != nil {
 			t.Fatal(err)
 		}

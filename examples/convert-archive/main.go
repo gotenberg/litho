@@ -2,7 +2,7 @@
 // also PDF/UA-1, in a pipeline: a Convert stage lays the document out, an
 // Apply stage remediates it to both profiles. It prints what the two
 // profiles still find in it. The format follows the file extension: .txt,
-// .html, .md, .docx, .odt, .xlsx, .ods, .csv, .pptx or .odp.
+// .html, .md, .docx, .odt, .xlsx, .ods, .csv, .pptx, .odp or .odg.
 //
 //	go run ./examples/convert-archive out.pdf report.docx
 //
@@ -110,6 +110,8 @@ func conversionOf(src io.Reader, ext string, resources fs.FS) (*pdf.Conversion, 
 		return pdf.FromPPTX(src, lang, version), nil
 	case ".odp":
 		return pdf.FromODP(src, lang, version), nil
+	case ".odg":
+		return pdf.FromODG(src, lang, version), nil
 	}
 	return nil, errors.New("unknown extension")
 }

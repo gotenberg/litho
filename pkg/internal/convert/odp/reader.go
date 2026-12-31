@@ -27,8 +27,10 @@ const (
 	defaultSlideHeight = 15.75 * 72 / 2.54
 )
 
-// reader reads one presentation into the slide model.
+// reader reads one presentation or drawing into the slide model.
 type reader struct {
+	// app is the application the document belongs to.
+	app *application
 	mem *limits.Budget
 	// model charges the slide model to mem as it is read.
 	model slides.Meter
@@ -146,10 +148,10 @@ func (r *reader) nameShapes(el *odf.Element, n int) {
 	}
 }
 
-// newReader returns a reader of pkg.
-func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts) *reader {
+// newReader returns a reader of pkg, a document of app.
+func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts, app *application) *reader {
 	r := &reader{
-		ctx: ctx, mem: limits.BudgetFrom(ctx), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts,
+		app: app, ctx: ctx, mem: limits.BudgetFrom(ctx), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts,
 		styles: odf.NewStyles(limits.BudgetFrom(ctx), pkg), draw: odf.NewDrawStyles(limits.BudgetFrom(ctx), pkg), data: odf.NewDataStyles(pkg),
 		builtin: builtinStyles(ctx), absoluteAlign: odf.AbsoluteStartEnd(pkg),
 		warned: map[string]bool{}, pics: map[string]*picResult{}, layers: map[string]string{},
@@ -233,9 +235,9 @@ func (r *reader) tick() bool {
 	return true
 }
 
-// document reads the office:presentation body (ODF 1.3, Part 3, 10.2.4
-// and 10.9): the declarations, then each draw:page in order with its
-// master page.
+// document reads the office:presentation or office:drawing body (ODF 1.3,
+// Part 3, 10.2.4 and 10.9): the declarations, then each draw:page in order
+// with its master page.
 func (r *reader) document(body *odf.Element) *slides.Document {
 	// Impress wraps Korean at its spaces alone.
 	doc := &slides.Document{Meta: r.pkg.Metadata(), KeepHangulWords: true}

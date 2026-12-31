@@ -28,6 +28,7 @@ func TestConvert_ValidatesEveryOption(t *testing.T) {
 		"negative orientation":      FromXLSX(src(), fonts, WithOrientation(models.Orientation(-1))),
 		"default language":          FromCSV(src(), fonts, WithDefaultLanguage("en_US")),
 		"version":                   FromODP(src(), fonts, WithConvertVersion("1.3")),
+		"drawing comments view":     FromODG(src(), fonts, WithComments(models.Comments(3))),
 		"negative margin":           FromText(src(), fonts, WithMargins(-1, 0, 0, 0)),
 		"NaN margin":                FromHTML(src(), fonts, WithMargins(0, math.NaN(), 0, 0)),
 		"DOCX negative margin":      FromDOCX(src(), fonts, WithMarginTop(-1)),

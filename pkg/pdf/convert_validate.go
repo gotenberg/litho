@@ -146,7 +146,8 @@ func (o *convertConfig) validateMarginRoom(kind convertKind) error {
 		if !o.paperSet || o.onePagePerSheet {
 			return nil
 		}
-	case kindPPTX, kindODP, kindImage:
+	case kindPPTX, kindODP, kindODG, kindImage:
+		// Its page is what it prints, edge to edge: no margin applies.
 		return nil
 	}
 	w, h := o.turned(o.basePaper())
@@ -222,7 +223,7 @@ func (o *convertConfig) validateHTML() error {
 
 // validateFor reports an option the source's kind does not take, before
 // the source is read: margins that leave no room on its paper, and comments
-// in the margin, which a spreadsheet and a presentation do not print
+// in the margin, which a spreadsheet, a presentation and a drawing do not print
 // (LibreOffice prints them unchanged, their comments in the margin).
 func (o *convertConfig) validateFor(kind convertKind) error {
 	if err := o.validateMarginRoom(kind); err != nil {
@@ -236,6 +237,8 @@ func (o *convertConfig) validateFor(kind convertKind) error {
 		return fmt.Errorf("%w: a spreadsheet prints no comments in the margin", ErrInvalidConvertOptions)
 	case kindPPTX, kindODP:
 		return fmt.Errorf("%w: a presentation prints no comments in the margin", ErrInvalidConvertOptions)
+	case kindODG:
+		return fmt.Errorf("%w: a drawing prints no comments in the margin", ErrInvalidConvertOptions)
 	case kindHTML, kindMarkdown, kindEPUB, kindText, kindDOCX, kindODT, kindRTF, kindCSV, kindImage, kindEML, kindMSG:
 	}
 	return nil

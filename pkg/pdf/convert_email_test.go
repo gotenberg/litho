@@ -265,15 +265,19 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 	file := func(typ, name string, data []byte) string {
 		return "Content-Type: " + typ + "; name=" + name + "\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n" + base64.StdEncoding.EncodeToString(data)
 	}
+	odg := []byte(asDrawing(testODP("28cm", "21cm")))
 	src := emailOf("\nMessage",
 		file("application/octet-stream", "drawing.EMF", rectangleEMF()),
 		file("image/x-emf", "untitled", rectangleEMF()),
 		file("application/octet-stream", "drawing.svgz", svgz.Bytes()),
 		file("application/octet-stream", "table.tsv", []byte("a,b;c\td\n1,2;3\t4\n")),
+		file("application/octet-stream", "plan.fodg", odg),
+		file("application/octet-stream", "plan.odg", packFlatODF(t, odg)),
+		file("application/octet-stream", "plan.otg", packFlatODF(t, bytes.ReplaceAll(odg, []byte("opendocument.graphics"), []byte("opendocument.graphics-template")))),
 	)
 	r, rep := openConverted(t, t.Context(), FromEML(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithEmailAttachments(models.EmailAttachmentsMerged)))
-	if rep.Pages != 5 || len(rep.Warnings) != 0 {
-		t.Errorf("report %+v, want 5 pages and no warning", rep)
+	if rep.Pages != 11 || len(rep.Warnings) != 0 {
+		t.Errorf("report %+v, want 11 pages and no warning", rep)
 	}
 	if got := attached(t, r); len(got) != 0 {
 		t.Errorf("attached %q, want none", got)

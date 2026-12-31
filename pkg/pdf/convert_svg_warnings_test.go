@@ -54,6 +54,11 @@ func TestConvert_SVGPictureWarningsReachTheReport(t *testing.T) {
 				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
 				`<office:presentation><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:presentation>`)), fonts)
 		}},
+		{"drawing, ODG", "in an embedded SVG picture: ", func() *Conversion {
+			return FromODG(strings.NewReader(flatODF("graphics", pageLayout("PM1", "28cm", "21cm", ""),
+				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
+				`<office:drawing><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:drawing>`)), fonts)
+		}},
 	} {
 		rep, err := tc.conv().WriteTo(context.Background(), &bytes.Buffer{})
 		if err != nil {

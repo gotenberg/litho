@@ -66,7 +66,7 @@ func TestHandoutMaster(t *testing.T) {
 		{"no handouts", "", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc, _, err := readDocument(context.Background(), office.NewSource(handoutDoc(tc.flags)), nil, handoutOptions(tc.handouts))
+			doc, _, err := readDocument(context.Background(), office.NewSource(handoutDoc(tc.flags)), nil, handoutOptions(tc.handouts), &impress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +99,7 @@ func FuzzHandoutMaster(f *testing.F) {
 	f.Add(full)
 	f.Add(full[:len(full)/2])
 	f.Fuzz(func(t *testing.T, data []byte) {
-		doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, handoutOptions(true))
+		doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, handoutOptions(true), &impress)
 		if err != nil {
 			return
 		}

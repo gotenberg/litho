@@ -193,6 +193,10 @@ func TestConvert_JustOverTheBudget(t *testing.T) {
 			format: formatODP, limit: 2 << 20, max: 1 << 11,
 			src: func(n int) string { return budgetODP(n) },
 		},
+		"odg pages": {
+			format: formatODG, limit: 2 << 20, max: 1 << 11,
+			src: func(n int) string { return asDrawing(budgetODP(n)) },
+		},
 		"html paragraphs": {
 			format: formatHTML, limit: 2 << 20, max: 1 << 12,
 			src: func(n int) string { return strings.Repeat("<p>a paragraph of words</p>", n) },

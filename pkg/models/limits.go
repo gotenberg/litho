@@ -229,7 +229,7 @@ type Limits struct {
 	// MaxConvertMemoryBytes, which says what the document laid out from it
 	// costs.
 	//
-	// For a DOCX, XLSX, PPTX, ODT, ODS, ODP or EPUB package it bounds the
+	// For a DOCX, XLSX, PPTX, ODT, ODS, ODP, ODG or EPUB package it bounds the
 	// document and not what the package carries beside it: the compressed bytes of
 	// the parts a conversion parses, its XML, XHTML and relationships, as the
 	// package's directory states them. Pictures, fonts, media and embedded

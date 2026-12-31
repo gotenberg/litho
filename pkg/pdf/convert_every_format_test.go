@@ -244,6 +244,20 @@ var everyFormats = []everyFormat{
 		},
 	},
 	{
+		constructor: "FromODG",
+		from:        func(r io.Reader, o ...ConvertOption) *Conversion { return fromFormat(formatODG, r, o...) },
+		encrypt:     encryptFlatODF,
+		pages: func(_ *testing.T, n int) []byte {
+			return []byte(drawingODG(repeated(n, "", `<draw:page draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="10cm" svg:height="3cm"><draw:text-box><text:p>page%d</text:p></draw:text-box></draw:frame></draw:page>`)))
+		},
+		empty:     func(*testing.T) []byte { return []byte(drawingODG("")) },
+		described: func(*testing.T) []byte { return describedODF(asDrawing(testODP("28cm", "21cm"))) },
+		nested: func(_ *testing.T, n int) []byte {
+			return []byte(drawingODG(`<draw:page draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="10cm" svg:height="3cm"><draw:text-box><text:p>` +
+				wrapped(n-7, `<text:span>`, `</text:span>`, "page1") + `</text:p></draw:text-box></draw:frame></draw:page>`))
+		},
+	},
+	{
 		constructor: "FromEPUB",
 		from:        func(r io.Reader, o ...ConvertOption) *Conversion { return fromFormat(formatEPUB, r, o...) },
 		pages: func(t *testing.T, n int) []byte {
@@ -455,6 +469,9 @@ func presentationODP(pages string) string {
 	return flatODF("presentation", pageLayout("PM1", "28cm", "21cm", ""),
 		`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`, `<office:presentation>`+pages+`</office:presentation>`)
 }
+
+// drawingODG returns a flat ODG of the draw:page elements pages.
+func drawingODG(pages string) string { return asDrawing(presentationODP(pages)) }
 
 // describedOOXML returns the package pkg, whose main part is main, with the
 // core properties [everyFormat.described] wants.
@@ -730,8 +747,8 @@ func TestConvert_SamePasswordOutcomeInEveryFormat(t *testing.T) {
 			}
 		}
 	}
-	if n != 6 {
-		t.Errorf("%d formats take a password, want the six Office and OpenDocument ones", n)
+	if n != 7 {
+		t.Errorf("%d formats take a password, want the seven Office and OpenDocument ones", n)
 	}
 }
 
@@ -887,9 +904,9 @@ func TestConvert_DrawsWebPInEveryFormat(t *testing.T) {
 }
 
 // TestConvert_SameGradientInEveryODF draws the same rectangle of the gradients
-// of ODF (16.42.1 draw:gradient) in a text, a spreadsheet and a presentation:
-// every colour of its stops, its border and its centre show where LibreOffice
-// draws them, without a warning.
+// of ODF (16.42.1 draw:gradient) in a text, a spreadsheet, a
+// presentation and a drawing: every colour of its stops, its border and its
+// centre show where LibreOffice draws them, without a warning.
 func TestConvert_SameGradientInEveryODF(t *testing.T) {
 	t.Parallel()
 	red, yellow, green, blue, violet := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 255, 0, 255}, color.RGBA{0, 176, 80, 255}, color.RGBA{0, 112, 192, 255}, color.RGBA{112, 48, 160, 255}
@@ -929,6 +946,9 @@ func TestConvert_SameGradientInEveryODF(t *testing.T) {
 		},
 		"presentation": func(auto string) (string, func(string) *Conversion) {
 			return flatODF("presentation", auto, master("Default"), `<office:presentation><draw:page draw:master-page-name="Default">`+rect+`</draw:page></office:presentation>`), func(doc string) *Conversion { return FromODP(strings.NewReader(doc), fonts) }
+		},
+		"drawing": func(auto string) (string, func(string) *Conversion) {
+			return flatODF("graphics", auto, master("Default"), `<office:drawing><draw:page draw:master-page-name="Default">`+rect+`</draw:page></office:drawing>`), func(doc string) *Conversion { return FromODG(strings.NewReader(doc), fonts) }
 		},
 	} {
 		for name, g := range gradients {

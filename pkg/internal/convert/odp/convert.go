@@ -42,6 +42,20 @@ func notesPaper(opts office.Options) (float64, float64) {
 // limits.ErrInputTooLarge past a size cap and limits.ErrTooManyPages past
 // the page cap. The output depends on src, fonts' index and opts alone.
 func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.Options) (*typeset.Document, error) {
+	return convert(ctx, src, fonts, opts, &impress)
+}
+
+// ConvertDrawing reads the OpenDocument drawing src holds, an ODG or OTG
+// package or a flat FODG document, and lays it out as [Convert] lays a
+// presentation out, with the same options, warnings and errors, but as Draw
+// prints it ([application]). It fails with office.ErrMalformed for a document
+// that is not an OpenDocument drawing.
+func ConvertDrawing(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.Options) (*typeset.Document, error) {
+	return convert(ctx, src, fonts, opts, &draw)
+}
+
+// convert is [Convert] of a document of app.
+func convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.Options, app *application) (*typeset.Document, error) {
 	// The instances of variable fonts the conversion draws belong to it.
 	fonts = fonts.ForConversion()
 	if err := opts.Validate(); err != nil {
@@ -64,7 +78,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		return nil, err
 	}
 	defer in.Close() //nolint:errcheck // a temp file left behind is the host's to clean; the conversion's result stands
-	doc, warnings, err := readDocument(ctx, in, fonts, opts)
+	doc, warnings, err := readDocument(ctx, in, fonts, opts, app)
 	if err != nil {
 		return nil, err
 	}
@@ -88,30 +102,30 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 // which may be nil, parses the text of SVG pictures; password opens an
 // encrypted package. It fails as [Convert] does.
 func Read(ctx context.Context, data []byte, fonts *text.Fonts, password string) (*slides.Document, []typeset.Warning, error) {
-	return readDocument(ctx, office.NewSource(data), fonts, office.Options{Password: password})
+	return readDocument(ctx, office.NewSource(data), fonts, office.Options{Password: password}, &impress)
 }
 
-// readDocument reads in as [Read] reads data, opened with opts.Password, the
-// handout master too when opts asks for handouts, and the comments of the
-// slides when it writes them.
-func readDocument(ctx context.Context, in *office.Source, fonts *text.Fonts, opts office.Options) (*slides.Document, []typeset.Warning, error) {
+// readDocument reads in, a document of app, as [Read] reads data, opened with
+// opts.Password, the handout master too when opts asks for handouts, and the
+// comments of the slides when it writes them.
+func readDocument(ctx context.Context, in *office.Source, fonts *text.Fonts, opts office.Options, app *application) (*slides.Document, []typeset.Warning, error) {
 	pkg, err := odf.OpenSource(ctx, in, odf.Options{Password: opts.Password, MaxParsed: opts.MaxParsedBytes})
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening the package: %w", err)
 	}
 	switch pkg.MimeType {
-	case "", odf.MimePresentation, odf.MimePresentationTemplate:
+	case "", app.mime, app.template:
 	default:
-		return nil, nil, fmt.Errorf("%w: the document is %q, not a presentation", office.ErrMalformed, warn.Shown(pkg.MimeType))
+		return nil, nil, fmt.Errorf("%w: the document is %q, not a %s", office.ErrMalformed, warn.Shown(pkg.MimeType), app.document)
 	}
-	body := odf.Section(pkg.Content, "body").Child(odf.NSOffice, "presentation")
+	body := odf.Section(pkg.Content, "body").Child(odf.NSOffice, app.document)
 	if body == nil {
-		return nil, nil, fmt.Errorf("%w: the document has no office:presentation body", office.ErrMalformed)
+		return nil, nil, fmt.Errorf("%w: the document has no office:%s body", office.ErrMalformed, app.document)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	r := newReader(ctx, pkg, fonts)
+	r := newReader(ctx, pkg, fonts, app)
 	r.annotate = opts.Comments == models.CommentsAnnotations
 	r.notesPages = opts.Notes != models.NotesHidden
 	r.formFields = opts.FormFields

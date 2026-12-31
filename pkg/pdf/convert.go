@@ -47,6 +47,7 @@ const (
 	kindCSV
 	kindPPTX
 	kindODP
+	kindODG
 	kindImage
 	kindEML
 	kindMSG
@@ -79,6 +80,8 @@ func (k convertKind) name() string {
 		return "PPTX"
 	case kindODP:
 		return "ODP"
+	case kindODG:
+		return "ODG"
 	case kindImage:
 		return "image"
 	case kindEML:
@@ -92,9 +95,9 @@ func (k convertKind) name() string {
 // Conversion is one source document and how it is laid out as a PDF. A
 // constructor makes it, one per format the conversion reads: [FromText],
 // [FromHTML], [FromMarkdown], [FromEPUB], [FromDOCX], [FromODT], [FromRTF],
-// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromImage],
-// [FromEML] and [FromMSG]. Each takes the options of its format alone, so an option a format
-// has no use for does not compile.
+// [FromXLSX], [FromODS], [FromCSV], [FromPPTX], [FromODP], [FromODG],
+// [FromImage], [FromEML] and [FromMSG]. Each takes the options of its format
+// alone, so an option a format has no use for does not compile.
 //
 // [Conversion.WriteTo] runs it alone. [Pipeline.Convert] opens a pipeline on
 // its output, so that later stages edit, remediate, encrypt or sign what it
@@ -108,12 +111,12 @@ func (k convertKind) name() string {
 //  1. [WithPaper] sets every page, its size and its orientation, replacing
 //     what the source names; with [models.OrientationPerPage] each page
 //     keeps its orientation, and the paper turns to it.
-//  2. Without it, the source's own size applies: an @page size, each
-//     section of a DOCX, ODT or RTF source, each sheet's page setup, the slide
-//     size of a presentation, an image's size. An XLSX sheet that names a
-//     paper other than Letter, Tabloid, Legal, Statement, Executive, A3,
-//     A4, A5, B4 (JIS) or B5 (JIS), an envelope or a postcard, prints on
-//     the paper of a sheet that names none, as Excel prints it.
+//  2. Without it, the source's own size applies: an @page size, each section
+//     of a DOCX, ODT or RTF source, each sheet's page setup, the slide size
+//     of a presentation, the page size of a drawing, an image's size. An XLSX
+//     sheet that names a paper other than Letter, Tabloid, Legal, Statement,
+//     Executive, A3, A4, A5, B4 (JIS) or B5 (JIS), an envelope or a postcard,
+//     prints on the paper of a sheet that names none, as Excel prints it.
 //  3. A source that names none takes [WithDefaultPaper], else [models.PaperA4].
 //
 // [WithOrientation] then turns the pages that are not turned as it asks.
@@ -171,7 +174,7 @@ func (k convertKind) name() string {
 //     the message (see [FromEML]).
 //   - DOCX, RTF, XLSX and PPTX: Microsoft Office, as Office for the web prints
 //     the document.
-//   - ODT, ODS, ODP and CSV: LibreOffice's PDF export.
+//   - ODT, ODS, ODP, ODG and CSV: LibreOffice's PDF export.
 //   - Plain text: a word processor that opens the file, in Liberation Mono
 //     at 10 points (see [FromText]).
 //
@@ -229,24 +232,25 @@ func (k convertKind) name() string {
 //   - DOCX and RTF: no automatic hyphenation, even where the document turns it on
 //     (w:autoHyphenation), as Office for the web prints it.
 //
-// Plain text, spreadsheets and presentations are not hyphenated. A soft
-// hyphen (U+00AD) of an HTML, Markdown, DOCX, ODT or RTF source breaks its word
-// with a hyphen; a text source may break a line there and draws no hyphen.
+// Plain text, spreadsheets, presentations and drawings are not hyphenated. A
+// soft hyphen (U+00AD) of an HTML, Markdown, DOCX, ODT or RTF source breaks
+// its word with a hyphen; a text source may break a line there and draws no
+// hyphen.
 //
 // # Memory
 //
-// A conversion spends memory within [models.Limits.MaxConvertMemoryBytes]
-// and fails with [ErrConvertInputTooLarge] past it. The index of the
-// installed fonts is not charged to it: the process shares it between
-// conversions (see [WithConvertFontDirs]). A text source, a spreadsheet, a
-// presentation and an image file write each page as it is laid out, under a
-// page selection too ([WithPageRanges]); a web source (see [WebOption]) and
-// a DOCX, ODT or RTF source are laid out whole first, a book a document at a
+// A conversion spends memory within [models.Limits.MaxConvertMemoryBytes] and
+// fails with [ErrConvertInputTooLarge] past it. The index of the installed
+// fonts is not charged to it: the process shares it between conversions (see
+// [WithConvertFontDirs]). A text source, a spreadsheet, a presentation, a
+// drawing and an image file write each page as it is laid out, under a page
+// selection too ([WithPageRanges]); a web source (see [WebOption]) and a
+// DOCX, ODT or RTF source are laid out whole first, a book a document at a
 // time and an email a message at a time. A package source (DOCX, XLSX, PPTX,
-// ODT, ODS, ODP, EPUB), an RTF source or an email (EML, MSG) past a sixty-fourth
-// of the budget is read from a temporary file ([WithConvertTempDir]) and costs
-// the budget what the conversion parses of it, not the pictures and the files
-// it writes as they are.
+// ODT, ODS, ODP, ODG, EPUB), an RTF source or an email (EML, MSG) past a
+// sixty-fourth of the budget is read from a temporary file
+// ([WithConvertTempDir]) and costs the budget what the conversion parses of
+// it, not the pictures and the files it writes as they are.
 //
 // # Refusals and caps
 //
@@ -306,8 +310,8 @@ func (k convertKind) name() string {
 //     unknown camera, a bottom bevel); preset shadows, blur, fill
 //     overlays and effect containers are left out, and so are a soft edge
 //     over a fill of more than one colour and an inner shadow on a sheet's
-//     drawing text; warped text of an unknown shape is drawn unwarped; ODP
-//     text glows and text shadows are left out.
+//     drawing text; warped text of an unknown shape is drawn unwarped; the
+//     text glows and text shadows of an ODP or ODG are left out.
 //   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
 //     alone, AVIF, HEIF and JPEG XL, within an HTML or Office document JPEG
 //     2000, and within an OpenDocument file ICO too, which [FromImage]
@@ -740,6 +744,27 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 	return newConversion(kindODP, src, presentationConfig(opts))
 }
 
+// FromODG returns the conversion of src, an OpenDocument drawing: an ODG
+// file, a template OTG or a flat FODG document (ODF 1.3), such as LibreOffice
+// Draw writes.
+//
+// It prints one page per page of the drawing, the shapes of its master page
+// under its own, each drawn as [FromODP] draws a shape of a slide. A drawing
+// has no hidden page, no notes and no handouts.
+//
+// A source that is not an OpenDocument drawing fails with
+// [ErrConvertMalformed], an encrypted one [WithOfficePassword] does not
+// open with [ErrConvertEncrypted].
+func FromODG(src io.Reader, opts ...DrawingOption) *Conversion {
+	var cfg convertConfig
+	for _, o := range opts {
+		if o != nil {
+			o.applyConvert(&cfg)
+		}
+	}
+	return newConversion(kindODG, src, cfg)
+}
+
 // presentationConfig applies opts.
 func presentationConfig(opts []PresentationOption) convertConfig {
 	var cfg convertConfig
@@ -1100,7 +1125,7 @@ func (c *Conversion) convert(ctx context.Context, dst io.Writer, o convertConfig
 	case kindEPUB:
 		// A package converter reads its source itself.
 		doc, err = convertEPUB(ctx, c.src, fonts, &o, version, budget, stream)
-	case kindDOCX, kindODT, kindRTF, kindXLSX, kindODS, kindCSV, kindPPTX, kindODP:
+	case kindDOCX, kindODT, kindRTF, kindXLSX, kindODS, kindCSV, kindPPTX, kindODP, kindODG:
 		var sink typeset.PageSink = stream
 		if o.skipsBlankPages(c.kind) {
 			// The blank pages are known once every page is laid out: the
@@ -1411,6 +1436,8 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		conv = pptx.Convert
 	case kindODP:
 		conv = odp.Convert
+	case kindODG:
+		conv = odp.ConvertDrawing
 	case kindText, kindHTML, kindMarkdown, kindEPUB, kindImage, kindEML, kindMSG:
 		// run lays these kinds out without an Office converter.
 		return nil, fmt.Errorf("converting %s: no Office converter reads it", name)

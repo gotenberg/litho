@@ -177,6 +177,7 @@ func TestConvert_CommentsMarginRefusedBeforeTheSource(t *testing.T) {
 		"ODS":  FromODS(strings.NewReader("not a zip"), margin),
 		"PPTX": FromPPTX(strings.NewReader("not a zip"), margin),
 		"ODP":  FromODP(strings.NewReader("not a zip"), margin),
+		"ODG":  FromODG(strings.NewReader("not a zip"), margin),
 	} {
 		_, err := c.WriteTo(context.Background(), &bytes.Buffer{})
 		if !errors.Is(err, ErrInvalidConvertOptions) || !strings.Contains(err.Error(), "comments in the margin") {

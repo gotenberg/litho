@@ -167,6 +167,7 @@ func TestConvert_PackageSourceInATempFileWritesTheSameBytes(t *testing.T) {
 		"pptx": {formatPPTX, slidesPPTX(t, 3)},
 		"ods":  {formatODS, []byte(testODS("", "", "", 2))},
 		"odp":  {formatODP, []byte(testODP("28cm", "21cm"))},
+		"odg":  {formatODG, []byte(asDrawing(testODP("28cm", "21cm")))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

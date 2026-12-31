@@ -51,6 +51,7 @@ func untaggedCases(t *testing.T) []untaggedCase {
 		{"ods", formatODS, []byte(outputODS(3)), 3},
 		{"pptx", formatPPTX, slidesPPTX(t, 4), 6},
 		{"odp", formatODP, []byte(outputODP(3)), 3},
+		{"odg", formatODG, []byte(asDrawing(outputODP(3))), 3},
 	}
 }
 

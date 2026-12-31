@@ -58,6 +58,7 @@ violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
 | Word, Excel, PowerPoint (OOXML)      | `FromDOCX`, `FromXLSX`, `FromPPTX` | Office for the web   |
 | Rich Text Format (RTF)               | `FromRTF`                          | Office for the web   |
 | Writer, Calc, Impress (OpenDocument) | `FromODT`, `FromODS`, `FromODP`    | LibreOffice          |
+| Draw (OpenDocument)                  | `FromODG`                          | LibreOffice          |
 | CSV                                  | `FromCSV`                          | LibreOffice          |
 | Plain text                           | `FromText`                         |                      |
 | Images, SVG, SVGZ, EMF and WMF       | `FromImage`                        |                      |

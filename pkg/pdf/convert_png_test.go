@@ -72,6 +72,11 @@ func pngPictureKept(t *testing.T, fonts ConvertOption, pic image.Image) {
 				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
 				`<office:presentation><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:presentation>`)), fonts)
 		},
+		"odg": func() *Conversion {
+			return FromODG(strings.NewReader(flatODF("graphics", pageLayout("PM1", "28cm", "21cm", ""),
+				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
+				`<office:drawing><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:drawing>`)), fonts)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -104,7 +104,8 @@ func TestConvert_LocaleFieldsDOCX(t *testing.T) {
 }
 
 // TestConvert_LocaleFieldsODP locks WithLocale on the fields of a deck
-// that states no language: Impress's formats in the locale.
+// that states no language: Impress's formats in the locale. A drawing prints
+// the same.
 //
 // # Corpus evidence
 //
@@ -113,6 +114,9 @@ func TestConvert_LocaleFieldsDOCX(t *testing.T) {
 //     name 30.11.26, 21:32:06 and "Montag, 30. November 2026"; fr-FR
 //     30/11/2026, 21:32:06 and "lundi 30 novembre 2026"; none 11/30/26,
 //     09:32:06 PM and "Monday, November 30, 2026".
+//   - probe, odg: gotenberg/gotenberg:9.16.0 prints a date and a time without
+//     a data style alike in a flat presentation and a flat drawing, posted
+//     locale de-DE or none.
 func TestConvert_LocaleFieldsODP(t *testing.T) {
 	t.Parallel()
 	const number = `xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"`
@@ -136,6 +140,10 @@ func TestConvert_LocaleFieldsODP(t *testing.T) {
 		got, _ := pagesText(t, FromODP(strings.NewReader(src), fonts, WithDate(date), WithLocale(tc.loc)))
 		if strings.Join(got, " ") != tc.want {
 			t.Errorf("%q: %q, want %q", tc.loc, got, tc.want)
+		}
+		got, _ = pagesText(t, FromODG(strings.NewReader(asDrawing(src)), fonts, WithDate(date), WithLocale(tc.loc)))
+		if strings.Join(got, " ") != tc.want {
+			t.Errorf("a drawing under %q: %q, want %q", tc.loc, got, tc.want)
 		}
 	}
 	// A deck whose default style states de-DE formats in German, whatever

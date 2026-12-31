@@ -32,12 +32,12 @@
 // 2.x asks of it, an advisory check no PDF/UA validation depends on.
 //
 // A [Conversion] makes a new, tagged PDF from another format: plain text,
-// Markdown, HTML with its CSS, the Office and OpenDocument text,
-// spreadsheet and presentation formats, RTF, CSV, EPUB books ([FromEPUB]), emails
+// Markdown, HTML with its CSS, the Office and OpenDocument text, spreadsheet,
+// presentation and drawing formats, RTF, CSV, EPUB books ([FromEPUB]), emails
 // ([FromEML], [FromMSG]), and image files, Windows metafiles included
 // ([FromImage]), with no browser and no office suite. Each format prints as
-// its own application prints it: HTML as Chromium, DOCX, RTF, XLSX and
-// PPTX as Office for the web, ODT, ODS, ODP and CSV as LibreOffice, and an
+// its own application prints it: HTML as Chromium, DOCX, RTF, XLSX and PPTX
+// as Office for the web, ODT, ODS, ODP, ODG and CSV as LibreOffice, and an
 // email under a block of its header fields. One constructor per format makes
 // it, [FromHTML] or [FromDOCX] among them, and takes the options of that
 // format alone. [Conversion.WriteTo] runs it; [Pipeline.Convert] opens a
@@ -258,9 +258,9 @@
 //     [WithSourceFileName], [WithDefaultLanguage], [WithConvertVersion], [WithConvertFontDirs],
 //     [WithConvertLimits], [WithStrictLimits], [WithConvertLogger],
 //     [WithConvertTempDir].
-//   - A conversion of any source but a presentation or an image takes
-//     [MarginOption]: [WithMargins], [WithMarginTop], [WithMarginRight],
-//     [WithMarginBottom], [WithMarginLeft].
+//   - A conversion of any source but a presentation, a drawing or an image
+//     takes [MarginOption]: [WithMargins], [WithMarginTop],
+//     [WithMarginRight], [WithMarginBottom], [WithMarginLeft].
 //   - [FromText] takes [TextOption]: [WithFontFamilies], [WithFontSize],
 //     [WithLineHeight], [WithTabWidth].
 //   - A conversion of HTML, Markdown, an EPUB book or an email takes
@@ -291,6 +291,8 @@
 //     [WithCSVTypeDetection].
 //   - [FromPPTX] and [FromODP] take [PresentationOption]:
 //     [WithHiddenSlides], [WithNotes], [WithHandouts].
+//   - [FromODG] takes [DrawingOption]: the [ConvertOption], [OfficeOption]
+//     and [LocaleOption] values, and no option of its own.
 //   - [FromImage] takes [ImageOption]: the [ConvertOption] values, and no
 //     option of its own.
 //   - [FromEML] and [FromMSG] take [EmailOption]: [WithEmailAttachments].

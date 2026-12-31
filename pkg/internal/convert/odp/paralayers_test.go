@@ -45,7 +45,7 @@ func TestParaLayers_FoldsEachStyleOnceAShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newReader(ctx, pkg, nil)
+	r := newReader(ctx, pkg, nil, &impress)
 	r.maxPages, r.maxPrinted = 1, 1
 	doc := r.document(odf.Section(pkg.Content, "body").Child(odf.NSOffice, "presentation"))
 	if r.err != nil {

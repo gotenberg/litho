@@ -51,6 +51,9 @@ func TestConvert_SourceFileName(t *testing.T) {
 		{"odp", func(o ...ConvertOption) *Conversion {
 			return FromODP(strings.NewReader(odp), optionsAs[PresentationOption](o)...)
 		}, "old.x old fixed /home/bob/old.x", "Q3 é.v2.x Q3 é.v2 fixed /home/bob/old.x", false, false},
+		{"odg", func(o ...ConvertOption) *Conversion {
+			return FromODG(strings.NewReader(asDrawing(odp)), optionsAs[DrawingOption](o)...)
+		}, "old.x old fixed /home/bob/old.x", "Q3 é.v2.x Q3 é.v2 fixed /home/bob/old.x", false, false},
 		{"ods", func(o ...ConvertOption) *Conversion {
 			return FromODS(strings.NewReader(ods), optionsAs[SpreadsheetOption](o)...)
 		}, "old", "Q3 é.v2.x Q3 é.v2.x 'Q3 é.v2.x'#$Budget", true, false},

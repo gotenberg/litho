@@ -3,8 +3,8 @@
 // pipeline per input converts it, or opens it when it is already a PDF; a
 // MergePipelines stage runs them, several at once, and merges their outputs;
 // an Apply stage remediates the merge. The format follows the file
-// extension: .pdf, .txt, .html, .md, .docx, .odt, .xlsx, .ods, .csv, .pptx or
-// .odp.
+// extension: .pdf, .txt, .html, .md, .docx, .odt, .xlsx, .ods, .csv, .pptx,
+// .odp or .odg.
 //
 //	go run ./examples/convert-merge out.pdf cover.html report.docx annex.pdf
 //
@@ -129,6 +129,8 @@ func pipelineOf(ctx context.Context, path string) (*pdf.Pipeline, io.Closer, err
 		c = pdf.FromPPTX(in, lang, version)
 	case ".odp":
 		c = pdf.FromODP(in, lang, version)
+	case ".odg":
+		c = pdf.FromODG(in, lang, version)
 	default:
 		return nil, nil, errors.Join(errors.New("unknown extension"), in.Close())
 	}

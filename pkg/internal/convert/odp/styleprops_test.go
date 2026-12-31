@@ -13,7 +13,7 @@ func TestLayerOf_ReadOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newReader(t.Context(), pkg, nil)
+	r := newReader(t.Context(), pkg, nil, &impress)
 	st := r.styles.Style(odf.ScopeContent, odf.FamilyGraphic, "a")
 	if st == nil {
 		t.Fatal("no style")

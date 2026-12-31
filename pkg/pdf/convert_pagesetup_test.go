@@ -223,6 +223,7 @@ func TestConvert_PortraitTurnsLandscapePages(t *testing.T) {
 		{"ods page setup", formatODS, testODS("297mm", "210mm", "", 2), nil, a4W, a4H},
 		{"csv default paper", formatCSV, "a,b\n1,2\n", []ConvertOption{WithDefaultPaper(landA4)}, a4W, a4H},
 		{"odp slides", formatODP, testODP("28cm", "15.75cm"), nil, 446.457, 793.701},
+		{"odg pages", formatODG, asDrawing(testODP("28cm", "15.75cm")), nil, 446.457, 793.701},
 	} {
 		_, sizes := convertSizes(t, tc.format, tc.src, tc.opts...)
 		if len(sizes) == 0 || sizes[0][0] <= sizes[0][1] {
@@ -312,6 +313,8 @@ func TestConvert_OrientationPerPage(t *testing.T) {
 		{"ods landscape", formatODS, testODS("11in", "8.5in", "", 2), a4H, a4W},
 		{"odp landscape", formatODP, testODP("28cm", "15.75cm"), a4H, a4W},
 		{"odp portrait", formatODP, testODP("19.05cm", "25.4cm"), a4W, a4H},
+		{"odg landscape", formatODG, asDrawing(testODP("28cm", "15.75cm")), a4H, a4W},
+		{"odg portrait", formatODG, asDrawing(testODP("19.05cm", "25.4cm")), a4W, a4H},
 	} {
 		_, sizes := convertSizes(t, tc.format, tc.src, paper, per)
 		checkSizes(t, tc.name, sizes, 0, tc.w, tc.h)

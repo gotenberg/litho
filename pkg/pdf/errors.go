@@ -955,17 +955,17 @@ var (
 	// Nothing is written.
 	ErrConvertTooManyPages = limits.ErrTooManyPages
 
-	// ErrConvertMalformed is returned, wrapped, by a [Conversion] for a
-	// DOCX, ODT, RTF, XLSX, ODS, PPTX or ODP source that is not a document of
-	// its format, or whose required parts are missing or unreadable, for
-	// an image source of no format [FromImage] reads or whose bytes do
-	// not read as its format, for a source of [FromEPUB] that is no book, and
-	// for a source of [FromEML] or [FromMSG] that is no message. Any bytes are
-	// a text, CSV, HTML or Markdown source.
+	// ErrConvertMalformed is returned, wrapped, by a [Conversion] for a DOCX,
+	// ODT, RTF, XLSX, ODS, PPTX, ODP or ODG source that is not a document of
+	// its format, or whose required parts are missing or unreadable, for an
+	// image source of no format [FromImage] reads or whose bytes do not read
+	// as its format, for a source of [FromEPUB] that is no book, and for a
+	// source of [FromEML] or [FromMSG] that is no message. Any bytes are a
+	// text, CSV, HTML or Markdown source.
 	ErrConvertMalformed = office.ErrMalformed
 
 	// ErrConvertEncrypted is returned, wrapped, by a [Conversion] for an
-	// encrypted DOCX, ODT, XLSX, ODS, PPTX or ODP source that
+	// encrypted DOCX, ODT, XLSX, ODS, PPTX, ODP or ODG source that
 	// [WithOfficePassword] does not open: no password, a wrong one, or a
 	// scheme litho does not read. It is returned too for a copy-protected
 	// book of [FromEPUB] and for an email encrypted with S/MIME or OpenPGP,

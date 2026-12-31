@@ -111,9 +111,9 @@ func sourceHold(l models.Limits, spool int64) int64 {
 const packageFileCeiling = 1 << 30
 
 // packageInput returns the caps on a package source (DOCX, XLSX, PPTX, ODT,
-// ODS, ODP) or an RTF file under l: the bytes of the file, and the compressed
-// bytes of the parts the conversion parses, for RTF all but its picture and
-// object data (office.Options.MaxParsedBytes).
+// ODS, ODP, ODG) or an RTF file under l: the bytes of the file, and the
+// compressed bytes of the parts the conversion parses, for RTF all but its
+// picture and object data (office.Options.MaxParsedBytes).
 // [models.Limits.MaxConvertInputBytes] caps what is parsed, the document
 // itself; the pictures, fonts and media a package carries beside it are
 // written or decoded within their own caps, so the file may reach

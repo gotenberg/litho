@@ -48,6 +48,8 @@ const (
 	MimeTextWeb              = "application/vnd.oasis.opendocument.text-web"
 	MimeSpreadsheetTemplate  = "application/vnd.oasis.opendocument.spreadsheet-template"
 	MimePresentationTemplate = "application/vnd.oasis.opendocument.presentation-template"
+	MimeGraphics             = "application/vnd.oasis.opendocument.graphics"
+	MimeGraphicsTemplate     = "application/vnd.oasis.opendocument.graphics-template"
 )
 
 // ManifestEntry is one manifest:file-entry of META-INF/manifest.xml (ODF

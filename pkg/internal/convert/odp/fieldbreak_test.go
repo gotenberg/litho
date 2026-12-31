@@ -32,7 +32,7 @@ func TestReader_FieldBreakLine(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := newReader(t.Context(), pkg, nil).fieldBreakLine; got != tc.want {
+			if got := newReader(t.Context(), pkg, nil, &impress).fieldBreakLine; got != tc.want {
 				t.Errorf("fieldBreakLine = %v, want %v", got, tc.want)
 			}
 		})

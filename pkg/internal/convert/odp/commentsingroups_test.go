@@ -21,7 +21,7 @@ func TestComments_InGroupsAreWarned(t *testing.T) {
 		"page":  {page(comment), false},
 		"group": {page(`<draw:g>` + comment + `</draw:g>`), true},
 	} {
-		_, warnings, err := readDocument(context.Background(), office.NewSource(flat{body: tc.body}.bytes()), nil, office.Options{Comments: models.CommentsAnnotations})
+		_, warnings, err := readDocument(context.Background(), office.NewSource(flat{body: tc.body}.bytes()), nil, office.Options{Comments: models.CommentsAnnotations}, &impress)
 		if err != nil {
 			t.Fatal(err)
 		}

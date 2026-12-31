@@ -32,7 +32,7 @@ func TestReadDocument_FailsAPresentationItsPagesCannotPrint(t *testing.T) {
 		{"notes pages that fit", office.Options{MaxPages: 6, Notes: models.NotesAfterSlides}, false},
 		{"handouts of two", office.Options{MaxPages: 2, Handouts: 2}, false},
 	} {
-		doc, _, err := readDocument(t.Context(), office.NewSource(data), nil, tc.opts)
+		doc, _, err := readDocument(t.Context(), office.NewSource(data), nil, tc.opts, &impress)
 		if got := errors.Is(err, limits.ErrTooManyPages); got != tc.fail || !tc.fail && (err != nil || len(doc.Slides) != 4) {
 			t.Errorf("%s: %v, want failure %t", tc.name, err, tc.fail)
 		}

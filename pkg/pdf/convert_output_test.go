@@ -49,6 +49,7 @@ func TestConvert_OutputBound(t *testing.T) {
 		"csv":      {format: formatCSV, src: []byte(cells.String()), what: "the output streams"},
 		"pptx":     {format: formatPPTX, src: slidesPPTX(t, 12), what: "the output streams"},
 		"odp":      {format: formatODP, src: []byte(outputODP(12)), what: "the output streams"},
+		"odg":      {format: formatODG, src: []byte(asDrawing(outputODP(12))), what: "the output streams"},
 		"image":    {src: noise, what: "encoded pictures"},
 	} {
 		t.Run(name, func(t *testing.T) {

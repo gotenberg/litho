@@ -40,8 +40,8 @@ const (
 	// CommentsMargin prints the comments of a text document beside its
 	// pages, as LibreOffice Writer prints them in the margin: each page
 	// shrunk to make room for a column of comments, their text part of
-	// the page. A spreadsheet or a presentation, which LibreOffice prints
-	// unchanged under this setting, refuses it.
+	// the page. A spreadsheet, a presentation or a drawing, which LibreOffice
+	// prints unchanged under this setting, refuses it.
 	CommentsMargin
 )
 
