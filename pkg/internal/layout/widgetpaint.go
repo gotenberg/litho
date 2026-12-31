@@ -129,7 +129,7 @@ func disabledButton(t widgetTheme, dark bool) (typeset.Color, typeset.Color) {
 func (p *painter) roundBox(b *box, r typeset.Rect, fill, edge typeset.Color) {
 	in := insetBy(r, half)
 	radii := cornerRadii(min(widgetRadius, in.Width/2, in.Height/2))
-	ops := roundedRect(in, radii)
+	ops := typeset.RoundedRectOps(in, radii)
 	p.emit(b, false, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: fill}}, r.Y, r.Y+r.Height, -1)
 	p.emit(b, false, &typeset.Path{Ops: ops, Stroke: &typeset.Stroke{Color: edge, Width: wpx}}, r.Y, r.Y+r.Height, -1)
 }
@@ -231,8 +231,8 @@ func (p *painter) checkBox(b *box, r typeset.Rect, c *Control, t widgetTheme) {
 		edge = over(typeset.RGB(0x767676), fill, 0.3)
 	}
 	if !c.Checked {
-		p.widgetPath(b, &typeset.Path{Ops: roundedRect(insetBy(sq, float64(0.2*wpx)), radii), Fill: &typeset.Fill{Color: fill}})
-		p.widgetPath(b, &typeset.Path{Ops: roundedRect(insetBy(sq, half), radii), Stroke: &typeset.Stroke{Color: edge, Width: wpx}})
+		p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(insetBy(sq, float64(0.2*wpx)), radii), Fill: &typeset.Fill{Color: fill}})
+		p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(insetBy(sq, half), radii), Stroke: &typeset.Stroke{Color: edge, Width: wpx}})
 		return
 	}
 	mark, tick := t.accent, t.tick
@@ -240,7 +240,7 @@ func (p *painter) checkBox(b *box, r typeset.Rect, c *Control, t widgetTheme) {
 		mark = over(typeset.RGB(0x767676), fill, 0.3)
 		tick = over(typeset.RGB(0xffffff), mark, 0.6)
 	}
-	p.widgetPath(b, &typeset.Path{Ops: roundedRect(sq, radii), Fill: &typeset.Fill{Color: mark}})
+	p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(sq, radii), Fill: &typeset.Fill{Color: mark}})
 	at := func(x, y float64) typeset.Point {
 		return typeset.Point{X: sq.X + float64(x*sq.Width), Y: sq.Y + float64(y*sq.Height)}
 	}
@@ -344,7 +344,7 @@ func (p *painter) slider(b *box, r typeset.Rect, c *Control, t widgetTheme, draw
 // track paints a rounded track r of corner radius rad, filled with fill,
 // its first w points with value, and edged with edge.
 func (p *painter) track(b *box, r typeset.Rect, rad float64, fill, edge, value typeset.Color, w float64) {
-	shape := roundedRect(r, cornerRadii(min(rad, r.Width/2, r.Height/2)))
+	shape := typeset.RoundedRectOps(r, cornerRadii(min(rad, r.Width/2, r.Height/2)))
 	p.widgetPath(b, &typeset.Path{Ops: shape, Fill: &typeset.Fill{Color: fill}})
 	if w = min(w, r.Width); w > 0 {
 		clip := &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: r.X, Y: r.Y, Width: w, Height: r.Height}), Fill: &typeset.Fill{}}
@@ -362,7 +362,7 @@ func (p *painter) track(b *box, r typeset.Rect, rad float64, fill, edge, value t
 		holder.kids = append(holder.kids, g)
 	}
 	in := insetBy(r, half)
-	p.widgetPath(b, &typeset.Path{Ops: roundedRect(in, cornerRadii(min(rad-half, in.Width/2, in.Height/2))), Stroke: &typeset.Stroke{Color: edge, Width: wpx}})
+	p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(in, cornerRadii(min(rad-half, in.Width/2, in.Height/2))), Stroke: &typeset.Stroke{Color: edge, Width: wpx}})
 }
 
 // bar paints the progress bar or the meter c on its content box r. Drawn
@@ -405,20 +405,20 @@ func (p *painter) bar(b *box, r typeset.Rect, c *Control, t widgetTheme, drawn b
 	h := float64(r.Height / 2)
 	track := typeset.Rect{X: r.X, Y: r.Y + float64((r.Height-h)/2), Width: r.Width, Height: h}
 	if c.Kind == ControlMeter {
-		shape := roundedRect(track, cornerRadii(min(h/2, track.Width/2)))
+		shape := typeset.RoundedRectOps(track, cornerRadii(min(h/2, track.Width/2)))
 		p.widgetPath(b, &typeset.Path{Ops: shape, Fill: &typeset.Fill{Color: t.track}})
 		if v := numeric.Unit(c.Value); v > 0 && track.Width > 2*wpx && h > 2*wpx {
 			fill := t.meter[min(int(c.Level), 2)]
 			p.widgetPath(b, &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: track.X + wpx, Y: track.Y + wpx, Width: float64(v * (track.Width - 2*wpx)), Height: h - 2*wpx}), Fill: &typeset.Fill{Color: fill}})
 		}
 		in := insetBy(track, half)
-		p.widgetPath(b, &typeset.Path{Ops: roundedRect(in, cornerRadii(min(float64(h/2)-half, in.Width/2, in.Height/2))), Stroke: &typeset.Stroke{Color: t.meterEdge, Width: wpx}})
+		p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(in, cornerRadii(min(float64(h/2)-half, in.Width/2, in.Height/2))), Stroke: &typeset.Stroke{Color: t.meterEdge, Width: wpx}})
 		return
 	}
 	if c.Value < 0 {
 		p.track(b, track, h/2, t.track, t.trackEdge, t.accent, 0)
 		seg := typeset.Rect{X: track.X + wpx, Y: track.Y, Width: track.Width / 5, Height: h}
-		p.widgetPath(b, &typeset.Path{Ops: roundedRect(seg, cornerRadii(min(h/2, seg.Width/2))), Fill: &typeset.Fill{Color: t.accent}})
+		p.widgetPath(b, &typeset.Path{Ops: typeset.RoundedRectOps(seg, cornerRadii(min(h/2, seg.Width/2))), Fill: &typeset.Fill{Color: t.accent}})
 		return
 	}
 	p.track(b, track, h/2, t.track, t.trackEdge, t.accent, float64(numeric.Unit(c.Value)*track.Width))

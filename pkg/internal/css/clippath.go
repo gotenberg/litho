@@ -144,6 +144,8 @@ type clipPathSpec struct {
 	shape *shapeSpec
 	box   GeometryBox
 	boxed bool
+	// view reports a box of view-box, which box holds as border-box.
+	view bool
 }
 
 // parseClipPath parses clip-path: none, a <url>, or a <basic-shape> and a
@@ -163,11 +165,12 @@ func parseClipPath(v []token, c *declCtx) (any, bool) {
 	var out clipPathSpec
 	for _, t := range v {
 		if t.typ == tIdent {
-			b, ok := geometryBoxes[lower(t.value)]
+			k := lower(t.value)
+			b, ok := geometryBoxes[k]
 			if !ok || out.boxed && out.shape == nil {
 				return nil, false
 			}
-			out.box, out.boxed = b, true
+			out.box, out.boxed, out.view = b, true, k == "view-box"
 			continue
 		}
 		if out.shape != nil {
@@ -452,16 +455,20 @@ func (s *shapeSpec) compute(lc lenCtx) *Shape {
 	return out
 }
 
+// compute returns the computed clip-path of c.
+func (c clipPathSpec) compute(lc lenCtx) ClipPath {
+	out := ClipPath{URL: c.url, Box: c.box, Boxed: c.boxed}
+	if c.shape != nil {
+		out.Shape = c.shape.compute(lc)
+	}
+	return out
+}
+
 // clipPathProp is the clip-path property.
 func clipPathProp() propDef {
 	return propDef{name: "clip-path", parse: parseClipPath, compute: func(s *styler, st *Style, v any) {
-		c, ok := v.(clipPathSpec)
-		if !ok {
-			return
-		}
-		st.ClipPath = ClipPath{URL: c.url, Box: c.box, Boxed: c.boxed}
-		if c.shape != nil {
-			st.ClipPath.Shape = c.shape.compute(s.lc)
+		if c, ok := v.(clipPathSpec); ok {
+			st.ClipPath = c.compute(s.lc)
 		}
 	}, copyFrom: field(func(s *Style) *ClipPath { return &s.ClipPath })}
 }

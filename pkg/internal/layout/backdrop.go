@@ -128,7 +128,7 @@ func (p *painter) backdropOf(b *box) *backdropFx {
 	return &backdropFx{
 		filter: b.st.BackdropFilter,
 		box:    r,
-		edge:   &typeset.Path{Ops: roundedRect(r, radiiOf(b, r.Width, r.Height)), Fill: &typeset.Fill{}},
+		edge:   &typeset.Path{Ops: typeset.RoundedRectOps(r, radiiOf(b, r.Width, r.Height)), Fill: &typeset.Fill{}},
 		zoom:   1,
 	}
 }

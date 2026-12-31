@@ -45,29 +45,7 @@ func growRect(r typeset.Rect, radii [4][2]float64, d float64) (typeset.Rect, [4]
 			rr[c] = [2]float64{}
 		}
 	}
-	return out, fitRadii(out, rr)
-}
-
-// fitRadii scales radii down so adjacent ones fit their side (CSS
-// Backgrounds 3, 5.5).
-func fitRadii(r typeset.Rect, radii [4][2]float64) [4][2]float64 {
-	f := 1.0
-	ratio := func(side, sum float64) {
-		if sum > 0 {
-			f = min(f, side/sum)
-		}
-	}
-	ratio(r.Width, radii[css.TopLeft][0]+radii[css.TopRight][0])
-	ratio(r.Width, radii[css.BottomLeft][0]+radii[css.BottomRight][0])
-	ratio(r.Height, radii[css.TopLeft][1]+radii[css.BottomLeft][1])
-	ratio(r.Height, radii[css.TopRight][1]+radii[css.BottomRight][1])
-	if f < 1 {
-		for c := range radii {
-			radii[c][0] *= f
-			radii[c][1] *= f
-		}
-	}
-	return radii
+	return out, typeset.FitRadii(out, rr)
 }
 
 // shadows paints the outer shadows (inset false) or the inner ones (inset
@@ -101,7 +79,7 @@ func (p *painter) outerShadow(b *box, r typeset.Rect, radii [4][2]float64, x, y,
 	if shape.Width <= 0 || shape.Height <= 0 {
 		return
 	}
-	frag := p.blurred([]effect.Path{{Ops: roundedRect(shape, sradii)}}, nil, shape, blur, col, r.Y)
+	frag := p.blurred([]effect.Path{{Ops: typeset.RoundedRectOps(shape, sradii)}}, nil, shape, blur, col, r.Y)
 	sharp := radii == ([4][2]float64{}) && sradii == ([4][2]float64{})
 	if frag == nil && !sharp {
 		// The part of the shadow outside the box is a path of its own where
@@ -118,7 +96,7 @@ func (p *painter) outerShadow(b *box, r typeset.Rect, radii [4][2]float64, x, y,
 	reach := float64(1.5 * blur)
 	bounds := r.Union(shape.Grow(reach)).Grow(1)
 	// The shadow never shows under the box (CSS Backgrounds 3, 7.1).
-	clip := &typeset.Path{Ops: append(typeset.RectOps(bounds), roundedRect(r, radii)...), Fill: &typeset.Fill{Rule: typeset.EvenOdd}}
+	clip := &typeset.Path{Ops: append(typeset.RectOps(bounds), typeset.RoundedRectOps(r, radii)...), Fill: &typeset.Fill{Rule: typeset.EvenOdd}}
 	if frag == nil && sharp {
 		if clip.Ops = besideHole(bounds, r, shape); clip.Ops == nil {
 			return
@@ -128,7 +106,7 @@ func (p *painter) outerShadow(b *box, r typeset.Rect, radii [4][2]float64, x, y,
 	if frag != nil {
 		g.kids = append(g.kids, &ditem{frag: frag, y0: bounds.Y, y1: bounds.Y + bounds.Height, page: -1})
 	} else {
-		g.kids = append(g.kids, &ditem{frag: &typeset.Path{Ops: roundedRect(shape, sradii), Fill: &typeset.Fill{Color: col}}, y0: shape.Y, y1: shape.Y + shape.Height, page: -1})
+		g.kids = append(g.kids, &ditem{frag: &typeset.Path{Ops: typeset.RoundedRectOps(shape, sradii), Fill: &typeset.Fill{Color: col}}, y0: shape.Y, y1: shape.Y + shape.Height, page: -1})
 	}
 	p.emitGroup(b, g)
 }
@@ -143,12 +121,12 @@ func (p *painter) innerShadow(b *box, r typeset.Rect, radii [4][2]float64, bd [4
 	hole, hradii := growRect(pr, pradii, -spread)
 	hole.X += x
 	hole.Y += y
-	g := &ditem{group: true, fx: &groupFx{opacity: 1, clip: &typeset.Path{Ops: roundedRect(pr, pradii), Fill: &typeset.Fill{}}}}
+	g := &ditem{group: true, fx: &groupFx{opacity: 1, clip: &typeset.Path{Ops: typeset.RoundedRectOps(pr, pradii), Fill: &typeset.Fill{}}}}
 	y0, y1 := pr.Y, pr.Y+pr.Height
 	// The shadow is the padding box, grown as Chromium grows it, less the
 	// hole (see innerReach).
 	ring, rradii := growRect(pr, pradii, innerReach(blur))
-	if frag := p.blurred([]effect.Path{{Ops: roundedRect(ring, rradii)}}, holePaths(hole, hradii), ring, blur, col, r.Y); frag != nil {
+	if frag := p.blurred([]effect.Path{{Ops: typeset.RoundedRectOps(ring, rradii)}}, holePaths(hole, hradii), ring, blur, col, r.Y); frag != nil {
 		g.kids = append(g.kids, &ditem{frag: frag, y0: y0, y1: y1, page: -1})
 	} else {
 		ops, whole := lessHole(pr, pradii, hole, hradii)
@@ -199,7 +177,7 @@ func besideHole(bounds, hole, shape typeset.Rect) []typeset.PathOp {
 func lessHole(r typeset.Rect, radii [4][2]float64, hole typeset.Rect, hradii [4][2]float64) (ops []typeset.PathOp, whole bool) {
 	in, ok := r.Intersect(hole)
 	if !ok {
-		return roundedRect(r, radii), true
+		return typeset.RoundedRectOps(r, radii), true
 	}
 	if radii == ([4][2]float64{}) && hradii == ([4][2]float64{}) {
 		hole, whole = in, true
@@ -233,7 +211,7 @@ func holePaths(r typeset.Rect, radii [4][2]float64) []effect.Path {
 	if r.Width <= 0 || r.Height <= 0 {
 		return nil
 	}
-	return []effect.Path{{Ops: roundedRect(r, radii)}}
+	return []effect.Path{{Ops: typeset.RoundedRectOps(r, radii)}}
 }
 
 // innerReach returns how far past the padding box Chromium covers an
@@ -407,7 +385,7 @@ func outlineRect(r typeset.Rect, radii [4][2]float64, d float64) (typeset.Rect, 
 			radii[c] = [2]float64{}
 		}
 	}
-	return out, fitRadii(out, radii)
+	return out, typeset.FitRadii(out, radii)
 }
 
 // outline paints the outline of b outside its border box, offset by

@@ -81,6 +81,21 @@ func (b *bbox) addRect(m typeset.Matrix, x, y, w, h float64) {
 	}
 }
 
+// grown returns b with d more on every side.
+func (b bbox) grown(d float64) bbox {
+	b.x0, b.y0, b.x1, b.y1 = b.x0-d, b.y0-d, b.x1+d, b.y1+d
+	return b
+}
+
+// mapped returns the bounding box of b under m.
+func (b bbox) mapped(m typeset.Matrix) bbox {
+	var out bbox
+	if b.ok {
+		out.addRect(m, b.x0, b.y0, b.x1-b.x0, b.y1-b.y0)
+	}
+	return out
+}
+
 // opsBBox returns the bounding box of a path, its curves bounded by their
 // extrema (SVG 1.1, 7.11: the bounding box is tight, not the hull of the
 // control points).

@@ -101,6 +101,9 @@ const (
 	regionCost = 96
 	// clipRegionCost is one region of a clip path, its paths aside.
 	clipRegionCost = 48
+	// strokeBoxCost is one stroke bounding box a rendering keeps, and its map
+	// entry.
+	strokeBoxCost = 224
 	// repeatCost is what the conversion is charged, until it ends, for each
 	// element its drawings repeat past what the source pays for
 	// ([Page.visit]). Uses of uses, and markers of markers, repeat a few

@@ -540,13 +540,61 @@ func (r *renderer) strokeOf(st *style, box bbox) (*typeset.Stroke, *typeset.Fill
 //     butt caps notwithstanding, and one around an unstroked rectangle
 //     over the rectangle alone.
 func strokeBBox(r *renderer, st *style, box bbox) bbox {
-	if st.stroke.kind == paintNone || !box.ok {
-		return box
+	return box.grown(float64(r.strokeWidth(st) / 2))
+}
+
+// strokeWidth returns the width of the stroke of st, 0 for none.
+func (r *renderer) strokeWidth(st *style) float64 {
+	if st.stroke.kind == paintNone {
+		return 0
 	}
-	w := st.strokeWidth.resolve(r.lc(st), axisDiag)
-	if !numeric.Positive(w) {
-		return box
+	if w := st.strokeWidth.resolve(r.lc(st), axisDiag); numeric.Positive(w) {
+		return w
 	}
-	h := float64(w / 2)
-	return bbox{x0: box.x0 - h, y0: box.y0 - h, x1: box.x1 + h, y1: box.y1 + h, ok: true}
+	return 0
+}
+
+// outlineBBox returns the stroke bounding box of the shape n styled st, whose
+// outline is ops: that of its fill and of its stroke's outline, dashes aside
+// (SVG 2, 8.10).
+func (r *renderer) outlineBBox(n *html.Node, ops []typeset.PathOp, st *style) bbox {
+	b := opsBBox(ops)
+	w := r.strokeWidth(st)
+	switch {
+	case w == 0 || !b.ok:
+		return b
+	case n.Data == "rect" || n.Data == "circle" || n.Data == "ellipse":
+		return b.grown(float64(w / 2))
+	}
+	key := strokeKey{n: n, ops: len(ops), box: b, width: w, miter: st.miterLimit, lineCap: st.lineCap, join: st.lineJoin}
+	if known, ok := r.strokeBoxes[key]; ok {
+		return known
+	}
+	o, err := strokeOutline(r.d.mem, ops, &typeset.Stroke{Width: w, Cap: st.lineCap, Join: st.lineJoin, Miter: st.miterLimit})
+	if err != nil {
+		r.err, r.full = err, true
+		return b
+	}
+	if s := opsBBox(o); s.ok {
+		b.add(typeset.Point{X: s.x0, Y: s.y0})
+		b.add(typeset.Point{X: s.x1, Y: s.y1})
+	}
+	if r.pass(1, strokeBoxCost) {
+		if r.strokeBoxes == nil {
+			r.strokeBoxes = map[strokeKey]bbox{}
+		}
+		r.strokeBoxes[key] = b
+	}
+	return b
+}
+
+// strokeKey names a shape and its stroke: the outline of one shape differs
+// from use to use only where its lengths or its declarations do.
+type strokeKey struct {
+	n            *html.Node
+	ops          int
+	box          bbox
+	width, miter float64
+	lineCap      typeset.LineCap
+	join         typeset.LineJoin
 }

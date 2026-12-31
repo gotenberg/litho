@@ -65,41 +65,6 @@ func insetRect(r typeset.Rect, radii [4][2]float64, d [4]float64) (typeset.Rect,
 	return out, in
 }
 
-// roundedRect returns the path of r with elliptical corners of radii,
-// each a cubic Bézier.
-func roundedRect(r typeset.Rect, radii [4][2]float64) []typeset.PathOp {
-	if radii == [4][2]float64{} {
-		return typeset.RectOps(r)
-	}
-	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
-	tl, tr, br, bl := radii[css.TopLeft], radii[css.TopRight], radii[css.BottomRight], radii[css.BottomLeft]
-	pt := func(x, y float64) typeset.Point { return typeset.Point{X: x, Y: y} }
-	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{pt(x0+tl[0], y0)}}}
-	line := func(x, y float64) {
-		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{pt(x, y)}})
-	}
-	curve := func(c1, c2, to typeset.Point) {
-		ops = append(ops, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{c1, c2, to}})
-	}
-	line(x1-tr[0], y0)
-	if tr[0] > 0 {
-		curve(pt(x1-tr[0]+float64(typeset.Kappa*tr[0]), y0), pt(x1, y0+tr[1]-float64(typeset.Kappa*tr[1])), pt(x1, y0+tr[1]))
-	}
-	line(x1, y1-br[1])
-	if br[0] > 0 {
-		curve(pt(x1, y1-br[1]+float64(typeset.Kappa*br[1])), pt(x1-br[0]+float64(typeset.Kappa*br[0]), y1), pt(x1-br[0], y1))
-	}
-	line(x0+bl[0], y1)
-	if bl[0] > 0 {
-		curve(pt(x0+bl[0]-float64(typeset.Kappa*bl[0]), y1), pt(x0, y1-bl[1]+float64(typeset.Kappa*bl[1])), pt(x0, y1-bl[1]))
-	}
-	line(x0, y0+tl[1])
-	if tl[0] > 0 {
-		curve(pt(x0, y0+tl[1]-float64(typeset.Kappa*tl[1])), pt(x0+tl[0]-float64(typeset.Kappa*tl[0]), y0), pt(x0+tl[0], y0))
-	}
-	return append(ops, typeset.PathOp{Kind: typeset.ClosePath})
-}
-
 // frameOps returns the even-odd path of the sides in on of the frame
 // between the rounded rectangles outer and inner, a frame whose sides are
 // widths wide. All its sides together are the two rectangles; fewer are a
@@ -114,9 +79,9 @@ func frameOps(outer typeset.Rect, oradii [4][2]float64, inner typeset.Rect, irad
 	}
 	switch {
 	case !rest && (inner.Width <= 0 || inner.Height <= 0):
-		return roundedRect(outer, oradii)
+		return typeset.RoundedRectOps(outer, oradii)
 	case whole:
-		return append(roundedRect(outer, oradii), roundedRect(inner, iradii)...)
+		return append(typeset.RoundedRectOps(outer, oradii), typeset.RoundedRectOps(inner, iradii)...)
 	}
 	return drawshape.Frame(drawshape.FrameEdge{Rect: outer, Radii: oradii}, drawshape.FrameEdge{Rect: inner, Radii: iradii}, widths, on)
 }
@@ -287,7 +252,7 @@ func (bg *bgPaint) color(st *css.Style, colR typeset.Rect, colRadii [4][2]float6
 	if !ok || colR.Width <= 0 || colR.Height <= 0 {
 		return
 	}
-	path := &typeset.Path{Ops: roundedRect(colR, colRadii), Fill: &typeset.Fill{Color: c}}
+	path := &typeset.Path{Ops: typeset.RoundedRectOps(colR, colRadii), Fill: &typeset.Fill{Color: c}}
 	if bg.into == nil {
 		bg.p.emit(bg.b, false, path, colR.Y, colR.Y+colR.Height, -1)
 		return
@@ -331,7 +296,7 @@ func (bg *bgPaint) layer(i int, l *css.BackgroundLayer, r typeset.Rect, radii [4
 	if l.Attachment == css.AttachLocal {
 		area = p.localArea(b, area, r, pd)
 	}
-	g := &ditem{group: true, fx: &groupFx{opacity: 1, blend: blend, clip: &typeset.Path{Ops: roundedRect(clipR, clipRadii), Fill: &typeset.Fill{}}}}
+	g := &ditem{group: true, fx: &groupFx{opacity: 1, blend: blend, clip: &typeset.Path{Ops: typeset.RoundedRectOps(clipR, clipRadii), Fill: &typeset.Fill{}}}}
 	for _, sl := range p.attachedSlices(b, l.Attachment, area, clipR) {
 		if l.Gradient != nil {
 			if wm := p.e.frameOf(b); wm != css.HorizontalTB {
@@ -799,7 +764,7 @@ func (p *painter) border(b *box, st *css.Style, r typeset.Rect, radii [4][2]floa
 	if bs := st.Border[0]; (bs.Style == css.Dashed || bs.Style == css.Dotted) && radii != ([4][2]float64{}) && uniformBorder(st, bd, visible, draw) {
 		c, _ := colorOf(bs.Color)
 		mid, midRadii := insetRect(r, radii, [4]float64{bd[0] / 2, bd[0] / 2, bd[0] / 2, bd[0] / 2})
-		ops := roundedRect(mid, midRadii)
+		ops := typeset.RoundedRectOps(mid, midRadii)
 		l := roundedLength(mid, midRadii)
 		if p.blink() {
 			// Blink measures the outline in whole pixels, dropping the
@@ -916,7 +881,7 @@ func (p *painter) ruleBorder(b *box, st *css.Style, r typeset.Rect, radii [4][2]
 		}
 		for _, band := range fills[s].bands[:fills[s].n] {
 			outer, _ := insetRect(r, radii, scaleSides(bd, band.from))
-			ops := roundedRect(sideRect(outer, s, float64(bd[s]*(band.to-band.from))), radii)
+			ops := typeset.RoundedRectOps(sideRect(outer, s, float64(bd[s]*(band.to-band.from))), radii)
 			if i >= 2 {
 				within, _ := insetRect(r, radii, scaleSides(bd, band.to))
 				var on [4]bool

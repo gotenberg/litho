@@ -80,6 +80,9 @@ type renderer struct {
 	// outlines holds the glyph outlines of each face by key, nil for a
 	// face whose outlines cannot be read.
 	outlines map[string]*outlineFont
+	// strokeBoxes holds the stroke bounding boxes of the shapes measured,
+	// which each group around them that clips asks for.
+	strokeBoxes map[strokeKey]bbox
 	// masking holds the mask elements whose content is being drawn, so a
 	// mask reached again from its own content is dropped; blends reports
 	// a group drawn under a blend mode.
@@ -345,26 +348,32 @@ func passes(n *html.Node) bool {
 // objectBoundingBox clip or mask or a filter, comes from box when given,
 // else from the element's geometry, read once, where one of them asks it.
 func (r *renderer) open(s sink, n *html.Node, st *style, box *bbox) (sink, func()) {
-	op := st.opacity
-	if op >= 1 && st.clipPath == "" && !st.grouped() {
+	if st.opacity >= 1 && !st.clipped() && !st.grouped() {
 		return s, func() {}
 	}
-	known := box
+	return r.openBoxed(s, n, st, box, func(stroked bool) bbox { return r.bboxOf(n, st, identity, stroked) })
+}
+
+// openBoxed is [renderer.open] of an element whose bounding boxes measure
+// returns.
+func (r *renderer) openBoxed(s sink, n *html.Node, st *style, known *bbox, measure clipBox) (sink, func()) {
+	op := st.opacity
 	boxOf := func() bbox {
 		if known == nil {
-			b := r.bboxOf(n, st, identity)
+			b := measure(false)
 			known = &b
 		}
 		return *known
 	}
-	var regions []clipRegion
-	if st.clipPath != "" {
-		var empty bool
-		regions, empty = r.clipPath(st.clipPath, boxOf, nil)
-		if empty {
-			// An empty clip path clips everything away (SVG 1.1, 14.3.5).
-			op = 0
+	regions, empty := r.clipOf(n, st, func(stroked bool) bbox {
+		if stroked {
+			return measure(true)
 		}
+		return boxOf()
+	}, nil)
+	if empty {
+		// An empty clip path clips everything away (SVG 1.1, 14.3.5).
+		op = 0
 	}
 	fx := effects{blend: st.blend, isolate: st.isolate}
 	if st.mask != "" && op > 0 {
@@ -707,7 +716,8 @@ func (v viewport) space() (m typeset.Matrix, w, h float64, ok bool) {
 }
 
 // viewport draws v, its content clipped to it unless overflow is visible. The
-// lengths of its filter are of the user space it opens.
+// lengths of its filter and of the shape that clips it are of the user space
+// it opens.
 //
 // # Corpus evidence
 //
@@ -721,25 +731,30 @@ func (r *renderer) viewport(v viewport, s sink) {
 	if !v.st.overflowOK {
 		clip = &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: v.x, Y: v.y, Width: v.w, Height: v.h}), Fill: &typeset.Fill{}}
 	}
-	var box *bbox
-	own := v.st.filters != nil
+	own := v.st.filters != nil || v.st.clipShape != nil
+	inv := identity
 	if own {
 		m, _, _, ok := v.space()
 		if !ok {
 			return
 		}
 		m = m.Then(typeset.Translate(v.x, v.y))
-		inv, ok := invert(m)
-		if !ok {
+		if inv, ok = invert(m); !ok {
 			return
 		}
 		if clip != nil {
 			clip.Ops = typeset.MapOps(clip.Ops, inv)
 		}
-		b := r.viewportBBox(v, inv)
-		s, box = s.with(m), &b
+		s = s.with(m)
 	}
-	inner, done := r.openClip(s, v.n, v.st, box, clip)
+	inner, done := r.openBoxed(s, v.n, v.st, nil, func(stroked bool) bbox { return r.viewportBBox(v, inv, stroked) })
+	if clip != nil && inner.alpha > 0 {
+		// The viewport's clip goes inside the element's own opacity and clip.
+		opened, closeClip := r.openGroup(inner, 1, clip, effects{})
+		inner = opened
+		defer done()
+		done = closeClip
+	}
 	defer done()
 	m, leave, ok := r.enterViewport(v)
 	if !ok {
@@ -750,18 +765,6 @@ func (r *renderer) viewport(v viewport, s sink) {
 		inner = inner.with(typeset.Translate(v.x, v.y)).with(m)
 	}
 	r.children(v.n, v.st, inner)
-}
-
-// openClip opens the group of an element that clips to a viewport, with
-// the element's own opacity and clip-path: the viewport's clip goes on an
-// inner group when both are present. box is as [renderer.open] takes it.
-func (r *renderer) openClip(s sink, n *html.Node, st *style, box *bbox, clip *typeset.Path) (sink, func()) {
-	outer, done := r.open(s, n, st, box)
-	if clip == nil || outer.alpha <= 0 {
-		return outer, done
-	}
-	inner, d2 := r.openGroup(outer, 1, clip, effects{})
-	return inner, func() { d2(); done() }
 }
 
 // useOutside is the warning of a use element that names another document.

@@ -510,7 +510,7 @@ func (p *painter) clipPath(b *box) *typeset.Path {
 			}
 		}
 	}
-	return &typeset.Path{Ops: roundedRect(pr, pradii), Fill: &typeset.Fill{Rule: typeset.NonZero}}
+	return &typeset.Path{Ops: typeset.RoundedRectOps(pr, pradii), Fill: &typeset.Fill{Rule: typeset.NonZero}}
 }
 
 // emit adds a fragment of box b to the display list. content reports a
@@ -1580,7 +1580,7 @@ func pictureCurve(b *box, box typeset.Rect) []typeset.PathOp {
 	if radii == [4][2]float64{} {
 		return nil
 	}
-	return roundedRect(box, radii)
+	return typeset.RoundedRectOps(box, radii)
 }
 
 // pictureOverflows reports [Node.PictureOverflows] of the replaced box b.

@@ -47,6 +47,9 @@
 //     Children of mixed clip rules or with clip paths of their own paint
 //     the clipped content once each, so translucent content is painted
 //     twice where they overlap.
+//     A basic shape, a reference box or both clip too (CSS Masking 1,
+//     5.1), measured on the bounding box, the stroke bounding box or the
+//     nearest viewport.
 //   - Masking and compositing: mask naming a mask element, with
 //     maskUnits, maskContentUnits, its region and mask-type, as a soft
 //     mask by luminance or alpha (CSS Masking 1, 7.1); mix-blend-mode, as
@@ -120,16 +123,16 @@
 // gradient text fill in the gradient's middle colour, each with a
 // warning, as a text with a textLength or a rotate is drawn without it. The
 // method, spacing, side and path of textPath, animation, scripting and
-// external style sheets are not supported, nor are the font shorthand, a
-// clip-path of a basic shape, letter-spacing, word-spacing, text-decoration,
-// writing-mode and the baseline properties, each with a warning. A width or
-// height media feature of a standalone drawing sees its natural size, whatever
-// size it is drawn at. Neither is foreignObject supported when the caller gives
-// no [Options.Foreign]. Elements written with a namespace prefix are SVG
-// elements only when the prefix is bound to the SVG namespace. Of a
-// standalone document's DTD, only the entities of its internal subset
-// are read ([Parse]): external entities are never fetched, and the
-// default attribute values of ATTLIST declarations are not applied.
+// external style sheets are not supported, nor are the font shorthand, letter-
+// spacing, word-spacing, text-decoration, writing-mode and the baseline
+// properties, each with a warning. A width or height media feature of a
+// standalone drawing sees its natural size, whatever size it is drawn at.
+// Neither is foreignObject supported when the caller gives no
+// [Options.Foreign]. Elements written with a namespace prefix are SVG elements
+// only when the prefix is bound to the SVG namespace. Of a standalone
+// document's DTD, only the entities of its internal subset are read ([Parse]):
+// external entities are never fetched, and the default attribute values of
+// ATTLIST declarations are not applied.
 //
 // # Limits
 //

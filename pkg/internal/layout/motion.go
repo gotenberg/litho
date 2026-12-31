@@ -123,7 +123,7 @@ func offsetOps(m *css.MotionPath, r, f typeset.Rect, radii [4][2]float64) ([]typ
 	s := m.Path.Shape
 	switch {
 	case m.Path.Kind == css.OffsetBox:
-		return roundedRect(f, radii), true
+		return typeset.RoundedRectOps(f, radii), true
 	case m.Path.Kind == css.OffsetURL || s == nil:
 		// A reference to no SVG shape element is path("m 0 0") (2.1): the
 		// converter replaces one that names a shape by its path.
@@ -146,7 +146,7 @@ func offsetOps(m *css.MotionPath, r, f typeset.Rect, radii [4][2]float64) ([]typ
 			c.Center = [2]css.Dimension{css.Pts(start.X - f.X), css.Pts(start.Y - f.Y)}
 			s = &c
 		}
-		p, ok := shapePath(s, f)
+		p, ok := svg.BasicShape(s, f)
 		if !ok {
 			// A circle of no radius is its centre.
 			c := typeset.Point{X: f.X + resolve(s.Center[0], f.Width), Y: f.Y + resolve(s.Center[1], f.Height)}
@@ -155,7 +155,7 @@ func offsetOps(m *css.MotionPath, r, f typeset.Rect, radii [4][2]float64) ([]typ
 		x0, y0, x1, y1 := opsBounds(p.Ops)
 		return typeset.EllipseOps((x0+x1)/2, (y0+y1)/2, (x1-x0)/2, (y1-y0)/2), true
 	}
-	p, ok := shapePath(s, f)
+	p, ok := svg.BasicShape(s, f)
 	if !ok {
 		return nil, true
 	}

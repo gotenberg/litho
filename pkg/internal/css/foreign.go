@@ -193,6 +193,41 @@ func (f *Filters) List(u Units, color Color) []Filter {
 	return computeFilters(u.lenCtx(), color, false, f.specs)
 }
 
+// ClipShape is a clip-path that names a basic shape, a reference box or
+// both. It is immutable.
+type ClipShape struct{ spec clipPathSpec }
+
+// ParseClipShape parses the value of clip-path (CSS Masking 1, 5.1) when it
+// names a basic shape, a reference box or both, and reports false for any
+// other. attribute reads it as the presentation attribute, where a number
+// stands for that many pixels (SVG 2, 4.2).
+//
+// # Corpus evidence
+//
+//   - probe, svg: Chromium 156 clips to the attribute
+//     clip-path="polygon(0 0, 20 0, 20 20)" as to the declaration in px.
+func ParseClipShape(value string, attribute bool) (*ClipShape, bool) {
+	toks, _ := parseComponentValues(value, nil)
+	toks = significant(toks)
+	if attribute {
+		for i := range toks {
+			toks[i].children = pixelNumbers(toks[i].children)
+		}
+	}
+	v, _ := parseClipPath(toks, &declCtx{quiet: true})
+	c, ok := v.(clipPathSpec)
+	if !ok || !c.boxed {
+		return nil, false
+	}
+	return &ClipShape{c}, true
+}
+
+// Compute returns the computed value of c, view-box as border-box.
+func (c *ClipShape) Compute(u Units) ClipPath { return c.spec.compute(u.lenCtx()) }
+
+// ViewBox reports a reference box of view-box.
+func (c *ClipShape) ViewBox() bool { return c.spec.view }
+
 // WideKeyword reports a value that is a CSS-wide keyword (CSS Cascade 5, 7.3).
 func WideKeyword(v string) bool {
 	switch lower(v) {

@@ -79,9 +79,12 @@ type values struct {
 	visible   bool
 	displayed bool
 	color     typeset.Color
-	clipPath  string
-	// clipBad reports a clip-path that names another document, as
+	// clipPath is the id of the clipPath element the element is clipped to,
+	// "" for none, and clipShape a basic shape or a reference box, nil for
+	// none. clipBad reports a clip-path that names another document, as
 	// markerBad does of marker-start, marker-mid and marker-end.
+	clipPath   string
+	clipShape  *css.ClipShape
 	clipBad    bool
 	clipRule   typeset.FillRule
 	stopColor  paint
@@ -228,7 +231,7 @@ func (p *values) inherit() *values {
 	st := *p
 	st.opacity = 1
 	st.displayed = true
-	st.clipPath, st.clipBad = "", false
+	st.clipPath, st.clipShape, st.clipBad = "", nil, false
 	st.stopColor = paint{kind: paintColor, color: typeset.Black}
 	st.stopAlpha = 1
 	st.overflowOK = false
@@ -397,12 +400,16 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 		return true
 	case "clip-path":
 		if strings.EqualFold(v, "none") {
-			st.clipPath, st.clipBad = "", false
+			st.clipPath, st.clipShape, st.clipBad = "", nil, false
+			return true
+		}
+		if shape, ok := css.ParseClipShape(v, d.Attribute); ok {
+			st.clipPath, st.clipShape, st.clipBad = "", shape, false
 			return true
 		}
 		id, ok := parseURLRef(v)
 		if outside := namesOutside(urlTarget(v)); ok || outside {
-			st.clipPath, st.clipBad = id, outside
+			st.clipPath, st.clipShape, st.clipBad = id, nil, outside
 			return true
 		}
 		return false
@@ -663,7 +670,7 @@ func (st *style) copyFrom(prop string, parent *style) {
 	case "color":
 		st.color = parent.color
 	case "clip-path":
-		st.clipPath, st.clipBad = parent.clipPath, parent.clipBad
+		st.clipPath, st.clipShape, st.clipBad = parent.clipPath, parent.clipShape, parent.clipBad
 	case "mask":
 		st.mask, st.maskBad = parent.mask, parent.maskBad
 	case "mask-type":
@@ -920,12 +927,15 @@ func parseWeight(v string, parent *style) (int, bool) {
 	return n, true
 }
 
-// grouped reports a style whose mask, blend mode, isolation or filter
-// asks for a group of the element's own, which opacity alone folded into
+// grouped reports a style whose clip shape, mask, blend mode, isolation or
+// filter asks for a group of the element's own, which opacity alone folded into
 // its colours cannot give.
 func (st *style) grouped() bool {
-	return st.mask != "" || st.blend != typeset.BlendNormal || st.isolate || st.filtered()
+	return st.clipShape != nil || st.mask != "" || st.blend != typeset.BlendNormal || st.isolate || st.filtered()
 }
+
+// clipped reports a style with a clip-path.
+func (st *style) clipped() bool { return st.clipPath != "" || st.clipShape != nil }
 
 // filtered reports a style with a filter.
 func (st *style) filtered() bool { return st.filter != "" || st.filters != nil }

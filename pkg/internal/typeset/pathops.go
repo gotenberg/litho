@@ -19,6 +19,66 @@ func RectOps(r Rect) []PathOp {
 	}
 }
 
+// RoundedRectOps returns the closed path of the rectangle r with elliptical
+// corners, each a cubic Bézier curve. radii holds the horizontal and the
+// vertical radius of the top left, top right, bottom right and bottom left
+// corners.
+func RoundedRectOps(r Rect, radii [4][2]float64) []PathOp {
+	if radii == [4][2]float64{} {
+		return RectOps(r)
+	}
+	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
+	tl, tr, br, bl := radii[0], radii[1], radii[2], radii[3]
+	pt := func(x, y float64) Point { return Point{X: x, Y: y} }
+	ops := []PathOp{{Kind: MoveTo, P: [3]Point{pt(x0+tl[0], y0)}}}
+	line := func(x, y float64) {
+		ops = append(ops, PathOp{Kind: LineTo, P: [3]Point{pt(x, y)}})
+	}
+	curve := func(c1, c2, to Point) {
+		ops = append(ops, PathOp{Kind: CurveTo, P: [3]Point{c1, c2, to}})
+	}
+	line(x1-tr[0], y0)
+	if tr[0] > 0 {
+		curve(pt(x1-tr[0]+float64(Kappa*tr[0]), y0), pt(x1, y0+tr[1]-float64(Kappa*tr[1])), pt(x1, y0+tr[1]))
+	}
+	line(x1, y1-br[1])
+	if br[0] > 0 {
+		curve(pt(x1, y1-br[1]+float64(Kappa*br[1])), pt(x1-br[0]+float64(Kappa*br[0]), y1), pt(x1-br[0], y1))
+	}
+	line(x0+bl[0], y1)
+	if bl[0] > 0 {
+		curve(pt(x0+bl[0]-float64(Kappa*bl[0]), y1), pt(x0, y1-bl[1]+float64(Kappa*bl[1])), pt(x0, y1-bl[1]))
+	}
+	line(x0, y0+tl[1])
+	if tl[0] > 0 {
+		curve(pt(x0, y0+tl[1]-float64(Kappa*tl[1])), pt(x0+tl[0]-float64(Kappa*tl[0]), y0), pt(x0+tl[0], y0))
+	}
+	return append(ops, PathOp{Kind: ClosePath})
+}
+
+// FitRadii returns the corner radii of r, as [RoundedRectOps] takes them,
+// scaled down together so that adjacent ones fit their side (CSS Backgrounds
+// 3, 5.5).
+func FitRadii(r Rect, radii [4][2]float64) [4][2]float64 {
+	f := 1.0
+	ratio := func(side, sum float64) {
+		if sum > 0 {
+			f = min(f, side/sum)
+		}
+	}
+	ratio(r.Width, radii[0][0]+radii[1][0])
+	ratio(r.Width, radii[3][0]+radii[2][0])
+	ratio(r.Height, radii[0][1]+radii[3][1])
+	ratio(r.Height, radii[1][1]+radii[2][1])
+	if f < 1 {
+		for c := range radii {
+			radii[c][0] *= f
+			radii[c][1] *= f
+		}
+	}
+	return radii
+}
+
 // LineOps returns the open path of the segment from (x1, y1) to (x2, y2).
 func LineOps(x1, y1, x2, y2 float64) []PathOp {
 	return []PathOp{

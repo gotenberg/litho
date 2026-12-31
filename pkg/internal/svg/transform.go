@@ -306,7 +306,7 @@ func (r *renderer) transformOf(n *html.Node, st *style) typeset.Matrix {
 	}
 	b := bbox{x1: r.vw, y1: r.vh, ok: true}
 	if t.box != viewBoxRef {
-		if b = r.bboxOf(n, st, identity); !b.ok {
+		if b = r.bboxOf(n, st, identity, false); !b.ok {
 			b = bbox{}
 		}
 		if t.box == strokeBoxRef && shapes[n.Data] && st.stroke.kind != paintNone {

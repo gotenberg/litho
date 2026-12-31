@@ -30,7 +30,7 @@ func (d *Document) ClipRegions(ctx context.Context, id string, w, h float64) (re
 	vw, vh := d.viewport()
 	r := newRenderer(ctx, d, vw, vh, identity)
 	defer r.end()
-	regs, empty := r.clipPath(id, func() bbox { return bbox{x1: w, y1: h, ok: true} }, nil)
+	regs, empty := r.clipPath(id, func(bool) bbox { return bbox{x1: w, y1: h, ok: true} }, nil)
 	if empty {
 		return nil, true
 	}

@@ -328,7 +328,7 @@ func (e *engine) newFloatShape(f *box, so *css.ShapeOutside, cbw float64) *float
 		for i, pt := range so.Shape.Points {
 			pts[i] = typeset.Point{X: ref.X + resolve(pt[0], ref.Width), Y: ref.Y + resolve(pt[1], ref.Height)}
 		}
-		s.polys = opsRings(roundedPolygon(pts, so.Shape.Round), func(p typeset.Point) wrapPt { return wrapPt{x: p.X, y: p.Y} })
+		s.polys = opsRings(svg.RoundedPolygon(pts, so.Shape.Round), func(p typeset.Point) wrapPt { return wrapPt{x: p.X, y: p.Y} })
 	case so.Shape.Kind == css.ShapePolygon:
 		ring := make([]wrapPt, 0, len(so.Shape.Points))
 		for _, pt := range so.Shape.Points {
@@ -336,7 +336,7 @@ func (e *engine) newFloatShape(f *box, so *css.ShapeOutside, cbw float64) *float
 		}
 		s.polys = [][]wrapPt{ring}
 	case so.Shape.Kind == css.ShapePath || so.Shape.Kind == css.ShapeShape:
-		s.polys = pathRings(shapePathData(so.Shape, ref.Width, ref.Height), ref, so.Shape.PathPixel())
+		s.polys = pathRings(svg.BasicShapeData(so.Shape, ref.Width, ref.Height), ref, so.Shape.PathPixel())
 	default:
 		s.rect, s.radii = basicShapeRect(so.Shape, ref)
 	}
@@ -350,7 +350,7 @@ func (e *engine) newFloatShape(f *box, so *css.ShapeOutside, cbw float64) *float
 		for c := range s.radii {
 			s.radii[c] = [2]float64{s.radii[c][0] + m, s.radii[c][1] + m}
 		}
-		s.radii = fitRadii(s.rect, s.radii)
+		s.radii = typeset.FitRadii(s.rect, s.radii)
 	}
 	return s
 }
@@ -446,7 +446,7 @@ func marginRadii(r typeset.Rect, radii [4][2]float64, m [4]float64) [4][2]float6
 			radii[c] = [2]float64{}
 		}
 	}
-	return fitRadii(r, radii)
+	return typeset.FitRadii(r, radii)
 }
 
 // marginRadius returns the radius of a margin box corner whose border
@@ -485,7 +485,7 @@ func basicShapeRect(s *css.Shape, ref typeset.Rect) (typeset.Rect, [4][2]float64
 				radii[c] = [2]float64{}
 			}
 		}
-		return in, fitRadii(in, radii)
+		return in, typeset.FitRadii(in, radii)
 	}
 	cx, cy, rx, ry := ellipseOf(s, w, h)
 	e := typeset.Rect{X: ref.X + cx - rx, Y: ref.Y + cy - ry, Width: 2 * rx, Height: 2 * ry}

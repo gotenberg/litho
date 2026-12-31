@@ -236,8 +236,6 @@ func (d *Document) styled(ctx context.Context, n *html.Node, parent *style, vars
 		case dc.Substituted:
 			warned(warn.CSSInvalid, warn.Approximated, fmt.Sprintf("a var() value for %q is invalid after substitution; the property computes as unset", dc.Property))
 			st.apply(css.SVGDeclaration{Property: dc.Property, Value: "unset"}, parent)
-		case dc.Property == "clip-path" && strings.HasSuffix(dc.Value, ")"):
-			warned(warn.CSSUnsupported, warn.Approximated, "a clip-path shape is not drawn on an SVG element; the content is drawn unclipped")
 		}
 	}
 	for _, w := range res.Warnings {
