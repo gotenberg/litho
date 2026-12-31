@@ -13,9 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -535,11 +533,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 			s.Rotation = 360 - s.Rotation
 		}
 	case "rect":
-		if rad, ok := odf.Length(el.A(odf.NSDraw, "corner-radius")); ok && rad > 0 {
-			if side := min(s.Box.Width, s.Box.Height); side > 0 {
-				s.Geometry = &shape.Geometry{Preset: "roundRect", Adjust: []shape.Adjust{{Name: "adj", Value: math.Min(rad/side, 0.5) * 100000}}}
-			}
-		}
+		s.Geometry = odf.RoundRect(el, s.Box.Width, s.Box.Height)
 	case "ellipse", "circle":
 		s.Geometry = ellipseGeometry(el)
 	case "line", "connector":
@@ -856,58 +850,14 @@ func (r *reader) enhancedGeometry(eg *odf.Element) *shape.Geometry {
 	return g
 }
 
-// outline reads the outline of a draw:path, draw:polygon, draw:polyline
-// or draw:regular-polygon (ODF 1.3, Part 3, 10.3.7, 10.3.5, 10.3.4,
-// 10.3.6) as a custom geometry: svg:d or draw:points in the coordinate
-// space svg:viewBox fitted to the shape's box, or the regular polygon
-// draw:corners, draw:concave and draw:sharpness describe. An outline
-// that does not parse is drawn as the bounding box, with a warning.
+// outline returns the outline of el ([odf.Outline]), nil with a warning for one
+// that does not parse, which is drawn as its bounding box.
 func (r *reader) outline(el *odf.Element) *shape.Geometry {
-	var c *shape.Custom
-	view := viewBoxOf(el)
-	switch el.Name.Local {
-	case "path":
-		c = odf.PathData(r.mem, el.A(odf.NSSVG, "d"), view)
-	case "polygon", "polyline":
-		c = odf.Points(r.mem, el.A(odf.NSDraw, "points"), view, el.Name.Local == "polygon")
-	case "regular-polygon":
-		n, _ := intconv.Atoi(el.A(odf.NSDraw, "corners"))
-		sharp, _ := strconv.ParseFloat(strings.TrimSuffix(el.A(odf.NSDraw, "sharpness"), "%"), 64)
-		c = odf.RegularPolygon(r.mem, n, el.A(odf.NSDraw, "concave") == "true", sharp)
-	}
-	if c == nil {
+	g := odf.Outline(r.mem, el)
+	if g == nil {
 		r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", warn.Shown(el.Name.Local)))
-		return nil
 	}
-	return &shape.Geometry{Custom: c}
-}
-
-// maxViewBox bounds a coordinate of an svg:viewBox read. Anti-DoS guard,
-// not spec-mandated: a coordinate space of 10^12 units keeps the
-// geometry's arithmetic finite, and no drawing needs more.
-const maxViewBox = 1e12
-
-// viewBoxOf returns a shape's svg:viewBox (ODF 1.3, Part 3, 19.574), the
-// coordinate space of its svg:d or draw:points. A missing one, or one of
-// zero width or height, is the empty rectangle, which the geometry engine
-// reads as the shape's size in 1/100 mm, LibreOffice's unit.
-func viewBoxOf(el *odf.Element) typeset.Rect {
-	f := strings.FieldsFunc(el.A(odf.NSSVG, "viewBox"), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r' })
-	if len(f) != 4 {
-		return typeset.Rect{}
-	}
-	var v [4]float64
-	for i, x := range f {
-		n, err := strconv.ParseFloat(x, 64)
-		if err != nil || !numeric.Finite(n) || math.Abs(n) > maxViewBox {
-			return typeset.Rect{}
-		}
-		v[i] = n
-	}
-	if v[2] <= 0 || v[3] <= 0 {
-		return typeset.Rect{X: v[0], Y: v[1]}
-	}
-	return typeset.Rect{X: v[0], Y: v[1], Width: v[2], Height: v[3]}
+	return g
 }
 
 // hundredthMM is a point in 1/100 mm, the unit of a connector's route.

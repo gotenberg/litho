@@ -445,25 +445,6 @@ func AbsoluteStartEnd(p *Package) bool {
 // few hundred thousand units, and a bounded value keeps the scale finite.
 const maxViewBox = 1e12
 
-// ParseViewBox parses svg:viewBox, four numbers (ODF 1.3, Part 3,
-// 19.574; SVG 1.1, 7.7), and whether it parsed with a positive width and
-// height.
-func ParseViewBox(s string) ([4]float64, bool) {
-	f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' || r == '\r' })
-	var vb [4]float64
-	if len(f) != 4 {
-		return vb, false
-	}
-	for i, x := range f {
-		v, err := strconv.ParseFloat(x, 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > maxViewBox {
-			return vb, false
-		}
-		vb[i] = v
-	}
-	return vb, vb[2] > 0 && vb[3] > 0
-}
-
 // smallestDash is the shortest dash, dot or gap LibreOffice draws of an
 // absolute stroke dash, and the width it takes a hairline's to be: 26.95
 // hundredths of a millimetre (svx's SMALLEST_DASH_WIDTH), 0.764 points.

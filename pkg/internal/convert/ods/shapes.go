@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -486,11 +484,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 			r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, "the shape type "+strconv.Quote(g.Preset)+" is drawn as its bounding box")
 		}
 	case "rect":
-		if rad, ok := odf.Length(el.A(odf.NSDraw, "corner-radius")); ok && rad > 0 {
-			if side := math.Min(w, h); side > 0 {
-				g = &shape.Geometry{Preset: "roundRect", Adjust: []shape.Adjust{{Name: "adj", Value: math.Min(rad/side, 0.5) * adjustUnit}}}
-			}
-		}
+		g = odf.RoundRect(el, w, h)
 	case "caption":
 		// A callout: its box and the line to its caption point.
 		g = odf.CaptionGeometry(limits.BudgetFrom(r.ctx), el, w, h, odf.Length)
@@ -500,7 +494,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 		}
 		g = &shape.Geometry{Preset: "ellipse"}
 	case "polyline", "polygon", "path", "regular-polygon":
-		g = r.outline(el)
+		g = odf.Outline(limits.BudgetFrom(r.ctx), el)
 		if g == nil {
 			r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", warn.Shown(el.Name.Local)))
 		}
@@ -600,41 +594,6 @@ func outlinePoints(g *shape.Geometry, m typeset.Matrix, w, h float64) [][2]float
 		}
 	}
 	return pts
-}
-
-// adjustUnit is the unit of a preset geometry's adjust value: 100,000 for
-// the whole (ECMA-376 Part 1, 20.1.10.40 ST_PositiveFixedPercentage).
-const adjustUnit = 100000
-
-// outline reads the outline of a draw:path, draw:polygon, draw:polyline
-// or draw:regular-polygon (ODF 1.3, Part 3, 10.3.7, 10.3.5, 10.3.4,
-// 10.3.6) as a custom geometry: svg:d or draw:points in the coordinate
-// space svg:viewBox fitted to the shape's box, or the regular polygon
-// draw:corners, draw:concave and draw:sharpness describe; nil when it
-// does not parse.
-func (r *reader) outline(el *odf.Element) *shape.Geometry {
-	var c *shape.Custom
-	view := typeset.Rect{}
-	if v, ok := odf.ParseViewBox(el.A(odf.NSSVG, "viewBox")); ok && v[2] > 0 && v[3] > 0 {
-		view = typeset.Rect{X: v[0], Y: v[1], Width: v[2], Height: v[3]}
-	}
-	switch el.Name.Local {
-	case "path":
-		c = odf.PathData(limits.BudgetFrom(r.ctx), el.A(odf.NSSVG, "d"), view)
-	case "polygon", "polyline":
-		c = odf.Points(limits.BudgetFrom(r.ctx), el.A(odf.NSDraw, "points"), view, el.Name.Local == "polygon")
-	case "regular-polygon":
-		// A count that does not parse reads as 0, which RegularPolygon
-		// refuses; a sharpness that does not parse reads as 0, a concave
-		// polygon's inner corners left on its outer circle.
-		n, _ := intconv.Atoi(el.A(odf.NSDraw, "corners"))
-		sharp, _ := strconv.ParseFloat(strings.TrimSuffix(el.A(odf.NSDraw, "sharpness"), "%"), 64)
-		c = odf.RegularPolygon(limits.BudgetFrom(r.ctx), n, el.A(odf.NSDraw, "concave") == "true", sharp)
-	}
-	if c == nil {
-		return nil
-	}
-	return &shape.Geometry{Custom: c}
 }
 
 // drawStyles returns the document's gradients, dashes and markers, read
