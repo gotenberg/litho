@@ -221,6 +221,17 @@ func (b *builder) insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
 	return insetRect(r, in, b.doc == nil || b.doc.Fallback == text.FallbackLibreOffice)
 }
 
+// textArea returns the rectangle the text of body takes in a box of the
+// geometry g: [builder.insetRect] of its text rectangle, but for a [TextBody]
+// WholeInsets, whose insets are all taken whole, as PowerPoint takes them.
+func (b *builder) textArea(body *TextBody, g *shape.Geometry, box typeset.Rect) typeset.Rect {
+	r := shape.TextRect(g, box)
+	if body.WholeInsets {
+		return insetRect(r, body.Insets, false)
+	}
+	return b.insetRect(r, body.Insets)
+}
+
 // insetRect is [builder.insetRect], an inset larger than the box stopping
 // at its opposite edge when impress is set.
 func insetRect(r typeset.Rect, in [4]float64, impress bool) typeset.Rect {
@@ -282,9 +293,15 @@ func impressTurnsBlock(doc *Document, body *TextBody) bool {
 //     overflows its unwrapped vertical lines past their end.
 //   - libreoffice/odp: sd/style-overflow-behavior-clip.fodp, whose
 //     overflow behaviour is clip, leaves its second line out.
+//   - probe, odp: a rectangle, an ellipse and a line whose text of three lines
+//     is taller than they are print the last one at their bottom when it is
+//     anchored there.
 func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect) *textResult {
 	res := &textResult{box: box}
 	b.stackedBelow = 0
+	if body.BoxAnchored {
+		g = nil // The rectangle.
+	}
 	vertical := body.Vertical.Vertical()
 	if body.Wrap && powerPointUnwrapsEmptyRect(b.doc) {
 		r := shape.TextRect(g, box)
@@ -298,10 +315,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			body = &nb
 		}
 	}
-	inner := b.insetRect(shape.TextRect(g, box), body.Insets)
-	if body.AnchoredOverflow {
-		inner = insetRect(shape.TextRect(g, box), body.Insets, false)
-	}
+	inner := b.textArea(body, g, box)
 	if body.Vertical == css.VerticalLR && !body.Stacked {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
@@ -326,8 +340,8 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	}
 	b.warnCappedSize(body, f.font)
 	dx := 0.0
-	centred := powerPointCentresBlock(b.doc, body)
-	anchored := body.HorizontalAnchor != HorizontalStart && (!vertical || centred || impressTurnsBlock(b.doc, body))
+	centered := powerPointCentresBlock(b.doc, body)
+	anchored := body.HorizontalAnchor != HorizontalStart && (!vertical || centered || impressTurnsBlock(b.doc, body))
 	// The widest line, unwrapped, places an anchored block and widens an
 	// unwrapped one.
 	natural := 0.0
@@ -357,7 +371,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		if natural > lw {
 			share := overflowShare(body)
 			switch {
-			case centred:
+			case centered:
 				share = 0.5
 			case body.AnchoredOverflow:
 				share = body.OverflowBefore
@@ -370,7 +384,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	if lay == nil {
 		return res
 	}
-	if centred && body.Wrap && dx == 0 {
+	if centered && body.Wrap && dx == 0 {
 		// The lines wrap at the rectangle; the block then narrows to the
 		// widest of them and sits in the rectangle's middle.
 		if w := b.widestWrapped(body, lay, lw, lh, f) + maxRightMargin(body) + blockSlack; w < lw {
@@ -408,7 +422,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			dy = lh - h
 		case AnchorTop:
 		}
-		if body.Anchor == AnchorBottom && body.FontLineSpacing && !vertical && !body.AnchoredOverflow {
+		if body.Anchor == AnchorBottom && body.FontLineSpacing && !vertical && !body.BoxAnchored {
 			// OpenDocument text anchored at the bottom of a rectangle it
 			// overflows starts at the rectangle's top instead.
 			dy = max(dy, 0)

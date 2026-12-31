@@ -17,8 +17,8 @@ func (r *reader) approximated(what, msg string) {
 
 // textLosses reports what the text of the shape s, read from el of style ss,
 // sets otherwise than the source asks: its columns (ODF 1.3, Part 3, 17.12),
-// the outline it fits (20.129), the mirror of its shape (19.193) and the
-// direction of a line under it. It reports nothing of a shape without text.
+// the outline it fits (20.129) and the mirror of its shape (19.193). It reports
+// nothing of a shape without text.
 //
 // # Corpus evidence
 //
@@ -30,8 +30,6 @@ func (r *reader) approximated(what, msg string) {
 //     print it in their box.
 //   - probe, odg, odp: a custom shape of draw:mirror-vertical prints its text
 //     turned a half turn, one of draw:mirror-horizontal alone upright.
-//   - probe, odg, odp: the text of a draw:line runs along it, upside down where
-//     it goes left; that of a connector is level.
 func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 	if !s.Text.HoldsText() {
 		return
@@ -48,10 +46,6 @@ func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 	case "ellipse", "circle", "path", "polygon", "polyline", "regular-polygon":
 		if ss.graphic.Get("draw:fit-to-contour") == "true" {
 			r.approximated("text-contour", "the text fitted to the outline of a shape is laid out in its box")
-		}
-	case "line":
-		if s.FlipH || s.Box.Height > 0 {
-			r.approximated("line-text", "the text of a line is set level, not along it")
 		}
 	}
 }

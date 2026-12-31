@@ -319,12 +319,11 @@ func (k convertKind) name() string {
 //     text glows and text shadows of an ODP or ODG are left out.
 //   - Settings of OpenDocument shapes, in an ODP or ODG: the text of a shape
 //     is laid out level and in one column where LibreOffice sets it in
-//     columns, inside the outline of an ellipse or a polygon, along a leaning
-//     line or upside down in a mirrored shape, and opaque where it is
-//     transparent; the line of a caption is straight; an extruded shape prints
-//     flat. The text over an embedded object and the links of an embedded PDF
-//     page are left out. Vertical text scaled to its shape prints at its own
-//     size.
+//     columns, inside the outline of an ellipse or a polygon or upside down in
+//     a mirrored shape, and opaque where it is transparent; the line of a
+//     caption is straight; an extruded shape prints flat. The text over an
+//     embedded object and the links of an embedded PDF page are left out.
+//     Vertical text scaled to its shape prints at its own size.
 //   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
 //     alone, AVIF, HEIF and JPEG XL, within an HTML or Office document JPEG
 //     2000, and within an OpenDocument file ICO too, which [FromImage]

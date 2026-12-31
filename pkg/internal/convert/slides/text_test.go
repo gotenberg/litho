@@ -1164,6 +1164,30 @@ func TestText_ImpressFieldPitch(t *testing.T) {
 	}
 }
 
+// TestText_BoxAnchored checks that a box anchored text starts, is centered or
+// ends in the shape's whole box though it is wider, and stands at its bottom
+// though it is taller.
+func TestText_BoxAnchored(t *testing.T) {
+	at := func(h HorizontalAnchor, boxAnchored bool) run {
+		sh := box(100, 100, 40, 10, para("Wider than the shape", arial(20)))
+		sh.Geometry = &shape.Geometry{Preset: "ellipse"}
+		sh.Text.Wrap, sh.Text.HorizontalAnchor, sh.Text.Anchor, sh.Text.FontLineSpacing = false, h, AnchorBottom, true
+		sh.Text.BoxAnchored, sh.Text.AnchoredOverflow = boxAnchored, boxAnchored
+		sh.Text.OverflowBefore = map[HorizontalAnchor]float64{HorizontalCenter: 0.5, HorizontalEnd: 1}[h]
+		return find(t, convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0], "Wider")
+	}
+	left, middle, right := at(HorizontalStart, true), at(HorizontalCenter, true), at(HorizontalEnd, true)
+	if !near(left.x, 100, 0.01) || !near(left.x-middle.x, middle.x-right.x, 1) || middle.x > 80 {
+		t.Errorf("starts at %.1f, %.1f and %.1f, want 100 and as far left twice", left.x, middle.x, right.x)
+	}
+	if left.y > 110 {
+		t.Errorf("baseline %.1f, want it over the bottom of the shape, 110", left.y)
+	}
+	if other := at(HorizontalStart, false); other.y <= 110 || near(other.x, 100, 0.01) {
+		t.Errorf("a text of the ellipse's own area starts at %.1f, %.1f", other.x, other.y)
+	}
+}
+
 // TestText_ImpressTurnsBlock checks that under Impress's rules a block of
 // text turned a quarter turn, centred by its text area's horizontal
 // anchor, sits in the middle of its lines' length, the bottom to top text
@@ -1323,9 +1347,8 @@ func TestBuilder_GivesBackWhatItMeasures(t *testing.T) {
 }
 
 // TestText_AnchoredOverflow checks that lines longer than their text rectangle
-// stand around it by OverflowBefore alone, that text anchored at the bottom
-// ends there, and that a rectangle smaller than its insets centers its text
-// between them.
+// stand around it by OverflowBefore alone, and that text anchored at the bottom
+// of a box ends there.
 func TestText_AnchoredOverflow(t *testing.T) {
 	at := func(width, height float64, before float64, set func(*TextBody)) run {
 		p := para("Wider than the shape", arial(20))
@@ -1333,7 +1356,7 @@ func TestText_AnchoredOverflow(t *testing.T) {
 		sh := box(100, 100, width, height, p)
 		sh.Text.Insets = [4]float64{4, 8, 4, 8}
 		sh.Text.Wrap, sh.Text.FontLineSpacing = false, true
-		sh.Text.AnchoredOverflow, sh.Text.OverflowBefore = true, before
+		sh.Text.BoxAnchored, sh.Text.AnchoredOverflow, sh.Text.OverflowBefore = true, true, before
 		if set != nil {
 			set(sh.Text)
 		}
@@ -1350,9 +1373,11 @@ func TestText_AnchoredOverflow(t *testing.T) {
 	if r := at(56, 40, 0.5, func(tb *TextBody) { tb.HorizontalAnchor = HorizontalEnd }); !near(r.x, center.x, 0.05) {
 		t.Errorf("anchored at the end, the line starts at %.2f, want %.2f", r.x, center.x)
 	}
-	// On an upright line the text stands in its middle.
-	if r := at(0, 40, 0.5, nil); !near(r.x, 100-length/2, 0.05) {
-		t.Errorf("on an upright line the text starts at %.2f, want %.2f", r.x, 100-length/2)
+	// On an upright line the text stands in the middle of its insets, past it.
+	for whole, want := range map[bool]float64{true: 107 - length/2, false: 96 - length/2} {
+		if r := at(0, 40, 0.5, func(tb *TextBody) { tb.WholeInsets, tb.Insets[css.Left] = whole, 22 }); !near(r.x, want, 0.05) {
+			t.Errorf("whole insets %v: on an upright line the text starts at %.2f, want %.2f", whole, r.x, want)
+		}
 	}
 	// Text taller than its box leaves it by the top.
 	low := func(a Anchor) float64 { return at(56, 10, 0, func(tb *TextBody) { tb.Anchor = a }).y }
@@ -1362,9 +1387,9 @@ func TestText_AnchoredOverflow(t *testing.T) {
 	}
 }
 
-// TestText_FallsOffThePage checks that the text of a connector warns once a
-// letter of it, not a blank, prints past an edge of its page, and that the text
-// of other shapes does not.
+// TestText_FallsOffThePage checks that the text of an OpenDocument shape warns
+// once a letter of it, not a blank, prints past an edge of its page, and that
+// of a PowerPoint shape does not.
 func TestText_FallsOffThePage(t *testing.T) {
 	letter := office.Options{PageWidth: 612, PageHeight: 792}
 	for name, tc := range map[string]struct {
@@ -1399,6 +1424,21 @@ func TestText_FallsOffThePage(t *testing.T) {
 		out := convert(t, d, tc.opts)
 		if len(out.Warnings) != tc.want {
 			t.Errorf("%s: warnings %v, want %d", name, out.Warnings, tc.want)
+		}
+	}
+}
+
+// TestText_CutOnThePage checks that a line its shape cuts at its box warns
+// where the box reaches past the page with a letter in it, and not where the
+// shape leaves out all that would.
+func TestText_CutOnThePage(t *testing.T) {
+	for x, want := range map[float64]int{200: 0, 650: 1} {
+		sh := box(x, 100, 100, 30, para(strings.Repeat("A long label ", 20), arial(20)))
+		sh.Text.Wrap, sh.Text.AnchoredOverflow, sh.Text.Clip = false, true, true
+		d := deck(&Slide{Shapes: []*Shape{sh}})
+		d.Fallback = text.FallbackLibreOffice
+		if out := convert(t, d, office.Options{}); len(out.Warnings) != want {
+			t.Errorf("a box %v from the left: warnings %v, want %d", x, out.Warnings, want)
 		}
 	}
 }

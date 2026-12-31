@@ -441,8 +441,8 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			x, y := sm.ApplyXY(cx, cy)
 			tm = typeset.Translate(x-cx, y-cy)
 		}
-		if s.Text.AnchoredOverflow && b.pastEdge(txt.frags, tm.Then(m)) {
-			b.warn(warn.ContentUnsupported, warn.Omitted, "the text of a connector falls off the page")
+		if s.Text.AnchoredOverflow && b.pastEdge(txt.frags, tm.Then(m), nil) {
+			b.warn(warn.ContentUnsupported, warn.Omitted, "the text of a shape falls off the page")
 		}
 		ts := b.charged(b.textSolid(s, txt, box))
 		tb, faceClip := b.textBevel(s, txt, box)
@@ -466,23 +466,42 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 }
 
 // pastEdge reports whether a glyph of frags, mapped to the slide by m, paints
-// past the edges that cut the slide ([builder.edges]).
+// past the edges that cut the slide ([builder.edges]). clip bounds what the
+// groups around frags let paint on the slide, each by the bounds of its clip;
+// nil is all of it.
 //
 // # Corpus evidence
 //
 //   - probe, odg: LibreOffice prints the text of a connector longer than its
 //     page past the page's edges, which cut it.
-func (b *builder) pastEdge(frags []typeset.Fragment, m typeset.Matrix) bool {
+func (b *builder) pastEdge(frags []typeset.Fragment, m typeset.Matrix, clip *typeset.Rect) bool {
 	const tol = 0.01
 	past := func(ops []typeset.PathOp) bool {
+		if len(ops) == 0 {
+			return false
+		}
 		r, e := pathBounds(ops, m), b.edges
-		return len(ops) > 0 && (r.X < e.X-tol || r.Y < e.Y-tol || r.X+r.Width > e.X+e.Width+tol || r.Y+r.Height > e.Y+e.Height+tol)
+		if clip != nil {
+			var ok bool
+			if r, ok = r.Intersect(*clip); !ok {
+				return false
+			}
+		}
+		return r.X < e.X-tol || r.Y < e.Y-tol || r.X+r.Width > e.X+e.Width+tol || r.Y+r.Height > e.Y+e.Height+tol
 	}
 	var ops []typeset.PathOp
 	for _, f := range frags {
 		switch f := f.(type) {
 		case *typeset.Group:
-			if b.pastEdge(f.Content, f.Transform.OrIdentity().Then(m)) {
+			gm, inner := f.Transform.OrIdentity().Then(m), clip
+			if f.Clip != nil {
+				r := pathBounds(f.Clip.Ops, gm)
+				if clip != nil {
+					r, _ = r.Intersect(*clip)
+				}
+				inner = &r
+			}
+			if b.pastEdge(f.Content, gm, inner) {
 				return true
 			}
 		case *typeset.Text:

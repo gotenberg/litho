@@ -687,8 +687,11 @@ type TextBody struct {
 	// paragraphs are the slide's heading.
 	Heading bool
 	// Insets are the distances from the text rectangle to the text,
-	// indexed by [css.Side].
-	Insets [4]float64
+	// indexed by [css.Side]. WholeInsets takes one larger than the box past
+	// its opposite edge in an OpenDocument document too, as the text of a
+	// connector stands about its line; false stops it at that edge.
+	Insets      [4]float64
+	WholeInsets bool
 	// Anchor places the text vertically in the text rectangle;
 	// HorizontalAnchor places the block of lines horizontally in it, each
 	// line keeping its own alignment (21.1.2.1.1 bodyPr anchorCtr; ODF
@@ -698,11 +701,15 @@ type TextBody struct {
 	// Wrap wraps the lines at the text rectangle's width; false lets them
 	// run on, the box growing as Autofit says.
 	Wrap bool
+	// BoxAnchored places the text in the shape's whole box, whatever text
+	// rectangle its geometry has, and lets text anchored at the bottom pass
+	// its top, as Impress sets the text of an OpenDocument rectangle,
+	// ellipse, path, line or connector.
+	BoxAnchored bool
 	// AnchoredOverflow places unwrapped lines longer than the text rectangle
 	// by OverflowBefore, the share of what they pass it by that falls before
-	// it, 0 to 1, whatever their paragraphs' alignment, lets text anchored
-	// at the bottom pass the rectangle's top, and centers the text of a
-	// rectangle smaller than its insets between them.
+	// it, 0 to 1. false leaves the side they run past to the alignment of the
+	// first paragraph.
 	AnchoredOverflow bool
 	OverflowBefore   float64
 	// Rotation turns the text clockwise by this many degrees about the

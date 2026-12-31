@@ -2,7 +2,9 @@ package odp
 
 import (
 	"context"
+	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -178,6 +180,43 @@ func TestRead_LineEnds(t *testing.T) {
 	}
 	if got := firstShape(t, styledRect(markers, `draw:stroke="solid" draw:marker-start="Gone"`)).Line; got.Head != (slides.Arrow{}) {
 		t.Errorf("an undefined marker draws %+v", got.Head)
+	}
+}
+
+// TestRead_BoxAnchored checks that the text of a rectangle, an ellipse and a
+// polygon runs on in the shape's box, as that of a connector, and that of a
+// line along it.
+func TestRead_BoxAnchored(t *testing.T) {
+	const own = `svg:width="3cm" svg:height="4cm"`
+	const ends = `svg:x1="4cm" svg:y1="5cm" svg:x2="1cm" svg:y2="1cm"`
+	for _, tt := range []struct {
+		shape, props   string
+		wrap, anchored bool
+		rotation       float64
+	}{
+		{"rect " + own, "", false, true, 0},
+		{"ellipse " + own, "", false, true, 0},
+		{"ellipse " + own, `draw:fit-to-contour="true" fo:wrap-option="no-wrap"`, true, false, 0},
+		{`polygon svg:viewBox="0 0 1 1" draw:points="0,0 1,0 1,1" ` + own, "", false, true, 0},
+		{"custom-shape " + own, "", true, false, 0},
+		{"caption " + own, "", true, false, 0},
+		{"line " + ends, `fo:padding-top="0.1cm" fo:padding-bottom="0.2cm"`, false, true, -126.87},
+		{"connector draw:type=\"line\" " + ends, "", false, true, 0},
+	} {
+		name, _, _ := strings.Cut(tt.shape, " ")
+		s := firstShape(t, flat{
+			auto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties ` + tt.props + `/></style:style>`,
+			body: page(`<draw:` + tt.shape + ` draw:style-name="s"><text:p>x</text:p></draw:` + name + `>`),
+		})
+		if tb := s.Text; tb.Wrap != tt.wrap || tb.BoxAnchored != tt.anchored || tb.Rotation != 0 || s.FlipH || s.FlipV || math.Abs(s.Rotation-tt.rotation) > 0.01 {
+			t.Errorf("%s: wraps %v, box anchored %v, text turned %g, turned %g, mirrored %v and %v", tt.shape, tb.Wrap, tb.BoxAnchored, tb.Rotation, s.Rotation, s.FlipH, s.FlipV)
+		}
+		if name == "line" && (!near(s.Text.Insets[0], -cm(0.2)) || !near(s.Text.Insets[2], -cm(0.1))) {
+			t.Errorf("the insets of a line's text are %v", s.Text.Insets)
+		}
+		if name == "line" && (!near(s.Box.Width, cm(5)) || s.Box.Height != 0 || !near(s.Box.X, 0) || !near(s.Box.Y, cm(3))) {
+			t.Errorf("a line of text stands in %+v", s.Box)
+		}
 	}
 }
 

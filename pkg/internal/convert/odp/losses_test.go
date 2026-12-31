@@ -29,7 +29,6 @@ func TestRead_Losses(t *testing.T) {
 		columns  = `in several columns`
 		contour  = `fitted to the outline`
 		mirrored = `mirrored top to bottom`
-		level    = `a line is set level`
 		faint    = `transparent text is drawn opaque`
 		callout  = `the line of a caption`
 		flatly   = `the 3-D extrusion`
@@ -74,9 +73,8 @@ func TestRead_Losses(t *testing.T) {
 		{"mirrored down", "", "", "", custom(`draw:mirror-vertical="true"`, words), mirrored},
 		{"mirrored down without text", "", "", "", custom(`draw:mirror-vertical="true"`, `<text:p><text:s/></text:p>`), ""},
 		{"mirrored across", "", "", "", custom(`draw:mirror-horizontal="true"`, words), ""},
-		{"level line", "", "", "", line("line", "1", "1", "9", "1"), ""},
-		{"line to the left", "", "", "", line("line", "9", "1", "1", "1"), level},
-		{"leaning line", "", "", "", line("line", "1", "1", "9", "2"), level},
+		{"line to the left", "", "", "", line("line", "9", "1", "1", "1"), ""},
+		{"leaning line", "", "", "", line("line", "1", "1", "9", "2"), ""},
 		{"wide connector", "", "", "", line("connector", "1", "1", "9", "2"), ""},
 		{"rising connector", "", "", "", line("connector", "1", "2", "9", "1"), ""},
 		{"upright connector", `fo:wrap-option="wrap"`, "", "", line("connector", "1", "1", "1", "9"), ""},

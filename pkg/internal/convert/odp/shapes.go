@@ -12,6 +12,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -462,6 +463,44 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 	return &slides.Shape{Kind: slides.KindGroup, Box: box, Child: box, Kids: kids}
 }
 
+// boxAnchored lays the text tb of a rectangle, an ellipse, a path or a line out
+// as Impress does: its lines run on whatever fo:wrap-option says, in the whole
+// box of the shape, which does not grow with them ([slides.TextBody]
+// BoxAnchored). Only draw:fit-to-contour wraps them, inside the shape.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: a rectangle, an ellipse and a path 1.5 cm wide
+//     print a line of 3 cm in one line under a fo:wrap-option of wrap and under
+//     each draw:auto-grow-width and draw:auto-grow-height, that of the ellipse
+//     from the corner of its box; the line starts, is centered or ends in the
+//     box as draw:textarea-horizontal-align says.
+//   - probe, odg, odp, odt, ods: the text of a draw:line runs along it from its
+//     start to its end, upside down where it goes left, under it, across it or
+//     over it as draw:textarea-vertical-align says.
+//   - probe, odg, odp, odt, ods: under a fo:padding-top of 0.5 cm and no
+//     padding at the bottom, the text of a line of draw:textarea-vertical-align
+//     top stands where it does without padding, that of bottom 0.5 cm lower;
+//     under a fo:padding-bottom of 0.5 cm alone the first stands 0.5 cm higher
+//     and the second where it does without.
+func boxAnchored(tb *slides.TextBody, p odf.Props) {
+	if tb == nil {
+		return
+	}
+	contour := p.Get("draw:fit-to-contour") == "true"
+	tb.Wrap, tb.BoxAnchored, tb.AnchoredOverflow = contour, !contour, true
+	switch tb.HorizontalAnchor {
+	case slides.HorizontalCenter:
+		tb.OverflowBefore = 0.5
+	case slides.HorizontalEnd:
+		tb.OverflowBefore = 1
+	case slides.HorizontalStart:
+	}
+	if tb.Autofit == slides.AutofitGrow {
+		tb.Autofit = slides.AutofitNone
+	}
+}
+
 // drawShape reads a drawing shape (ODF 1.3, Part 3, 10.3 and 10.6): its
 // geometry, its fill and stroke, and its text.
 //
@@ -471,6 +510,8 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 //     draw:mirror-vertical and draw:transform rotate (-0.349) leans 20
 //     degrees the other way in the pinned LibreOffice; with both mirrors,
 //     a half turn, it does not.
+//   - probe, odg, odp: the text of a part of an ellipse under a draw:transform
+//     of scale (-1 1) prints upright, and along the turn of a rotate after it.
 //   - probe, odg, odp: the text of a straight and of an elbow connector that
 //     rises to the right prints upright in the top left corner of its box, as
 //     that of one that falls does.
@@ -510,6 +551,11 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.FlipH, s.FlipV = x2 < x1, y2 < y1
 		s.Fill = slides.Fill{}
 		s.Geometry = &shape.Geometry{Preset: "line"}
+		if l := detmath.Hypot(s.Box.Width, s.Box.Height); el.Name.Local == "line" && l > 0 && hasParagraphs(el) {
+			// Its text runs along it.
+			s.Box = typeset.Rect{X: float64((x1+x2)/2) - float64(l/2), Y: float64((y1 + y2) / 2), Width: l}
+			s.Rotation, s.FlipH, s.FlipV = detmath.Atan2(y2-y1, x2-x1)*180/math.Pi, false, false
+		}
 		if el.Name.Local == "connector" {
 			s.Geometry = &shape.Geometry{Preset: connectorPreset(el.A(odf.NSDraw, "type"))}
 			if box, g := r.connectorRoute(el); g != nil {
@@ -534,16 +580,23 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 			holder = holdsConnector
 		}
 		r.textBodyProps(s.Text, ss, holder)
-		if el.Name.Local == "connector" {
+		switch el.Name.Local {
+		case "custom-shape":
+			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
+		case "caption":
+		case "connector":
 			r.connectorText(s.Text, ss, s.Box)
 			if s.FlipV {
 				// Its line alone is mirrored: its text stands upright.
 				s.Geometry.MirrorH, s.Geometry.MirrorV = s.FlipH, true
 				s.FlipH, s.FlipV = false, false
 			}
-		}
-		if el.Name.Local == "custom-shape" {
-			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
+		default:
+			boxAnchored(s.Text, ss.graphic)
+			if in := &s.Text.Insets; el.Name.Local == "line" {
+				// Without a height, the text area is what the padding spans.
+				in[0], in[2] = -in[2], -in[0]
+			}
 		}
 		if s.Text == nil || s.Text.Warp == nil {
 			r.textLosses(el, ss, s)
@@ -603,7 +656,7 @@ func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, box typeset.
 			tb.Wrap, tb.Autofit = true, slides.AutofitShrink
 		}
 	}
-	tb.AnchoredOverflow = true
+	tb.BoxAnchored, tb.WholeInsets, tb.AnchoredOverflow = true, true, true
 	if vertical {
 		switch p.Get("draw:textarea-vertical-align") {
 		case "top":

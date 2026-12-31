@@ -12,9 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -623,7 +625,7 @@ func TestConnectorText(t *testing.T) {
 			if fit := s.Text.Autofit == slides.AutofitShrink; s.Text.Wrap != tc.wrap || fit != tc.wrap {
 				t.Errorf("wraps %v, shrinks %v, want %v", s.Text.Wrap, fit, tc.wrap)
 			}
-			if !s.Text.AnchoredOverflow || s.Text.OverflowBefore != tc.before {
+			if !s.Text.AnchoredOverflow || !s.Text.BoxAnchored || !s.Text.WholeInsets || s.Text.OverflowBefore != tc.before {
 				t.Errorf("anchored %v, %v before its box, want %v", s.Text.AnchoredOverflow, s.Text.OverflowBefore, tc.before)
 			}
 		})
@@ -674,6 +676,60 @@ func TestConnectorText_Exceptions(t *testing.T) {
 	}
 	if tb := read(`draw:fit-to-size="true" fo:wrap-option="wrap"`, ""); tb.Autofit != slides.AutofitStretch || !tb.Wrap {
 		t.Errorf("stretched text fits by %v, wraps %v, want it stretched and wrapped", tb.Autofit, tb.Wrap)
+	}
+}
+
+// TestDrawShape_MirroredText checks that the text of a shape that a
+// draw:transform mirrors left to right prints upright, whether the shape has an
+// outline of its own, is its box or has an outline that does not read.
+func TestDrawShape_MirroredText(t *testing.T) {
+	t.Parallel()
+	fonts, err := text.NewFonts(t.Context(), nil, []string{filepath.Join("..", "..", "layout", "testdata")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turns []typeset.Matrix
+	var walk func(frags []typeset.Fragment, m typeset.Matrix)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				turns = append(turns, m)
+			case *typeset.Group:
+				walk(v.Content, v.Transform.OrIdentity().Then(m))
+			}
+		}
+	}
+	for _, tc := range []struct{ name, attrs string }{
+		{"rect", ""},
+		{"rect", `draw:corner-radius="0.5cm"`},
+		{"ellipse", ""},
+		{"polygon", `svg:viewBox="0 0 2 2" draw:points="0,0 2,0 0,1"`},
+		{"polygon", `svg:viewBox="0 0 2 2" draw:points="none"`},
+		{"path", `svg:viewBox="0 0 2 2" svg:d=""`},
+	} {
+		f := flat{body: page(`<draw:` + tc.name + ` svg:width="3cm" svg:height="4cm" ` + tc.attrs + ` draw:transform="scale (-1 1) translate (5cm 3cm)"><text:p>Up</text:p></draw:` + tc.name + `>`)}
+		slide, _ := read(t, f.bytes())
+		drawing, _ := readDrawing(t, f, office.Options{})
+		for kind, doc := range map[string]*slides.Document{"odp": slide, "odg": drawing} {
+			if got, want := doc.Slides[0].Shapes[0].Box, rect(2, 3, 3, 4); !nearRect(got, want) {
+				t.Errorf("%s, %s %s: it lies at %+v, want %+v", kind, tc.name, tc.attrs, got, want)
+			}
+			out, err := slides.Convert(t.Context(), doc, fonts, office.Options{})
+			if err != nil {
+				t.Fatalf("%s, %s %s: %v", kind, tc.name, tc.attrs, err)
+			}
+			turns = nil
+			walk(out.Pages[0].Content, typeset.Identity)
+			if len(turns) == 0 {
+				t.Errorf("%s, %s %s: no text", kind, tc.name, tc.attrs)
+			}
+			for _, m := range turns {
+				if !near(m.A, 1) || !near(m.B, 0) || !near(m.C, 0) || !near(m.D, 1) {
+					t.Errorf("%s, %s %s: its text is mapped by %+v, want it upright", kind, tc.name, tc.attrs, m)
+				}
+			}
+		}
 	}
 }
 
