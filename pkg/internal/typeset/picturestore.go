@@ -2,8 +2,11 @@ package typeset
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"sync"
 
@@ -34,6 +37,81 @@ type PictureStore struct {
 	mu    sync.Mutex
 	hold  int64
 	held  int64
+
+	// drawings holds the sources of [EncodeDrawing] by size and by a hash of
+	// their bytes under seed.
+	drawMu   sync.Mutex
+	drawings map[drawingKey][]*ImageSource
+	seed     maphash.Seed
+}
+
+// drawingKey is the size of a picture and the hash of its streams.
+type drawingKey struct {
+	w, h int
+	hash uint64
+}
+
+// drawingCost is what the store holds for a source of [EncodeDrawing], its
+// streams aside: its key, its entry and the source.
+const drawingCost = 384
+
+// share keeps src, as [keep] does, unless the store has a source of
+// [EncodeDrawing] with the same bytes, which it returns.
+func (s *PictureStore) share(ctx context.Context, src *ImageSource) (*ImageSource, error) {
+	var h maphash.Hash
+	h.SetSeed(s.seed)
+	for _, r := range []io.Reader{src.samplesReader(), src.alphaReader()} {
+		if _, err := io.Copy(&h, r); err != nil {
+			return nil, fmt.Errorf("reading the picture: %w", err)
+		}
+	}
+	k := drawingKey{w: src.Width, h: src.Height, hash: h.Sum64()}
+	s.drawMu.Lock()
+	defer s.drawMu.Unlock()
+	for _, known := range s.drawings[k] {
+		same, err := sameBytes(known.samplesReader(), src.samplesReader())
+		if err == nil && same {
+			same, err = sameBytes(known.alphaReader(), src.alphaReader())
+		}
+		if err != nil {
+			return nil, err
+		}
+		if same {
+			return known, nil
+		}
+	}
+	if err := limits.BudgetFrom(ctx).ChargeUnits(1, drawingCost, "encoded pictures"); err != nil {
+		return nil, fmt.Errorf("keeping the picture: %w", err)
+	}
+	if err := keep(ctx, src); err != nil {
+		return nil, err
+	}
+	if s.drawings == nil {
+		s.drawings = map[drawingKey][]*ImageSource{}
+	}
+	s.drawings[k] = append(s.drawings[k], src)
+	return src, nil
+}
+
+// sameBytes reports whether a and b read the same bytes.
+func sameBytes(a, b io.Reader) (bool, error) {
+	var x, y [4096]byte
+	for {
+		n, errA := io.ReadFull(a, x[:])
+		m, errB := io.ReadFull(b, y[:])
+		if !bytes.Equal(x[:n], y[:m]) {
+			return false, nil
+		}
+		// A read that ends short is at the end of its stream.
+		ended := func(err error) bool { return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) }
+		switch err := cmp.Or(errA, errB); {
+		case err == nil:
+		case ended(errA) && ended(errB):
+			return true, nil
+		default:
+			return false, fmt.Errorf("reading the picture: %w", err)
+		}
+	}
 }
 
 // pictureStoreKey addresses the PictureStore [WithPictureStore] installs
@@ -49,7 +127,7 @@ func WithPictureStore(ctx context.Context, dir string, hold int64) (context.Cont
 	if hold == 0 {
 		hold = DefaultPictureHold
 	}
-	s := &PictureStore{dir: dir, spool: writer.NewSpool(dir), hold: hold}
+	s := &PictureStore{dir: dir, spool: writer.NewSpool(dir), hold: hold, seed: maphash.MakeSeed()}
 	return context.WithValue(ctx, pictureStoreKey{}, s), s
 }
 

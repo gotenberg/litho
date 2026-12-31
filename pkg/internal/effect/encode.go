@@ -14,7 +14,7 @@ import (
 // DeviceRGB, 8 bits a channel, its colours straight, not premultiplied, as
 // a soft mask expects; its alpha, when any pixel is not opaque, is a
 // DeviceGray soft mask of 8 bits (ISO 32000-1, 11.6.5.3). Both streams are
-// Flate-compressed (7.4.4) with no predictor ([typeset.EncodeImage]). A
+// Flate-compressed (7.4.4) with no predictor ([typeset.EncodeDrawing]). A
 // channel is unpremultiplied as c times 255 over the alpha, rounded half
 // up, in integers: the same bytes on every machine. The picture has no
 // structure parent, which the caller sets or leaves an artifact.
@@ -22,7 +22,7 @@ import (
 // It charges the decoded picture to the conversion's budget while it is
 // encoded, as [typeset.ChargeImage] does, and leaves s as it is. It
 // returns an error wrapping [ErrFormat] for a coverage surface, and the
-// errors of [typeset.EncodeImage].
+// errors of [typeset.EncodeDrawing].
 func Encode(ctx context.Context, s *Surface) (*typeset.Image, error) {
 	if s.F != RGBA {
 		return nil, fmt.Errorf("encode: %w", ErrFormat)
@@ -48,7 +48,7 @@ func Encode(ctx context.Context, s *Surface) (*typeset.Image, error) {
 		typeset.ReleaseImage(ctx, img)
 		return nil, nil
 	}
-	src, err := typeset.EncodeImage(ctx, img)
+	src, err := typeset.EncodeDrawing(ctx, img)
 	if err != nil {
 		return nil, err
 	}

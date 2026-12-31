@@ -48,6 +48,31 @@ func EncodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {
 	return src, nil
 }
 
+// EncodeDrawing is [EncodeImage] for a picture that a conversion draws, which
+// may be one it drew before, as the shadows of equal boxes are: a picture of
+// the bytes of an earlier one returns its source, which the file holds once.
+// Without a [PictureStore] on ctx every source is new.
+//
+// # Corpus evidence
+//
+//   - probe, svg: a diagram of 500 equal boxes, each under a drop-shadow(),
+//     draws 500 pictures of two streams each, all of them the same two.
+func EncodeDrawing(ctx context.Context, img *image.NRGBA) (*ImageSource, error) {
+	s := pictureStoreFrom(ctx)
+	if s == nil {
+		return EncodeImage(ctx, img)
+	}
+	defer ReleaseImage(ctx, img)
+	src, err := encodeImage(ctx, img)
+	if err == nil {
+		src, err = s.share(ctx, src)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("encoding image: %w", err)
+	}
+	return src, nil
+}
+
 // encodeImage is [EncodeImage] without the budget, for a picture that is
 // not nil.
 func encodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {

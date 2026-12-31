@@ -167,3 +167,46 @@ func TestDecodeChargesByColourModel(t *testing.T) {
 		})
 	}
 }
+
+// TestEncodeDrawing_KeepsEqualPicturesOnce checks that a drawing equal to an
+// earlier one, colors and alpha, is its source, in memory and in the file.
+func TestEncodeDrawing_KeepsEqualPicturesOnce(t *testing.T) {
+	encode := func(ctx context.Context, w, h int, c, a uint8) *typeset.ImageSource {
+		img := image.NewNRGBA(image.Rect(0, 0, w, h))
+		for i := range img.Pix {
+			img.Pix[i] = c
+			if i%4 == 3 {
+				img.Pix[i] = a
+			}
+		}
+		if err := typeset.ChargeImage(ctx, w, h, img.ColorModel()); err != nil {
+			t.Fatal(err)
+		}
+		src, err := typeset.EncodeDrawing(ctx, img)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return src
+	}
+	for name, hold := range map[string]int64{"memory": -1, "file": 1} {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		ctx, store := typeset.WithPictureStore(ctx, t.TempDir(), hold)
+		first := encode(ctx, 90, 70, 7, 9)
+		held := mem.Held()
+		if again := encode(ctx, 90, 70, 7, 9); again != first || mem.Held() != held {
+			t.Errorf("%s: an equal picture is another source, or holds %d bytes more", name, mem.Held()-held)
+		}
+		for _, other := range []*typeset.ImageSource{encode(ctx, 90, 70, 8, 9), encode(ctx, 90, 70, 7, 10), encode(ctx, 70, 90, 7, 9), encode(ctx, 90, 70, 7, 255)} {
+			if other == first {
+				t.Errorf("%s: a different picture is the first source", name)
+			}
+		}
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+		done()
+	}
+	if encode(context.Background(), 9, 7, 7, 9) == nil {
+		t.Error("no source without a store")
+	}
+}

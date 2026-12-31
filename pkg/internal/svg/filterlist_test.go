@@ -107,6 +107,39 @@ func TestFiltered_KeepsTheTextInvisible(t *testing.T) {
 	}
 }
 
+// TestFiltered_SharesEqualImages checks that equal elements under a filter are
+// images of one source, which the file holds once.
+func TestFiltered_SharesEqualImages(t *testing.T) {
+	for _, filter := range []string{"drop-shadow(2px 2px red)", "url(#f)"} {
+		ctx, store := typeset.WithPictureStore(context.Background(), t.TempDir(), 0)
+		rect := `<rect width="9" height="9" style="filter: ` + filter + `"/>`
+		d, err := Parse(ctx, []byte(`<svg width="40" height="40"><filter id="f"><feOffset dx="1"/></filter>`+rect+`<g transform="translate(20 20)">`+rect+`</g></svg>`), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources, images := map[*typeset.ImageSource]bool{}, 0
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Image:
+					sources[v.Source] = true
+					images++
+				}
+			}
+		}
+		walk(d.Draw(ctx, typeset.Rect{Width: 30, Height: 30}))
+		if images != 2 || len(sources) != 1 {
+			t.Errorf("%s: %d images of %d sources, want 2 of 1", filter, images, len(sources))
+		}
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestFilterList_Warnings(t *testing.T) {
 	for style, want := range map[string]string{
 		"filter: blur(1px)":                           "",
