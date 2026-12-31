@@ -233,7 +233,7 @@ func (r *renderer) eachLine(p *piece, g *textCell, which css.TextDecoration, dra
 	dominant := p.st.dominantIn(p.mode)
 	t.central = dominant == baselineCentral
 	if dominant == baselineCentral || dominant == baselineMiddle {
-		above := (ascent - r.baselineOf(p.st, dominant, unit)) * unit
+		above := float64((ascent - r.baselineOf(p.st, dominant, unit)) * unit)
 		t.raised = above-math.Floor(above) > pixelSlack
 	}
 	t.over = t.central && eastAsian(p.st.lang)
@@ -313,7 +313,7 @@ func (t *decoratedText) line(line css.TextDecoration, style css.DecorationStyle,
 		if t.central {
 			// It lies a pixel under the em box, in whole pixels from the
 			// top of the text.
-			top = t.y - t.ascent + px0((t.ascent+t.descent)/2+t.p.st.fontSize*t.k/2+px)
+			top = t.y - t.ascent + px0(float64((t.ascent+t.descent)/2)+float64(t.p.st.fontSize*t.k/2)+px)
 		}
 	case css.Overline:
 		top, second = t.y-t.ascent-px0(thick), -second
