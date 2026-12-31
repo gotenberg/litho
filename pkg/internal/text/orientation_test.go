@@ -1,9 +1,11 @@
 package text
 
 import (
+	"context"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-text/typesetting/di"
@@ -70,6 +72,46 @@ func TestShape_VerticalOrientation(t *testing.T) {
 			t.Errorf("upright: span %d sideways", i)
 		}
 	}
+}
+
+// TestShape_UprightWordSpacing checks that word-spacing widens the word
+// separators of an upright run (CSS Text 3, 8.1), whether the face has vertical
+// metrics or not.
+func TestShape_UprightWordSpacing(t *testing.T) {
+	t.Parallel()
+	ends := func(f *Fonts, st Style) []float64 {
+		p, _, err := f.Shape(context.Background(), []ParagraphRun{{Text: "É É\u00a0É", Style: st}}, ParagraphOptions{Direction: LeftToRight})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]float64, p.Len())
+		for i := range out {
+			out[i] = p.Advance(i)
+		}
+		return out
+	}
+	check := func(t *testing.T, f *Fonts, st Style, em float64) {
+		t.Helper()
+		st.Orientation = OrientUpright
+		for _, spacing := range []float64{0, 6, -3} {
+			st.WordSpacing = spacing
+			if got, want := ends(f, st), []float64{em, em + spacing, em, em + spacing, em}; !slices.Equal(got, want) {
+				t.Errorf("word-spacing %v: advances %v, want %v", spacing, got, want)
+			}
+		}
+	}
+	ahem := newTestFonts(t, repoFont(t, "Ahem.ttf", ahemPath))
+	st := style()
+	st.Families, st.Size = []string{"Ahem"}, 12
+	check(t, ahem, st, 12)
+
+	data, err := os.ReadFile(fixtureNotoSansJP)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	st = style()
+	st.Size = 12
+	check(t, newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSansJP), data: data}), st, 12)
 }
 
 // TestSplitByOrientation keeps a combining mark with its base: an upright

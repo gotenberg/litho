@@ -864,7 +864,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 					out = st.combineWidth(in, out)
 				}
 				st.collectMissing(&out, text)
-				if ss.word != 0 {
+				if ss.word != 0 && !uprightRun(&out) {
 					out.AddWordSpacing(text, ss.word)
 				}
 				for _, sub := range p.splitByRun(&out) {
@@ -939,7 +939,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 			}
 		}
 	}
-	if it.upright = out.Direction.IsVertical() && !out.Direction.IsSideways(); it.upright && fc != nil {
+	if it.upright = uprightRun(out); it.upright && fc != nil {
 		// The line box of upright glyphs is the face's horizontal one, or
 		// Word's for a stand-in as in a horizontal line, stretched to the
 		// face's column line where Word records one ([Face.wordColumn]):
@@ -999,6 +999,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 				stacked(&it.glyphs[k], it.ascent, it.descent, float64(stackedGap*style.Size))
 			case plainVertical:
 				uprightWithoutVmtx(&it.glyphs[k], out.Face, g.GlyphID, it.ascent, it.descent, style.Size)
+			}
+			if end-start == 1 && wordSeparator(p.text[start]) {
+				it.glyphs[k].advance += style.WordSpacing
 			}
 			continue
 		}

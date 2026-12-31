@@ -112,6 +112,20 @@ func splitByOrientation(in shaping.Input, o Orientation) []shaping.Input {
 	return append(out, piece)
 }
 
+// uprightRun reports a run shaped top to bottom, its characters upright.
+func uprightRun(out *shaping.Output) bool {
+	return out.Direction.IsVertical() && !out.Direction.IsSideways()
+}
+
+// wordSeparator reports a word-separator character (CSS Text 3, 7.1).
+func wordSeparator(r rune) bool {
+	switch r {
+	case ' ', '\u00a0', '\u1361', '\U00010100', '\U00010101', '\U0001039f', '\U0001091f':
+		return true
+	}
+	return false
+}
+
 // combineFeatures are the OpenType features that draw two, three and four
 // characters in a fraction of an em (OpenType feature registry, hwid,
 // twid and qwid), which Chromium asks of a combined run wider than an em
