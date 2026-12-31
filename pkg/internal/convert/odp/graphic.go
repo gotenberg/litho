@@ -105,10 +105,7 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 		}
 		return slides.Fill{Kind: slides.FillPicture, Picture: t.picture(pic), Stretched: t.stretched}
 	case "hatch":
-		h := r.draw.Hatches[p.Get("draw:fill-hatch-name")]
-		if h == nil {
-			return slides.Fill{}
-		}
+		h := r.draw.Hatch(p.Get("draw:fill-hatch-name"))
 		f := slides.Fill{Kind: slides.FillPattern, Pattern: hatchPattern(h), Color: h.Color.CSS()}
 		f.Color.A = alpha
 		if p.Get("draw:fill-hatch-solid") == "true" {

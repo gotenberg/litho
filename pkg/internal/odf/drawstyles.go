@@ -32,8 +32,6 @@ type DrawStyles struct {
 	// Gradients are the draw:gradient elements and Opacities the
 	// draw:opacity ones, by draw:name.
 	Gradients, Opacities map[string]*Gradient
-	// Hatches are the draw:hatch elements, by draw:name.
-	Hatches map[string]*Hatch
 	// FillImages are the draw:fill-image elements, by draw:name.
 	FillImages map[string]*Element
 	// Markers are the draw:marker elements, by draw:name.
@@ -41,6 +39,8 @@ type DrawStyles struct {
 	// Dashes are the draw:stroke-dash elements, by draw:name.
 	Dashes map[string]*StrokeDash
 
+	// hatches are the draw:hatch elements, by draw:name ([DrawStyles.Hatch]).
+	hatches map[string]*Hatch
 	// arrays holds the arrays of Dashes ([DrawStyles.DashArray]).
 	arrays *shape.Dashes
 	legacy bool
@@ -112,6 +112,24 @@ type Hatch struct {
 	Rotation float64
 }
 
+// defaultHatch is the hatch of a fill that names none the document defines.
+var defaultHatch = Hatch{Color: ShapeStroke, Distance: 0.02 * 72 / 2.54}
+
+// Hatch returns the draw:hatch of that draw:name, LibreOffice's own for one the
+// document does not define: level lines of its default blue, 0.02 cm apart.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: a shape of draw:fill hatch without a
+//     draw:fill-hatch-name prints it, and so does one that names a hatch no
+//     style defines.
+func (d *DrawStyles) Hatch(name string) *Hatch {
+	if h := d.hatches[name]; h != nil {
+		return h
+	}
+	return &defaultHatch
+}
+
 // Marker is a draw:marker (ODF 1.3, Part 3, 16.42.8): the outline of a
 // line end ([DrawStyles.LineEnd]).
 type Marker struct {
@@ -151,7 +169,7 @@ const maxDashDots = 10_000
 // ([DrawStyles.DashArray]).
 func NewDrawStyles(mem *limits.Budget, p *Package) *DrawStyles {
 	d := &DrawStyles{
-		Gradients: map[string]*Gradient{}, Opacities: map[string]*Gradient{}, Hatches: map[string]*Hatch{},
+		Gradients: map[string]*Gradient{}, Opacities: map[string]*Gradient{}, hatches: map[string]*Hatch{},
 		FillImages: map[string]*Element{}, Markers: map[string]*Marker{}, Dashes: map[string]*StrokeDash{},
 		arrays: shape.NewDashes(mem),
 		legacy: LegacyAngles(p),
@@ -192,12 +210,12 @@ func (d *DrawStyles) add(sec *Element) {
 				d.Opacities[name] = parseGradient(el, true, d.legacy)
 			}
 		case "hatch":
-			if d.Hatches[name] == nil {
+			if d.hatches[name] == nil {
 				h := &Hatch{Style: el.A(NSDraw, "style")}
 				h.Color, _ = ParseColor(el.A(NSDraw, "color"))
 				h.Distance, _ = Length(el.A(NSDraw, "distance"))
 				h.Rotation, _ = ParseAngle(el.A(NSDraw, "rotation"), true)
-				d.Hatches[name] = h
+				d.hatches[name] = h
 			}
 		case "fill-image":
 			if d.FillImages[name] == nil {

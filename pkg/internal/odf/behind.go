@@ -63,10 +63,7 @@ func (d *DrawStyles) Behind(p Props, def string) Behind {
 			b.color = blend(first.CSS(), last.CSS(), 0.5)
 		}
 	case "hatch":
-		h := d.Hatches[p.Get("draw:fill-hatch-name")]
-		if h == nil {
-			return Behind{}
-		}
+		h := d.Hatch(p.Get("draw:fill-hatch-name"))
 		if p.Get("draw:fill-hatch-solid") != "true" {
 			fill = white
 		}

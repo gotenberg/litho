@@ -319,10 +319,6 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	if p.Get("draw:fill") != "hatch" {
 		return nil
 	}
-	h := r.drawStyles().Hatches[p.Get("draw:fill-hatch-name")]
-	if h == nil {
-		return nil
-	}
 	alpha, graded := r.drawStyles().Opacity(p)
 	var fade *shape.Paint
 	if graded != nil {
@@ -330,7 +326,7 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 			return nil
 		}
 	}
-	lines := h.Lines(1, alpha)
+	lines := r.drawStyles().Hatch(p.Get("draw:fill-hatch-name")).Lines(1, alpha)
 	return func(ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {
 		drawn := lines.Draw(r.ctx, ops, box, onPage)
 		if fade != nil {

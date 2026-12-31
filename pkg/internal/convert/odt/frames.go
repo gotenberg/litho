@@ -2150,7 +2150,7 @@ func (b *builder) geometryFill(p odf.Props) shapeFill {
 			return out
 		}
 	case "hatch":
-		out.hatch = b.draws().Hatches[p.Get("draw:fill-hatch-name")]
+		out.hatch = b.draws().Hatch(p.Get("draw:fill-hatch-name"))
 		if p.Get("draw:fill-hatch-solid") != "true" {
 			return out
 		}
@@ -2248,9 +2248,9 @@ func (b *builder) warnShapePaint(p odf.Props, fill *shapeFill) {
 		b.warn("shape-shadow", warn.ContentUnsupported, warn.Omitted, "the shadow of a shape is not drawn")
 	}
 	switch p.Get("draw:fill") {
-	case "gradient", "hatch", "bitmap":
-		if fill != nil && fill.hatch == nil && (fill.paint == nil || fill.paint.Kind != shape.PaintGradient) {
-			b.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "a shape's gradient, hatch or picture is drawn as a plain colour")
+	case "gradient", "bitmap":
+		if fill != nil && (fill.paint == nil || fill.paint.Kind != shape.PaintGradient) {
+			b.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "a shape's gradient or picture is drawn as a plain color")
 		}
 	}
 }

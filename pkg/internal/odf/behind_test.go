@@ -58,7 +58,7 @@ func TestBehind_Color(t *testing.T) {
 			"stops": {Start: gray(0), End: gray(0), Stops: []GradientStop{{0, gray(230)}, {0.1, gray(0)}, {0.9, gray(0)}, {1, gray(230)}}},
 		},
 		Opacities:  map[string]*Gradient{"fade": {Fades: []FadeStop{{0, 0}, {1, 0.2}}}},
-		Hatches:    map[string]*Hatch{"black": {Color: gray(0)}, "white": {Color: gray(255)}},
+		hatches:    map[string]*Hatch{"black": {Color: gray(0)}, "white": {Color: gray(255)}},
 		FillImages: map[string]*Element{},
 	}
 	for name := range pictures {
@@ -99,7 +99,7 @@ func TestBehind_Color(t *testing.T) {
 		{"hatch", fill("hatch", "black", "draw:fill-color", "#ffffff"), true, true},
 		{"white hatch", fill("hatch", "white", "draw:fill-color", "#000000"), true, false},
 		{"white hatch over black", fill("hatch", "white", "draw:fill-color", "#000000", "draw:fill-hatch-solid", "true"), true, true},
-		{"unknown hatch", fill("hatch", "?"), false, false},
+		{"unknown hatch", fill("hatch", "?"), true, false},
 		{"dark picture", picture("dark"), true, true},
 		{"faint picture", picture("dark", "draw:opacity", "10%"), true, false},
 		{"light picture", picture("light"), true, false},

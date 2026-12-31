@@ -947,7 +947,7 @@ func TestGeometry_StackLevel(t *testing.T) {
 func TestShape_PaintReported(t *testing.T) {
 	t.Parallel()
 	const (
-		fill = "a shape's gradient, hatch or picture is drawn as a plain colour"
+		fill = "a shape's gradient or picture is drawn as a plain color"
 		part = `ellipse draw:kind="cut" draw:start-angle="0" draw:end-angle="90"`
 	)
 	for _, c := range []struct {
@@ -956,7 +956,7 @@ func TestShape_PaintReported(t *testing.T) {
 	}{
 		{"rect", `draw:fill="solid" draw:stroke="solid" draw:opacity="100%" draw:shadow="hidden"`, nil},
 		{"rect", `draw:fill="gradient"`, []string{fill}},
-		{"rect", `draw:fill="hatch"`, []string{fill}},
+		{"rect", `draw:fill="hatch"`, nil},
 		{"rect", `draw:fill="gradient" draw:fill-gradient-name="g"`, nil},
 		{"rect", `draw:fill="hatch" draw:fill-hatch-name="h"`, nil},
 		{part, `draw:fill="hatch" draw:fill-hatch-name="h"`, nil},

@@ -36,13 +36,17 @@ func TestDrawStyles_Read(t *testing.T) {
 	if o := d.Opacities["o"]; o == nil || !slices.Equal(o.Fades, []FadeStop{{0, 0.8}, {1, 0.2}}) {
 		t.Errorf("opacity = %+v", o)
 	}
-	if h := d.Hatches["h"]; h == nil || h.Style != "triple" || h.Color != (Color{G: 255}) || math.Abs(h.Distance-72/25.4) > 1e-9 || h.Rotation != 45 {
+	if h := d.hatches["h"]; h == nil || h.Style != "triple" || h.Color != (Color{G: 255}) || math.Abs(h.Distance-72/25.4) > 1e-9 || h.Rotation != 45 {
 		t.Errorf("hatch = %+v", h)
 	}
 	// A unitless rotation counts tenths of a degree, whatever the
 	// document's version.
-	if h := d.Hatches["tenths"]; h == nil || h.Rotation != 315 {
+	if h := d.hatches["tenths"]; h == nil || h.Rotation != 315 {
 		t.Errorf("hatch of a unitless rotation = %+v, want 315 degrees", h)
+	}
+	// A hatch the document lacks is LibreOffice's.
+	if h := d.Hatch("H"); h.Color != ShapeStroke || h.Rotation != 0 || !(h.Distance > 0) || d.Hatch("h") != d.hatches["h"] {
+		t.Errorf("hatch of no element = %+v", h)
 	}
 	if m := d.Markers["m"]; m == nil || m.D == "" {
 		t.Errorf("marker = %+v", m)

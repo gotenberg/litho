@@ -166,9 +166,6 @@ func (b *builder) hatchFill(st *css.Style, p odf.Props, alpha float64, fade *odf
 		b.fillColor(st, p, alpha, fade, w, h)
 	}
 	name := p.Get("draw:fill-hatch-name")
-	if b.draws().Hatches[name] == nil {
-		return
-	}
 	u := hatchURL(name, alpha)
 	if fade != nil {
 		u = fadedURL(p.Get("draw:opacity-name"), u)
@@ -182,8 +179,8 @@ func (b *builder) hatchFill(st *css.Style, p odf.Props, alpha float64, fade *odf
 }
 
 // hatchPicture returns the vector picture of a [hatchURL], nil for any
-// other URL or a hatch the document lacks: the hatch over the rectangle it is
-// drawn into, in Writer's spacing ([writerHatchScale]).
+// other URL: the hatch over the rectangle it is drawn into, in Writer's spacing
+// ([writerHatchScale]).
 func (b *builder) hatchPicture(u string) *layout.Picture {
 	rest, ok := strings.CutPrefix(u, "hatch:")
 	if !ok {
@@ -191,11 +188,10 @@ func (b *builder) hatchPicture(u string) *layout.Picture {
 	}
 	a, name, ok := strings.Cut(rest, ":")
 	alpha, err := strconv.ParseFloat(a, 64)
-	h := b.draws().Hatches[name]
-	if !ok || err != nil || h == nil {
+	if !ok || err != nil {
 		return nil
 	}
-	lines := h.Lines(writerHatchScale, numeric.Unit(alpha))
+	lines := b.draws().Hatch(name).Lines(writerHatchScale, numeric.Unit(alpha))
 	if lines.Style == office.HatchTriple {
 		// Writer turns the third set of its own areas the other way.
 		lines.Style = office.HatchTripleBack
