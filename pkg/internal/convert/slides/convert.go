@@ -588,9 +588,9 @@ func fitMatrix(w, h, pw, ph float64) typeset.Matrix {
 	return typeset.Matrix{A: s, D: s, E: (pw - float64(w*s)) / 2, F: (ph - float64(h*s)) / 2}
 }
 
-// slidePage draws the slide s, numbered n, on its page, and returns
-// the page with the slide's structure element. A slide of its own size may be
-// longer than 14,400 points, as the banners Draw makes are, on a page as long
+// slidePage draws the slide s, numbered n, on its page, and returns the page
+// with the slide's structure element. A slide of its own size may be longer
+// than 14,400 points, as a banner is, on a page as long
 // ([typeset.Page.Fitted]); past [office.Options.FittedPageLimit] it is scaled
 // down to a page of that side.
 //

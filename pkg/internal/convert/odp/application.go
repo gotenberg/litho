@@ -29,10 +29,6 @@ import (
 //     and date fields empty whatever declarations the page names; the
 //     presentation prints none of the title, outline and page number, and the
 //     footer and the date with what the page declares.
-//   - probe, odg: of pages whose master pages are 14.8 by 21 cm, 21 by 14.8
-//     cm and 18 by 18 cm, the pinned LibreOffice prints and exports every one
-//     at 14.8 by 21 cm, cutting what lies past it, and saves each with its own
-//     size.
 type application struct {
 	// document names its documents in an error, and the child of office:body
 	// that holds the pages.
@@ -60,9 +56,6 @@ type application struct {
 	// margins of its page layout ([reader.backgroundMargins]); without it the
 	// background covers the page.
 	backgroundInMargins bool
-	// ownSizes says that each page has the size of its own master page's
-	// layout; without it every page has the first one's.
-	ownSizes bool
 	// previousMaster says that a page that names no master page the document
 	// has takes the one of the page before it; without it, and for the first
 	// page, it takes the document's first ([reader.masterOf]).
@@ -72,7 +65,7 @@ type application struct {
 // impress and draw are the two applications.
 var (
 	impress = application{document: "presentation", mime: odf.MimePresentation, template: odf.MimePresentationTemplate, unnamed: defaultSlidePrefix, slideShow: true}
-	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true, backgroundInMargins: true, ownSizes: true, previousMaster: true}
+	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true, backgroundInMargins: true, previousMaster: true}
 )
 
 // defaultSize returns the size of a page whose master page names none: the

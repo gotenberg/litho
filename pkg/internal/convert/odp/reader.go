@@ -566,14 +566,22 @@ func (r *reader) hidden(dp odf.Props) bool {
 
 // slide reads one draw:page (ODF 1.3, Part 3, 10.2.4): its drawing-page
 // style's visibility and background (17.25), the master page's shapes
-// that show through, its own shapes, its title and its notes.
+// that show through, its own shapes, its title and its notes. Its size is that
+// of its own master page's layout (16.5): the first page's is the document's,
+// for the blank page of a show of no slide.
+//
+// # Corpus evidence
+//
+//   - probe, odg: of three pages whose master pages are 21 by 14.8 cm, 14.8 by
+//     21 cm and 30 by 10 cm, the pinned LibreOffice prints each at the size of
+//     the first, in a drawing and in a presentation, cutting what lies past
+//     it. It keeps the three sizes when it saves the drawing or the
+//     presentation, to a flat file and to an ODP package.
 func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 	s := &slides.Slide{Name: r.app.pageName(pg.A(odf.NSDraw, "name"), n)}
 	mp := r.masterOf(pg)
 	r.lastMaster = mp
-	if r.app.ownSizes {
-		s.Width, s.Height = r.pageSize(mp)
-	}
+	s.Width, s.Height = r.pageSize(mp)
 	dp := r.pageProps(pg)
 	var mdp odf.Props
 	if mp != nil {

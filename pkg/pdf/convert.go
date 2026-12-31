@@ -739,7 +739,8 @@ func FromPPTX(src io.Reader, opts ...PresentationOption) *Conversion {
 
 // FromODP returns the conversion of src, an OpenDocument presentation: an
 // ODP file, a template OTP or a flat FODP document (ODF 1.3). It is laid
-// out and fails as [FromPPTX] describes.
+// out and fails as [FromPPTX] describes, each slide at its own size: the
+// slides of an OpenDocument presentation may differ in size.
 func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 	return newConversion(kindODP, src, presentationConfig(opts))
 }

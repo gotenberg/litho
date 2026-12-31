@@ -1795,11 +1795,12 @@ func WithNotes(view models.Notes) PresentationOption {
 //
 // The page is the handout page of the presentation: the page of an ODP
 // handout master, the notes size of a PPTX, the default paper
-// ([WithDefaultPaper]) when the source names neither. The slides are laid
-// out on it as LibreOffice lays a handout
-// out, those of a PPTX too. Three a page, the slides take one column of a
-// portrait page or one row of a landscape page, each with seven lines
-// ruled beside it for notes.
+// ([WithDefaultPaper]) when the source names neither. The slides are laid out
+// on it as LibreOffice lays a handout out, those of a PPTX too. Each is as
+// large as its place on the page holds it, in its own proportions, where the
+// slides of an ODP source differ in size. Three a page, the slides take one
+// column of a portrait page or one row of a landscape page, each with seven
+// lines ruled beside it for notes.
 //
 // The handout page takes the orientation of the page it prints on.
 // [WithOrientation], or a [WithPaper] of the other orientation, turns it:

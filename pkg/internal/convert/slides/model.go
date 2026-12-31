@@ -149,8 +149,8 @@ type Slide struct {
 	// presentation:visibility hidden).
 	Hidden bool
 	// Width and Height are the slide's own size in points, both positive when
-	// the file sizes its slides one by one, as a drawing sizes its pages; else
-	// 0 for the document's.
+	// the file sizes its slides one by one, as ODF does; else 0 for the
+	// document's.
 	Width, Height float64
 	// Background paints the whole slide first: the slide's own, or the
 	// layout's or the master's the reader resolved.
