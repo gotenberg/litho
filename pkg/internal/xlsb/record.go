@@ -22,6 +22,7 @@ const (
 	brtACBegin  recordType = 37
 	brtACEnd    recordType = 38
 
+	brtName               recordType = 39
 	brtFileVersion        recordType = 128
 	brtBeginBook          recordType = 131
 	brtEndBook            recordType = 132
@@ -30,9 +31,25 @@ const (
 	brtWbProp             recordType = 153
 	brtBundleSh           recordType = 156
 	brtCalcProp           recordType = 157
+	brtSupBookSrc         recordType = 355
+	brtSupSelf            recordType = 357
+	brtSupSame            recordType = 358
+	brtExternSheet        recordType = 362
 	brtBeginPivotCacheIDs recordType = 384
 	brtEndPivotCacheIDs   recordType = 385
 	brtBeginPivotCacheID  recordType = 386
+	brtSupAddin           recordType = 667
+
+	brtSupTabs      recordType = 359
+	brtBeginSupBook recordType = 360
+	brtSupNameStart recordType = 577
+	brtEndSupBook   recordType = 588
+
+	brtBeginList     recordType = 343
+	brtEndList       recordType = 344
+	brtBeginListCols recordType = 345
+	brtEndListCols   recordType = 346
+	brtBeginListCol  recordType = 347
 
 	brtSSTItem  recordType = 19
 	brtBeginSst recordType = 159
@@ -109,6 +126,9 @@ const (
 	brtBeginColBrk       recordType = 394
 	brtEndColBrk         recordType = 395
 	brtBrk               recordType = 396
+	brtArrFmla           recordType = 426
+	brtShrFmla           recordType = 427
+	brtTable             recordType = 428
 	brtMargins           recordType = 476
 	brtPrintOptions      recordType = 477
 	brtPageSetup         recordType = 478

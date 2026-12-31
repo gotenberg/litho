@@ -17,6 +17,11 @@
 //   - A record always stores what Excel leaves out of an .xlsx when it is the
 //     default, and the reader of a workbook tells a value that is absent from
 //     one that says the default. The code that leaves one out says so.
+//   - A formula is the text Excel would show, which is made from its tokens
+//     (2.2.2): what it names by a number, a sheet, a name, a table or another
+//     workbook, it has by its name. One this package has no text for, such as
+//     one that calls an add-in or reads the table of another workbook, is a
+//     formula without text, and the cell keeps the result it stores.
 //   - A string escapes, as an ST_Xstring does (22.9.2.19), the characters XML
 //     does not hold.
 //
@@ -41,5 +46,9 @@
 // long record is charged to the memory budget as a long XML token is
 // ([office.TokenReader]). The elements and strings of the tree are charged as
 // those of XML ([ooxml.TreeCharge]), so no count a record states makes room
-// for anything: only the bytes that arrive do. Nothing here recurses.
+// for anything: only the bytes that arrive do. A formula names in a few bytes
+// what takes many characters, so its text stops where the reader of a workbook
+// takes no more (sheet.MaxFormulaLen). Nothing here recurses, but for the part
+// of a table or of a link, which is read when a formula of another part first
+// names it, and holds none that is read.
 package xlsb

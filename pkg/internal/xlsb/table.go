@@ -1,0 +1,213 @@
+package xlsb
+
+import (
+	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
+)
+
+// table is a table of the workbook as the formulas name it: its name and those
+// of its columns.
+type table struct {
+	name    string
+	columns []string
+}
+
+// table reads the record that begins a table part ([MS-XLSB] 2.4.100
+// BrtBeginList).
+func (p *part) table(f *fields) {
+	const (
+		listType = 4
+		// The flags, the formats of the rows and the connection.
+		beforeNames = 4 + 6*4 + 4
+	)
+	area := f.area()
+	f.skip(listType)
+	id, header, totals := f.u32(), f.u32(), f.u32()
+	f.skip(beforeNames)
+	name, named := f.text()
+	shown, _ := f.text()
+	if !p.holds(f, "a table") {
+		return
+	}
+	p.num("id", id)
+	if named {
+		p.set("name", name)
+	}
+	p.set("displayName", shown)
+	p.set("ref", area)
+	if header == 0 {
+		p.set("headerRowCount", "0")
+	}
+	if totals != 0 {
+		p.num("totalsRowCount", totals)
+	}
+}
+
+// tableColumn reads a record of a table part ([MS-XLSB] 2.1.7.51).
+func (p *part) tableColumn(typ recordType, f *fields) {
+	switch typ {
+	case brtBeginListCols:
+		p.section("tableColumns", brtEndListCols)
+	case brtBeginListCol: // [MS-XLSB] 2.4.101
+		// The function and the formats of the column, and its query field.
+		const beforeNames = 5 * 4
+		id := f.u32()
+		f.skip(beforeNames)
+		f.wide()
+		caption, _ := f.text()
+		if !p.in("tableColumns") || !p.holds(f, "a column of a table") {
+			return
+		}
+		p.begin("tableColumn", noEnd)
+		p.num("id", id)
+		p.set("name", caption)
+		p.end()
+	}
+}
+
+// addTable keeps the table whose part has the root root, for the formulas to
+// name it.
+func (p *part) addTable(root *ooxml.Element) {
+	if !root.Is(ooxml.NSSpreadsheet, "table") {
+		return
+	}
+	number, _ := root.Attr("id")
+	id, err := intconv.Atoi(number)
+	name, _ := root.Attr("displayName")
+	if err != nil || id < 0 || int64(id) > int64(^uint32(0)) || name == "" {
+		return
+	}
+	t := table{name: name}
+	for _, c := range root.Child(ooxml.NSSpreadsheet, "tableColumns").Kids() {
+		column, _ := c.Attr("name")
+		t.columns = append(t.columns, column)
+	}
+	const stringBytes = 16
+	p.fail(p.charge.Text((1 + len(t.columns)) * stringBytes * 2))
+	p.w.tables[uint32(id)] = t //nolint:gosec // fits: checked above
+}
+
+// The rows of a table a formula names, by their bits ([MS-XLSB] 2.5.98.73
+// PtgRowType), in the order Excel writes them (ECMA-376 Part 1, 18.17.2.4).
+var tableRows = [...]struct {
+	bit  uint16
+	name string
+}{
+	{0x01, "#All"},
+	{0x02, "#Headers"},
+	{0x04, "#Data"},
+	{0x08, "#Totals"},
+	{0x10, "#This Row"},
+}
+
+// sayTable writes the part of a table whose fields f begins with ([MS-XLSB]
+// 2.5.98.52 PtgList), false for a table of another workbook, which no .xlsx is
+// known to name, and for one this workbook does not hold.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx, libreoffice/xlsx, openxmlsdk/xlsx: workbooks saved by Excel hold
+//     Gender_lookup[], TableName[#All], Table1[Age],
+//     Table1[[#This Row],['# Athletes]] and Table1[[#This Row],[Hotel]:[Misc]].
+//   - libreoffice/xlsx: tdf162093.xlsx holds myData[#Data], which names the rows
+//     of data that myData[] implies, as DATA2 does beside DATA.
+//   - openxmlsdk/xlsx: PayrollCalculator_TP10193213.xltx, saved by Excel, gives
+//     brackets of its own to a column whose name ends with a space:
+//     [[Taxes and Deductions ]].
+func (x *formula) sayTable(f *fields) bool {
+	const (
+		columnsMask = 0x03
+		rowsShift   = 2
+		rowsMask    = 0x1F
+		innerSpace  = 1 << 7
+		commaSpace  = 1 << 8
+		invalid     = 1 << 12
+		otherBook   = 1 << 13
+	)
+	f.skip(2)
+	flags, id := f.u16(), f.u32()
+	first, last := int(f.u16()), int(f.u16())
+	switch {
+	case flags&invalid != 0:
+		x.say(deletedCells)
+		return true
+	case flags&otherBook != 0:
+		return false
+	}
+	t, ok := x.p.sheetTables()[id]
+	if !ok {
+		return false
+	}
+	var parts []string
+	rows := flags >> rowsShift & rowsMask
+	switch rows {
+	case 0:
+	case 0x01, 0x02, 0x04, 0x06, 0x08, 0x0C, 0x10:
+		for _, r := range tableRows {
+			if rows&r.bit != 0 {
+				parts = append(parts, r.name)
+			}
+		}
+	default:
+		return false
+	}
+	columns := flags & columnsMask
+	if columns == 1 {
+		last = first
+	}
+	if columns == columnsMask || columns != 0 && (first > last || last >= len(t.columns)) {
+		return false
+	}
+	x.say(t.name)
+	x.say("[")
+	defer x.say("]")
+	if len(parts)+int(columns) < 2 && (columns == 0 || strings.TrimSpace(t.columns[first]) == t.columns[first]) {
+		// One part stands without brackets of its own, and none is the rows
+		// of data.
+		for _, name := range parts {
+			x.say(name)
+		}
+		if columns == 1 {
+			x.sayColumnName(t.columns[first])
+		}
+		return true
+	}
+	if flags&innerSpace != 0 {
+		x.say(" ")
+		defer x.say(" ")
+	}
+	comma := ","
+	if flags&commaSpace != 0 {
+		comma = ", "
+	}
+	for i, name := range parts {
+		if i > 0 {
+			x.say(comma)
+		}
+		x.say("[" + name + "]")
+	}
+	if columns == 0 {
+		return true
+	}
+	if len(parts) > 0 {
+		x.say(comma)
+	}
+	x.say("[")
+	x.sayColumnName(t.columns[first])
+	if columns == 2 {
+		x.say("]:[")
+		x.sayColumnName(t.columns[last])
+	}
+	x.say("]")
+	return true
+}
+
+// sayColumnName writes the name of a column of a table, an apostrophe before
+// what would end or change it (ECMA-376 Part 1, 18.17.2.4).
+func (x *formula) sayColumnName(name string) {
+	x.say(columnEscaper.Replace(name))
+}
+
+var columnEscaper = strings.NewReplacer("[", "'[", "]", "']", "#", "'#", "'", "''")

@@ -20,6 +20,18 @@ func (p *part) workbook(typ recordType, f *fields) {
 		p.bundleSheet(f)
 	case brtCalcProp:
 		p.calcProperties(f)
+	case brtSupSelf:
+		p.linkBook(thisBook, "")
+	case brtSupSame:
+		p.linkBook(activeSheet, "")
+	case brtSupAddin:
+		p.linkBook(unnamed, "")
+	case brtSupBookSrc:
+		p.externalBook(f)
+	case brtExternSheet:
+		p.externSheet(f)
+	case brtName:
+		p.definedName(f)
 	case brtBeginPivotCacheIDs:
 		p.section("pivotCaches", brtEndPivotCacheIDs)
 	case brtBeginPivotCacheID:
@@ -93,6 +105,7 @@ func (p *part) bundleSheet(f *fields) {
 	}
 	p.relation(rel, related)
 	p.end()
+	p.w.sheets, p.w.rels = append(p.w.sheets, p.sheetName(name)), append(p.w.rels, rel)
 }
 
 // named returns the name of v in names, "" past them.

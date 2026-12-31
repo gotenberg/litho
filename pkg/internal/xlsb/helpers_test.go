@@ -95,7 +95,7 @@ func checkParts(t *testing.T, begin, end recordType, root string, cases []partCa
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			records := append(append([][]byte{record(begin)}, tc.records...), record(end))
-			got, err := readPart(context.Background(), NewWorkbook(), records...)
+			got, err := readPart(context.Background(), testWorkbook(), records...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,3 +109,6 @@ func checkParts(t *testing.T, begin, end recordType, root string, cases []partCa
 		})
 	}
 }
+
+// testWorkbook returns the workbook of a package that holds no part.
+func testWorkbook() *Workbook { return NewWorkbook(ooxml.NewPackage(nil)) }

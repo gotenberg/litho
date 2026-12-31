@@ -241,6 +241,11 @@ type binaryTwin struct {
 	// names maps the names of the .xlsb's own parts to those of the .xlsx.
 	names map[string]string
 	fonts []*xmlNode
+	// strs are the shared strings, book what the formulas name, and formulas
+	// those of the sheet being written.
+	strs     []*xmlNode
+	book     binaryBook
+	formulas binaryFormulas
 }
 
 func (w *binaryTwin) leave(what string) { w.left[what]++ }
@@ -283,11 +288,14 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 			return nil, fmt.Errorf("%s: %w", stylesPart, err)
 		}
 	}
-	w.strip(book, "definedNames", "pivotCaches", "externalReferences")
+	w.strip(book, "pivotCaches")
 	if styles != nil {
 		w.fonts = styles.child("fonts").all("font")
 	}
-	w.save(main, book, w.workbook(book))
+	w.strs = strs.all("si")
+	if err := w.readBook(main, book); err != nil {
+		return nil, err
+	}
 	rels, err := w.relations(main)
 	if err != nil {
 		return nil, err
@@ -311,9 +319,10 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 			return nil, fmt.Errorf("%s: a sheet of %s", r.target, sheet.space)
 		}
 		w.strip(sheet, "conditionalFormatting", "tableParts", "extLst", "AlternateContent", "controls", "oleObjects")
-		if err := w.stripRelations(r.target, "comments", "table", "pivotTable", "ctrlProp", "slicer", "timeline"); err != nil {
+		if err := w.stripRelations(r.target, "comments", "pivotTable", "ctrlProp", "slicer", "timeline"); err != nil {
 			return nil, err
 		}
+		w.formulas = binaryFormulas{sheet: w.sheetIndex(main, r.target), shared: map[string]*formulaCell{}}
 		recs, err := w.sheet(sheet)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", r.target, err)
@@ -336,6 +345,8 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 	for _, s := range sheets {
 		w.save(s.part, s.root, s.recs)
 	}
+	// Written last, for its formulas name what the workbook lists.
+	w.save(main, book, w.workbook(book))
 	w.rename()
 	return w, nil
 }
@@ -518,6 +529,9 @@ var unwritable = map[string]bool{
 	"cellStyle/extLst": true, "dxfs/extLst": true,
 	"workbookPr@*": true, "calcPr@*": true, "sheetView@*": true, "sheetPr@*": true, "tableStyles@*": true, "row@collapsed": true,
 	"row@outlineLevel": true, "col@bestFit": true, "col@customWidth": true, "col@outlineLevel": true, "col@collapsed": true, "col@phonetic": true,
+	"f@ca": true, "f@aca": true, "f@bx": true, "definedName@*": true, "externalBook/sheetDataSet": true, "table@*": true,
+	"tableColumn@*": true, "tableColumn/calculatedColumnFormula": true, "tableColumn/totalsRowFormula": true, "tableColumn/xmlColumnPr": true,
+	"tableColumn/extLst": true, "table/sortState": true,
 	"row@ph": true, "c@ph": true, "sheetFormatPr@outlineLevelRow": true, "sheetFormatPr@outlineLevelCol": true, "sheetFormatPr@thickTop": true,
 	"sheetFormatPr@thickBottom": true, "xf@applyNumberFormat": true, "xf@applyFont": true, "xf@applyFill": true, "xf@applyBorder": true,
 	"xf@applyAlignment": true, "xf@applyProtection": true, "xf@quotePrefix": true, "xf@pivotButton": true, "alignment@justifyLastLine": true,
@@ -650,6 +664,22 @@ func (w *binaryTwin) workbook(book *xmlNode) []byte {
 		r.rec(156, uint32(max(slices.Index([]string{"visible", "hidden", "veryHidden"}, state), 0)), uint32(s.whole("sheetId", 1)), id, units(name))
 	}
 	r.rec(144)
+	names := w.nameRecords(book)
+	if len(w.book.links) > 0 || len(w.book.xtis) > 0 {
+		r.rec(353)
+		r.rec(357)
+		for _, l := range w.book.links {
+			r.rec(355, l.id)
+		}
+		r.rec(358)
+		fields := []any{uint32(len(w.book.xtis))} //nolint:gosec // test data
+		for _, x := range w.book.xtis {
+			fields = append(fields, x)
+		}
+		r.rec(362, fields...)
+		r.rec(354)
+	}
+	r.Write(names)
 	if c := book.child("calcPr"); c != nil {
 		flags := bit(c.yes("fullCalcOnLoad", false), 0) | 1<<1 | 1<<3 | 1<<5 | 1<<6 | 1<<8
 		r.rec(157, uint32(c.whole("calcId", 0)), uint32(1), uint32(c.whole("iterateCount", 100)), c.float("iterateDelta", 0.001), uint32(1), uint16(flags))
@@ -1336,7 +1366,7 @@ func (w *binaryTwin) cells(r *recordWriter, root *xmlNode) {
 					w.leave("a cell without a place")
 				}
 			}
-			w.cell(r, c, col)
+			w.cell(r, c, at, col)
 			col++
 		}
 	}
@@ -1346,7 +1376,7 @@ func (w *binaryTwin) cells(r *recordWriter, root *xmlNode) {
 // berr are the errors a cell may hold ([MS-XLSB] 2.5.98.2).
 var berr = map[string]byte{"#NULL!": 0, "#DIV/0!": 7, "#VALUE!": 0x0F, "#REF!": 0x17, "#NAME?": 0x1D, "#NUM!": 0x24, "#N/A": 0x2A, "#GETTING_DATA": 0x2B}
 
-func (w *binaryTwin) cell(r *recordWriter, c *xmlNode, col uint32) {
+func (w *binaryTwin) cell(r *recordWriter, c *xmlNode, row, col uint32) {
 	style := uint32(c.whole("s", 0)) //nolint:gosec // test data
 	if v, ok := c.get("s"); ok && style == 0 {
 		_ = v
@@ -1364,16 +1394,14 @@ func (w *binaryTwin) cell(r *recordWriter, c *xmlNode, col uint32) {
 		}
 	}
 	head := []any{col, style}
-	formula := c.child("f") != nil
-	if formula {
-		w.leave("formula")
-		c.kids = slices.DeleteFunc(c.kids, func(k *xmlNode) bool { return k.name == "f" })
-	}
+	formula, after := w.formulaOf(c, row, col)
+	w.giveResult(c)
+	defer func() { r.Write(after) }()
 	// put writes the record of a constant, or that of a formula with its
-	// result: the flags of the formula and its empty tokens.
+	// result and its flags.
 	put := func(constant, result int, v any) {
-		if formula && result != 0 {
-			r.rec(result, append(head, v, uint16(0), uint32(0), uint32(0))...)
+		if formula != nil && result != 0 {
+			r.rec(result, append(head, v, uint16(0), formula)...)
 			return
 		}
 		r.rec(constant, append(head, v)...)
@@ -1399,7 +1427,7 @@ func (w *binaryTwin) cell(r *recordWriter, c *xmlNode, col uint32) {
 			blank("a number that is none")
 			return
 		}
-		if rk, ok := rkOf(v); ok && !formula {
+		if rk, ok := rkOf(v); ok && formula == nil {
 			r.rec(2, append(head, rk)...)
 			return
 		}
@@ -1430,7 +1458,7 @@ func (w *binaryTwin) cell(r *recordWriter, c *xmlNode, col uint32) {
 			blank("an inline string that is missing")
 			return
 		}
-		if len(is.all("r")) == 0 {
+		if len(is.all("r")) == 0 || c.child("f") != nil {
 			put(6, 8, units(is.child("t").data()))
 			return
 		}

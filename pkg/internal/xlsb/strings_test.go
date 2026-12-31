@@ -66,7 +66,7 @@ func TestSharedStrings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			w := NewWorkbook()
+			w := testWorkbook()
 			if _, err := readPart(context.Background(), w, fuzzStyles()); err != nil {
 				t.Fatal(err)
 			}

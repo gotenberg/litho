@@ -33,12 +33,12 @@ func TestSheet_Cells(t *testing.T) {
 		cells("every kind", `<c/><c s="3"><v>7</v></c><c s="3" t="e"><v>#DIV/0!</v></c><c t="b"><v>1</v></c><c><v>0.1</v></c><c t="inlineStr"><is><t>a_x0001_</t></is></c><c t="s"><v>9</v></c>`,
 			cell(brtCellBlank, 0, 0), cell(brtCellRk, 1, 3, uint32(7<<2|2)), cell(brtCellError, 2, 3, uint8(7)), cell(brtCellBool, 3, 0, uint8(1)), cell(brtCellReal, 4, 0, 0.1),
 			cell(brtCellSt, 5, 0, "a\x01"), cell(brtCellIsst, 6, 0, uint32(9))),
-		cells("results of formulas", `<c t="str"><v>b</v></c><c><v>1e+300</v></c><c t="b"><v>0</v></c><c t="e"><v>#N/A</v></c>`,
+		cells("results of formulas", `<c t="str"><f/><v>b</v></c><c><f/><v>1e+300</v></c><c t="b"><f/><v>0</v></c><c t="e"><f/><v>#N/A</v></c>`,
 			cell(brtFmlaString, 0, 0, "b", formula), cell(brtFmlaNum, 1, 0, 1e300, formula), cell(brtFmlaBool, 2, 0, uint8(0), formula), cell(brtFmlaError, 3, 0, uint8(0x2A), formula)),
 		cells("numbers", `<c><v>1</v></c><c><v>0.01</v></c><c><v>-5</v></c><c><v>-1.23</v></c><c><v>536870911</v></c><c><v>-536870912</v></c><c><v>1.5</v></c>`,
 			cell(brtCellRk, 0, 0, uint32(0x3FF00000)), cell(brtCellRk, 1, 0, uint32(0x3FF00001)), cell(brtCellRk, 2, 0, uint32(0xFFFFFFEE)), cell(brtCellRk, 3, 0, uint32(0xFFFFFE17)),
 			cell(brtCellRk, 4, 0, uint32(0x7FFFFFFE)), cell(brtCellRk, 5, 0, uint32(0x80000002)), cell(brtCellRk, 6, 0, uint32(0x3FF80000))),
-		cells("no numbers", `<c t="e"><v>#NUM!</v></c><c t="e"><v>#NUM!</v></c><c><v>1.7976931348623157e+308</v></c>`,
+		cells("no numbers", `<c t="e"><v>#NUM!</v></c><c t="e"><f/><v>#NUM!</v></c><c><v>1.7976931348623157e+308</v></c>`,
 			cell(brtCellReal, 0, 0, math.Inf(1)), cell(brtFmlaNum, 1, 0, math.NaN(), formula), cell(brtCellReal, 2, 0, math.MaxFloat64)),
 		cells("no RK number", `<c t="e"><v>#NUM!</v></c>`, cell(brtCellRk, 0, 0, uint32(0x7FF00000))),
 		cells("whole reals", `<c><v>123456789</v></c><c><v>-999999999999999</v></c><c><v>1e+15</v></c><c><v>0</v></c>`,
@@ -164,8 +164,13 @@ func TestRead_ShortContent(t *testing.T) {
 		"a hyperlink":      {record(brtBeginSheet), record(brtHLink, make([]byte, 16)), record(brtEndSheet)},
 		"a header":         {record(brtBeginSheet), record(brtBeginHeaderFooter, uint16(0)), record(brtEndSheet)},
 		"a drawing":        {record(brtBeginSheet), record(brtDrawing), record(brtEndSheet)},
+		"a table":          {record(brtBeginList, make([]byte, 16)), record(brtEndList)},
+		"a column":         {record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols), record(brtBeginListCol, uint32(1)), record(brtEndListCols), record(brtEndList)},
+		"a link":           {record(brtBeginSupBook, uint16(0)), record(brtEndSupBook)},
+		"linked sheets":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupTabs, uint32(1<<30), "a"), record(brtEndSupBook)},
+		"a linked name":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
 	} {
-		if _, err := readPart(context.Background(), NewWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
+		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
 			t.Errorf("%s cut short: %v", name, err)
 		}
 	}
@@ -181,6 +186,9 @@ func fuzzParts() [][]byte {
 		return out
 	}
 	color := []byte{5, 255, 0, 0, 255, 0, 0, 255}
+	formula := func(col uint32, tokens, extra []byte) []byte {
+		return record(brtFmlaNum, col, uint32(0), 1.0, uint16(0), parsedFormula(tokens, extra))
+	}
 	return [][]byte{
 		join(record(brtBeginBook), record(brtFileVersion, make([]byte, 16), "xl", "7", "4", "1"), record(brtWbProp, uint32(1)), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1", "S"), record(brtEndBundleShs),
 			record(brtCalcProp, make([]byte, 24), uint16(1)), record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(1), "rId2"), record(brtEndPivotCacheIDs), record(brtEndBook)),
@@ -195,5 +203,14 @@ func fuzzParts() [][]byte {
 			record(brtFmlaNum, uint32(10), uint32(0), 1.5, make([]byte, 10)), record(brtEndSheetData), record(brtBeginMergeCells), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells),
 			record(brtHLink, make([]byte, 16), "rId1", "x", "", ""), record(brtMargins, make([]byte, 48)), record(brtPageSetup, make([]byte, 32), uint16(0xFFFF)), record(brtBeginHeaderFooter, uint16(3), "a", "b", "c", "d", "e", "f"),
 			record(brtBeginRwBrk), record(brtBrk, make([]byte, 20)), record(brtEndRwBrk), record(brtDrawing, "rId2"), record(brtEndSheet)),
+		join(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), formula(0, toks(ref(0, 1|rel), area(0, 1, 0, 1), 0x0F, num(1), str("a"), call(4, 3), 0x19, 0x40, 0, 2, 0x15, 0x13, 0x14, 0x23, le(uint32(2)), 0x03), nil),
+			formula(1, toks(0x20, make([]byte, 14), 0x26, make([]byte, 6), 0x41, le(uint16(0x13)), 0x08), slicesConcat(le(uint32(1), uint32(2), uint8(1), uint16(1), uint16('a'), uint8(4), uint8(7), make([]byte, 3)), le(uint32(1)), make([]byte, 16))),
+			formula(2, toks(0x3A, le(uint16(14), uint32(1), uint16(2)), 0x3B, le(uint16(11), make([]byte, 12)), 0x11, 0x39, le(uint16(16), uint32(1)), 0x08, 0x18, 0x19, le(uint16(0), uint16(0x10<<2|1), uint32(7), uint16(1), uint16(1)), 0x08), nil),
+			formula(3, toks(0x01, le(uint32(0))), le(uint32(3))), record(brtShrFmla, make([]byte, 16), parsedFormula(toks(0x2C, le(uint32(9), uint16(rel|3)), 0x2D, make([]byte, 12), 0x10), nil)), formula(4, toks(0x01, le(uint32(0))), le(uint32(3))),
+			formula(5, toks(0x01, le(uint32(0))), le(uint32(5))), record(brtArrFmla, make([]byte, 17), parsedFormula(num(1), nil)), formula(6, toks(0x01, le(uint32(0))), le(uint32(6))), record(brtTable, make([]byte, 33)), record(brtEndSheetData), record(brtEndSheet)),
+		join(record(brtBeginBook), record(353), record(brtSupBookSrc, "rIdX"), record(brtSupSelf), record(brtSupSame), record(brtSupAddin), record(brtExternSheet, uint32(1), make([]byte, 12)), record(354),
+			record(brtName, uint32(1<<5), uint8(0), uint32(0), "Print_Area", parsedFormula(toks(0x3A, make([]byte, 8)), nil)), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "f", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)),
+		join(record(brtBeginSupBook, uint16(0), "rId1", ""), record(brtSupTabs, uint32(2), "a", "b"), record(brtSupNameStart, "n"), record(brtEndSupBook)),
+		join(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), record(brtEndListCols), record(brtEndList)),
 	}
 }

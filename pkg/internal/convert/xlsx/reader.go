@@ -207,7 +207,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	r.formFields = opts.FormFields
 	r.workbookPart = main
 	pkg.ReportTo(r.warn, r.stop)
-	pkg.ReadBinary(xlsb.NewWorkbook().Reader())
+	pkg.ReadBinary(xlsb.NewWorkbook(pkg).Reader())
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {
 		return nil, nil, err

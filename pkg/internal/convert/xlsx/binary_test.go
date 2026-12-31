@@ -63,10 +63,10 @@ func convertBook(t testing.TB, data []byte, fonts string, opts ...pdf.Spreadshee
 
 // sameBook reports how the two forms of twin differ once converted, "" for not
 // at all.
-func sameBook(t testing.TB, twin *binaryTwin, fonts string) string {
+func sameBook(t testing.TB, twin *binaryTwin, fonts string, opts ...pdf.SpreadsheetOption) string {
 	t.Helper()
-	xmlPDF, xmlSays := convertBook(t, packFiles(t, twin.xml), fonts)
-	binPDF, binSays := convertBook(t, packFiles(t, twin.binary), fonts)
+	xmlPDF, xmlSays := convertBook(t, packFiles(t, twin.xml), fonts, opts...)
+	binPDF, binSays := convertBook(t, packFiles(t, twin.binary), fonts, opts...)
 	for bin, part := range twin.names {
 		binSays = strings.ReplaceAll(binSays, bin, part)
 	}
@@ -152,8 +152,8 @@ func readParts(t testing.TB, dir string) map[string][]byte {
 // the names, the tables, the pivot tables, the conditional formats and what
 // lies in extensions, which the pairs lack in both forms.
 var expectedLeft = []string{
-	"formula", "element definedNames", "element externalReferences", "element conditionalFormatting", "element extLst", "element tableParts",
-	"element pivotCaches", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "relationship table",
+	"element conditionalFormatting", "element extLst", "element tableParts",
+	"element pivotCaches", "element autoFilter", "element tableStyleInfo", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "a formula without a result", "a formula of a syntax of its own",
 	"relationship pivotTable", "relationship ctrlProp", "a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
 	"a fraction of col@width",
 }
@@ -184,8 +184,21 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 			if diff := sameBook(t, twin, fonts); diff != "" {
 				t.Error(diff)
 			}
+			if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); diff != "" {
+				t.Error("computed again: " + diff)
+			}
 			if diff := sameDerived(t, twin.binary, fonts); diff != "" {
 				t.Error(diff)
+			}
+			_, differ, err := sameTexts(twin.binary, twin.xml, packFiles(t, twin.binary))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range differ {
+				// A few name a sheet between quotes it does not need.
+				if read, want, _ := strings.Cut(d, ", want "); !strings.HasSuffix(strings.ReplaceAll(read, "'", ""), strings.ReplaceAll(want, "'", "")) {
+					t.Error(d)
+				}
 			}
 			wantFormats, wantTables := xlsx.NamedStyles(t, packFiles(t, twin.xml))
 			formats, tables := xlsx.NamedStyles(t, packFiles(t, twin.binary))
@@ -242,7 +255,7 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 		t.Skip("LITHO_XLSB_SOURCES names no directory")
 	}
 	const fonts = "../../../../test/integration/testdata/fonts"
-	same, all := 0, 0
+	same, all, texts, others := 0, 0, 0, 0
 	write := func(name string, files map[string][]byte) {
 		if out == "" {
 			return
@@ -288,6 +301,17 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 			write(name+".pair.xlsx", twin.xml)
 			write(name+".pair.xlsb", twin.binary)
 			left, diff = slices.Sorted(maps.Keys(twin.left)), sameBook(t, twin, fonts)
+			if again := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); again != "" {
+				diff += "computed again: " + again
+			}
+			equal, differ, err := sameTexts(twin.binary, twin.xml, packFiles(t, twin.binary))
+			if err != nil {
+				t.Logf("%s: no formulas: %v", name, err)
+			}
+			for _, d := range differ {
+				t.Logf("%s: formula at %s", name, d)
+			}
+			texts, others = texts+equal, others+len(differ)
 			if diff == "" {
 				diff = sameDerived(t, twin.binary, fonts)
 			}
@@ -302,5 +326,5 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d of %d the same", same, all)
+	t.Logf("%d of %d the same, and %d formulas of %d", same, all, texts, texts+others)
 }

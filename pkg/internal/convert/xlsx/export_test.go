@@ -24,7 +24,7 @@ func NamedStyles(t testing.TB, data []byte) (formats []*sheet.Style, tables any)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg.ReadBinary(xlsb.NewWorkbook().Reader())
+	pkg.ReadBinary(xlsb.NewWorkbook(pkg).Reader())
 	r := &reader{ctx: ctx, pkg: pkg, fonts: testFonts(t), warned: map[string]bool{}}
 	main, err := pkg.MainPart(ctx)
 	if err != nil {

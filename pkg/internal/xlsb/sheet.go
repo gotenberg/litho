@@ -6,6 +6,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
 // sheetState is what the records of a sheet leave to those after them.
@@ -17,6 +18,14 @@ type sheetState struct {
 	row, col uint32
 	// cellMeta and valueMeta are the metadata of the next cell, 0 for none.
 	cellMeta, valueMeta uint32
+	// formulaEl is the formula of the last cell, formulaAt, nil for none, and
+	// shared what the other cells that name one have in its place, nil for
+	// nothing, by the cell that holds it.
+	formulaEl *ooxml.Element
+	formulaAt cellPlace
+	shared    map[cellPlace]*ooxml.Element
+	// groups counts the shared formulas.
+	groups uint32
 	// style is the last style a cell or a row named, and styleText its
 	// number in decimal: a run of cells of one style shares it.
 	style     uint32
@@ -49,6 +58,12 @@ func (p *part) sheet(typ recordType, f *fields) {
 		return
 	}
 	switch typ {
+	case brtArrFmla:
+		p.arrayFormula(f)
+	case brtShrFmla:
+		p.sharedFormula(f)
+	case brtTable:
+		p.dataTable(f)
 	case brtBeginSheetData:
 		p.section("sheetData", brtEndSheetData)
 	case brtBeginMergeCells:
@@ -215,7 +230,7 @@ func errorValue(v uint8) string {
 
 // cell reads a cell at the column col of the row open ([MS-XLSB] 2.5.10
 // Cell), of the type of a record that states its column. The records of a
-// formula hold its result as those of a constant hold theirs.
+// formula hold its result as those of a constant hold theirs, then the formula.
 //
 // An .xlsx may leave out the reference of a cell that follows the one before
 // it (ECMA-376 Part 1, 18.3.1.4 r), and most do: naming each would take half
@@ -271,6 +286,10 @@ func (p *part) cell(typ recordType, f *fields, col uint32) {
 		p.num("vm", p.valueMeta)
 	}
 	p.col, p.cellMeta, p.valueMeta = col+1, 0, 0
+	p.formulaEl = nil
+	if typ >= brtFmlaString && typ <= brtFmlaError {
+		p.cellFormula(f, cellPlace{p.row, col})
+	}
 	switch typ {
 	case brtCellBlank:
 	case brtCellSt:

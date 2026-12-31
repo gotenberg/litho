@@ -41,14 +41,25 @@ var (
 )
 
 var schemaRules = map[string]schemaRule{
-	"workbook":    {kids: "fileVersion workbookPr sheets! calcPr pivotCaches"},
-	"fileVersion": {attrs: "lastEdited:string"},
-	"workbookPr":  {attrs: "date1904:bool"},
-	"sheets":      {kids: "sheet*!"},
-	"sheet":       {attrs: "name!:name sheetId!:count id!:string state:visible|hidden|veryHidden"},
-	"calcPr":      {attrs: "fullCalcOnLoad:bool"},
-	"pivotCaches": {kids: "pivotCache*!"},
-	"pivotCache":  {attrs: "cacheId!:uint id!:string"},
+	"workbook":           {kids: "fileVersion workbookPr sheets! externalReferences definedNames calcPr pivotCaches"},
+	"fileVersion":        {attrs: "lastEdited:string"},
+	"workbookPr":         {attrs: "date1904:bool"},
+	"sheets":             {kids: "sheet*!"},
+	"sheet":              {attrs: "name!:name sheetId!:count id!:string state:visible|hidden|veryHidden"},
+	"calcPr":             {attrs: "fullCalcOnLoad:bool"},
+	"externalReferences": {kids: "externalReference*!"},
+	"externalReference":  partRule,
+	"definedNames":       {kids: "definedName*!"},
+	"definedName":        {attrs: "name!:string localSheetId:uint", text: "string"},
+	"externalLink":       {kids: "externalBook"},
+	"externalBook":       {attrs: "id!:string", kids: "sheetNames definedNames"},
+	"sheetNames":         {kids: "sheetName*!"},
+	"sheetName":          {attrs: "val:string"},
+	"table":              {attrs: "id!:count name:string displayName!:string ref!:range headerRowCount:uint totalsRowCount:uint", kids: "tableColumns!"},
+	"tableColumns":       {kids: "tableColumn*!"},
+	"tableColumn":        {attrs: "id!:count name!:string"},
+	"pivotCaches":        {kids: "pivotCache*!"},
+	"pivotCache":         {attrs: "cacheId!:uint id!:string"},
 
 	"sst": {kids: "si*"},
 	"si":  {kids: "t r*"},
@@ -114,7 +125,8 @@ var schemaRules = map[string]schemaRule{
 	"col":             {attrs: "min!:column max!:column width:width style:uint hidden:bool"},
 	"sheetData":       {kids: "row*"},
 	"row":             {attrs: "r:rowNumber s:uint customFormat:bool ht:height hidden:bool customHeight:bool thickTop:bool thickBot:bool", kids: "c*"},
-	"c":               {attrs: "r:cell s:uint t:b|n|e|s|str|inlineStr cm:uint vm:uint", kids: "v is"},
+	"c":               {attrs: "r:cell s:uint t:b|n|e|s|str|inlineStr cm:uint vm:uint", kids: "f v is"},
+	"f":               {attrs: "t:array|dataTable|shared ref:range si:uint", text: "string"},
 	"v":               textRule,
 	"mergeCells":      {kids: "mergeCell*!"},
 	"mergeCell":       {attrs: "ref!:range"},
@@ -195,7 +207,7 @@ func validTree(e *ooxml.Element) error {
 		space := ""
 		switch name {
 		case "id":
-			if e.Local != "brk" {
+			if !slices.Contains([]string{"brk", "table", "tableColumn"}, e.Local) {
 				space = ooxml.NSR
 			}
 		case "knownFonts":
@@ -304,13 +316,15 @@ func deriveBook(files map[string][]byte, data []byte, letter bool) (map[string][
 	if err != nil {
 		return nil, nil, err
 	}
-	reader := xlsb.NewWorkbook().Reader()
+	reader := xlsb.NewWorkbook(pkg).Reader()
 	pkg.ReadBinary(reader)
 
-	// The styles come first, as the runs of the strings name their fonts.
+	// The workbook comes first, as the formulas name what it lists, then the
+	// styles, as the runs of the strings name their fonts.
 	names := slices.SortedFunc(maps.Keys(files), func(a, b string) int {
 		first := func(s string) string {
-			return strconv.FormatBool(!strings.HasSuffix(strings.ToLower(s), "styles.bin")) + s
+			lower := strings.ToLower(s)
+			return strconv.FormatBool(!strings.HasSuffix(lower, "workbook.bin")) + strconv.FormatBool(!strings.HasSuffix(lower, "styles.bin")) + s
 		}
 		return strings.Compare(first(a), first(b))
 	})

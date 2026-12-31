@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func TestRecords_Next(t *testing.T) {
 func TestRecords_Damaged(t *testing.T) {
 	whole := bytes.Join([][]byte{record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1", "S"), record(brtEndBundleShs), record(brtEndBook)}, nil)
 	for n := range len(whole) {
-		if _, err := readPart(context.Background(), NewWorkbook(), whole[:n]); !errors.Is(err, office.ErrMalformed) {
+		if _, err := readPart(context.Background(), testWorkbook(), whole[:n]); !errors.Is(err, office.ErrMalformed) {
 			t.Fatalf("the first %d bytes: %v", n, err)
 		}
 	}
@@ -56,7 +57,7 @@ func TestRecords_Damaged(t *testing.T) {
 		part := append(record(brtBeginSheet), append(header(brtCellReal, size), 1, 2, 3)...)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		_, err := readPart(context.Background(), NewWorkbook(), part)
+		_, err := readPart(context.Background(), testWorkbook(), part)
 		runtime.ReadMemStats(&after)
 		if !errors.Is(err, office.ErrMalformed) || !strings.Contains(err.Error(), "ends within a record") {
 			t.Errorf("a record of %d bytes of which 3 are there: %v", size, err)
@@ -107,7 +108,7 @@ func TestRecords_LongRecordCharged(t *testing.T) {
 	src := io.MultiReader(bytes.NewReader(record(brtBeginSheet)), bytes.NewReader(header(brtCellSt, size)), &repeater{b: make([]byte, 4096), n: size / 4096})
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := NewWorkbook().read(ctx, "", office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
+	_, err := testWorkbook().read(ctx, "", office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
 	runtime.ReadMemStats(&after)
 	if !errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("a record of 64 MiB in 32: %v", err)
@@ -126,6 +127,8 @@ func TestRead_ManyRecords(t *testing.T) {
 	shut := bytes.Join([][]byte{record(brtEndSheetData), record(brtEndSheet)}, nil)
 	sheet, sheetEnd := record(brtBeginSheet), record(brtEndSheet)
 	styles, stylesEnd := bytes.Join([][]byte{record(brtBeginStyleSheet), record(brtBeginCellXFs)}, nil), bytes.Join([][]byte{record(brtEndCellXFs), record(brtEndStyleSheet)}, nil)
+	// White space of 510 characters, in eight bytes.
+	spaces := bytes.Repeat([]byte{0x19, 0x40, 0, 255}, 2)
 	for name, tc := range map[string]struct{ begin, rec, end []byte }{
 		"blank cells that follow":  {open, record(shortCells, uint32(0)), shut},
 		"blank cells of one place": {open, record(brtCellBlank, uint32(16000), uint32(70000)), shut},
@@ -134,6 +137,19 @@ func TestRead_ManyRecords(t *testing.T) {
 		"page setups":              {sheet, record(brtPageSetup, make([]byte, 32), uint16(0xFFFF)), sheetEnd},
 		"formats":                  {styles, record(brtXF, uint16(1), uint16(1), uint16(1), uint16(1), uint16(1), uint8(1), uint8(1), uint32(0xFFF)), stylesEnd},
 		"shared strings":           {record(brtBeginSst), record(brtSSTItem, uint8(0), "a"), record(brtEndSst)},
+		"formulas":                 {open, record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(num(1), nil)), shut},
+		"formulas of two cells": {open, slicesConcat(record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0)))),
+			record(brtShrFmla, make([]byte, 16), parsedFormula(num(1), nil)), record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0))))), shut},
+		"arrays of a long text": {open, slicesConcat(record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(1)))),
+			record(brtArrFmla, make([]byte, 16), uint8(0), parsedFormula(toks(spaces, num(1)), nil))), shut},
+		"names of a long text": {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(toks(spaces, num(1)), nil)), record(brtEndBook)},
+		"names of no formula":  {record(brtBeginBook), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "n", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)},
+		"links to the book":    {record(brtBeginBook), record(brtSupSelf), record(brtEndBook)},
+		"names":                {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(num(1), nil)), record(brtEndBook)},
+		"links":                {record(brtBeginBook), record(brtSupBookSrc, "r"), record(brtEndBook)},
+		"sheets":               {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", "a b"), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
+		"linked names":         {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)},
+		"columns":              {slicesConcat(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			const n = 100_000
@@ -141,13 +157,15 @@ func TestRead_ManyRecords(t *testing.T) {
 			var before, after runtime.MemStats
 			runtime.GC()
 			runtime.ReadMemStats(&before)
-			root, err := NewWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
+			w := testWorkbook()
+			root, err := w.read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if err != nil {
 				t.Fatal(err)
 			}
 			runtime.GC()
 			runtime.ReadMemStats(&after)
 			runtime.KeepAlive(root)
+			runtime.KeepAlive(w)
 			live, charged := int64(after.HeapAlloc)-int64(before.HeapAlloc), mem.Peak() //nolint:gosec // fits int64
 			t.Logf("%d records of %d bytes: %d bytes live, %d charged", n, len(tc.rec), live/n, charged/n)
 			// The strings of a digit or two take eight bytes each.
@@ -155,7 +173,7 @@ func TestRead_ManyRecords(t *testing.T) {
 				t.Errorf("a tree of %d bytes is charged %d", live, charged)
 			}
 			ctx, mem = budget(t, 8<<20)
-			_, err = NewWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
+			_, err = testWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if !errors.Is(err, limits.ErrMemoryBudget) {
 				t.Errorf("records without end in 8 MiB: %v", err)
 			}
@@ -168,7 +186,7 @@ func TestRead_Cancelled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	src := &cancelling{r: repeated(record(brtBeginSheet), record(3000), nil, 1<<30), after: 1 << 20, cancel: cancel}
-	_, err := NewWorkbook().read(ctx, "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+	_, err := testWorkbook().read(ctx, "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled read: %v", err)
 	}
@@ -235,7 +253,7 @@ func TestRead_NestedBegins(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []recordType{brtBeginSheetData, brtBeginMergeCells, brtFRTBegin, brtACBegin, brtBeginSheet} {
 		src := repeated(record(brtBeginSheet), record(typ), record(brtEndSheet), 100_000)
-		_, err := NewWorkbook().read(context.Background(), "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+		_, err := testWorkbook().read(context.Background(), "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
 		if err != nil && !errors.Is(err, office.ErrMalformed) {
 			t.Errorf("record %d again and again: %v", typ, err)
 		}
@@ -245,7 +263,7 @@ func TestRead_NestedBegins(t *testing.T) {
 // TestBegins tells the parts this package reads from any other.
 func TestBegins(t *testing.T) {
 	t.Parallel()
-	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet} {
+	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet, brtBeginList, brtBeginSupBook} {
 		if !begins(record(typ)) {
 			t.Errorf("record %d begins no part", typ)
 		}
@@ -271,7 +289,10 @@ func FuzzRead(f *testing.F) {
 		}
 		ctx, _, end := limits.WithBudget(context.Background(), limits.WithDefaults(models.Limits{}))
 		defer end()
-		w := NewWorkbook()
+		pkg, w := formulaPackage(t)
+		if _, err := pkg.ParseXML(ctx, "xl/workbook.bin", nil); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := readPart(ctx, w, fuzzStyles()); err != nil {
 			t.Fatal(err)
 		}

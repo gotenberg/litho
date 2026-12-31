@@ -1,0 +1,478 @@
+# The functions of [MS-XLSB] 2.5.98.10 Ftab, version 20261118, as its table has them:
+# value, meaning and parameters. "none" is a function that takes no parameters.
+# Value 0x00FF, whose function the first operand names, is left out.
+0000 COUNT (ref / val) *254(ref / val)
+0001 IF val *2(ref / val)
+0002 ISNA val
+0003 ISERROR val
+0004 SUM (ref / val) *254(ref / val)
+0005 AVERAGE (ref / val) *254(ref / val)
+0006 MIN (ref / val) *254(ref / val)
+0007 MAX (ref / val) *254(ref / val)
+0008 ROW [ref]
+0009 COLUMN [ref]
+000A NA none
+000B NPV val (ref / val) *253(ref / val)
+000C STDEV (ref / val) *254(ref / val)
+000D DOLLAR val [val]
+000E FIXED val [val [val]]
+000F SIN val
+0010 COS val
+0011 TAN val
+0012 ATAN val
+0013 PI none
+0014 SQRT val
+0015 EXP val
+0016 LN val
+0017 LOG10 val
+0018 ABS val
+0019 INT val
+001A SIGN val
+001B ROUND val val
+001C LOOKUP val (ref / val) [ref / val]
+001D INDEX (ref / val) val *2(val)
+001E REPT val val
+001F MID val val val
+0020 LEN val
+0021 VALUE val
+0022 TRUE none
+0023 FALSE none
+0024 AND (ref / val) *254(ref / val)
+0025 OR (ref / val) *254(ref / val)
+0026 NOT val
+0027 MOD val val
+0028 DCOUNT ref (ref / val) (ref / val)
+0029 DSUM ref (ref / val) (ref / val)
+002A DAVERAGE ref (ref / val) (ref / val)
+002B DMIN ref (ref / val) (ref / val)
+002C DMAX ref (ref / val) (ref / val)
+002D DSTDEV ref (ref / val) (ref / val)
+002E VAR (ref / val) *254(ref / val)
+002F DVAR ref (ref / val) (ref / val)
+0030 TEXT val val
+0031 LINEST (ref / val) [(ref / val) *2(ref / val)]
+0032 TREND (ref / val) [(ref / val) [(ref / val) [ref / val]]]
+0033 LOGEST (ref / val) [(ref / val) *2(ref / val)]
+0034 GROWTH (ref / val) [(ref / val) [(ref / val) [ref / val]]]
+0035 GOTO ref
+0036 HALT [val]
+0037 RETURN [ref / val]
+0038 PV val val val *2(val)
+0039 FV val val val *2(val)
+003A NPER val val val *2(val)
+003B PMT val val val *2(val)
+003C RATE val val val *3(val)
+003D MIRR (ref / val) val val
+003E IRR (ref / val) [val]
+003F RAND none
+0040 MATCH val (ref / val) [ref / val]
+0041 DATE val val val
+0042 TIME val val val
+0043 DAY val
+0044 MONTH val
+0045 YEAR val
+0046 WEEKDAY val [val]
+0047 HOUR val
+0048 MINUTE val
+0049 SECOND val
+004A NOW none
+004B AREAS ref
+004C ROWS (ref / val)
+004D COLUMNS (ref / val)
+004E OFFSET ref val val *2(val)
+004F ABSREF val ref
+0050 RELREF ref ref
+0051 ARGUMENT [val [(ref / val) [ref]]]
+0052 SEARCH val val [val]
+0053 TRANSPOSE val
+0054 ERROR [val [ref / val]]
+0055 STEP none
+0056 TYPE val
+0057 ECHO [val]
+0058 SET.NAME val [ref / val]
+0059 CALLER none
+005A DEREF ref
+005B WINDOWS [val [val]]
+005D DOCUMENTS [val [val]]
+005E ACTIVE.CELL none
+005F SELECTION none
+0060 RESULT [val]
+0061 ATAN2 val val
+0062 ASIN val
+0063 ACOS val
+0064 CHOOSE val (ref / val) *253(ref / val)
+0065 HLOOKUP val (ref / val) (ref / val) [val]
+0066 VLOOKUP val (ref / val) (ref / val) [val]
+0067 LINKS [val [val]]
+0068 INPUT val [val [val [val [val [val [val]]]]]]
+0069 ISREF (ref / val)
+006A GET.FORMULA (ref / val)
+006B GET.NAME val [val]
+006C SET.VALUE ref val
+006D LOG val [val]
+006E EXEC val [val *2(val)]
+006F CHAR val
+0070 LOWER val
+0071 UPPER val
+0072 PROPER val
+0073 LEFT val [val]
+0074 RIGHT val [val]
+0075 EXACT val [val]
+0076 TRIM val
+0077 REPLACE val val val val
+0078 SUBSTITUTE val val val [val]
+0079 CODE val
+007A NAMES [val [val [val]]]
+007B DIRECTORY [val]
+007C FIND val val [val]
+007D CELL val [ref]
+007E ISERR val
+007F ISTEXT val
+0080 ISNUMBER val
+0081 ISBLANK val
+0082 T (ref / val)
+0083 N (ref / val)
+0084 FOPEN val [val]
+0085 FCLOSE val
+0086 FSIZE val
+0087 FREADLN val
+0088 FREAD val val
+0089 FWRITELN val val
+008A FWRITE val val
+008B FPOS val [val]
+008C DATEVALUE val
+008D TIMEVALUE val
+008E SLN val val val
+008F SYD val val val val
+0090 DDB val val val val [val]
+0091 GET.DEF val [val [val]]
+0092 REFTEXT ref [val]
+0093 TEXTREF val [val]
+0094 INDIRECT val [val]
+0095 REGISTER val [val [val [val [val [val [val [val [val [val *245(val)]]]]]]]]]
+0096 CALL val [(ref / val) *253(ref / val)]
+0097 ADD.BAR [val]
+0098 ADD.MENU val (ref / val) [(ref / val) [val]]
+0099 ADD.COMMAND val (ref / val) (ref / val) [(ref / val) [val]]
+009A ENABLE.COMMAND val val val val [val]
+009B CHECK.COMMAND val val val val [val]
+009C RENAME.COMMAND val val val val [val]
+009D SHOW.BAR [val]
+009E DELETE.MENU val val [val]
+009F DELETE.COMMAND val val val [val]
+00A0 GET.CHART.ITEM val [val [val]]
+00A1 DIALOG.BOX (ref / val)
+00A2 CLEAN val
+00A3 MDETERM val
+00A4 MINVERSE val
+00A5 MMULT val val
+00A6 FILES *2(val)
+00A7 IPMT val val val val *2(val)
+00A8 PPMT val val val val *2(val)
+00A9 COUNTA (ref / val) *254(ref / val)
+00AA CANCEL.KEY [val [ref]]
+00AB FOR val val val [val]
+00AC WHILE val
+00AD BREAK none
+00AE NEXT none
+00AF INITIATE val val
+00B0 REQUEST val val
+00B1 POKE val (ref / val) (ref / val)
+00B2 EXECUTE val val
+00B3 TERMINATE val
+00B4 RESTART [val]
+00B5 HELP [val]
+00B6 GET.BAR *4(val)
+00B7 PRODUCT (ref / val) *254(ref / val)
+00B8 FACT val
+00B9 GET.CELL val [ref]
+00BA GET.WORKSPACE val
+00BB GET.WINDOW val [val]
+00BC GET.DOCUMENT val [val]
+00BD DPRODUCT ref (ref / val) (ref / val)
+00BE ISNONTEXT val
+00BF GET.NOTE [(ref / val) *2(val)]
+00C0 NOTE [val [(ref / val) *2(ref / val)]]
+00C1 STDEVP (ref / val) *254(ref / val)
+00C2 VARP (ref / val) *254(ref / val)
+00C3 DSTDEVP ref (ref / val) (ref / val)
+00C4 DVARP ref (ref / val) (ref / val)
+00C5 TRUNC val [val]
+00C6 ISLOGICAL val
+00C7 DCOUNTA ref (ref / val) (ref / val)
+00C8 DELETE.BAR val
+00C9 UNREGISTER val
+00CC USDOLLAR val [val]
+00CD FINDB val val [val]
+00CE SEARCHB val val [val]
+00CF REPLACEB val val val val
+00D0 LEFTB val [val]
+00D1 RIGHTB val [val]
+00D2 MIDB val val val
+00D3 LENB val val val
+00D4 ROUNDUP val val
+00D5 ROUNDDOWN val val
+00D6 ASC val
+00D7 DBCS val
+00D8 RANK val ref [val]
+00DB ADDRESS val val [val [val [val]]]
+00DC DAYS360 val val [val]
+00DD TODAY none
+00DE VDB val val val val val [val [val]]
+00DF ELSE none
+00E0 ELSE.IF val
+00E1 END.IF none
+00E2 FOR.CELL val [(ref / val) [ref / val]]
+00E3 MEDIAN (ref / val) *254(ref / val)
+00E4 SUMPRODUCT val *254(val)
+00E5 SINH val
+00E6 COSH val
+00E7 TANH val
+00E8 ASINH val
+00E9 ACOSH val
+00EA ATANH val
+00EB DGET ref (ref / val) (ref / val)
+00EC CREATE.OBJECT val (ref / val) [(ref / val) [(ref / val) [(ref / val) [(ref / val) [(ref / val) [(ref / val) [(ref / val) [(ref / val) [ref / val]]]]]]]]]
+00ED VOLATILE [val]
+00EE LAST.ERROR none
+00EF CUSTOM.UNDO *2(val)
+00F0 CUSTOM.REPEAT *3(val)
+00F1 FORMULA.CONVERT val (ref / val) *3(ref / val)
+00F2 GET.LINK.INFO val val [val [val]]
+00F3 TEXT.BOX val [val *2(val)]
+00F4 INFO val
+00F5 GROUP none
+00F6 GET.OBJECT val [val *3(val)]
+00F7 DB val val val val [val]
+00F8 PAUSE [val]
+00FB RESUME [val]
+00FC FREQUENCY (ref / val) (ref / val)
+00FD ADD.TOOLBAR [val [val]]
+00FE DELETE.TOOLBAR val
+0100 RESET.TOOLBAR val
+0101 EVALUATE val
+0102 GET.TOOLBAR val [val]
+0103 GET.TOOL val [val [val]]
+0104 SPELLING.CHECK val [val [val]]
+0105 ERROR.TYPE val
+0106 APP.TITLE [val]
+0107 WINDOW.TITLE [val]
+0108 SAVE.TOOLBAR [val [val]]
+0109 ENABLE.TOOL val val val
+010A PRESS.TOOL val val val
+010B REGISTER.ID val val [val]
+010C GET.WORKBOOK val [val]
+010D AVEDEV (ref / val) *254(ref / val)
+010E BETADIST val val val *2(val)
+010F GAMMALN val
+0110 BETAINV val val val *2(val)
+0111 BINOMDIST val val val val
+0112 CHIDIST val val
+0113 CHIINV val val
+0114 COMBIN val val
+0115 CONFIDENCE val val val
+0116 CRITBINOM val val val
+0117 EVEN val
+0118 EXPONDIST val val val
+0119 FDIST val val val
+011A FINV val val val
+011B FISHER val
+011C FISHERINV val
+011D FLOOR val val
+011E GAMMADIST val val val val
+011F GAMMAINV val val val
+0120 CEILING val val
+0121 HYPGEOMDIST val val val val
+0122 LOGNORMDIST val val val
+0123 LOGINV val val val
+0124 NEGBINOMDIST val val val
+0125 NORMDIST val val val val
+0126 NORMSDIST val
+0127 NORMINV val val val
+0128 NORMSINV val
+0129 STANDARDIZE val val val
+012A ODD val
+012B PERMUT val val
+012C POISSON val val val
+012D TDIST val val val
+012E WEIBULL val val val val
+012F SUMXMY2 val val
+0130 SUMX2MY2 val val
+0131 SUMX2PY2 val val
+0132 CHITEST val val
+0133 CORREL val val
+0134 COVAR val val
+0135 FORECAST val val val
+0136 FTEST val val
+0137 INTERCEPT val val
+0138 PEARSON val val
+0139 RSQ val val
+013A STEYX val val
+013B SLOPE val val
+013C TTEST val val val val
+013D PROB val val val [val]
+013E DEVSQ (ref / val) *254(ref / val)
+013F GEOMEAN (ref / val) *254(ref / val)
+0140 HARMEAN (ref / val) *254(ref / val)
+0141 SUMSQ (ref / val) *254(ref / val)
+0142 KURT (ref / val) *254(ref / val)
+0143 SKEW (ref / val) *254(ref / val)
+0144 ZTEST (ref / val) val [val]
+0145 LARGE (ref / val) val
+0146 SMALL (ref / val) val
+0147 QUARTILE (ref / val) val
+0148 PERCENTILE (ref / val) val
+0149 PERCENTRANK (ref / val) val [val]
+014A MODE val *254(val)
+014B TRIMMEAN (ref / val) val
+014C TINV val val
+014E MOVIE.COMMAND val val val [val]
+014F GET.MOVIE val val [val]
+0150 CONCATENATE val *254(val)
+0151 POWER val val
+0152 PIVOT.ADD.DATA val val [val [val [val [val *3(val)]]]]
+0153 GET.PIVOT.TABLE val [val]
+0154 GET.PIVOT.FIELD val [val [val]]
+0155 GET.PIVOT.ITEM val [val [val [val]]]
+0156 RADIANS val
+0157 DEGREES val
+0158 SUBTOTAL val ref *253(ref)
+0159 SUMIF ref val [ref]
+015A COUNTIF ref val
+015B COUNTBLANK ref
+015C SCENARIO.GET val [val]
+015D OPTIONS.LISTS.GET val
+015E ISPMT val val val val
+015F DATEDIF val val val
+0160 DATESTRING val
+0161 NUMBERSTRING val val
+0162 ROMAN val [val]
+0163 OPEN.DIALOG [val [val [val [val]]]]
+0164 SAVE.DIALOG [val [val [val [val [val]]]]]
+0165 VIEW.GET val [val]
+0166 GETPIVOTDATA (ref / val) (ref / val) [val [val *125(val val)]]
+0167 HYPERLINK val [val]
+0168 PHONETIC ref
+0169 AVERAGEA (ref / val) *254(ref / val)
+016A MAXA (ref / val) *254(ref / val)
+016B MINA (ref / val) *254(ref / val)
+016C STDEVPA (ref / val) *254(ref / val)
+016D VARPA (ref / val) *254(ref / val)
+016E STDEVA (ref / val) *254(ref / val)
+016F VARA (ref / val) *254(ref / val)
+0170 BAHTTEXT val
+0171 THAIDAYOFWEEK val
+0172 THAIDIGIT val
+0173 THAIMONTHOFYEAR val
+0174 THAINUMSOUND val
+0175 THAINUMSTRING val
+0176 THAISTRINGLENGTH val
+0177 ISTHAIDIGIT val
+0178 ROUNDBAHTDOWN val
+0179 ROUNDBAHTUP val
+017A THAIYEAR val
+017B RTD val val val *252(val)
+017C CUBEVALUE val [(ref / val) *253(ref / val)]
+017D CUBEMEMBER val (ref / val) [val]
+017E CUBEMEMBERPROPERTY val val val
+017F CUBERANKEDMEMBER val val val [val]
+0180 HEX2BIN (ref / val) [ref / val]
+0181 HEX2DEC (ref / val)
+0182 HEX2OCT (ref / val) [ref / val]
+0183 DEC2BIN (ref / val) [ref / val]
+0184 DEC2HEX (ref / val) [ref / val]
+0185 DEC2OCT (ref / val) [ref / val]
+0186 OCT2BIN (ref / val) [ref / val]
+0187 OCT2HEX (ref / val) [ref / val]
+0188 OCT2DEC (ref / val)
+0189 BIN2DEC (ref / val)
+018A BIN2OCT (ref / val) [ref / val]
+018B BIN2HEX (ref / val) [ref / val]
+018C IMSUB (ref / val) (ref / val)
+018D IMDIV (ref / val) (ref / val)
+018E IMPOWER (ref / val) (ref / val)
+018F IMABS (ref / val)
+0190 IMSQRT (ref / val)
+0191 IMLN (ref / val)
+0192 IMLOG2 (ref / val)
+0193 IMLOG10 (ref / val)
+0194 IMSIN (ref / val)
+0195 IMCOS (ref / val)
+0196 IMEXP (ref / val)
+0197 IMARGUMENT (ref / val)
+0198 IMCONJUGATE (ref / val)
+0199 IMAGINARY (ref / val)
+019A IMREAL (ref / val)
+019B COMPLEX (ref / val) (ref / val) [ref / val]
+019C IMSUM (ref / val) *254(ref / val)
+019D IMPRODUCT (ref / val) *254(ref / val)
+019E SERIESSUM (ref / val) (ref / val) (ref / val) (ref / val)
+019F FACTDOUBLE (ref / val)
+01A0 SQRTPI (ref / val)
+01A1 QUOTIENT (ref / val) (ref / val)
+01A2 DELTA (ref / val) [ref / val]
+01A3 GESTEP (ref / val) [ref / val]
+01A4 ISEVEN (ref / val)
+01A5 ISODD (ref / val)
+01A6 MROUND (ref / val) (ref / val)
+01A7 ERF (ref / val) [ref / val]
+01A8 ERFC (ref / val)
+01A9 BESSELJ (ref / val) (ref / val)
+01AA BESSELK (ref / val) (ref / val)
+01AB BESSELY (ref / val) (ref / val)
+01AC BESSELI (ref / val) (ref / val)
+01AD XIRR (ref / val) (ref / val) [ref / val]
+01AE XNPV (ref / val) (ref / val) (ref / val)
+01AF PRICEMAT (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B0 YIELDMAT (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B1 INTRATE (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B2 RECEIVED (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B3 DISC (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B4 PRICEDISC (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B5 YIELDDISC (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01B6 TBILLEQ (ref / val) (ref / val) (ref / val)
+01B7 TBILLPRICE (ref / val) (ref / val) (ref / val)
+01B8 TBILLYIELD (ref / val) (ref / val) (ref / val)
+01B9 PRICE (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01BA YIELD (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01BB DOLLARDE (ref / val) (ref / val)
+01BC DOLLARFR (ref / val) (ref / val)
+01BD NOMINAL (ref / val) (ref / val)
+01BE EFFECT (ref / val) (ref / val)
+01BF CUMPRINC (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val)
+01C0 CUMIPMT (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val)
+01C1 EDATE (ref / val) (ref / val)
+01C2 EOMONTH (ref / val) (ref / val)
+01C3 YEARFRAC (ref / val) (ref / val) [ref / val]
+01C4 COUPDAYBS (ref / val) (ref / val) (ref / val) [ref / val]
+01C5 COUPDAYS (ref / val) (ref / val) (ref / val) [ref / val]
+01C6 COUPDAYSNC (ref / val) (ref / val) (ref / val) [ref / val]
+01C7 COUPNCD (ref / val) (ref / val) (ref / val) [ref / val]
+01C8 COUPNUM (ref / val) (ref / val) (ref / val) [ref / val]
+01C9 COUPPCD (ref / val) (ref / val) (ref / val) [ref / val]
+01CA DURATION (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01CB MDURATION (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01CC ODDLPRICE (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01CD ODDLYIELD (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01CE ODDFPRICE (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01CF ODDFYIELD (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01D0 RANDBETWEEN (ref / val) (ref / val)
+01D1 WEEKNUM (ref / val) [ref / val]
+01D2 AMORDEGRC (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01D3 AMORLINC (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01D5 ACCRINT (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) (ref / val) *2(ref / val)
+01D6 ACCRINTM (ref / val) (ref / val) (ref / val) (ref / val) [ref / val]
+01D7 WORKDAY (ref / val) (ref / val) [ref / val]
+01D8 NETWORKDAYS (ref / val) (ref / val) [ref / val]
+01D9 GCD (ref / val) *254(ref / val)
+01DA MULTINOMIAL (ref / val) *254(ref / val)
+01DB LCM (ref / val) *254(ref / val)
+01DC FVSCHEDULE (ref / val) (ref / val)
+01DD CUBEKPIMEMBER val val val [val]
+01DE CUBESET val (ref / val) [val [val [val]]]
+01DF CUBESETCOUNT val
+01E0 IFERROR val (ref / val)
+01E1 COUNTIFS ref val *126(ref val)
+01E2 SUMIFS ref ref val *126(ref val)
+01E3 AVERAGEIF ref val [ref]
+01E4 AVERAGEIFS ref ref val *126(ref val)

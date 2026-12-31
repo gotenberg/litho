@@ -18,10 +18,17 @@ type Workbook struct {
 	// runFonts are the properties a run of a string has in each font of the
 	// styles part, which every run in that font shares.
 	runFonts []*ooxml.Element
+	books
+	formula formula
+	// pkg is the package of the parts, and inner says that a formula of one
+	// has another read, which names what it refers to.
+	pkg   *ooxml.Package
+	inner bool
 }
 
-// NewWorkbook returns a Workbook none of whose parts is read.
-func NewWorkbook() *Workbook { return &Workbook{} }
+// NewWorkbook returns the Workbook of the package pkg, none of whose parts is
+// read.
+func NewWorkbook(pkg *ooxml.Package) *Workbook { return &Workbook{pkg: pkg} }
 
 // Reader returns what reads the parts of w's package.
 func (w *Workbook) Reader() ooxml.BinaryReader {
@@ -34,6 +41,10 @@ type kind struct {
 	root   string
 	end    recordType
 	record func(p *part, typ recordType, f *fields)
+	// begin, if any, reads the fields of the record that begins the part.
+	begin func(p *part, f *fields)
+	// named marks a part a formula of another one names something of.
+	named bool
 	// done, if any, is called with the root once the part is read.
 	done func(p *part, root *ooxml.Element)
 }
@@ -43,13 +54,17 @@ type kind struct {
 func kindOf(typ recordType) (kind, bool) {
 	switch typ {
 	case brtBeginBook:
-		return kind{root: "workbook", end: brtEndBook, record: (*part).workbook}, true
+		return kind{root: "workbook", end: brtEndBook, record: (*part).workbook, done: (*part).nameFormulas}, true
 	case brtBeginSst:
 		return kind{root: "sst", end: brtEndSst, record: (*part).sharedString}, true
 	case brtBeginStyleSheet:
 		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, done: (*part).shareFonts}, true
 	case brtBeginSheet:
 		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet}, true
+	case brtBeginList:
+		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableColumn, named: true}, true
+	case brtBeginSupBook:
+		return kind{root: "externalLink", end: brtEndSupBook, begin: (*part).link, record: (*part).linkName, named: true}, true
 	}
 	return kind{}, false
 }
@@ -68,25 +83,34 @@ func begins(head []byte) bool {
 // part is a part being read into its tree.
 type part struct {
 	tree
-	w *Workbook
+	w   *Workbook
+	ctx context.Context //nolint:containedctx // lives for one reading of the part
+	// key is the name of the part ([partKey]).
+	key string
 	sheetState
 }
 
 // read reads the part in into the tree of its XML form, as
 // [ooxml.BinaryReader] says.
-func (w *Workbook) read(ctx context.Context, _ string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
+func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
 	recs := &records{ctx: ctx, in: in}
-	typ, _, err := recs.next()
+	typ, first, err := recs.next()
 	if err != nil {
 		return nil, unfinished(err)
 	}
 	k, ok := kindOf(typ)
-	if !ok {
-		return nil, fmt.Errorf("%w: record %d begins no part of a workbook", office.ErrMalformed, typ)
+	if !ok || w.inner && !k.named {
+		return nil, fmt.Errorf("%w: record %d begins no part a workbook has there", office.ErrMalformed, typ)
 	}
-	p := &part{tree: tree{charge: charge}, w: w, sheetState: sheetState{defaultHeight: -1}}
+	if typ == brtBeginBook {
+		w.main = name
+	}
+	p := &part{tree: tree{charge: charge}, w: w, ctx: ctx, key: partKey(name), sheetState: sheetState{defaultHeight: -1}}
 	p.begin(k.root, k.end)
 	root := p.open[0].el
+	if k.begin != nil {
+		k.begin(p, first)
+	}
 	// passed counts the groups open that are not for Excel as it is now, each
 	// in the one before.
 	passed := 0
