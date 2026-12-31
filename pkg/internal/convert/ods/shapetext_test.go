@@ -184,32 +184,41 @@ func TestShapeText_RunOn(t *testing.T) {
 	}
 }
 
-// TestShapeText_Losses checks that a sheet reports the shapes and text boxes that
-// their text does not fit by the lines it lays out, along its height.
+// TestShapeText_Losses checks that a sheet reports the shapes and text boxes
+// that their text does not fit by the lines it lays out, along the room those
+// take: down a shape, across one of vertical text.
 func TestShapeText_Losses(t *testing.T) {
 	fonts := testFonts(t)
 	const sized, scaled, shrink = "a shape sized to its text", "the text scaled to fit", `draw:fit-to-size="shrink-to-fit"`
 	// The three words set three lines of ten points, and one of eighty.
-	for _, tt := range []struct{ shape, size, prop, warning string }{
-		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, scaled},
-		{"rect", `svg:width="36pt" svg:height="31pt"`, shrink, ""},
-		{"rect", `svg:width="90pt" svg:height="11pt"`, shrink, ""},
-		{"custom-shape", `svg:width="36pt" svg:height="50pt"`, "", ""},
-		{"custom-shape", `svg:width="36pt" svg:height="70pt"`, "", sized},
-		{"frame", `svg:width="36pt" svg:height="25pt"`, "", sized},
-		{"frame", `svg:width="36pt" svg:height="31pt"`, "", ""},
+	for _, tt := range []struct{ shape, size, prop, mode, warning string }{
+		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, "", scaled},
+		{"rect", `svg:width="36pt" svg:height="31pt"`, shrink, "", ""},
+		{"rect", `svg:width="90pt" svg:height="11pt"`, shrink, "", ""},
+		{"rect", `svg:width="25pt" svg:height="36pt"`, shrink, "tb-rl", ""},
+		{"custom-shape", `svg:width="36pt" svg:height="50pt"`, "", "", ""},
+		{"custom-shape", `svg:width="36pt" svg:height="70pt"`, "", "", sized},
+		{"custom-shape", `svg:width="50pt" svg:height="36pt"`, "", "tb-rl", ""},
+		{"custom-shape", `svg:width="70pt" svg:height="36pt"`, "", "tb-rl", sized},
+		{"custom-shape", `svg:width="25pt" svg:height="36pt"`, "", "tb-rl", sized},
+		{"frame", `svg:width="36pt" svg:height="25pt"`, "", "", sized},
+		{"frame", `svg:width="36pt" svg:height="31pt"`, "", "", ""},
 	} {
 		text := `<text:p>aa bb cc</text:p>`
 		if tt.shape == "frame" {
 			text = `<draw:text-box>` + text + `</draw:text-box>`
 		}
+		mode := ""
+		if tt.mode != "" {
+			mode = `<style:paragraph-properties style:writing-mode="` + tt.mode + `"/>`
+		}
 		_, warnings, err := Read(context.Background(), flat{
-			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/></style:style>`,
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/>` + mode + `</style:style>`,
 			styles: tenPoints,
 			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` svg:x="2in" svg:y="1in" ` + tt.size + ` draw:style-name="gr">` + text + `</draw:` + tt.shape + `></table:shapes></table:table>`,
 		}.bytes(), fonts, office.Options{})
 		if err != nil || len(warnings) > 1 || (len(warnings) == 1) != (tt.warning != "") || tt.warning != "" && !hasWarningAbout(warnings, warn.ContentUnsupported, tt.warning) {
-			t.Errorf("%s %s %s: warnings %v, %v, want %q", tt.shape, tt.size, tt.prop, warnings, err, tt.warning)
+			t.Errorf("%s %s %s %s: warnings %v, %v, want %q", tt.shape, tt.size, tt.prop, tt.mode, warnings, err, tt.warning)
 		}
 	}
 }
@@ -252,6 +261,57 @@ func TestShapeText_LinePadding(t *testing.T) {
 	} {
 		if got := at(tt.align, tt.padding) - at(tt.align, ""); math.Abs(got-tt.want) > 0.01 {
 			t.Errorf("%s %s: moved by %.2f, want %.2f", tt.align, tt.padding, got, tt.want)
+		}
+	}
+}
+
+// TestShapeText_Vertical checks where the first line of turned text starts and
+// which way it runs, and that its Chinese characters stand upright.
+func TestShapeText_Vertical(t *testing.T) {
+	fonts := testFonts(t)
+	const shape = `svg:x="2in" svg:y="1in" svg:width="1in" svg:height="2in"`
+	const down = `<style:paragraph-properties style:writing-mode="tb-rl"/>`
+	for _, tt := range []struct {
+		name, props, para string
+		// at is where on the sheet the first line starts, and dir the way it
+		// runs.
+		at, dir typeset.Point
+	}{
+		{"rect", "", down, typeset.Point{X: 208, Y: 72}, typeset.Point{Y: 1}},
+		{"rect", `draw:textarea-horizontal-align="left" draw:textarea-vertical-align="bottom" fo:padding-bottom="10pt"`, down, typeset.Point{X: 146, Y: 186}, typeset.Point{Y: 1}},
+		{"rect", `draw:textarea-horizontal-align="center" draw:textarea-vertical-align="middle"`, down, typeset.Point{X: 177, Y: 134}, typeset.Point{Y: 1}},
+		{"rect", `loext:writing-mode="bt-lr"`, "", typeset.Point{X: 144, Y: 80}, typeset.Point{X: 1}},
+		{"custom-shape", `loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left"`, "", typeset.Point{X: 152, Y: 216}, typeset.Point{Y: -1}},
+		{"custom-shape", `style:writing-mode="tb-rl90" draw:textarea-horizontal-align="left"`, "", typeset.Point{X: 208, Y: 72}, typeset.Point{Y: 1}},
+		{"custom-shape", `loext:writing-mode="bt-lr" draw:textarea-horizontal-align="left"`, `<style:paragraph-properties style:writing-mode="lr-tb"/>`, typeset.Point{X: 144, Y: 80}, typeset.Point{X: 1}},
+	} {
+		f := flat{
+			auto: `<style:style style:name="gr" style:family="graphic"><style:graphic-properties ` + tt.props + `/>` + tt.para + `<style:text-properties fo:font-size="10pt"/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:` + tt.name + ` draw:style-name="gr" ` + shape + `><text:p>ab</text:p></draw:` + tt.name + `></table:shapes></table:table>`,
+		}
+		doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		var at, dir typeset.Point
+		var walk func([]typeset.Fragment, typeset.Matrix)
+		walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+			for _, fr := range frags {
+				switch v := fr.(type) {
+				case *typeset.Text:
+					at = m.Apply(v.Origin)
+					end := m.Apply(typeset.Point{X: v.Origin.X + 1, Y: v.Origin.Y})
+					dir = typeset.Point{X: end.X - at.X, Y: end.Y - at.Y}
+				case *typeset.Group:
+					walk(v.Content, v.Transform.Then(m))
+				}
+			}
+		}
+		walk(d.Picture.Vector(context.Background(), typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}), typeset.Translate(0, 0))
+		near := func(a, b typeset.Point) bool { return math.Abs(a.X-b.X) < 0.01 && math.Abs(a.Y-b.Y) < 0.01 }
+		if !near(at, tt.at) || !near(dir, tt.dir) {
+			t.Errorf("%s %s: a line from %v along %v, want %v along %v", tt.name, tt.props, at, dir, tt.at, tt.dir)
 		}
 	}
 }

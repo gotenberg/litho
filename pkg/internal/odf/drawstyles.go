@@ -1,11 +1,13 @@
 package odf
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -505,4 +507,57 @@ func (d *DrawStyles) DashArray(name string, width float64) []float64 {
 		}
 		return out
 	})
+}
+
+// OwnWritingMode returns the style:writing-mode the paragraph properties of the
+// automatic styles of chain, a shape's own ([Styles.Chain]), set, "" when they
+// set none: LibreOffice takes it for that of the shape's text.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: a rectangle, an ellipse, a polygon, a custom
+//     shape and a text frame whose automatic style states tb-rl in its
+//     paragraph properties print their text in vertical lines, under a
+//     style:writing-mode of lr-tb and a loext:writing-mode of bt-lr in the
+//     graphic ones too; a common style and a paragraph style that state it
+//     print horizontal lines.
+func OwnWritingMode(chain []*Style) string {
+	mode := ""
+	for _, st := range chain {
+		if st.Auto {
+			mode = cmp.Or(st.Props(ParagraphProps).Get("style:writing-mode"), mode)
+		}
+	}
+	return mode
+}
+
+// ShapeWritingMode returns the writing mode of the text of a drawing shape or
+// a text box of a spreadsheet or a text document, of the graphic properties p
+// and the style chain ([Styles.Chain]); custom marks a custom shape. The own
+// style of any shape sets lines of tb-rl; without a mode of its own, a custom
+// shape turns its text a quarter turn for a bt-lr or a tb-rl90 of its graphic
+// properties.
+//
+// # Corpus evidence
+//
+//   - probe, odt, ods: a custom shape of loext:writing-mode bt-lr and of
+//     style:writing-mode tb-rl90 prints its text turned a quarter turn, and
+//     level under an own style of lr-tb; a rectangle, an ellipse, a polygon
+//     and a text box print it level. A tb-rl in the graphic properties alone
+//     turns none of them.
+func ShapeWritingMode(chain []*Style, p Props, custom bool) css.WritingMode {
+	own := OwnWritingMode(chain)
+	if own == "tb-rl" {
+		return css.VerticalRL
+	}
+	if !custom || own != "" {
+		return css.HorizontalTB
+	}
+	switch cmp.Or(p.Get("loext:writing-mode"), p.Get("style:writing-mode")) {
+	case "bt-lr":
+		return css.SidewaysLR
+	case "tb-rl90":
+		return css.SidewaysRL
+	}
+	return css.HorizontalTB
 }

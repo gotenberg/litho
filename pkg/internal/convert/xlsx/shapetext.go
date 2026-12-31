@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/effect"
@@ -50,8 +51,8 @@ type shapeText struct {
 	// or horzOverflow clip, or ellipsis, which litho draws as a clip. By
 	// default text that does not fit its box runs past it.
 	clips bool
-	// vert is the direction of the text's lines ([textVertical]).
-	vert textVertical
+	// vert is the direction of the text's lines ([reader.textVerticalOf]).
+	vert css.WritingMode
 	// scene is the text's own 3-D scene (bodyPr scene3d), nil for none or
 	// a camera that is not parallel.
 	scene *shape.Scene
@@ -202,43 +203,13 @@ func (st *shapeText) scaled(k float64) *shapeText {
 	return out
 }
 
-// textVertical is the direction a shape's text runs in (ECMA-376 Part
-// 1, 21.1.2.1.1 bodyPr vert, 20.1.10.83 ST_TextVerticalType).
-type textVertical uint8
-
-const (
-	// textHorizontal sets the lines across the shape, stacked down it.
-	textHorizontal textVertical = iota
-	// textDown turns the text a quarter turn clockwise: the lines read
-	// down the shape and stack from its right side leftwards (vert, and
-	// eaVert, whose East Asian letters Excel sets upright where litho
-	// turns them with the rest).
-	textDown
-	// textUp turns the text a quarter turn counter-clockwise: the lines
-	// read up the shape and stack from its left side rightwards (vert270).
-	textUp
-)
-
-// textVerticalOf reads a text body's vert. The stacked kinds
-// (wordArtVert, wordArtVertRtl) and mongolianVert, which no corpus
-// workbook holds, are set horizontal, with a warning.
-func (r *reader) textVerticalOf(v string) textVertical {
-	switch v {
-	case "vert", "eaVert":
-		return textDown
-	case "vert270":
-		return textUp
-	case "wordArtVert", "wordArtVertRtl", "mongolianVert":
-		r.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a drawing's %s text is set horizontal", v))
-	}
-	return textHorizontal
-}
-
-// turned returns, for text running in the direction v in box, the box
-// the lines lay out in, their insets in it, and the transform that sets
-// that box onto box: the lines of turned text are as long as box is high
-// and stack across its width, each inset staying on its side of the shape
-// as Excel keeps them; ok is false for horizontal text.
+// textVerticalOf reads a text body's vert (ECMA-376 Part 1, 21.1.2.1.1 bodyPr
+// vert, 20.1.10.83 ST_TextVerticalType), whose lines [sheet.TurnText] turns:
+// vert and eaVert, whose East Asian letters Excel sets upright where litho
+// turns them with the rest, down the shape from its right side, and vert270 up
+// it from its left side. The stacked kinds (wordArtVert, wordArtVertRtl) and
+// mongolianVert, which no corpus workbook holds, are set horizontal, with a
+// warning.
 //
 // # Corpus evidence
 //
@@ -251,18 +222,16 @@ func (r *reader) textVerticalOf(v string) textVertical {
 //     face's ascent and descent).
 //   - libreoffice/xlsx: sc/tdf141644.xlsx prints in Excel its vert270
 //     text "Textdir: 270 deg" turned counter-clockwise, read upwards.
-func (v textVertical) turned(box typeset.Rect, ins [4]float64) (lay typeset.Rect, in [4]float64, m typeset.Matrix, ok bool) {
-	lay = typeset.Rect{Width: box.Height, Height: box.Width}
+func (r *reader) textVerticalOf(v string) css.WritingMode {
 	switch v {
-	case textDown:
-		in[css.Top], in[css.Right], in[css.Bottom], in[css.Left] = ins[css.Right], ins[css.Bottom], ins[css.Left], ins[css.Top]
-		return lay, in, typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: box.X + box.Width, F: box.Y}, true
-	case textUp:
-		in[css.Top], in[css.Right], in[css.Bottom], in[css.Left] = ins[css.Left], ins[css.Top], ins[css.Right], ins[css.Bottom]
-		return lay, in, typeset.Matrix{A: 0, B: -1, C: 1, D: 0, E: box.X, F: box.Y + box.Height}, true
-	case textHorizontal:
+	case "vert", "eaVert":
+		return css.SidewaysRL
+	case "vert270":
+		return css.SidewaysLR
+	case "wordArtVert", "wordArtVertRtl", "mongolianVert":
+		r.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a drawing's %s text is set horizontal", v))
 	}
-	return box, ins, typeset.Matrix{}, false
+	return css.HorizontalTB
 }
 
 // underlined reports whether a run of the properties pr, over the
@@ -483,7 +452,7 @@ const maxRunLine = maxShapeTextPt
 // returns its glyph runs, each over the bitmaps of its effects
 // ([runEffects]), whose pixels count against pixels, the page's; what
 // drawing them leaves out is reported to late. Turned text lays out in
-// the box its direction turns ([textVertical.turned]). Text that does not
+// the box its direction turns ([sheet.TurnText]). Text that does not
 // lay out draws nothing.
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
 	out, _, _ := st.drawSpan(ctx, fonts, box, everything, pixels, late)
@@ -494,7 +463,7 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 // reach b alone, and the box all its lines take ([shapeText.extent]).
 // [shapeText.bandIn] gives b for a page.
 func (st *shapeText) drawSpan(ctx context.Context, fonts *text.Fonts, box typeset.Rect, b band, pixels *effect.Page, late *lateWarnings) ([]typeset.Fragment, typeset.Rect, bool) {
-	lay, ins, m, turned := st.vert.turned(box, st.insets)
+	lay, ins, m, turned := sheet.TurnText(st.vert, box, st.insets)
 	lines, idx, top := st.layout(ctx, fonts, lay, ins, b)
 	ext, ok := idx.extent(lay, ins, top, m, turned)
 	out := st.drawIn(ctx, lines, pixels, late)
@@ -512,7 +481,7 @@ func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset
 	if !st.banded {
 		return everything
 	}
-	_, _, m, turned := st.vert.turned(box, st.insets)
+	_, _, m, turned := sheet.TurnText(st.vert, box, st.insets)
 	if !turned {
 		m = typeset.Identity
 	}
@@ -527,7 +496,7 @@ func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset
 // ([limits.WithLayoutRuns]): charged, they would stay held until the
 // document is written.
 func (st *shapeText) extent(ctx context.Context, fonts *text.Fonts, box typeset.Rect) (typeset.Rect, bool) {
-	lay, ins, m, turned := st.vert.turned(box, st.insets)
+	lay, ins, m, turned := sheet.TurnText(st.vert, box, st.insets)
 	_, idx, top := st.layout(limits.WithLayoutRuns(ctx), fonts, lay, ins, nothing)
 	return idx.extent(lay, ins, top, m, turned)
 }

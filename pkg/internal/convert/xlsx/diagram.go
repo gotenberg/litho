@@ -232,7 +232,7 @@ func (r *reader) diagramTextFits(ds *ooxml.DiagramShape) bool {
 // taller than the box less its insets and its widest word no wider, so
 // that no word breaks across lines.
 func (r *reader) textFits(st *shapeText, box typeset.Rect) bool {
-	lay, ins, _, _ := st.vert.turned(box, st.insets)
+	lay, ins, _, _ := sheet.TurnText(st.vert, box, st.insets)
 	across := ins[css.Left] + ins[css.Right]
 	w, h := lay.Width-across, lay.Height-ins[css.Top]-ins[css.Bottom]
 	if !(w > 0) || !(h > 0) {

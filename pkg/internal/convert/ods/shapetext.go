@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
@@ -57,6 +58,9 @@ type shapeText struct {
 	// runOn never wraps the lines: a block wider than the area runs past the
 	// sides across leaves it, past the right one when the block is not narrow.
 	runOn bool
+	// mode turns the lines in the area ([sheet.TurnText]), pad staying on its
+	// sides of the shape; vertical and across are those of the turned area.
+	mode css.WritingMode
 	// late takes the error of a paragraph that does not lay out.
 	late *lateText
 }
@@ -76,6 +80,8 @@ type shapeText struct {
 // box run on past its sides, whatever fo:wrap-option says, but where
 // [odf.PlainTextWraps].
 //
+// The writing modes of the shape turn its lines ([odf.ShapeWritingMode]).
+//
 // # Corpus evidence
 //
 //   - probe, ods: through gotenberg/gotenberg:9.4.1, the text of a
@@ -91,6 +97,12 @@ type shapeText struct {
 //     than they are wide in one line, under a fo:wrap-option of wrap too,
 //     from the left edge under a textarea-horizontal-align of left or
 //     justify, centered under center and up to the right edge under right.
+//   - probe, ods: a shape and a text box whose own style states tb-rl print
+//     their lines downward from the right side, Chinese characters upright, a
+//     line longer than a rectangle is high running past its bottom. A
+//     textarea-horizontal-align of center and left puts the lines in the middle
+//     and against the left side, a textarea-vertical-align of middle and bottom
+//     in the middle and down to the bottom.
 //   - probe, ods: text of no color in a shape or a text box prints in the
 //     automatic color, white on a dark fill ([odf.DrawStyles.Behind]).
 func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Props, fill string) *shapeText {
@@ -122,6 +134,10 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	case "justify":
 		st.narrow = false
 	}
+	st.mode = odf.ShapeWritingMode(r.styles.Chain(odf.ScopeContent, odf.FamilyGraphic, styleName), p, custom)
+	if st.mode == css.VerticalRL {
+		st.alignLines(p)
+	}
 	for i, side := range [4]string{"top", "right", "bottom", "left"} {
 		if v, ok := odf.Length(p.Get("fo:padding-" + side)); ok {
 			st.pad[i] = max(v, 0)
@@ -140,10 +156,40 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 			para.shift = 1
 		}
 		r.shapeRuns(c, f, &para.runs, 0)
+		if st.mode == css.VerticalRL {
+			for i := range para.runs {
+				para.runs[i].Style.Orientation = text.OrientMixed
+			}
+		}
 		st.paras = append(st.paras, para)
 	}
 	r.paintAutomatic(st, r.drawStyles().Behind(p, fill))
 	return st
+}
+
+// alignLines places the vertical lines of st, whose first one is at the right
+// of the area. The alignments of the graphic properties p stay those of the
+// page: draw:textarea-horizontal-align places the block of lines across the
+// area, from its right side unless it says center or left, and
+// draw:textarea-vertical-align along them.
+func (st *shapeText) alignLines(p odf.Props) {
+	st.narrow, st.across = true, 0
+	switch p.Get("draw:textarea-vertical-align") {
+	case "middle":
+		st.across = 0.5
+	case "bottom":
+		st.across = 1
+	case "justify":
+		st.narrow = false
+	}
+	switch p.Get("draw:textarea-horizontal-align") {
+	case "center":
+		st.vertical = "middle"
+	case "left":
+		st.vertical = "bottom"
+	default:
+		st.vertical = "top"
+	}
 }
 
 // paintAutomatic gives the runs of st without a color the automatic one: white
@@ -234,7 +280,8 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 // and the block its lines fill. A paragraph that does not lay out draws nothing
 // and is reported to st.late.
 func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rect) ([]typeset.Fragment, typeset.Rect) {
-	avail := box.Width - st.pad[1] - st.pad[3]
+	box, pad, turn, turned := sheet.TurnText(st.mode, box, st.pad)
+	avail := box.Width - pad[1] - pad[3]
 	w := avail
 	if w <= 0 || st.runOn {
 		// Nothing wraps, nor does it where padding leaves no room: the lines
@@ -263,15 +310,15 @@ func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rec
 			widest = max(widest, l.Width)
 		}
 	}
-	top := box.Y + st.pad[0]
-	inner := box.Height - st.pad[0] - st.pad[2]
+	top := box.Y + pad[0]
+	inner := box.Height - pad[0] - pad[2]
 	switch st.vertical {
 	case "middle":
 		top += float64((inner - height) / 2)
 	case "bottom":
 		top += inner - height
 	}
-	left, span := box.X+st.pad[3], avail
+	left, span := box.X+pad[3], avail
 	switch {
 	case st.narrow && (widest < avail || st.runOn):
 		left += float64((avail - widest) * st.across)
@@ -288,7 +335,11 @@ func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rec
 		out = append(out, l.At(x, y)...)
 		y += l.Descent + l.LineGap
 	}
-	return out, typeset.Rect{X: left, Y: top, Width: span, Height: height}
+	block := typeset.Rect{X: left, Y: top, Width: span, Height: height}
+	if !turned || len(out) == 0 {
+		return out, block
+	}
+	return []typeset.Fragment{&typeset.Group{Transform: turn, Opacity: 1, Content: out}}, turn.Bounds(block)
 }
 
 // losses reports what LibreOffice does to the text st of the shape or text box
@@ -299,9 +350,13 @@ func (r *reader) losses(el *odf.Element, p odf.Props, st *shapeText, w, h float6
 		return
 	}
 	lost := odf.WrappedTextLosses(el, p)
-	if t := odf.TextSizingOf(el, p, false); t != (odf.TextSizing{}) {
+	if t := odf.TextSizingOf(el, p, st.mode.Vertical()); t != (odf.TextSizing{}) {
 		_, block := st.lay(limits.WithLayoutRuns(r.ctx), r.fonts, typeset.Rect{Width: w, Height: h})
-		if msg := t.Loss(block.Height, h-st.pad[0]-st.pad[2]); msg != "" {
+		need, room := block.Height, h-st.pad[0]-st.pad[2]
+		if st.mode.Vertical() {
+			need, room = block.Width, w-st.pad[1]-st.pad[3]
+		}
+		if msg := t.Loss(need, room); msg != "" {
 			lost = append(lost, msg)
 		}
 	}

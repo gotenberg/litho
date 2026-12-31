@@ -233,9 +233,9 @@ func (r *reader) line(p odf.Props) slides.Line {
 // draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360 style:shrink-to-fit,
 // 19.232 fo:column-count, 20.404 style:writing-mode, LibreOffice's
 // loext:writing-mode first, and a tb-rl of the shape's own style before
-// either, [shapeStyle.writingMode]). A text frame wraps at its width unless
-// it grows with its text (draw:auto-grow-width), whatever fo:wrap-option
-// says, as Impress lays a text frame out; a shape's text wraps unless
+// either, [odf.OwnWritingMode]). A text frame wraps at its width unless it
+// grows with its text (draw:auto-grow-width), whatever fo:wrap-option says,
+// as Impress lays a text frame out; a shape's text wraps unless
 // fo:wrap-option is no-wrap. A text frame grows with its text unless
 // draw:auto-grow-height is false, Impress's default for a frame; text that
 // shrinks to fit shrinks only in a shape that does not grow.
@@ -316,13 +316,13 @@ func (r *reader) textBodyProps(tb *slides.TextBody, ss *shapeStyle, holder textH
 	// style:writing-mode an ODF 1.3 reader understands, and reads the
 	// extension first.
 	wm := p.Get("loext:writing-mode")
-	switch own := ss.writingMode(); {
+	switch own := ss.mode; {
 	case own == "tb-rl", wm == "" && own == "lr-tb":
 		wm = own
 	case wm == "":
 		wm = p.Get("style:writing-mode")
 	}
-	if holder == holdsConnector && ss.writingMode() != "tb-rl" && wm != "rl-tb" && wm != "rl" {
+	if holder == holdsConnector && ss.mode != "tb-rl" && wm != "rl-tb" && wm != "rl" {
 		wm = "" // No other mode turns the text of a connector.
 	}
 	switch wm {
