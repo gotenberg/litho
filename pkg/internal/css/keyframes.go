@@ -225,12 +225,7 @@ func (r *keyframesRule) keyframesOf(sets func(*Declaration) bool) []keyframe {
 			continue
 		}
 		for _, o := range b.offsets {
-			i := slices.IndexFunc(out, func(k keyframe) bool { return k.offset == o })
-			if i < 0 {
-				out = append(out, keyframe{offset: o})
-				i = len(out) - 1
-			}
-			out[i].decl, out[i].easing = d, b.easing
+			out = append(out, keyframe{offset: o, decl: d, easing: b.easing})
 		}
 	}
 	if len(out) == 0 {
@@ -245,6 +240,15 @@ func (r *keyframesRule) keyframesOf(sets func(*Declaration) bool) []keyframe {
 		}
 		return 0
 	})
+	// The last of an offset is the one that counts.
+	n := 0
+	for i, k := range out {
+		if i+1 == len(out) || out[i+1].offset != k.offset {
+			out[n] = k
+			n++
+		}
+	}
+	out = out[:n]
 	if out[0].offset != 0 {
 		out = slices.Insert(out, 0, keyframe{offset: 0})
 	}

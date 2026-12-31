@@ -118,3 +118,61 @@ func TestSVGStyles_Animations(t *testing.T) {
 		})
 	}
 }
+
+// TestSVGStyles_AnimationsShareKeyframes checks that the keyframes of a rule
+// are read once for all the elements it animates.
+func TestSVGStyles_AnimationsShareKeyframes(t *testing.T) {
+	t.Parallel()
+	const elements, animations, keyframes = 200, 50, 5000
+	var css strings.Builder
+	css.WriteString("@keyframes k{")
+	for i := range keyframes {
+		fmt.Fprintf(&css, "%g%%{x:%dpx}", float64(i)*100/keyframes, i)
+	}
+	css.WriteString("}rect{animation:k 9s linear -4.5s" + strings.Repeat(",k 9s linear -4.5s", animations-1) + "}")
+	sheet, err := Parse(context.Background(), []byte(css.String()), ParseOptions{SVG: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := html.Parse(strings.NewReader("<svg>" + strings.Repeat("<rect/>", elements) + "</svg>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewResolver(Media{}, []Sheet{{Sheet: sheet, Origin: Author}}).SVGStyles(nil, ComputeOptions{}, nil)
+	for n := range doc.Descendants() {
+		if n.Data != "rect" {
+			continue
+		}
+		list := s.Declarations(context.Background(), n, nil, nil, nil).Declarations
+		if len(list) == 0 || list[len(list)-1].Value != "2500px" {
+			t.Fatalf("declarations %v, want x: 2500px", list)
+		}
+	}
+	if most := elements*(animations+2*int(numProps)) + 10*keyframes; s.cs.m.steps > most {
+		t.Errorf("%d steps, want at most %d", s.cs.m.steps, most)
+	}
+}
+
+// TestKeyframesOf_Offsets checks the order of the keyframes of a property, the
+// last one of an offset, and those a rule leaves out.
+func TestKeyframesOf_Offsets(t *testing.T) {
+	t.Parallel()
+	sheet, err := Parse(context.Background(), []byte(`@keyframes k{70%{width:1px}20%,70%{width:2px}20%{width:3px}40%{height:4px}20%{height:5px}}`), ParseOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ offset, points float64 }{{0, -1}, {0.2, 2.25}, {0.7, 1.5}, {1, -1}}
+	got := sheet.keyframes[0].propertyKeyframes(pWidth, "")
+	if len(got) != len(want) {
+		t.Fatalf("%d keyframes, want %d", len(got), len(want))
+	}
+	for i, k := range got {
+		points := -1.0
+		if k.decl != nil {
+			points = k.decl.entries[0].v.(dimSpec).l.u[0]
+		}
+		if k.offset != want[i].offset || points != want[i].points {
+			t.Errorf("keyframe %d is %gpt at %g, want %gpt at %g", i, points, k.offset, want[i].points, want[i].offset)
+		}
+	}
+}

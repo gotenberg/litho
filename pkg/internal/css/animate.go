@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -376,9 +377,7 @@ func keyframeSegment(kfs []keyframe, p float64, before bool, easing *Easing) (ke
 			i--
 		}
 	case p > 0:
-		for i+2 < len(kfs) && kfs[i+1].offset <= p {
-			i++
-		}
+		i = min(sort.Search(len(kfs), func(i int) bool { return kfs[i].offset > p })-1, len(kfs)-2)
 	}
 	a, b := kfs[i], kfs[i+1]
 	e := easing
