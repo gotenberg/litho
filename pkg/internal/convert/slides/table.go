@@ -64,7 +64,7 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 		if !numeric.PositiveFinite(v) {
 			return 0
 		}
-		return min(v, maxCoordinate)
+		return min(v, b.farthest())
 	}
 	xs := make([]float64, len(cols)+1)
 	xs[0] = s.Box.X

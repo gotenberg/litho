@@ -119,7 +119,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	// The notes page's own size, drawn on the page.
 	nw, nh := pw, ph
 	hasNotes := s.HasNotes || s.Notes != nil
-	master := (hasNotes || b.doc.NotesMasterAlways) && usable(b.doc.NotesSlideBox)
+	master := (hasNotes || b.doc.NotesMasterAlways) && b.usable(b.doc.NotesSlideBox)
 	if hasNotes || master || !b.firstSlide(s) {
 		nw, nh = size()
 	}
@@ -189,7 +189,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		box := typeset.Rect{X: nw * notesTextX, Y: nh * notesTextY, Width: nw * notesTextW, Height: nh * notesTextH}
 		var in [4]float64
 		in[css.Left], in[css.Right], in[css.Top], in[css.Bottom] = notesInsetX, notesInsetX, notesInsetY, notesInsetY
-		if master && usable(b.doc.NotesTextBox) {
+		if master && b.usable(b.doc.NotesTextBox) {
 			box = b.doc.NotesTextBox
 			in[css.Left], in[css.Right], in[css.Top], in[css.Bottom] = masterInsetX, masterInsetX, masterInsetY, masterInsetY
 		}
@@ -232,10 +232,10 @@ func thumbnailAlt(s *Slide, n int) string {
 	return alt
 }
 
-// usable reports whether r is a box with an area whose numbers [finite]
+// usable reports whether r is a box with an area that [builder.inReach]
 // accepts.
-func usable(r typeset.Rect) bool {
-	return finite(r) && r.Width > 0 && r.Height > 0
+func (b *builder) usable(r typeset.Rect) bool {
+	return b.inReach(r) && r.Width > 0 && r.Height > 0
 }
 
 // firstSlide reports whether s is the document's first slide.

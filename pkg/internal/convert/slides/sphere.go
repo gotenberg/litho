@@ -41,7 +41,7 @@ const sphereScale = 150.0 / 72
 //     83B1E3, within 3 levels of this rule with a shininess of 15.
 func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 	sp := s.Sphere
-	if sp == nil || !usable(box) {
+	if sp == nil || !b.usable(box) {
 		return nil
 	}
 	w := effect.PixelSide(float64(box.Width * sphereScale))

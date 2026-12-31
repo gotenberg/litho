@@ -117,7 +117,7 @@ func (b *builder) paintedStroke(f *Fill, ops []typeset.PathOp, sl shape.Line) []
 			box = bounds(all)
 		}
 	}
-	if !finite(box) {
+	if !b.inReach(box) {
 		return nil
 	}
 	var out []typeset.Fragment

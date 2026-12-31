@@ -58,11 +58,11 @@ func group(m typeset.Matrix, frags []typeset.Fragment) []typeset.Fragment {
 	return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
 }
 
-// finite reports whether the position and size of r are finite numbers of
-// at most [maxCoordinate] either way, its size not negative.
-func finite(r typeset.Rect) bool {
+// within reports whether the position and size of r are finite numbers of at
+// most limit either way, its size not negative.
+func within(r typeset.Rect, limit float64) bool {
 	for _, v := range [4]float64{r.X, r.Y, r.Width, r.Height} {
-		if !numeric.Finite(v) || math.Abs(v) > maxCoordinate {
+		if !numeric.Finite(v) || math.Abs(v) > limit {
 			return false
 		}
 	}
@@ -71,9 +71,17 @@ func finite(r typeset.Rect) bool {
 
 // InReach reports whether a shape of the box r, at its place on the slide, is
 // drawn: one of no size or too far from its slide is left out with a warning.
-func InReach(r typeset.Rect) bool { return finite(r) }
+func InReach(r typeset.Rect) bool { return within(r, maxCoordinate) }
 
-// maxCoordinate bounds the coordinates of a box drawn, in points.
+// farthest is [maxCoordinate] on the slide being drawn, or how far the
+// coordinates of a longer slide go.
+func (b *builder) farthest() float64 { return max(maxCoordinate, b.reach) }
+
+// inReach is [InReach] on the slide being drawn.
+func (b *builder) inReach(r typeset.Rect) bool { return within(r, b.farthest()) }
+
+// maxCoordinate bounds the coordinates of a box drawn, in points, on a slide
+// no longer than it ([builder.slideContent]).
 // Anti-DoS guard, not spec-mandated: it keeps the arithmetic finite, and
 // holds every coordinate PowerPoint writes, a 32-bit count of EMU.
 const maxCoordinate = (1 << 31) / 12700.0

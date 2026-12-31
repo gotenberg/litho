@@ -20,7 +20,7 @@ import (
 // picture or a pattern through the builder's own, which draw a vector
 // picture and a pattern's pixel cell the engine does not.
 func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode shape.FillMode) []typeset.Fragment {
-	if f == nil || len(ops) == 0 || !finite(box) {
+	if f == nil || len(ops) == 0 || !b.inReach(box) {
 		return nil
 	}
 	switch f.Kind {
@@ -215,7 +215,7 @@ type hatch struct {
 // corner, charged to mem; nil for a hatch without spacing.
 func hatchOps(mem *limits.Budget, h hatch, box typeset.Rect) []typeset.PathOp {
 	d := h.distance * 72 / 2540
-	if !numeric.Positive(d) || !finite(box) {
+	if !numeric.Positive(d) {
 		return nil
 	}
 	angles := []float64{h.angle / 10}

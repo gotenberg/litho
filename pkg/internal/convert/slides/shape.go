@@ -27,7 +27,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 	if s == nil {
 		return nil
 	}
-	if !finite(s.Box) {
+	if !b.inReach(s.Box) {
 		_, page := b.doc.nouns()
 		b.warn(warn.ContentUnsupported, warn.Omitted, named("shape", s.Name)+" has no size or lies too far from its "+page+" and is left out")
 		return nil
@@ -102,7 +102,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		out = group(sm, b.sphere(s, box))
 	case KindGroup:
 		child := s.Child
-		if !usable(child) {
+		if !b.usable(child) {
 			child = box
 		}
 		sx, sy := box.Width/child.Width, box.Height/child.Height
