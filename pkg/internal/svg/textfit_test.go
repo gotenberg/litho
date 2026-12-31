@@ -24,7 +24,11 @@ func shownBoxes(t *testing.T, src string) []string {
 		}
 		for i, g := range run.Glyphs {
 			var b bbox
-			b.addRect(m, run.Origin.X+g.X, run.Origin.Y+run.GlyphY(i)-0.8*run.Size, run.Size, 0.8*run.Size)
+			if x, y := run.Origin.X+g.X, run.Origin.Y+run.GlyphY(i); run.Upright {
+				b.addRect(m, x-0.8*run.Size, y-run.Size, 0.8*run.Size, run.Size)
+			} else {
+				b.addRect(m, x, y-0.8*run.Size, run.Size, 0.8*run.Size)
+			}
 			s := num(b.x0) + "-" + num(b.x1)
 			if y := num(b.y0-50) + "-" + num(b.y1-50); y != "-8-" && y != "-8-0" {
 				s += " " + y

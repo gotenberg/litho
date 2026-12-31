@@ -76,7 +76,7 @@ func TestShape_VerticalOrientation(t *testing.T) {
 
 // TestShape_UprightWordSpacing checks that word-spacing widens the word
 // separators of an upright run (CSS Text 3, 8.1), whether the face has vertical
-// metrics or not.
+// metrics or not, and the pixels the metrics of such a face are rounded in.
 func TestShape_UprightWordSpacing(t *testing.T) {
 	t.Parallel()
 	ends := func(f *Fonts, st Style) []float64 {
@@ -104,6 +104,11 @@ func TestShape_UprightWordSpacing(t *testing.T) {
 	st := style()
 	st.Families, st.Size = []string{"Ahem"}, 12
 	check(t, ahem, st, 12)
+	// An ascent of 8.8 and a descent of 2.2 round to 9 and 2.
+	st.Size, st.Settings = 11, &FontSettings{PixelsPerUnit: 1}
+	check(t, ahem, st, 11)
+	st.Size, st.Settings = 7, &FontSettings{PixelsPerUnit: 0.5}
+	check(t, ahem, st, 8)
 
 	data, err := os.ReadFile(fixtureNotoSansJP)
 	if err != nil {

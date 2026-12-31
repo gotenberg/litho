@@ -138,7 +138,7 @@ func TestDraw_UseInheritsFromTheUse(t *testing.T) {
 func TestDraw_WarnsOfWhatItDoesNotDraw(t *testing.T) {
 	t.Parallel()
 	for attrs, want := range map[string]string{
-		`style="writing-mode:vertical-rl"`:                        `"writing-mode"`,
+		`style="writing-mode:vertical-rl"`:                        "",
 		`style="clip-path:circle(10px)"`:                          "",
 		`style="--c:1px;fill:var(--c)"`:                           "invalid after substitution",
 		`style="transform:perspective(50px) rotateY(40deg)"`:      "foreshortening",

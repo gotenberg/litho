@@ -350,6 +350,9 @@ func (b *builder) newSVGPage(r *css.Resolver, opts css.ComputeOptions) *svg.Page
 
 				LetterSpacing: st.LetterSpacing,
 				WordSpacing:   st.WordSpacing,
+
+				WritingMode:     st.WritingMode,
+				TextOrientation: st.TextOrientation,
 			}
 		},
 		Hidden: func(n *dom.Node) bool {

@@ -1,6 +1,7 @@
 package text
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -998,7 +999,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 			case style.Stacked && style.Orientation != OrientCombine:
 				stacked(&it.glyphs[k], it.ascent, it.descent, float64(stackedGap*style.Size))
 			case plainVertical:
-				uprightWithoutVmtx(&it.glyphs[k], out.Face, g.GlyphID, it.ascent, it.descent, style.Size)
+				uprightWithoutVmtx(&it.glyphs[k], out.Face, g.GlyphID, it.ascent, it.descent, &style)
 			}
 			if end-start == 1 && wordSeparator(p.text[start]) {
 				it.glyphs[k].advance += style.WordSpacing
@@ -1666,8 +1667,8 @@ func cursive(r rune) bool {
 // layout otherwise reads) as Chromium sets it: its vertical advance the
 // face's ascent and descent and its horizontal origin the ascent below the
 // pen, each rounded to whole CSS pixels, where HarfBuzz centres the glyph's
-// ink in the face's height. ascent and descent are the face's at size
-// points, which HarfBuzz scales gid's vertical origin to.
+// ink in the face's height. ascent and descent are the face's at the size of
+// st, which HarfBuzz scales gid's vertical origin to.
 //
 // # Corpus evidence
 //
@@ -1676,11 +1677,12 @@ func cursive(r rune) bool {
 //     at 12, 16 and 23 px by the rounded ascent plus the rounded descent and
 //     sets each baseline the rounded ascent below the top of its advance,
 //     in vertical-rl and vertical-lr under text-orientation: upright.
-func uprightWithoutVmtx(g *shapedGlyph, face *gofont.Face, gid gofont.GID, ascent, descent, size float64) {
-	a, d := wholePixels(ascent), wholePixels(descent)
+func uprightWithoutVmtx(g *shapedGlyph, face *gofont.Face, gid gofont.GID, ascent, descent float64, st *Style) {
+	k := cmp.Or(st.settings().PixelsPerUnit, cssPixelsPerPoint)
+	a, d := roundedTo(ascent, k), roundedTo(descent, k)
 	if upem := float64(face.Upem()); upem > 0 {
 		_, oy := face.GlyphVOrigin(gid)
-		g.xoff -= float64(float64(oy) * size / upem)
+		g.xoff -= float64(float64(oy) * st.Size / upem)
 	}
 	g.xoff += a
 	g.advance = a + d
@@ -1712,6 +1714,10 @@ func stacked(g *shapedGlyph, ascent, descent, gap float64) {
 
 // wholePixels returns v points rounded to whole CSS pixels, halves up, as
 // Blink rounds a face's ascent and descent.
-func wholePixels(v float64) float64 {
-	return float64(math.Floor(float64(v*cssPixelsPerPoint)+0.5) / cssPixelsPerPoint)
+func wholePixels(v float64) float64 { return roundedTo(v, cssPixelsPerPoint) }
+
+// roundedTo returns v units rounded to whole pixels, k of them a unit, halves
+// up.
+func roundedTo(v, k float64) float64 {
+	return float64(math.Floor(float64(v*k)+0.5) / k)
 }

@@ -241,5 +241,9 @@ func (r *renderer) glyphOutline(t *typeset.Text, i int) ([]typeset.PathOp, error
 	// Text space is y upward at one unit per em; the run's space is y
 	// downward in points (ISO 32000-1, 9.4.2).
 	place := geom.Matrix{t.Size, 0, t.Skew * t.Size, -t.Size, t.Origin.X + t.Glyphs[i].X, t.Origin.Y + t.GlyphY(i)}
+	if t.Upright {
+		// Its x axis points up the vertical line and its y axis left.
+		place[0], place[1], place[2], place[3] = 0, -t.Size, -t.Size, 0
+	}
 	return fromGeom(p, fm.Mul(place)), nil
 }

@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -33,7 +34,7 @@ const (
 // reset-size keep the parent's baseline.
 var (
 	dominantBaselines = map[string]baseline{
-		"auto": baselineAuto, "use-script": baselineAuto, "alphabetic": baselineAlphabetic, "middle": baselineMiddle,
+		"auto": baselineAuto, "use-script": baselineAlphabetic, "alphabetic": baselineAlphabetic, "middle": baselineMiddle,
 		"central": baselineCentral, "hanging": baselineHanging, "mathematical": baselineMathematical,
 		"ideographic": baselineIdeographic, "text-before-edge": baselineBeforeEdge, "text-after-edge": baselineAfterEdge,
 	}
@@ -116,6 +117,16 @@ type textLine struct {
 	shift, rise float64
 }
 
+// dominantIn returns the dominant baseline of an element styled st in a text of
+// the writing mode m: that of auto is the central one where the characters of a
+// vertical text may stand upright (SVG 2, 11.10.2).
+func (st *style) dominantIn(m css.WritingMode) baseline {
+	if st.dominant == baselineAuto && st.orientation(m) != text.OrientNone {
+		return baselineCentral
+	}
+	return st.dominant
+}
+
 // enterBox returns l for the characters of the element styled st, inside the
 // ones entered already.
 //
@@ -125,7 +136,7 @@ type textLine struct {
 // the text element itself at its exact place, and rounds the place of each
 // box inside it to whole pixels, measured from the dominant baseline of the
 // text element; what the box's own dominant baseline adds to that is not
-// rounded.
+// rounded, and nothing is in a vertical text.
 //
 // # Corpus evidence
 //
@@ -137,7 +148,8 @@ type textLine struct {
 //     3, and by 3.3 twice at 7.
 func (r *renderer) enterBox(l textLine, st *style) textLine {
 	plain := func(b baseline) bool { return b == baselineAuto || b == baselineAlphabetic }
-	if plain(l.root.dominant) && plain(st.dominant) && plain(st.alignment) && st.shift == (baselineShift{}) && l.shift == 0 {
+	dominant, root := st.dominantIn(l.root.writing), l.root.dominantIn(l.root.writing)
+	if plain(root) && plain(dominant) && plain(st.alignment) && st.shift == (baselineShift{}) && l.shift == 0 {
 		l.rise = 0
 		return l
 	}
@@ -156,7 +168,7 @@ func (r *renderer) enterBox(l textLine, st *style) textLine {
 		lc.vw = st.fontSize
 		l.shift -= st.shift.by.resolve(lc, axisX)
 	}
-	own := r.baselineOf(st, st.dominant, l.unit)
+	own := r.baselineOf(st, dominant, l.unit)
 	align := own
 	if st.alignment != baselineAuto {
 		align = r.baselineOf(st, st.alignment, l.unit)
@@ -165,7 +177,11 @@ func (r *renderer) enterBox(l textLine, st *style) textLine {
 		l.rise = align + l.shift
 		return l
 	}
-	line := r.baselineOf(st, l.root.dominant, l.unit)
+	if l.root.writing != css.HorizontalTB {
+		l.rise = align + l.shift
+		return l
+	}
+	line := r.baselineOf(st, root, l.unit)
 	l.rise = onGrid(line+align-own+l.shift, l.unit) + own - line
 	return l
 }

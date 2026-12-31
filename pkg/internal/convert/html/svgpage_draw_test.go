@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"net/url"
 	"runtime"
 	"strings"
 	"testing"
@@ -305,6 +306,49 @@ func TestConvert_InlineSVGDirection(t *testing.T) {
 		}
 		if rtl := got[0].Origin.X < 99; rtl != tt.rtl {
 			t.Errorf("%+v: the text starts at %v", tt, got[0].Origin.X)
+		}
+	}
+}
+
+// TestConvert_InlineSVGWritingMode checks that the text of an inline SVG takes
+// the writing mode and the text orientation of the element around it, and that
+// of an image those of the image alone.
+func TestConvert_InlineSVGWritingMode(t *testing.T) {
+	t.Parallel()
+	const text = `<text x="100" y="20">HH</text></svg>`
+	image := `<img src="data:image/svg+xml,` + url.PathEscape(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">`+text) + `">`
+	for _, tt := range []struct {
+		style, svg string
+		upright    bool
+		down       bool
+	}{
+		{"", `<svg>` + text, false, false},
+		{"writing-mode:vertical-rl", `<svg>` + text, false, true},
+		{"writing-mode:vertical-rl;text-orientation:upright", `<svg>` + text, true, true},
+		{"writing-mode:vertical-rl", `<svg writing-mode="lr">` + text, false, false},
+		{"text-orientation:upright", `<svg writing-mode="tb">` + text, true, true},
+		{"writing-mode:vertical-rl;text-orientation:upright", image, false, false},
+	} {
+		var got []typeset.Matrix
+		var walk func(fs []typeset.Fragment, m typeset.Matrix)
+		walk = func(fs []typeset.Fragment, m typeset.Matrix) {
+			for _, f := range fs {
+				switch f := f.(type) {
+				case *typeset.Group:
+					walk(f.Content, f.Transform.OrIdentity().Then(m))
+				case *typeset.Text:
+					if f.Upright != tt.upright {
+						t.Errorf("%+v: upright %v", tt, f.Upright)
+					}
+					got = append(got, m)
+				}
+			}
+		}
+		for _, pg := range conv(t, `<body style="`+tt.style+`">`+tt.svg, Options{}).Pages {
+			walk(pg.Content, typeset.Identity)
+		}
+		if len(got) != 1 || (got[0].B > 0) != tt.down {
+			t.Errorf("%+v: texts under %v, want one, down the page: %v", tt, got, tt.down)
 		}
 	}
 }

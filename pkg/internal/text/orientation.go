@@ -126,6 +126,14 @@ func wordSeparator(r rune) bool {
 	return false
 }
 
+// CentreUpright returns how far the upright glyphs of a run move down across
+// their vertical line from the middle of the em box, where [Fonts.Shape]
+// centers them, to the middle of the face's ascent and descent, ascent and
+// descent; emAscent and emDescent are the em box's split.
+func CentreUpright(ascent, descent, emAscent, emDescent float64) float64 {
+	return float64((descent-ascent)/2) - float64((emDescent-emAscent)/2)
+}
+
 // combineFeatures are the OpenType features that draw two, three and four
 // characters in a fraction of an em (OpenType feature registry, hwid,
 // twid and qwid), which Chromium asks of a combined run wider than an em

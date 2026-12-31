@@ -24,3 +24,25 @@ func TestParseColor_Exported(t *testing.T) {
 		}
 	}
 }
+
+// TestParseWritingMode checks the values that drawings share with the writing
+// properties of a page.
+func TestParseWritingMode(t *testing.T) {
+	t.Parallel()
+	for s, want := range map[string]WritingMode{" TB ": VerticalRL, "vertical-lr": VerticalLR, "sideways-rl": SidewaysRL, "lr-tb": HorizontalTB} {
+		if got, ok := ParseWritingMode(s); !ok || got != want {
+			t.Errorf("writing-mode %q is %v, %v, want %v", s, got, ok, want)
+		}
+	}
+	for s, want := range map[string]TextOrientation{"Upright": OrientUpright, "sideways": OrientSideways, "mixed": OrientMixed} {
+		if got, ok := ParseTextOrientation(s); !ok || got != want {
+			t.Errorf("text-orientation %q is %v, %v, want %v", s, got, ok, want)
+		}
+	}
+	if _, ok := ParseWritingMode("down"); ok {
+		t.Error("writing-mode down is read")
+	}
+	if _, ok := ParseTextOrientation("90"); ok {
+		t.Error("text-orientation 90 is read")
+	}
+}

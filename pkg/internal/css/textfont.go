@@ -107,19 +107,8 @@ func textFontProps() map[propID]propDef {
 		pFontKerning: enumProp("font-kerning", true, func(s *Style) *FontKerning { return &s.FontKerning }, map[string]FontKerning{
 			"auto": KerningAuto, "normal": KerningNormal, "none": KerningNone,
 		}),
-		pWritingMode: enumProp("writing-mode", true, func(s *Style) *WritingMode { return &s.WritingMode }, map[string]WritingMode{
-			"horizontal-tb": HorizontalTB, "vertical-rl": VerticalRL, "vertical-lr": VerticalLR,
-			"sideways-rl": SidewaysRL, "sideways-lr": SidewaysLR,
-			// The SVG 1.1 and Internet Explorer values (CSS Writing Modes 4,
-			// 3.1.1).
-			"lr": HorizontalTB, "lr-tb": HorizontalTB, "rl": HorizontalTB, "rl-tb": HorizontalTB,
-			"tb": VerticalRL, "tb-rl": VerticalRL,
-		}),
-		// text-orientation (CSS Writing Modes 4, 5.1). sideways-right is
-		// the alias Chromium parses, from an earlier draft.
-		pTextOrientation: enumProp("text-orientation", true, func(s *Style) *TextOrientation { return &s.TextOrientation }, map[string]TextOrientation{
-			"mixed": OrientMixed, "upright": OrientUpright, "sideways": OrientSideways, "sideways-right": OrientSideways,
-		}),
+		pWritingMode: enumProp("writing-mode", true, func(s *Style) *WritingMode { return &s.WritingMode }, writingModes),
+		pTextOrientation: enumProp("text-orientation", true, func(s *Style) *TextOrientation { return &s.TextOrientation }, textOrientations),
 		// text-combine-upright (CSS Writing Modes 4, 9.1). The digits
 		// value is refused, as Chromium refuses it.
 		pTextCombineUpright: enumProp("text-combine-upright", true, func(s *Style) *TextCombine { return &s.TextCombineUpright }, map[string]TextCombine{

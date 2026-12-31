@@ -154,3 +154,27 @@ func TestShading_StopsAreReadOnce(t *testing.T) {
 		t.Errorf("the rendering ends with %d bytes", mem.Held()-before)
 	}
 }
+
+// TestParse_VerticalTextCostsAsHorizontal checks that a vertical text, its
+// characters turned or upright, one run or a run for each, charges the budget
+// what the horizontal one does.
+func TestParse_VerticalTextCostsAsHorizontal(t *testing.T) {
+	peak := func(style, s string) int64 {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		d, err := Parse(ctx, []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" font-family="Ahem" style="`+style+`"><text>`+s+`</text></svg>`), Options{Fonts: ahem(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Draw(ctx, typeset.Rect{Width: 10, Height: 10})
+		return mem.Peak()
+	}
+	for name, s := range map[string]string{"one run": strings.Repeat("a", 20000), "runs": strings.Repeat("一a", 10000), "elements": strings.Repeat("<tspan>一</tspan>a", 2000)} {
+		want := peak("", s)
+		for _, style := range []string{"writing-mode:tb", "writing-mode:tb;text-orientation:upright", "writing-mode:sideways-lr"} {
+			if got := peak(style, s); got > want+want/2 {
+				t.Errorf("%s, %s: %d bytes, %d horizontal", name, style, got, want)
+			}
+		}
+	}
+}

@@ -200,6 +200,12 @@ func (r *renderer) lineOutline(l textLineShape) []typeset.PathOp {
 //     down from 24 px above it, a line-through down from 8.53 px above it;
 //     10 px text scaled by 2 has a line of 1px a pixel thick, and one of 10%
 //     two pixels thick.
+//   - probe, html: Chromium 156 draws the underline of a text on its central
+//     baseline, horizontal or vertical, 3 px below the alphabetic one at 16
+//     px and 7 at 40, and its overline a pixel higher where its height is
+//     odd: 33 vertical texts of Liberation Sans and Serif and DejaVu Sans, of
+//     9 to 40 px. The two trade places in a text of ja or ko. On the middle
+//     baseline the overline is a pixel higher at each of seven sizes.
 func (r *renderer) eachLine(p *piece, g *textCell, which css.TextDecoration, draw func(textLineShape)) {
 	if p.st.decorations == nil || p.width <= 0 {
 		return
@@ -210,12 +216,27 @@ func (r *renderer) eachLine(p *piece, g *textCell, which css.TextDecoration, dra
 	if !numeric.PositiveFinite(unit) {
 		unit = 1
 	}
-	_, ascent, _ := r.lineMetrics(p.st, unit)
-	t := &decoratedText{r: r, p: p, g: g, k: unit * css.Pt, x: p.x, y: p.y, w: p.width, ascent: ascent}
+	_, ascent, descent := r.lineMetrics(p.st, unit)
+	t := &decoratedText{r: r, p: p, g: g, k: unit * css.Pt, x: p.x, y: p.y, w: p.width, ascent: ascent, descent: descent}
 	if g != nil {
 		t.x, t.y, t.w = -g.half, 0, 2*g.half
+	} else if p.mode != css.HorizontalTB {
+		// Blink turns the text about the corner of its box, and draws the
+		// patterns between the pixels from there.
+		left, top := -p.y-descent, p.x
+		if p.mode == css.SidewaysLR {
+			left, top = p.y-ascent, -p.x-p.width
+		}
+		t.sx, t.sy = (left-p.x)*t.k, (top-p.y+ascent)*t.k
 	}
-	t.x, t.y, t.w, t.ascent = t.x*t.k, t.y*t.k, t.w*t.k, t.ascent*t.k
+	t.x, t.y, t.w, t.ascent, t.descent = t.x*t.k, t.y*t.k, t.w*t.k, t.ascent*t.k, t.descent*t.k
+	dominant := p.st.dominantIn(p.mode)
+	t.central = dominant == baselineCentral
+	if dominant == baselineCentral || dominant == baselineMiddle {
+		above := (ascent - r.baselineOf(p.st, dominant, unit)) * unit
+		t.raised = above-math.Floor(above) > pixelSlack
+	}
+	t.over = t.central && eastAsian(p.st.lang)
 	for d := p.st.decorations; d != nil && !r.stop(); d = d.up {
 		thick := r.thicknessOf(d.decoration, p, unit)
 		if thick <= 0 {
@@ -244,14 +265,32 @@ func (r *renderer) thicknessOf(d decoration, p *piece, unit float64) float64 {
 	return size / 10 * css.Pt
 }
 
+// eastAsian reports a language Chromium draws the underline of a text on the
+// central baseline above it for, on the right of a vertical one, and its
+// overline below: Japanese and Korean.
+func eastAsian(lang string) bool {
+	primary, _, _ := strings.Cut(lang, "-")
+	return strings.EqualFold(primary, "ja") || strings.EqualFold(primary, "ko")
+}
+
 // decoratedText is a text the lines of a decoration run along, from x to x+w
 // on the baseline y, all in points of the text shown, k of them a user unit.
 type decoratedText struct {
-	r               *renderer
-	p               *piece
-	g               *textCell
-	k               float64
-	x, y, w, ascent float64
+	r                        *renderer
+	p                        *piece
+	g                        *textCell
+	k                        float64
+	x, y, w, ascent, descent float64
+	// central reports a text whose dominant baseline is the central one, and
+	// over one whose underline and overline trade places ([eastAsian]).
+	central, over bool
+	// raised reports a text whose overline lies a pixel higher: one whose
+	// ascent above that baseline, or the middle one, is no whole number of
+	// pixels.
+	raised bool
+	// sx and sy move a point to where whole pixels are those the patterns
+	// start and end on.
+	sx, sy float64
 	// gaps are those the glyphs leave between top and bottom, wider by
 	// widen, kept for the line of another decoration at the same place.
 	gaps               [][2]float64
@@ -265,11 +304,22 @@ func (t *decoratedText) line(line css.TextDecoration, style css.DecorationStyle,
 	px0 := func(v float64) float64 { return float64(math.Floor(v/px+pixelSlack) * px) }
 	var top float64
 	second := thick + px
+	if t.over && line != css.LineThrough {
+		line = css.Underline + css.Overline - line
+	}
 	switch line {
 	case css.Underline:
 		top = t.y + float64(max(math.Ceil(float64(thick/px/2)-pixelSlack), 1)*px)
+		if t.central {
+			// It lies a pixel under the em box, in whole pixels from the
+			// top of the text.
+			top = t.y - t.ascent + px0((t.ascent+t.descent)/2+t.p.st.fontSize*t.k/2+px)
+		}
 	case css.Overline:
 		top, second = t.y-t.ascent-px0(thick), -second
+		if t.raised {
+			top -= px
+		}
 	case css.LineThrough:
 		top = t.y - t.ascent + float64(t.ascent*2/3) - float64(thick/2)
 	}
@@ -325,8 +375,8 @@ func (t *decoratedText) line(line css.TextDecoration, style css.DecorationStyle,
 		// Blink strokes a pattern between whole pixels, with a pen of a
 		// whole number of them.
 		pen := px0(thick + float64(px)/2)
-		x0, x1 = px0(x0), px0(x1)
-		mid := px0(top + float64(thick/2))
+		x0, x1 = px0(x0+t.sx)-t.sx, px0(x1+t.sx)-t.sx
+		mid := px0(top+float64(thick/2)+t.sy) - t.sy
 		if math.Mod(pen/px, 2) == 1 {
 			mid += px / 2
 		}

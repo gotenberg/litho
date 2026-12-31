@@ -109,7 +109,10 @@
 //     transform applied, from startOffset, scaled by pathLength, anchored
 //     by text-anchor, each glyph's middle on the path and turned with it,
 //     those past its end left out (SVG 2, 11.8); a textPath naming anything
-//     else draws nothing.
+//     else draws nothing. writing-mode, with the names of SVG 1.1, and
+//     text-orientation (CSS Writing Modes 4, 3.1 and 5.1) set a text down or
+//     up the drawing, its letters turned or upright, all the properties above
+//     along its line.
 //   - Styling: presentation attributes (SVG 2, 6.6), the style attribute and
 //     style elements, through the cascade of package css, that of HTML
 //     elements ([css.SVGStyles]): its selectors, @media, @supports, @layer,
@@ -142,7 +145,7 @@
 // of reflect or repeat is drawn as pad, and a gradient text fill in the
 // gradient's middle colour, each with a warning. The method, spacing, side
 // and path of textPath, animation, scripting and external style sheets are
-// not supported, nor is writing-mode, with a warning. The media queries of
+// not supported, nor is a writing-mode on part of a text. The media queries of
 // the content of a foreignObject do not see the size a standalone drawing
 // is drawn at. Neither is foreignObject supported when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG

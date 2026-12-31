@@ -2481,7 +2481,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 					// centres a sideways one ([inlineState.writerCentre]):
 					// the middle of its face's ascent, line gap included,
 					// and descent.
-					d = centreUpright(ascent+max(gap, 0), descent, sp.EmAscent, sp.EmDescent)
+					d = text.CentreUpright(ascent+max(gap, 0), descent, sp.EmAscent, sp.EmDescent)
 				}
 				if sp.Text.Upright && d != 0 {
 					it.text = shiftedRun(sp.Text, d)

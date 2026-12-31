@@ -254,10 +254,6 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 			d.hold(int64(len(dc.Value)) * lengthCost)
 		}
 		switch {
-		case textProperties[dc.Property]:
-			if textElements[n.Data] && !css.WideKeyword(dc.Value) && !plainText[strings.ToLower(strings.TrimSpace(dc.Value))] {
-				warned(warn.CSSUnsupported, warn.Approximated, fmt.Sprintf("property %q is not drawn on an SVG element", dc.Property))
-			}
 		case st.apply(dc, parent):
 		case dc.Substituted:
 			warned(warn.CSSInvalid, warn.Approximated, fmt.Sprintf("a var() value for %q is invalid after substitution; the property computes as unset", dc.Property))
@@ -275,19 +271,6 @@ func (d *Document) styled(ctx context.Context, n, top *html.Node, parent *style,
 	}
 	return st, res.Held
 }
-
-// textProperties are the properties of text the renderer does not draw,
-// plainText their values that ask for nothing, and textElements the elements
-// it warns of them on.
-var (
-	textProperties = map[string]bool{
-		"writing-mode": true,
-	}
-	plainText = map[string]bool{
-		"horizontal-tb": true, "lr": true, "lr-tb": true,
-	}
-	textElements = map[string]bool{"g": true, "text": true, "tspan": true, "textPath": true}
-)
 
 // langAttr returns the language the element n states: its xml:lang
 // attribute, else its lang attribute, trimmed, and whether it states one

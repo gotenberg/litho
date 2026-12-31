@@ -106,6 +106,10 @@ type values struct {
 	lang       string
 	// rtl is a direction of rtl, inherited (CSS Writing Modes 4, 2.1).
 	rtl bool
+	// writing and stands are the writing-mode and the text-orientation,
+	// inherited (CSS Writing Modes 4, 3.1 and 5.1).
+	writing css.WritingMode
+	stands  css.TextOrientation
 	// dominant is the dominant-baseline, inherited; alignment and shift,
 	// the alignment-baseline and the baseline-shift, are not.
 	dominant, alignment baseline
@@ -223,7 +227,7 @@ func initialStyle(ctx Context) *style {
 	}
 	st.italic, st.visible = ctx.Italic, !ctx.Hidden
 	st.letterSpacing, st.wordSpacing = spacingOf(ctx.LetterSpacing), spacingOf(ctx.WordSpacing)
-	st.rtl = ctx.RTL
+	st.rtl, st.writing, st.stands = ctx.RTL, ctx.WritingMode, ctx.TextOrientation
 	return st
 }
 
@@ -234,7 +238,8 @@ func (st *values) embed(ctx Context) {
 	st.color, st.families, st.weight = c.color, c.families, c.weight
 	st.fontSize, st.fontSizing, st.sizedFor = c.fontSize, c.fontSizing, c.sizedFor
 	st.italic, st.visible, st.lang = c.italic, c.visible, c.lang
-	st.letterSpacing, st.wordSpacing, st.rtl = c.letterSpacing, c.wordSpacing, c.rtl
+	st.letterSpacing, st.wordSpacing = c.letterSpacing, c.wordSpacing
+	st.rtl, st.writing, st.stands = c.rtl, c.writing, c.stands
 	// The lines of an HTML element do not cross into a drawing.
 	st.decoration, st.decorations = decoration{}, nil
 }
@@ -665,6 +670,18 @@ func (st *style) apply(d css.SVGDeclaration, parent *style) bool {
 			return false
 		}
 		return true
+	case "writing-mode":
+		m, ok := css.ParseWritingMode(v)
+		if ok {
+			st.writing = m
+		}
+		return ok
+	case "text-orientation":
+		o, ok := css.ParseTextOrientation(v)
+		if ok {
+			st.stands = o
+		}
+		return ok
 	case "dominant-baseline", "alignment-baseline", "baseline-shift":
 		return st.applyBaseline(d.Property, v, parent)
 	case "letter-spacing", "word-spacing":
@@ -782,6 +799,10 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.anchor = parent.anchor
 	case "direction":
 		st.rtl = parent.rtl
+	case "writing-mode":
+		st.writing = parent.writing
+	case "text-orientation":
+		st.stands = parent.stands
 	case "dominant-baseline":
 		st.dominant = parent.dominant
 	case "alignment-baseline":

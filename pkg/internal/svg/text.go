@@ -127,6 +127,7 @@ func (r *renderer) textBBox(pieces []*piece, m typeset.Matrix) bbox {
 	var b bbox
 	for _, p := range pieces {
 		if !p.celled() {
+			m := lineTurn(p.mode).Then(m)
 			b.addRect(m, p.x, p.y-p.ascent, p.advance(), p.ascent+p.descent)
 			continue
 		}
@@ -322,6 +323,9 @@ func collapseSpaces(chars []textChar) {
 type piece struct {
 	text []rune
 	st   *style
+	// mode is the writing mode of its text, which is laid out as a horizontal
+	// line that [lineTurn] puts on the drawing.
+	mode css.WritingMode
 	// x is the left edge of its glyphs, and y their baseline.
 	x, y float64
 	// runs are its glyph runs, in user units divided by scale, which is
@@ -396,7 +400,7 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 	chars := tc.chars
 	var pieces []*piece
 	var cur *piece
-	chunk := 0
+	chunk, mode := 0, tc.line.root.writing
 	var path *textPath
 	for i := range chars {
 		c := &chars[i]
@@ -430,6 +434,11 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		for _, pc := range c.chain {
 			pc.n++
 		}
+		if mode != css.HorizontalTB {
+			v[0], v[1] = alongLine(mode, v[0], v[1])
+			v[2], v[3] = alongLine(mode, v[2], v[3])
+			has = [4]bool{has[1], has[0], has[3], has[2]}
+		}
 		if len(pieces) == 0 {
 			// The first character is at 0 by default (SVG 2, 11.4.2), which a
 			// text that runs from right to left ends at.
@@ -446,7 +455,7 @@ func (r *renderer) layoutText(tc *textCtx) []*piece {
 		moved := has[0] || has[1] || has[2] || has[3]
 		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link || cur.rise != c.rise || cur.fit != c.fit {
 			cur = &piece{
-				st: c.st, chunk: chunk, path: path, link: c.link, rise: c.rise, unit: tc.line.unit,
+				st: c.st, mode: mode, chunk: chunk, path: path, link: c.link, rise: c.rise, unit: tc.line.unit,
 				setX: has[0], setY: has[1], at: typeset.Point{X: v[0], Y: v[1]}, dx: v[2], dy: v[3], fit: c.fit, stretch: 1,
 			}
 			pieces = append(pieces, cur)
@@ -492,8 +501,8 @@ func eachChunk(pieces []*piece, do func(chunk []*piece)) {
 //     with the left edge of the B at 95, and anchors each chunk that an x
 //     starts along a textPath on its own. The characters run in the direction
 //     of the text element, and the anchor takes that of the tspan of the
-//     character. From right to left the text after a textPath starts at the
-//     end of the path, whatever its anchor.
+//     character. From right to left, or in a vertical text, the text after a
+//     textPath starts at the end of the path, whatever its anchor.
 func place(pieces []*piece, rtl bool) {
 	// origin is what the line moves by after the last chunk, whose baseline
 	// is y, and end where its text ends.
@@ -506,15 +515,21 @@ func place(pieces []*piece, rtl bool) {
 			if path != nil {
 				// What follows a path continues where its text ends, the
 				// path's end at most, or from right to left at the path's end,
-				// where its own direction would lay it over that text.
+				// where its own direction would lay it over that text, and so
+				// after vertical text.
 				d := min(max(path.start+end, 0), path.length)
-				if rtl {
+				vertical := first.mode != css.HorizontalTB
+				if rtl || vertical {
 					d = path.length
 				}
 				if pt, _, ok := path.at(d); ok {
+					pt.X, pt.Y = alongLine(first.mode, pt.X, pt.Y)
 					x, y = pt.X+first.dx, pt.Y
-					if rtl {
+					switch {
+					case rtl:
 						x, anchored = pt.X-float64(first.lead*first.stretch), first.setX
+					case vertical:
+						anchored = first.setX
 					}
 				}
 			}
@@ -567,7 +582,7 @@ func sameText(a, b *style) bool {
 		a.italic == b.italic && a.lang == b.lang && samePaint(a.fill, b.fill) && samePaint(a.stroke, b.stroke) &&
 		a.fillOpacity == b.fillOpacity && a.strokeOpacity == b.strokeOpacity && a.strokeWidth == b.strokeWidth &&
 		a.visible == b.visible && a.color == b.color && a.opacity == b.opacity &&
-		a.letterSpacing == b.letterSpacing && a.wordSpacing == b.wordSpacing && a.decorations == b.decorations
+		a.stands == b.stands && a.letterSpacing == b.letterSpacing && a.wordSpacing == b.wordSpacing && a.decorations == b.decorations
 }
 
 // samePaint reports whether two paints are the same.
@@ -680,6 +695,13 @@ func (r *renderer) shapeChunk(chunk, out []*piece, rtl bool) []*piece {
 			ts = runs[k-1].Style
 		} else {
 			ts = textStyle(p.st, r.d.opts.Fonts, r.d.opts.Fallback)
+			if ts.Orientation = p.st.orientation(p.mode); ts.Orientation != text.OrientNone {
+				set := text.FontSettings{PixelsPerUnit: p.unit * p.scale}
+				if ts.Settings != nil {
+					set.Features = ts.Settings.Features
+				}
+				ts.Settings = &set
+			}
 		}
 		runs, of = append(runs, text.ParagraphRun{Text: string(p.text), Style: ts}), append(of, p)
 		n += len(p.text)
@@ -725,6 +747,10 @@ func (r *renderer) shapeChunk(chunk, out []*piece, rtl bool) []*piece {
 		if sp.Text != nil {
 			t := *sp.Text
 			t.Origin.X -= base
+			if t.Upright {
+				grid := p.unit * p.scale
+				t.Origin.Y += text.CentreUpright(onGrid(sp.Ascent, grid), onGrid(sp.Descent, grid), sp.EmAscent, sp.EmDescent)
+			}
 			p.runs = append(p.runs, &t)
 			if p.celled() || p.fit.spaces() {
 				r.addClusters(p, para, sp)
@@ -872,7 +898,7 @@ func (r *renderer) drawPiece(p *piece, box bbox, s sink) bool {
 		}
 		return true
 	}
-	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.advance(), y1: p.y + p.descent, ok: true}, p.link)
+	r.mark(s.with(lineTurn(p.mode)), bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.advance(), y1: p.y + p.descent, ok: true}, p.link)
 	m := p.fitted()
 	decorate := func(which css.TextDecoration) { r.decorate(p, nil, lines, which, s, m) }
 	if lines != nil && p.lined() {

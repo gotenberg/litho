@@ -362,7 +362,7 @@ func (s *inlineState) writerVertical() bool {
 // included, and descent on the middle of the line's natural height, the
 // room an "at least" or a proportional spacing adds left aside. The
 // upright glyphs of a run sit on the middle of their face's metrics
-// ([centreUpright]), so every run of the line is centred on one axis,
+// ([text.CentreUpright]), so every run of the line is centred on one axis,
 // where a horizontal line aligns their baselines.
 //
 // # Corpus evidence

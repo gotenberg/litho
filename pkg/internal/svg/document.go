@@ -75,6 +75,9 @@ type Context struct {
 	// LetterSpacing and WordSpacing are the properties of these names. The
 	// zero value adds nothing.
 	LetterSpacing, WordSpacing css.Dimension
+	// WritingMode and TextOrientation are the properties of these names.
+	WritingMode     css.WritingMode
+	TextOrientation css.TextOrientation
 }
 
 // Options parametrises [Parse] and [FromNode].

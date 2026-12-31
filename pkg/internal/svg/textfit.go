@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -105,10 +106,14 @@ func (r *renderer) addClusters(p *piece, para *text.Paragraph, sp *text.Span) {
 // advance returns the advance of p, scaled by its stretch.
 func (p *piece) advance() float64 { return float64(p.width * p.stretch) }
 
-// fitted returns the transform that draws p, laid out in the widths of its
-// font, at its stretch.
+// fitted returns the transform that draws p, laid out as a horizontal line in
+// the widths of its font, at its stretch and in its writing mode.
 func (p *piece) fitted() typeset.Matrix {
-	return typeset.Matrix{A: p.stretch, D: 1, E: float64(p.x * (1 - p.stretch))}
+	m := typeset.Matrix{A: p.stretch, D: 1, E: float64(p.x * (1 - p.stretch))}
+	if p.mode != css.HorizontalTB {
+		m = m.Then(lineTurn(p.mode))
+	}
+	return m
 }
 
 // fitPieces fits the pieces of the elements of fits, an element after those
@@ -319,11 +324,14 @@ func (r *renderer) cells(p *piece) []textCell {
 		x := c.x + c.by
 		turn := typeset.Matrix{A: 1, D: 1}
 		if c.angle != 0 {
-			turn = rotation(c.angle)
+			turn = r.charTurn(p, c.angle, half)
 		}
 		var m typeset.Matrix
 		if p.path == nil {
 			m = typeset.Translate(half, 0).Then(turn).Then(typeset.Matrix{A: p.stretch, D: 1, E: p.x + float64(x*p.stretch), F: p.y})
+			if p.mode != css.HorizontalTB {
+				m = m.Then(lineTurn(p.mode))
+			}
 		} else {
 			pt, angle, ok := p.path.at(p.path.start + p.x + float64(x*p.stretch) + float64(half*p.stretch))
 			if !ok {
@@ -347,6 +355,36 @@ func (r *renderer) cells(p *piece) []textCell {
 		out = append(out, textCell{run: &run, half: half, m: m})
 	}
 	return out
+}
+
+// charTurn returns the turn of a character of p by its rotate, angle, in the
+// coordinates of its [textCell], half its advance from its origin.
+//
+// A character turns about its origin on its baseline. Chromium turns one of a
+// vertical text about the point that is its origin when the box of its element,
+// as it lies on the drawing, holds a horizontal text: on the left edge of the
+// box, the ascent of the font below its top.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 turns the A of Liberation Sans at 16px, whose
+//     sideways baseline starts at (54.5, 20), about (51.5, 34), in vertical-rl
+//     and sideways-rl, with a rotate of 30 and of 90, the ascent being 14px
+//     and the descent 3px, and 日 about the point as far from its own box; in
+//     sideways-lr about (46, 63.33), its baseline from (60, 60) to (60,
+//     49.33).
+func (r *renderer) charTurn(p *piece, angle, half float64) typeset.Matrix {
+	turn := rotation(angle)
+	if p.mode == css.HorizontalTB || p.path != nil {
+		return turn
+	}
+	_, ascent, descent := r.lineMetrics(p.st, p.unit)
+	x, y := ascent, descent
+	if p.mode == css.SidewaysLR {
+		x, y = float64(half*2)-ascent, -ascent
+	}
+	// The cell is turned about its origin before it is moved there.
+	return typeset.Translate(-x, -y).Then(turn).Then(typeset.Translate(x, y))
 }
 
 // rotation returns the turn by angle, in radians.

@@ -240,6 +240,10 @@ type FontSettings struct {
 	// default, CSS font-optical-sizing: none (CSS Fonts 4, 8.1); by
 	// default it follows the size (see [Fonts.Layout]).
 	NoOpticalSizing bool
+	// PixelsPerUnit is how many CSS pixels a unit of Size covers, in which
+	// the metrics of upright glyphs are rounded; 0 for the pixels of a
+	// point.
+	PixelsPerUnit float64
 }
 
 // settings returns the font settings of s, the zero value for none.

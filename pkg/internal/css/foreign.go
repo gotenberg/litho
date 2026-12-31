@@ -135,6 +135,18 @@ func ParseDecorationStyle(s string) (DecorationStyle, bool) {
 	return d, ok
 }
 
+// ParseWritingMode parses the value of writing-mode.
+func ParseWritingMode(s string) (WritingMode, bool) {
+	m, ok := writingModes[lower(strings.TrimSpace(s))]
+	return m, ok
+}
+
+// ParseTextOrientation parses the value of text-orientation.
+func ParseTextOrientation(s string) (TextOrientation, bool) {
+	o, ok := textOrientations[lower(strings.TrimSpace(s))]
+	return o, ok
+}
+
 // ParseLengths parses a list of CSS <length-percentage> values separated by
 // white space or commas, a unitless number standing for that many pixels as
 // an SVG property takes it (SVG 2, 4.2).

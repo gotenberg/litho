@@ -33,6 +33,15 @@ const (
 // Vertical reports a vertical writing mode, whose lines are vertical.
 func (m WritingMode) Vertical() bool { return m != HorizontalTB }
 
+// writingModes are the values of writing-mode, those of SVG 1.1 and of
+// Internet Explorer among them (CSS Writing Modes 4, 3.1.1).
+var writingModes = map[string]WritingMode{
+	"horizontal-tb": HorizontalTB, "vertical-rl": VerticalRL, "vertical-lr": VerticalLR,
+	"sideways-rl": SidewaysRL, "sideways-lr": SidewaysLR,
+	"lr": HorizontalTB, "lr-tb": HorizontalTB, "rl": HorizontalTB, "rl-tb": HorizontalTB,
+	"tb": VerticalRL, "tb-rl": VerticalRL,
+}
+
 // TextOrientation is the text-orientation property (CSS Writing Modes 4,
 // 5.1): how the characters of a vertical line stand. It is inherited and
 // applies to text in vertical-rl and vertical-lr alone: the sideways
@@ -53,6 +62,12 @@ const (
 	// turned a quarter turn clockwise.
 	OrientSideways
 )
+
+// textOrientations are the values of text-orientation. sideways-right is the
+// alias Chromium parses, from an earlier draft.
+var textOrientations = map[string]TextOrientation{
+	"mixed": OrientMixed, "upright": OrientUpright, "sideways": OrientSideways, "sideways-right": OrientSideways,
+}
 
 // TextCombine is the text-combine-upright property (CSS Writing Modes 4,
 // 9.1): text set as one upright character in a vertical line, a
