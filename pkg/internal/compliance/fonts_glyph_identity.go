@@ -606,7 +606,19 @@ func (j *fontJudgements) readsProgram(ctx context.Context, doc *document.Documen
 	for _, from := range usage.contexts {
 		j.claimProgram(usage.scope, fontID, from.at.mode)
 	}
-	return j.programScope[usage.scope+"\x00"+fontID]
+	return j.programScope[programInScope{usage.scope, fontID}]
+}
+
+// programInMode is a font object shown in a rendering mode.
+type programInMode struct {
+	fontID string
+	mode   int
+}
+
+// programInScope is a font object a stream shows through a resource name,
+// which scope names ([fontUsageInfo.scope]).
+type programInScope struct {
+	scope, fontID string
 }
 
 // claimProgram records that the stream and resource name scope names show the
@@ -614,10 +626,10 @@ func (j *fontJudgements) readsProgram(ctx context.Context, doc *document.Documen
 // pair of font object and mode is one veraPDF reads the program for; see
 // [fontJudgements.readsProgram].
 func (j *fontJudgements) claimProgram(scope, fontID string, mode int) {
-	key := fontID + "\x00" + strconv.Itoa(mode)
+	key := programInMode{fontID, mode}
 	if !j.programMode[key] {
 		j.programMode[key] = true
-		j.programScope[scope+"\x00"+fontID] = true
+		j.programScope[programInScope{scope, fontID}] = true
 	}
 }
 

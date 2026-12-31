@@ -363,3 +363,17 @@ func TestType0ToUnicodeJudgedPerPage(t *testing.T) {
 		}
 	}
 }
+
+// TestClaimProgram_AllocatesOncePerPair checks that a font shown again in
+// a rendering mode it was claimed in, which every string of a stream is, is
+// recorded without a key built for it.
+func TestClaimProgram_AllocatesOncePerPair(t *testing.T) {
+	j := newFontJudgements()
+	j.claimProgram("page/F1", "obj 7", 0)
+	if n := testing.AllocsPerRun(100, func() { j.claimProgram("page/F2", "obj 7", 0) }); n != 0 {
+		t.Errorf("a claim made before allocates %v times, want none", n)
+	}
+	if j.programScope[programInScope{"page/F2", "obj 7"}] {
+		t.Error("the second scope to show the font took its program")
+	}
+}

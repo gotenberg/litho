@@ -187,3 +187,16 @@ func TestFixerReadsKeepWhatApplyReads(t *testing.T) {
 		})
 	}
 }
+
+// TestFixerClass_AllocatesOnlyTheClass checks that a class is put together
+// without a buffer grown for it: a document can hold one violation to
+// classify per glyph.
+func TestFixerClass_AllocatesOnlyTheClass(t *testing.T) {
+	v := compliance.Violation{Rule: compliance.Rule_14289_1_7_1_t03, Context: "page 3 content item 12 not marked as Artifact or tagged"}
+	if fixerClass(v) == "" {
+		t.Fatal("no fixer matches the violation")
+	}
+	if n := testing.AllocsPerRun(100, func() { fixerClass(v) }); n > 1 {
+		t.Errorf("classifying a violation allocates %v times, want once", n)
+	}
+}

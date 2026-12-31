@@ -446,8 +446,8 @@ type fontJudgements struct {
 	// programMode holds the pairs of font object and rendering mode already
 	// shown, and programScope the scopes that showed one of them first; see
 	// [fontJudgements.readsProgram].
-	programMode  map[string]bool
-	programScope map[string]bool
+	programMode  map[programInMode]bool
+	programScope map[programInScope]bool
 	// type3Mode holds the rendering mode each Type 3 font object is first
 	// shown in, and type3Proc the object numbers of the glyph procedures
 	// already judged; see [checkType3CharProcFonts].
@@ -466,8 +466,8 @@ func newFontJudgements() *fontJudgements {
 		descendant:   make(map[string]bool),
 		subset:       make(map[string]bool),
 		glyph:        make(map[glyphKey]bool),
-		programMode:  make(map[string]bool),
-		programScope: make(map[string]bool),
+		programMode:  make(map[programInMode]bool),
+		programScope: make(map[programInScope]bool),
 		type3Mode:    make(map[string]int),
 		type3Proc:    make(map[int]bool),
 	}

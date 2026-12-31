@@ -73,7 +73,9 @@ func validationFor(ctx context.Context) context.Context {
 //     745162 violations of ISO 19005-2, 6.2.4.3 t4, which the output-intent
 //     fixer reads the device colour and the page of.
 func fixerClass(v compliance.Violation) string {
-	var class []byte
+	// The class of most violations fits here, and only its string is allocated.
+	var room [64]byte
+	class := room[:0]
 	for i, f := range registry {
 		if !f.matches(v) {
 			continue
