@@ -5,6 +5,8 @@ import (
 	"compress/zlib"
 	"context"
 	"fmt"
+	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -167,5 +169,47 @@ func TestFontEmbedding_CutShortDeflateProgramIsJudged(t *testing.T) {
 				t.Errorf("embedding violation = %v, want %v", fired, tc.fires)
 			}
 		})
+	}
+}
+
+// TestDecodeFontProgramData_InflatesSoundDataOnce checks that a program whose
+// deflate data the filter read to a sound end is not inflated again to look
+// for corrupt data: a second decompressor alone takes a 32 KiB window.
+func TestDecodeFontProgramData_InflatesSoundDataOnce(t *testing.T) {
+	ctx := context.Background()
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	if _, err := w.Write([]byte(readableTrueType())); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := objsDocPDF(t, "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>")
+	decode := func(raw []byte) (string, uint64) {
+		stream := ast.NewLazyStream(ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}, func(context.Context) ([]byte, error) { return raw, nil })
+		var program []byte
+		least := uint64(math.MaxUint64)
+		// A garbage collection drops the filter's idle decompressor, so the
+		// cheapest of a few decodes counts.
+		for range 5 {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			data, err := decodeFontProgramData(ctx, doc, stream)
+			runtime.ReadMemStats(&after)
+			if err != nil {
+				t.Fatal(err)
+			}
+			program, least = data, min(least, after.TotalAlloc-before.TotalAlloc)
+		}
+		return string(program), least
+	}
+	if program, cost := decode(z.Bytes()); program != readableTrueType() || cost >= 32<<10 {
+		t.Errorf("a sound program decodes to %d bytes for %d allocated", len(program), cost)
+	}
+	broken := bytes.Clone(z.Bytes())
+	broken[len(broken)-1] ^= 1
+	if program, _ := decode(broken); program != "" {
+		t.Errorf("a program whose checksum fails decodes to %d bytes", len(program))
 	}
 }

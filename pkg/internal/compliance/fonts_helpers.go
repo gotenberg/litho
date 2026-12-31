@@ -789,8 +789,10 @@ func decodeFontProgramData(ctx context.Context, doc *document.Document, stream a
 	// The filter keeps what it inflated before corrupt deflate data, which is
 	// not the program the file embeds; see [deflateDataCorrupt]. Such a program
 	// reads as absent, so the font counts as unembedded and no rule weighs its
-	// glyphs, as in veraPDF.
-	if deflateDataCorrupt(ctx, doc, stream, len(data)) {
+	// glyphs, as in veraPDF. A filter that read its data to a sound end leaves
+	// nothing to look for, unless a plugin did the reading.
+	sound := len(data) > 0 && report.Clean() && !doc.Filters.Handles("FlateDecode")
+	if !sound && deflateDataCorrupt(ctx, doc, stream, len(data)) {
 		return nil, nil
 	}
 	return data, nil
