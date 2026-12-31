@@ -80,12 +80,92 @@ type Paint struct {
 	// upright on the page, about the box's centre. Zero turns the fill
 	// with the box.
 	Upright float64
+	// Page makes a PaintGradient keep upright on the page whatever turns,
+	// mirrors or skews the shape it fills ([Paint.Placed]), and run over the
+	// bounds of its outlines there instead of the box.
+	Page PageFit
+	// place and span are those of Placed: the transform the outlines are
+	// painted under, and their bounds on the page, nil for those of the one
+	// outline filled.
+	place typeset.Matrix
+	span  *typeset.Rect
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
 	Pattern string
 	// Fade, when set, is a PaintGradient that makes the fill as opaque at each
 	// point as its own stops are there ([Faded]); nil for none.
 	Fade *Paint
+}
+
+// PageFit is what an upright gradient runs over on the page.
+type PageFit uint8
+
+// The page fits: none, for a gradient that turns with its box, the bounds of
+// all the outlines of its shape, filled or not, and those of the outline it
+// fills alone.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp, odt, ods: linear, rectangular, ellipsoid and radial
+//     gradients of turned, skewed and upside-down rectangles, ellipses,
+//     polygons and custom shapes print upright, across the bounds of the
+//     outline and not of its box. The gradient of a custom shape of two paths
+//     runs across both, an unfilled one included, and its opacity gradient
+//     across each.
+const (
+	PageFitNone PageFit = iota
+	PageFitShape
+	PageFitOutline
+)
+
+// Placed returns p for a shape of the outlines paths painted under the
+// transform place, up to a move, which the [Paint.Page] of p and of its fade
+// need: without it they are taken as painted upright.
+func (p Paint) Placed(place typeset.Matrix, paths []Path) Paint {
+	if p.Fade != nil {
+		p.Fade = new(p.Fade.Placed(place, paths))
+	}
+	place.E, place.F = 0, 0
+	p.place, p.span = place, nil
+	if p.Page != PageFitShape {
+		return p
+	}
+	for _, path := range paths {
+		b, ok := typeset.OpsBounds(typeset.MapOps(path.Ops, place))
+		switch {
+		case !ok:
+		case p.span == nil:
+			p.span = &b
+		default:
+			p.span = new(p.span.Union(b))
+		}
+	}
+	return p
+}
+
+// onPage returns what fills the outline ops with the gradient p, drawn upright
+// on the page and mapped back.
+func (p Paint) onPage(ops []typeset.PathOp) []typeset.Fragment {
+	place := p.place.OrIdentity()
+	back, ok := place.Invert()
+	if !ok {
+		// An area flat on the page shows no fill.
+		return nil
+	}
+	ops = typeset.MapOps(ops, place)
+	box, ok := typeset.OpsBounds(ops)
+	if !ok {
+		return nil
+	}
+	if p.span != nil {
+		box = *p.span
+	}
+	p.Page = PageFitNone
+	out := Fill(ops, box, p)
+	if place == typeset.Identity || len(out) == 0 {
+		return out
+	}
+	return []typeset.Fragment{&typeset.Group{Transform: back, Opacity: 1, Content: out}}
 }
 
 // Fill returns the fragments that paint the interior of the outline ops,
@@ -130,6 +210,9 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		}
 		return []typeset.Fragment{flat(p.Color)}
 	case PaintGradient:
+		if p.Page != PageFitNone {
+			return p.onPage(ops)
+		}
 		stops := normalStops(p.Stops)
 		if !slices.ContainsFunc(stops, func(s typeset.ColorStop) bool { return s.Color.A > 0 }) {
 			return nil
@@ -177,6 +260,12 @@ func Faded(ops []typeset.PathOp, box typeset.Rect, fade Paint, content []typeset
 	area, ok := typeset.OpsBounds(ops)
 	if len(content) == 0 || !ok {
 		return content
+	}
+	if fade.Page != PageFitNone && fade.span == nil {
+		// The bounds of the outline on the page, not those of area there.
+		if b, ok := typeset.OpsBounds(typeset.MapOps(ops, fade.place.OrIdentity())); ok {
+			fade.span = &b
+		}
 	}
 	gray := make([]typeset.ColorStop, len(fade.Stops))
 	for i, st := range fade.Stops {

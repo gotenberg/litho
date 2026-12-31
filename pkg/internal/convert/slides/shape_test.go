@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"context"
 	"math"
 	"slices"
 	"testing"
@@ -235,11 +236,94 @@ func TestShape_TurnedHatch(t *testing.T) {
 	}
 }
 
+// TestShape_TurnedGradient checks that an OpenDocument gradient of a turned
+// shape runs down the page over the shape's bounds there, and leaves the next
+// shape's alone.
+func TestShape_TurnedGradient(t *testing.T) {
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
+	for _, turn := range []float64{40, 0} {
+		s := &Shape{Kind: KindGeometry, Rotation: turn, Box: typeset.Rect{Width: 100, Height: 60}, Geometry: &shape.Geometry{Preset: "rect"},
+			Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 90, Page: shape.PageFitShape, Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}}
+		var drawn []placedPath
+		paths(b.shape(s, typeset.Identity, nil), typeset.Identity, &drawn)
+		if len(drawn) != 1 || drawn[0].p.Fill == nil || drawn[0].p.Fill.Shading == nil {
+			t.Fatalf("turned by %g: %d paths, want the gradient", turn, len(drawn))
+		}
+		sh := drawn[0].p.Fill.Shading
+		from, to := drawn[0].m.Apply(sh.From), drawn[0].m.Apply(sh.To)
+		sin, cos := math.Sincos(turn * math.Pi / 180)
+		half := (100*sin + 60*cos) / 2
+		if !near(from.X, to.X, 1e-6) || !near(from.Y, 30-half, 1e-6) || !near(to.Y, 30+half, 1e-6) {
+			t.Errorf("turned by %g: from %v to %v, want down the page %g either side of 30", turn, from, to, half)
+		}
+	}
+	if b.fillPlace != (typeset.Matrix{}) || b.fillPaths != nil || b.fillPaints != nil {
+		t.Errorf("the transform %+v, the outlines %v or the paints %v outlive their shape", b.fillPlace, b.fillPaths, b.fillPaints)
+	}
+}
+
+// manyOutlines returns a shape of n triangles filled with an upright gradient.
+func manyOutlines(n int) *Shape {
+	one := shape.PathDef{W: 100, H: 100, Cmds: []shape.Cmd{
+		{Kind: shape.CmdMove, Args: make([]shape.Arg, 2)},
+		{Kind: shape.CmdLine, Args: []shape.Arg{{Value: 100}, {}}},
+		{Kind: shape.CmdLine, Args: []shape.Arg{{Value: 100}, {Value: 100}}},
+		{Kind: shape.CmdClose},
+	}}
+	return &Shape{Kind: KindGeometry, Box: typeset.Rect{Width: 100, Height: 60}, Geometry: &shape.Geometry{Custom: &shape.Custom{Paths: slices.Repeat([]shape.PathDef{one}, n)}},
+		Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Page: shape.PageFitShape, Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}}
+}
+
+// TestShape_ManyOutlines checks that the work of a gradient over a shape of
+// many outlines follows their number, whose paint is placed once for all of
+// them.
+func TestShape_ManyOutlines(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector allocates")
+	}
+	allocs := func(n int) float64 {
+		s := manyOutlines(n)
+		return testing.AllocsPerRun(1, func() {
+			b := &builder{ctx: t.Context(), warned: map[string]bool{}}
+			var drawn []placedPath
+			if paths(b.shape(s, typeset.Identity, nil), typeset.Identity, &drawn); len(drawn) != n {
+				t.Fatalf("%d of %d outlines are filled", len(drawn), n)
+			}
+		})
+	}
+	if few, many := allocs(200), allocs(800); many > 6*few {
+		t.Errorf("%.0f allocations over 800 outlines, %.0f over 200", many, few)
+	}
+}
+
+// endsAfter is a context that ends once its error was asked for left times.
+type endsAfter struct {
+	context.Context
+	left int
+}
+
+func (c *endsAfter) Err() error {
+	if c.left--; c.left < 0 {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// TestShape_ManyOutlinesDeadline checks that a deadline stops the fill of a
+// shape of many outlines.
+func TestShape_ManyOutlinesDeadline(t *testing.T) {
+	b := &builder{ctx: &endsAfter{Context: t.Context(), left: 100}, warned: map[string]bool{}}
+	var drawn []placedPath
+	if paths(b.shape(manyOutlines(5000), typeset.Identity, nil), typeset.Identity, &drawn); len(drawn) > 100 {
+		t.Errorf("%d outlines are filled past the deadline", len(drawn))
+	}
+}
+
 // TestShape_TiledFillRule checks a tile rule: the cell scaled, placed by
 // the rule's alignment and offsets; and that a fill past shape.MaxTileCells
 // repeats a larger tile with a warning.
 func TestShape_TiledFillRule(t *testing.T) {
-	b := &builder{warned: map[string]bool{}}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	box := typeset.Rect{X: 10, Y: 20, Width: 200, Height: 100}
 	ops := typeset.RectOps(box)
 	pic := tinyPicture(t)
@@ -270,7 +354,7 @@ func TestShape_TiledFillRule(t *testing.T) {
 }
 
 func TestShape_Arrowheads(t *testing.T) {
-	b := &builder{warned: map[string]bool{}}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	for _, tc := range []struct {
 		kind ArrowKind
 		// docked reports a line shortened to meet its arrowhead.
@@ -313,7 +397,7 @@ func TestShape_Arrowheads(t *testing.T) {
 // outline with the gradient over the outline's bounds, filled by the
 // nonzero rule, and its arrowhead with the same gradient.
 func TestShape_PaintedLine(t *testing.T) {
-	b := &builder{warned: map[string]bool{}}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	g := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}
 	out := b.stroke(&Line{Width: 4, Color: red, Paint: g}, typeset.RectOps(typeset.Rect{X: 10, Y: 10, Width: 100, Height: 50}))
 	if len(out) != 1 {
@@ -474,7 +558,7 @@ func TestShape_TableSharedEdges(t *testing.T) {
 // whatever its width, a 0.1-point one with an arrowhead, and that a zero
 // width without it strokes nothing.
 func TestShape_Hairline(t *testing.T) {
-	b := &builder{warned: map[string]bool{}}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	arrow := Arrow{Kind: ArrowTriangle, Width: 1, Length: 1}
 	for _, tc := range []struct {
 		line  Line

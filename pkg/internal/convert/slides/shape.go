@@ -79,7 +79,9 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		// The picture's own fill paints under it and its line over it, the
 		// light of its bevel between the two.
 		ops := typeset.RectOps(box)
+		b.fillPlace = sm
 		frags = append(b.fill(&s.Fill, box, ops, shape.FillNorm), frags...)
+		b.fillPlace = typeset.Matrix{}
 		if bands := b.pictureBevel(s, box); len(bands) > 0 {
 			out = b.onFront(s.Scene, b.contentEffects(s, frags, m), box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 			out = append(out, bands...)
@@ -357,11 +359,11 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	sol := b.charged(solid(s, paths, box))
 	bands, faceClip, rim := b.bevel(s, paths, box)
 	front := lit(s, box)
+	b.fillPlace, b.fillPaths = sm, paths
 	if s.Scene.Wireframe() {
 		paths = nil
 	}
 	frags, paths, inner := b.effects(front, paths, box, m, txt)
-	b.fillPlace = sm
 	// The effects drawn under the shape stay outside a bevel's knockout
 	// group ([shape.OverFace]).
 	under := len(frags)
@@ -428,7 +430,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	} else {
 		out = b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	}
-	b.fillPlace = typeset.Matrix{}
+	b.fillPlace, b.fillPaths, b.fillPaints = typeset.Matrix{}, nil, nil
 	if len(sol.Under) > 0 {
 		out = slices.Concat(sol.Under, out)
 	}

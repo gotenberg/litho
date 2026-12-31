@@ -1029,6 +1029,40 @@ func TestGeometryFill(t *testing.T) {
 	}
 }
 
+// TestShape_GradientSpan checks that a gradient runs over the outlines of a
+// shape, not over its box.
+func TestShape_GradientSpan(t *testing.T) {
+	t.Parallel()
+	b := newTestBuilder(t, doc{
+		styles:      `<draw:gradient draw:name="g" draw:style="linear"/>`,
+		contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties draw:fill="gradient" draw:fill-gradient-name="g" draw:stroke="none"/></style:style>`,
+		body: `<text:p><draw:custom-shape draw:style-name="s" text:anchor-type="as-char" svg:width="40pt" svg:height="40pt">` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 100 100" draw:enhanced-path="M 50 25 L 100 75 0 75 Z N M 0 75 L 100 75 50 100 Z N"/></draw:custom-shape></text:p>`,
+	})
+	el := odfBody(b).Children[0].Children[0]
+	pic := b.shapeBody(el, b.geometry(el)).Picture
+	for range 2 {
+		sh := pic.Vector(t.Context(), typeset.Rect{Width: 40, Height: 40})[0].(*typeset.Path).Fill.Shading
+		if !near(sh.From.Y, 10, 1e-9) || !near(sh.To.Y, 40, 1e-9) {
+			t.Errorf("from %v to %v, want from the top of the upper triangle, 10, to the tip of the lower, 40", sh.From, sh.To)
+		}
+	}
+}
+
+// TestShape_Deadline checks that a shape draws none of its outlines once the
+// conversion is past its deadline.
+func TestShape_Deadline(t *testing.T) {
+	t.Parallel()
+	b := newTestBuilder(t, doc{body: `<text:p><draw:rect text:anchor-type="as-char" svg:width="40pt" svg:height="40pt"/></text:p>`})
+	el := odfBody(b).Children[0].Children[0]
+	pic := b.shapeBody(el, b.geometry(el)).Picture
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if frags := pic.Vector(ctx, typeset.Rect{Width: 40, Height: 40}); len(frags) > 0 {
+		t.Errorf("%+v", frags)
+	}
+}
+
 // TestShape_Outlines checks that paths, polygons and polylines are drawn with
 // their line ends, in their gradient, a polyline without a fill.
 func TestShape_Outlines(t *testing.T) {

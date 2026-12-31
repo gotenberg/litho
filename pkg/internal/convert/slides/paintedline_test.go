@@ -24,7 +24,7 @@ func TestStroke_PaintedLineOfSeveralParts(t *testing.T) {
 		"arrowhead": {Line{Tail: Arrow{Kind: ArrowTriangle}}, typeset.LineOps(0, 0, 100, 50), 2},
 		"bands":     {Line{Compound: shape.CompoundDouble}, typeset.RectOps(typeset.Rect{Width: 100, Height: 50}), 2},
 	} {
-		b := &builder{warned: map[string]bool{}}
+		b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 		l := tc.line
 		l.Width, l.Color, l.Paint = 4, red, gradient
 		out := b.stroke(&l, tc.ops)

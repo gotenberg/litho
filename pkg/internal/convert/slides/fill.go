@@ -8,14 +8,15 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// fill returns what paints the area ops encloses, box being the shape's
-// box the fill is fitted to (ECMA-376 Part 1, 20.1.8: solidFill, gradFill,
+// fill returns what paints the area ops encloses, box being the shape's box
+// the fill is fitted to (ECMA-376 Part 1, 20.1.8: solidFill, gradFill,
 // blipFill, pattFill): a solid colour, tinted by the path's fill mode
-// (shape.Shade), and a gradient through the shape engine's fill; a
-// picture or a pattern through the builder's own, which draw a vector
-// picture and a pattern's pixel cell the engine does not.
+// (shape.Shade), and a gradient through the shape engine's fill; a picture or
+// a pattern through the builder's own, which draw a vector picture and a
+// pattern's pixel cell the engine does not. A shape may have many outlines,
+// each filled by a call: once the context has ended they draw nothing.
 func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode shape.FillMode) []typeset.Fragment {
-	if f == nil || len(ops) == 0 || !b.inReach(box) {
+	if f == nil || len(ops) == 0 || !b.inReach(box) || b.ctx.Err() != nil {
 		return nil
 	}
 	if f.Fade != nil {
@@ -50,9 +51,12 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 // gradientPaint returns the shape engine's paint of the gradient g, its stops
 // fitted to what a shading holds, with a warning when that samples them.
 func (b *builder) gradientPaint(g *Gradient) shape.Paint {
+	if p, ok := b.fillPaints[g]; ok {
+		return p
+	}
 	p := shape.Paint{
 		Kind: shape.PaintGradient, Angle: g.Angle, Scaled: g.Scaled, Upright: g.Upright, Radial: g.Radial, Circle: g.Circle, Tile: g.Tile,
-		Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
+		Page: g.Page, Rect: g.Rect, Off: [2]float64{2*g.CenterX - 1, 2*g.CenterY - 1},
 	}
 	stops := g.Stops
 	if g.Blend != nil {
@@ -64,6 +68,14 @@ func (b *builder) gradientPaint(g *Gradient) shape.Paint {
 	var sampled bool
 	if p.Stops, sampled = typeset.FitStops(p.Stops); sampled {
 		b.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
+	}
+	p = p.Placed(b.fillPlace.OrIdentity(), b.fillPaths)
+	if len(b.fillPaths) > 0 {
+		// Placing a paint may read every outline of the shape.
+		if b.fillPaints == nil {
+			b.fillPaints = map[*Gradient]shape.Paint{}
+		}
+		b.fillPaints[g] = p
 	}
 	return p
 }

@@ -37,7 +37,7 @@ func TestGradient_Paint(t *testing.T) {
 		{"unknown", Gradient{Style: "conical", Start: Color{R: 255}, End: Color{B: 255}}, shape.Paint{Angle: 90, Stops: []typeset.ColorStop{{Offset: 0, Color: red}, {Offset: 1, Color: blue}}}, "conical gradients are drawn linear"},
 	} {
 		got, near := tt.g.Paint(0.5)
-		if got.Kind != shape.PaintGradient || got.Angle != tt.want.Angle || got.Radial != tt.want.Radial || got.Circle != tt.want.Circle || got.Off != tt.want.Off || got.Tile != tt.want.Tile || !slices.Equal(got.Stops, tt.want.Stops) || near != tt.near {
+		if got.Kind != shape.PaintGradient || got.Page != shape.PageFitShape || got.Angle != tt.want.Angle || got.Radial != tt.want.Radial || got.Circle != tt.want.Circle || got.Off != tt.want.Off || got.Tile != tt.want.Tile || !slices.Equal(got.Stops, tt.want.Stops) || near != tt.near {
 			t.Errorf("%s: %+v, %q, want %+v, %q", tt.name, got, near, tt.want, tt.near)
 		}
 	}
@@ -61,7 +61,7 @@ func TestGradient_Fade(t *testing.T) {
 		{"radial", []typeset.ColorStop{at(0.25, 0.5), at(0.5, 0), at(1, 0)}},
 	} {
 		g := &Gradient{Style: tt.style, CX: 0.5, CY: 0.5, Border: 0.5, Fades: fades}
-		if got, near := g.Fade(typeset.Color{G: 1, A: 0.5}); !slices.Equal(got.Stops, tt.want) || near != "" {
+		if got, near := g.Fade(typeset.Color{G: 1, A: 0.5}); !slices.Equal(got.Stops, tt.want) || got.Page != shape.PageFitOutline || near != "" {
 			t.Errorf("%s: %+v %q, want the stops %+v", tt.style, got, near, tt.want)
 		}
 	}

@@ -100,9 +100,13 @@ type builder struct {
 	// drawn.
 	groupFit map[int]fit
 	// fillPlace is the transform of the shape whose fill is being drawn, the
-	// zero value for none: a hatch keeps its angle on the page whatever the
-	// shape's turn.
+	// zero value for none, and fillPaths its outlines: a hatch and an
+	// OpenDocument gradient keep upright on the page whatever the shape's turn.
 	fillPlace typeset.Matrix
+	fillPaths []shape.Path
+	// fillPaints holds the paints of the gradients placed for that shape, which
+	// every one of its outlines shares.
+	fillPaints map[*Gradient]shape.Paint
 	// effectPixels counts the pixels of the effect bitmaps of the slide
 	// being drawn.
 	effectPixels effect.Page

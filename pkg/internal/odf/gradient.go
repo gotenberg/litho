@@ -43,7 +43,9 @@ func (g *Gradient) Paint(alpha float64) (p shape.Paint, near string) {
 		stops[i] = typeset.ColorStop{Offset: s.Offset, Color: typeset.Color(s.Color.CSS())}
 		stops[i].Color.A = alpha
 	}
-	return g.lay(stops)
+	p, near = g.lay(stops)
+	p.Page = shape.PageFitShape
+	return p, near
 }
 
 // Fade returns the paint that fills a box with the color c as opaque at each
@@ -70,7 +72,9 @@ func (g *Gradient) Fade(c typeset.Color) (p shape.Paint, near string) {
 			stops[i].Offset *= 1 - g.Border
 		}
 	}
-	return g.lay(stops)
+	p, near = g.lay(stops)
+	p.Page = shape.PageFitOutline
+	return p, near
 }
 
 // lay returns the paint of the stops of g, at least one, by their offsets

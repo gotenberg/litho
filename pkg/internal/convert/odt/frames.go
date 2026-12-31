@@ -2307,7 +2307,15 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 		r.Width = float64(r.Width * math.Max(g.w, 0) / w)
 		r.Height = float64(r.Height * math.Max(g.h, 0) / h)
 		var out, strokes []typeset.Fragment
-		for _, p := range shape.Paths(geom, r) {
+		paths := shape.Paths(geom, r)
+		fill := fill
+		if fill.paint != nil {
+			fill.paint = new(fill.paint.Placed(typeset.Identity, paths))
+		}
+		for _, p := range paths {
+			if ctx.Err() != nil {
+				return nil
+			}
 			if p.Fill {
 				out = append(out, fill.draw(ctx, p, r)...)
 			}

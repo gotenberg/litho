@@ -335,7 +335,7 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	return func(ctx context.Context, ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {
 		drawn := lines.Draw(ctx, ops, box, onPage)
 		if fade != nil {
-			return shape.Faded(ops, box, *fade, drawn)
+			return shape.Faded(ops, box, fade.Placed(onPage, nil), drawn)
 		}
 		return drawn
 	}
@@ -531,9 +531,17 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	}
 	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
 		var out []typeset.Fragment
-		for _, path := range shape.Paths(g, box) {
+		paths := shape.Paths(g, box)
+		var placed shape.Paint
+		if paint != nil {
+			placed = paint.Placed(m, paths)
+		}
+		for _, path := range paths {
+			if ctx.Err() != nil {
+				return nil
+			}
 			if path.Fill && paint != nil {
-				pt := *paint
+				pt := placed
 				if path.Mode != shape.FillNorm && pt.Kind == shape.PaintSolid {
 					pt.Color = shape.Shade(pt.Color, path.Mode)
 				}

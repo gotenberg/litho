@@ -316,6 +316,44 @@ func TestRead_ShapeHatch(t *testing.T) {
 	}
 }
 
+// TestShapeGradient_Turned checks that the gradient of a turned shape runs down
+// the sheet, over the bounds of the shape there.
+func TestShapeGradient_Turned(t *testing.T) {
+	f := flat{
+		styles: `<draw:gradient draw:name="G" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff"/>`,
+		auto:   `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="gradient" draw:fill-gradient-name="G" draw:stroke="none"/></style:style>`,
+		body:   `<table:table table:name="S"><table:shapes><draw:rect draw:style-name="gr1" svg:width="100pt" svg:height="60pt" draw:transform="rotate (0.5) translate (100pt 100pt)"/></table:shapes></table:table>`,
+	}
+	doc, _ := read(t, f.bytes())
+	d := doc.Sheets[0].Drawings[0]
+	var sh *typeset.Shading
+	m := typeset.Identity
+	for fs := d.Picture.Vector(t.Context(), typeset.Rect{Width: d.Width, Height: d.Height}); sh == nil; {
+		switch v := fs[0].(type) {
+		case *typeset.Group:
+			fs, m = v.Content, v.Transform.OrIdentity().Then(m)
+		case *typeset.Path:
+			sh = v.Fill.Shading
+		}
+	}
+	from, to := m.Apply(sh.From), m.Apply(sh.To)
+	if want := 100*math.Sin(0.5) + 60*math.Cos(0.5); !near(from.X, to.X) || !near(to.Y-from.Y, want) {
+		t.Errorf("from %v to %v, want %g down the sheet", from, to, want)
+	}
+}
+
+// TestShape_Deadline checks that a shape draws none of its outlines once the
+// conversion is past its deadline.
+func TestShape_Deadline(t *testing.T) {
+	doc, _ := read(t, flat{body: `<table:table table:name="S"><table:shapes><draw:rect svg:width="100pt" svg:height="60pt"/></table:shapes></table:table>`}.bytes())
+	d := doc.Sheets[0].Drawings[0]
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if frags := d.Picture.Vector(ctx, typeset.Rect{Width: d.Width, Height: d.Height}); firstFill(frags) != nil {
+		t.Errorf("%+v", frags)
+	}
+}
+
 // TestShapeHatch_Turned checks that the hatch of a turned shape keeps its angle
 // on the sheet.
 func TestShapeHatch_Turned(t *testing.T) {
