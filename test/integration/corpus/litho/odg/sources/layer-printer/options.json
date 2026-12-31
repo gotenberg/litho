@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice prints the shapes of a layer of display printer, and its PDF export leaves them out"
+  }
+}

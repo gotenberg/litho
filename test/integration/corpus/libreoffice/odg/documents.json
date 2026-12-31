@@ -1,0 +1,310 @@
+[
+  {
+    "id": "sd/FitToFrameText.odg",
+    "path": "sd/qa/unit/data/odg/FitToFrameText.odg"
+  },
+  {
+    "id": "sd/adjust-to-contour.fodg",
+    "path": "sd/qa/unit/data/odg/adjust-to-contour.fodg"
+  },
+  {
+    "id": "sd/diagonalLine.fodg",
+    "path": "sd/qa/unit/data/odg/diagonalLine.fodg"
+  },
+  {
+    "id": "sd/glow.odg",
+    "path": "sd/qa/unit/data/odg/glow.odg"
+  },
+  {
+    "id": "sd/gradient-angle.fodg",
+    "path": "sd/qa/unit/data/odg/gradient-angle.fodg"
+  },
+  {
+    "id": "sd/ooo124143-1.odg",
+    "path": "sd/qa/unit/data/odg/ooo124143-1.odg"
+  },
+  {
+    "id": "sd/rhbz1870501.odg",
+    "path": "sd/qa/unit/data/odg/rhbz1870501.odg"
+  },
+  {
+    "id": "sd/softedges.odg",
+    "path": "sd/qa/unit/data/odg/softedges.odg"
+  },
+  {
+    "id": "sd/tablestyles.fodg",
+    "path": "sd/qa/unit/data/odg/tablestyles.fodg"
+  },
+  {
+    "id": "sd/tb-rl-textbox.odg",
+    "path": "sd/qa/unit/data/odg/tb-rl-textbox.odg"
+  },
+  {
+    "id": "sd/tdf114488.fodg",
+    "path": "sd/qa/unit/data/odg/tdf114488.fodg"
+  },
+  {
+    "id": "sd/tdf126319.odg",
+    "path": "sd/qa/unit/data/odg/tdf126319.odg"
+  },
+  {
+    "id": "sd/tdf147119.odg",
+    "path": "sd/qa/unit/data/odg/tdf147119.odg"
+  },
+  {
+    "id": "sd/tdf151746.odg",
+    "path": "sd/qa/unit/data/odg/tdf151746.odg"
+  },
+  {
+    "id": "sd/two_columns.odg",
+    "path": "sd/qa/unit/data/odg/two_columns.odg"
+  },
+  {
+    "id": "sd-data/objectwithtext.fodg",
+    "path": "sd/qa/unit/data/objectwithtext.fodg"
+  },
+  {
+    "id": "sd-data/tdf101242_ODF.odg",
+    "path": "sd/qa/unit/data/tdf101242_ODF.odg"
+  },
+  {
+    "id": "sd-data/tdf101242_settings.odg",
+    "path": "sd/qa/unit/data/tdf101242_settings.odg"
+  },
+  {
+    "id": "sd-data/tdf112126.odg",
+    "path": "sd/qa/unit/data/tdf112126.odg"
+  },
+  {
+    "id": "sd-data/tdf119392_InsertLayer.odg",
+    "path": "sd/qa/unit/data/tdf119392_InsertLayer.odg"
+  },
+  {
+    "id": "sd-data/tdf119956.odg",
+    "path": "sd/qa/unit/data/tdf119956.odg"
+  },
+  {
+    "id": "sd-data/tdf123841.odg",
+    "path": "sd/qa/unit/data/tdf123841.odg"
+  },
+  {
+    "id": "sd-data/tdf130988_3D_create_lathe.odg",
+    "path": "sd/qa/unit/data/tdf130988_3D_create_lathe.odg"
+  },
+  {
+    "id": "sd-data/tdf131033_3D_SceneSizeIn2d.odg",
+    "path": "sd/qa/unit/data/tdf131033_3D_SceneSizeIn2d.odg"
+  },
+  {
+    "id": "sd-data/tdf154989.odg",
+    "path": "sd/qa/unit/data/tdf154989.odg"
+  },
+  {
+    "id": "sd-data/tdf159666.odg",
+    "path": "sd/qa/unit/data/tdf159666.odg"
+  },
+  {
+    "id": "sd-data/tdf67248.odg",
+    "path": "sd/qa/unit/data/tdf67248.odg"
+  },
+  {
+    "id": "sd-data/tdf80194_defaultSubscripts.fodg",
+    "path": "sd/qa/unit/data/tdf80194_defaultSubscripts.fodg"
+  },
+  {
+    "id": "sd-data/tdf98839_ShearVFlipH.odg",
+    "path": "sd/qa/unit/data/tdf98839_ShearVFlipH.odg"
+  },
+  {
+    "id": "sd-data/transparent-text.fodg",
+    "path": "sd/qa/unit/data/transparent-text.fodg"
+  },
+  {
+    "id": "sd-tiledrendering/MixedTest1.odg",
+    "path": "sd/qa/unit/tiledrendering/data/MixedTest1.odg"
+  },
+  {
+    "id": "sd-tiledrendering/MixedTest2.odg",
+    "path": "sd/qa/unit/tiledrendering/data/MixedTest2.odg"
+  },
+  {
+    "id": "sd-tiledrendering/OnePDFObject.odg",
+    "path": "sd/qa/unit/tiledrendering/data/OnePDFObject.odg"
+  },
+  {
+    "id": "sd-tiledrendering/TextBoxAndRect.odg",
+    "path": "sd/qa/unit/tiledrendering/data/TextBoxAndRect.odg"
+  },
+  {
+    "id": "sd-tiledrendering/dummy.odg",
+    "path": "sd/qa/unit/tiledrendering/data/dummy.odg"
+  },
+  {
+    "id": "svx/FontWork.odg",
+    "path": "svx/qa/unit/data/FontWork.odg"
+  },
+  {
+    "id": "svx/FontworkSameLetterHeights.fodg",
+    "path": "svx/qa/unit/data/FontworkSameLetterHeights.fodg"
+  },
+  {
+    "id": "svx/tdf121845_Two_commands_U.odg",
+    "path": "svx/qa/unit/data/tdf121845_Two_commands_U.odg"
+  },
+  {
+    "id": "svx/tdf121845_WidthOrientation_command_U.odg",
+    "path": "svx/qa/unit/data/tdf121845_WidthOrientation_command_U.odg"
+  },
+  {
+    "id": "svx/tdf122964_MultipleMoveTo.odg",
+    "path": "svx/qa/unit/data/tdf122964_MultipleMoveTo.odg"
+  },
+  {
+    "id": "svx/tdf124212_handle_position.odg",
+    "path": "svx/qa/unit/data/tdf124212_handle_position.odg"
+  },
+  {
+    "id": "svx/tdf125782_QuadraticCurveTo.odg",
+    "path": "svx/qa/unit/data/tdf125782_QuadraticCurveTo.odg"
+  },
+  {
+    "id": "svx/tdf127785_asymmetricTextBoxFlipV.odg",
+    "path": "svx/qa/unit/data/tdf127785_asymmetricTextBoxFlipV.odg"
+  },
+  {
+    "id": "svx/tdf128433_rectanglecontourtext_CJK.fodg",
+    "path": "svx/qa/unit/data/tdf128433_rectanglecontourtext_CJK.fodg"
+  },
+  {
+    "id": "svx/tdf129532_MatrixFlipV.odg",
+    "path": "svx/qa/unit/data/tdf129532_MatrixFlipV.odg"
+  },
+  {
+    "id": "svx/tdf130076_FlipOnSectorSection.odg",
+    "path": "svx/qa/unit/data/tdf130076_FlipOnSectorSection.odg"
+  },
+  {
+    "id": "svx/tdf136176_rot30_flip.odg",
+    "path": "svx/qa/unit/data/tdf136176_rot30_flip.odg"
+  },
+  {
+    "id": "svx/tdf138945_resizeRotatedShape.odg",
+    "path": "svx/qa/unit/data/tdf138945_resizeRotatedShape.odg"
+  },
+  {
+    "id": "svx/tdf139968_shear45_rot30.odg",
+    "path": "svx/qa/unit/data/tdf139968_shear45_rot30.odg"
+  },
+  {
+    "id": "svx/tdf147409_GeomItemHash.odg",
+    "path": "svx/qa/unit/data/tdf147409_GeomItemHash.odg"
+  },
+  {
+    "id": "svx/tdf84507_polygoncontourtext.fodg",
+    "path": "svx/qa/unit/data/tdf84507_polygoncontourtext.fodg"
+  },
+  {
+    "id": "svx/tdf98584_ShearVertical.odg",
+    "path": "svx/qa/unit/data/tdf98584_ShearVertical.odg"
+  },
+  {
+    "id": "svx-doc/drawing_layer_UNO_objects.odg",
+    "path": "svx/doc/drawing_layer_UNO_objects.odg"
+  },
+  {
+    "id": "xmloff/MCGR_OldToNew.odg",
+    "path": "xmloff/qa/unit/data/MCGR_OldToNew.odg"
+  },
+  {
+    "id": "xmloff/MCGR_OldToNew_opacity.odg",
+    "path": "xmloff/qa/unit/data/MCGR_OldToNew_opacity.odg"
+  },
+  {
+    "id": "xmloff/fill-image-base64.fodg",
+    "path": "xmloff/qa/unit/data/fill-image-base64.fodg"
+  },
+  {
+    "id": "xmloff/tdf141301_Extrusion_Skew.odg",
+    "path": "xmloff/qa/unit/data/tdf141301_Extrusion_Skew.odg"
+  },
+  {
+    "id": "xmloff/tdf157018_CustomTheme.fodg",
+    "path": "xmloff/qa/unit/data/tdf157018_CustomTheme.fodg"
+  },
+  {
+    "id": "xmloff/tdf161327_HatchAngle.fodg",
+    "path": "xmloff/qa/unit/data/tdf161327_HatchAngle.fodg"
+  },
+  {
+    "id": "xmloff/tdf161327_LatheEndAngle.fodg",
+    "path": "xmloff/qa/unit/data/tdf161327_LatheEndAngle.fodg"
+  },
+  {
+    "id": "xmloff/tdf161483_CircleStartEndAngle.fodg",
+    "path": "xmloff/qa/unit/data/tdf161483_CircleStartEndAngle.fodg"
+  },
+  {
+    "id": "xmloff/tdf161483_ShadowSlant.fodg",
+    "path": "xmloff/qa/unit/data/tdf161483_ShadowSlant.fodg"
+  },
+  {
+    "id": "filter/TransparentText.odg",
+    "path": "filter/qa/unit/data/TransparentText.odg"
+  },
+  {
+    "id": "filter/YAxis.odg",
+    "path": "filter/qa/unit/data/YAxis.odg"
+  },
+  {
+    "id": "filter/dashedline.fodg",
+    "path": "filter/qa/unit/data/dashedline.fodg"
+  },
+  {
+    "id": "filter/fit-to-size-text.fodg",
+    "path": "filter/qa/unit/data/fit-to-size-text.fodg"
+  },
+  {
+    "id": "filter/semi-transparent-fill.odg",
+    "path": "filter/qa/unit/data/semi-transparent-fill.odg"
+  },
+  {
+    "id": "filter/semi-transparent-line.odg",
+    "path": "filter/qa/unit/data/semi-transparent-line.odg"
+  },
+  {
+    "id": "filter/tdf168054.odg",
+    "path": "filter/qa/unit/data/tdf168054.odg"
+  },
+  {
+    "id": "vcl/6m-wide.odg",
+    "path": "vcl/qa/cppunit/pdfexport/data/6m-wide.odg"
+  },
+  {
+    "id": "vcl/link-wrong-page-partial.odg",
+    "path": "vcl/qa/cppunit/pdfexport/data/link-wrong-page-partial.odg"
+  },
+  {
+    "id": "vcl/pdf-image-annots.odg",
+    "path": "vcl/qa/cppunit/pdfexport/data/pdf-image-annots.odg"
+  },
+  {
+    "id": "vcl/pdf-image-hyperlink.odg",
+    "path": "vcl/qa/cppunit/pdfexport/data/pdf-image-hyperlink.odg"
+  },
+  {
+    "id": "desktop/3page.odg",
+    "path": "desktop/qa/data/3page.odg"
+  },
+  {
+    "id": "desktop/BlankDrawDocument.odg",
+    "path": "desktop/qa/data/BlankDrawDocument.odg"
+  },
+  {
+    "id": "sfx2/reload-page.odg",
+    "path": "sfx2/qa/cppunit/data/reload-page.odg"
+  },
+  {
+    "id": "xmlsecurity/OpenDocumentSignatures-Workflow.odg",
+    "path": "xmlsecurity/doc/OpenDocumentSignatures-Workflow.odg"
+  }
+]

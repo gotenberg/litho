@@ -205,8 +205,8 @@ const ReferenceOfName = "reference_of"
 // OpenDocument text document too, a macro-enabled workbook or a template a
 // SpreadsheetML workbook, a flat ODS or a template an OpenDocument
 // spreadsheet, a macro-enabled presentation, a template or a slide show a
-// PresentationML presentation, and a flat ODP or a template an
-// OpenDocument presentation. A Word, Excel or PowerPoint 97 to 2003 file
+// PresentationML presentation, a flat ODP or a template an OpenDocument
+// presentation, and a flat ODG or a template an OpenDocument drawing. A Word, Excel or PowerPoint 97 to 2003 file
 // converts from a format litho does not read yet, named by its extension,
 // which [Office.Conversion] refuses with [ErrUnsupportedFormat]: its cell
 // scores a convert error until litho reads it. An image file converts
@@ -234,6 +234,9 @@ var officeFormats = map[string]Format{
 	".odp":  FormatODP,
 	".fodp": FormatODP,
 	".otp":  FormatODP,
+	".odg":  FormatODG,
+	".fodg": FormatODG,
+	".otg":  FormatODG,
 	".doc":  Format("doc"),
 	".xls":  Format("xls"),
 	".ppt":  Format("ppt"),
@@ -284,7 +287,7 @@ type Office struct {
 // ErrNoOfficeDocument reports a source directory that does not hold exactly
 // one document of an extension officeFormats lists, or a source file
 // of another type.
-var ErrNoOfficeDocument = errors.New("not one Office document (.docx, .dotx, .odt, .fodt, .xlsx, .xlsm, .xltx, .xltm, .ods, .fods, .ots, .csv, .pptx, .pptm, .potx, .ppsx, .odp, .fodp, .otp, .doc, .xls, .ppt), image file (.png, .jpg, .gif, .webp, .bmp, .tif, .jp2, .j2k, .ico, .svg, .svgz, .emf, .emz, .wmf, .wmz), book (.epub) or email (.eml, .msg)")
+var ErrNoOfficeDocument = errors.New("not one Office document (.docx, .dotx, .odt, .fodt, .xlsx, .xlsm, .xltx, .xltm, .ods, .fods, .ots, .csv, .pptx, .pptm, .potx, .ppsx, .odp, .fodp, .otp, .odg, .fodg, .otg, .doc, .xls, .ppt), image file (.png, .jpg, .gif, .webp, .bmp, .tif, .jp2, .j2k, .ico, .svg, .svgz, .emf, .emz, .wmf, .wmz), book (.epub) or email (.eml, .msg)")
 
 // LoadOffice reads an Office source: path is a source directory, holding
 // one document, an optional options file, the expected text file it names
@@ -584,6 +587,9 @@ func (o *Office) Conversion(src io.Reader, extra ...pdf.ConvertOption) (*pdf.Con
 			return pdf.FromODP(src, all...), nil
 		}
 		return pdf.FromPPTX(src, all...), nil
+	case FormatODG:
+		all := append(optionsAs[pdf.DrawingOption](common), optionsAs[pdf.DrawingOption](opts.office)...)
+		return pdf.FromODG(src, append(all, opts.drawing...)...), nil
 	case FormatImage:
 		return pdf.FromImage(src, optionsAs[pdf.ImageOption](common)...), nil
 	case FormatEPUB:
@@ -611,6 +617,8 @@ type officeOptions struct {
 	sheet []pdf.SheetOption
 	// slides are the options of the presentations, nil for another format.
 	slides []pdf.PresentationOption
+	// drawing are the options of the drawings, nil for another format.
+	drawing []pdf.DrawingOption
 	// word are the options of the text documents, nil for another format.
 	word []pdf.WordProcessingOption
 	// spreadsheet are the options of the workbooks, nil for another format.
@@ -728,7 +736,7 @@ func (o *Office) options() officeOptions {
 			opts.mail = append(opts.mail, pdf.WithEmailAttachments(mode))
 			opts.litho = append(opts.litho, "attachments")
 		}
-	case FormatText, FormatHTML, FormatMarkdown, FormatImage, FormatEPUB:
+	case FormatText, FormatHTML, FormatMarkdown, FormatImage, FormatEPUB, FormatODG:
 	}
 	if o.Options.Locale != "" {
 		loc := pdf.WithLocale(models.Locale(o.Options.Locale))
@@ -739,6 +747,8 @@ func (o *Office) options() officeOptions {
 			opts.word = append(opts.word, loc)
 		case o.Format == FormatPPTX || o.Format == FormatODP:
 			opts.slides = append(opts.slides, loc)
+		case o.Format == FormatODG:
+			opts.drawing = append(opts.drawing, loc)
 		case o.Format == FormatEML || o.Format == FormatMSG:
 			opts.mail = append(opts.mail, loc)
 		}
@@ -833,7 +843,7 @@ func isPresentation(f Format) bool {
 // LibreOffice's: the OpenDocument formats and CSV. Microsoft's judge the
 // others.
 func judgedByLibreOffice(f Format) bool {
-	return f == FormatODT || f == FormatODS || f == FormatCSV || f == FormatODP
+	return f == FormatODT || f == FormatODS || f == FormatCSV || f == FormatODP || f == FormatODG
 }
 
 // judgedByChromium reports whether a format's references are Chromium's, of
@@ -845,7 +855,7 @@ func judgedByChromium(f Format) bool {
 // localized reports whether a format takes a locale (pdf.WithLocale): the
 // Office and CSV formats litho reads.
 func localized(f Format) bool {
-	return isSheets(f) || isText(f) || f == FormatPPTX || f == FormatODP
+	return isSheets(f) || isText(f) || f == FormatPPTX || f == FormatODP || f == FormatODG
 }
 
 // isText reports whether a format is a text document's, which
@@ -863,5 +873,5 @@ func isSheets(f Format) bool {
 // isOffice reports whether a format is an Office package's, which
 // [pdf.OfficeOption] tunes.
 func isOffice(f Format) bool {
-	return isText(f) || f == FormatXLSX || f == FormatODS || f == FormatPPTX || f == FormatODP
+	return isText(f) || f == FormatXLSX || f == FormatODS || f == FormatPPTX || f == FormatODP || f == FormatODG
 }

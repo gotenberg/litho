@@ -73,7 +73,7 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 			t.Errorf("%s: %v, %v; want %v", format, got, err, want)
 		}
 	}
-	for _, format := range []fixture.Format{fixture.FormatODT, fixture.FormatODS, fixture.FormatODP, fixture.FormatCSV, fixture.FormatHTML, fixture.FormatMarkdown, ""} {
+	for _, format := range []fixture.Format{fixture.FormatODT, fixture.FormatODS, fixture.FormatODP, fixture.FormatODG, fixture.FormatCSV, fixture.FormatHTML, fixture.FormatMarkdown, ""} {
 		if got, err := sourceFontDirs([]string{"image"}, format, nil); err != nil || strings.Join(got, ",") != "image" {
 			t.Errorf("%q: %v, %v; want the image's fonts alone", format, got, err)
 		}

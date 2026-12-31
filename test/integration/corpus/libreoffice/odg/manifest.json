@@ -1,0 +1,21 @@
+{
+  "name": "libreoffice/odg",
+  "source": "libreoffice/odg",
+  "pdf_root": "pdfs",
+  "inputs": {
+    "list": "documents.json",
+    "list_root": "sources"
+  },
+  "references": {
+    "dir": "references",
+    "engine": "libreoffice",
+    "source_pin": "LIBREOFFICE_CORE_COMMIT"
+  },
+  "goldens": {
+    "diff": "goldens/diff"
+  },
+  "fetch": {
+    "github": "LibreOffice/core",
+    "pin": "LIBREOFFICE_CORE_COMMIT"
+  }
+}

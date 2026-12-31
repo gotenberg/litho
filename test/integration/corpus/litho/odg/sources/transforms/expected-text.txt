@@ -1,0 +1,4 @@
+Rotated
+Skewed
+Both
+Scaled

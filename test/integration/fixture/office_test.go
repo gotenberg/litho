@@ -130,6 +130,7 @@ func TestLoadOffice_MapsEveryExtension(t *testing.T) {
 		"a.ods": FormatODS, "a.fods": FormatODS, "a.ots": FormatODS, "a.csv": FormatCSV,
 		"a.pptx": FormatPPTX, "a.PPTM": FormatPPTX, "a.potx": FormatPPTX, "a.ppsx": FormatPPTX,
 		"a.odp": FormatODP, "a.fodp": FormatODP, "a.otp": FormatODP,
+		"a.odg": FormatODG, "a.fodg": FormatODG, "a.otg": FormatODG,
 		"a.epub": FormatEPUB, "a.eml": FormatEML, "a.msg": FormatMSG,
 	}
 	for name, want := range cases {
@@ -151,7 +152,7 @@ func TestLoadOffice_MapsEveryExtension(t *testing.T) {
 		switch want {
 		case FormatDOCX, FormatODS, FormatCSV:
 			n = 2
-		case FormatODT, FormatPPTX, FormatODP, FormatEPUB, FormatEML, FormatMSG:
+		case FormatODT, FormatPPTX, FormatODP, FormatODG, FormatEPUB, FormatEML, FormatMSG:
 			n = 1
 		}
 		if o.Format != want || !o.Options.SinglePage || optionCount(o) != n {
@@ -345,7 +346,7 @@ func TestDerivedAltText_ConvertsWithTheOptionAndKeepsTheReference(t *testing.T) 
 	if err != nil || !office.DerivedAltText {
 		t.Fatalf("office: %+v, %v", office, err)
 	}
-	for _, format := range []Format{FormatDOCX, FormatODT, FormatXLSX, FormatODS, FormatPPTX, FormatODP} {
+	for _, format := range []Format{FormatDOCX, FormatODT, FormatXLSX, FormatODS, FormatPPTX, FormatODP, FormatODG} {
 		o := &Office{Format: format, Options: office}
 		if got := o.LithoOptions(); len(got) != 0 {
 			t.Errorf("%s: LithoOptions = %v, want none", format, got)
@@ -463,6 +464,7 @@ func TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt(t *testing.T) 
 		FormatXLSX: {LocaleName},
 		FormatODT:  nil,
 		FormatODP:  nil,
+		FormatODG:  nil,
 		FormatDOCX: {LocaleName},
 		FormatPPTX: {LocaleName},
 	} {
@@ -480,6 +482,9 @@ func TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt(t *testing.T) 
 	}
 	if opts := (&Office{Format: FormatODP, Options: office}).options(); len(opts.slides) != 1 {
 		t.Errorf("odp options %d, want the locale", len(opts.slides))
+	}
+	if opts := (&Office{Format: FormatODG, Options: office}).options(); len(opts.drawing) != 1 {
+		t.Errorf("odg options %d, want the locale", len(opts.drawing))
 	}
 	dir := t.TempDir()
 	write(t, dir, "s.ods", "x")
@@ -652,7 +657,7 @@ func TestExportFormFields_EveryOfficeFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, format := range []Format{FormatXLSX, FormatODS, FormatPPTX, FormatODP} {
+	for _, format := range []Format{FormatXLSX, FormatODS, FormatPPTX, FormatODP, FormatODG} {
 		if n := len((&Office{Format: format, Options: on}).options().office) - len((&Office{Format: format}).options().office); n != 1 {
 			t.Errorf("%s: %d options more with exportFormFields, want 1", format, n)
 		}

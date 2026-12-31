@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice prints every page at the size of the first; each page of a drawing keeps the size its page layout states"
+  }
+}

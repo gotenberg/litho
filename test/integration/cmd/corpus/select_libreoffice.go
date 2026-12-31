@@ -46,18 +46,41 @@ var libreOfficeDirs = map[string][]loDir{
 	// Impress keeps its flat presentations beside the packaged ones, where
 	// Calc gives them a directory of their own.
 	"odp": {{"sd/qa/unit/data/odp", 150, []string{".odp", ".fodp"}}, {"sd/qa/unit/data", 20, nil}},
+	// The drawings lie with the tests of every module that draws; the
+	// directories of the core that hold only drawings the route refuses,
+	// odk/examples/basic/drawing and package/qa/cppunit/data, an empty one,
+	// extras/source/shellnew, or an attack, sd/qa/unit/data/odg/pass, are not
+	// read.
+	"odg": {
+		{"sd/qa/unit/data/odg", 20, []string{".odg", ".fodg"}},
+		{"sd/qa/unit/data", 20, nil},
+		{"sd/qa/unit/tiledrendering/data", 10, nil},
+		{"svx/qa/unit/data", 20, nil},
+		{"svx/doc", 5, nil},
+		{"xmloff/qa/unit/data", 20, nil},
+		{"filter/qa/unit/data", 10, nil},
+		{"vcl/qa/cppunit/pdfexport/data", 10, nil},
+		{"desktop/qa/data", 5, nil},
+		{"sfx2/qa/cppunit/data", 5, nil},
+		{"xmlsecurity/doc", 5, nil},
+	},
 }
 
 // libreOfficeExtensions are the extensions each corpus reads.
 var libreOfficeExtensions = map[string][]string{
 	"docx": {".docx"}, "odt": {".odt", ".fodt"}, "xlsx": {".xlsx"}, "ods": {".ods", ".fods"},
 	"csv": {".csv"}, "rtf": {".rtf"}, "pptx": {".pptx"}, "odp": {".odp", ".fodp"},
+	"odg": {".odg", ".fodg", ".otg"},
 }
 
-// libreOfficeMixedDirs are the module test data directories that hold
-// documents of several formats beside the format directories under them;
-// their fixture IDs take "<module>-data", so an ID never names two files.
-var libreOfficeMixedDirs = []string{"sd/qa/unit/data"}
+// libreOfficeDirNames are the <dir> of the fixture IDs of the directories read
+// beside another of their module, whose IDs take the module's name alone, so
+// an ID never names two files.
+var libreOfficeDirNames = map[string]string{
+	"sd/qa/unit/data":                "sd-data",
+	"sd/qa/unit/tiledrendering/data": "sd-tiledrendering",
+	"svx/doc":                        "svx-doc",
+}
 
 // libreOfficeLeftOut are the documents the route refuses or whose reference
 // the diff feature cannot score.
@@ -89,16 +112,17 @@ func libreOfficeDirExts(d loDir, exts []string) []string {
 
 // libreOfficeShortDir returns the <dir> of the fixture IDs of the core
 // directory d: the Writer test directory, which the extras tests keep one
-// level down, "<module>-data" for a mixed directory, or the module.
+// level down, the name [libreOfficeDirNames] gives it, or the module.
 func libreOfficeShortDir(d string) string {
+	if name, ok := libreOfficeDirNames[d]; ok {
+		return name
+	}
 	parts := strings.Split(d, "/")
 	switch {
 	case parts[0] == "sw" && parts[2] != "extras":
 		return parts[2]
 	case parts[0] == "sw":
 		return parts[3]
-	case slices.Contains(libreOfficeMixedDirs, d):
-		return parts[0] + "-data"
 	}
 	return parts[0]
 }
@@ -106,15 +130,20 @@ func libreOfficeShortDir(d string) string {
 // selectLibreOffice selects from the test data directories of a LibreOffice
 // core checkout the documents of the corpus: each directory's qualifying
 // documents of at most officeMaxBytes with a plain name, in name order, the
-// first of its cap kept, then those [metafileQualifies] keeps.
+// first of its cap kept, then those [metafileQualifies] keeps. The drawings,
+// few enough to keep the large ones, go up to metafileMaxBytes.
 func selectLibreOffice(_ context.Context, checkout, format, dir string, _ map[string]string) error {
 	dirs, ok := libreOfficeDirs[format]
 	if !ok {
 		return fmt.Errorf("no libreoffice corpus of format %q", format)
 	}
+	maxBytes := int64(officeMaxBytes)
+	if format == "odg" {
+		maxBytes = metafileMaxBytes
+	}
 	var kept []selected
 	for _, d := range dirs {
-		more, err := selectLibreOfficeDir(checkout, format, d, officeQualifiesBy[format], d.cap, officeMaxBytes)
+		more, err := selectLibreOfficeDir(checkout, format, d, officeQualifiesBy[format], d.cap, maxBytes)
 		if err != nil {
 			return err
 		}

@@ -47,6 +47,7 @@ var sameBytesCases = []struct {
 	{formatODT, "odt/sources/mixed-sections", "28db8020ea2011618a206b393fb75c240de5cbdb17967a4f59e12bde36f6208d"},
 	{formatODS, "ods/sources/mixed-sheets", "891100c6e3a38d9bbe7b34595ce75bfb9e651666e82ea0d52f90cbcbdb966351"},
 	{formatODP, "odp/sources/wide-deck", "f5a779c605a3091113d0a6d388f7878d49f31461c2df171c241ca7a9f8b3a6a0"},
+	{formatODG, "odg/sources/paper-drawing", "c872f6d3a2b9f87c188df0ccc6a301a4e46b44cf96493d174fdd1ecd79fcca41"},
 }
 
 // sameBytesText is the source of the plain text case.

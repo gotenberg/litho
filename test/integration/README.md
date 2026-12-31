@@ -84,7 +84,7 @@ test/integration/
 │   │   │   ├── twin.css        The page and the styles every twin prints with
 │   │   │   ├── robustness.json How each conversion must end, hostile documents included
 │   │   │   └── FIXTURES.md     What the twins judge, per-document focus, the hostile documents
-│   │   └── odt/, ods/, odp/    Flat OpenDocument sources litho converts, against LibreOffice's PDFs
+│   │   └── odt/, ods/, odp/, odg/ Flat OpenDocument sources litho converts, against LibreOffice's PDFs
 │   │       ├── manifest.json   references: LibreOffice's, built by corpus references into the testdata
 │   │       ├── sources/<name>/ One flat document, options.json beside it
 │   │       └── FIXTURES.md     Per-source options and what each exercises
@@ -112,7 +112,7 @@ test/integration/
 │   │   ├── FIXTURES.md         The corpora and how the documents were chosen
 │   │   └── docx/, xlsx/, pptx/ As libreoffice/docx
 │   └── libreoffice/            LibreOffice core's test documents, fetched (never committed)
-│       └── docx/, odt/, xlsx/, ods/, csv/, pptx/, odp/
+│       └── docx/, odt/, xlsx/, ods/, csv/, pptx/, odp/, odg/
 │           ├── manifest.json   references: Microsoft's (OOXML) or LibreOffice's (ODF, CSV), built by corpus references into the testdata
 │           ├── documents.json  The documents fetched, by ID
 │           ├── files.sha256    Every fetched file, by LibreOffice core path and SHA-256
@@ -319,6 +319,7 @@ The cells that compare drawings take each side from a stated renderer. `render` 
 | `litho/odt`        | 102 flat ODT documents                      | Self-authored flat OpenDocument sources with the route's options, committed, against LibreOffice's PDFs; see `corpus/litho/odt/FIXTURES.md`                                          |
 | `litho/ods`        | 87 flat ODS spreadsheets                    | As `litho/odt`                                                                                                                                                                       |
 | `litho/odp`        | 41 flat ODP presentations                   | As `litho/odt`                                                                                                                                                                       |
+| `litho/odg`        | 64 ODG and flat ODG drawings                | As `litho/odt`                                                                                                                                                                       |
 | `litho/csv`        | 24 CSV files                                | Self-authored CSV files with litho's dialect options, committed, against LibreOffice's PDFs through comma-separated twins; see `corpus/litho/csv/FIXTURES.md`                        |
 | `litho/image`      | 36 image files and 32 hostile ones          | PNG, JPEG, GIF, WebP, BMP, TIFF, JPEG 2000, ICO and SVG files written by `corpus build` from code; `targets` and `robustness` only; see `corpus/litho/image/FIXTURES.md`             |
 | `litho/epub`       | 31 EPUB books and 36 hostile ones           | Self-authored, committed unpacked, against Chromium's print of an HTML twin of each; see `corpus/litho/epub/FIXTURES.md`                                                             |
@@ -331,6 +332,7 @@ The cells that compare drawings take each side from a stated renderer. `render` 
 | `libreoffice/csv`  | 9 CSV files                                 | LibreOffice core's Calc CSV tests, as `libreoffice/docx`, against LibreOffice's PDFs                                                                                                 |
 | `libreoffice/pptx` | 327 PPTX presentations                      | LibreOffice core's Impress, DrawingML and chart tests, as `libreoffice/docx`                                                                                                         |
 | `libreoffice/odp`  | 170 ODP and flat ODP presentations          | LibreOffice core's Impress tests, as `libreoffice/docx`, against LibreOffice's PDFs                                                                                                  |
+| `libreoffice/odg`  | 77 ODG and flat ODG drawings                | LibreOffice core's drawings, as `libreoffice/docx`, against LibreOffice's PDFs                                                                                                       |
 | `poi/docx`         | 141 DOCX and DOTX documents                 | Apache POI's test documents (Apache 2.0) at a pinned commit, fetched by `make corpus-fetch`, against Microsoft's PDFs; see `corpus/poi/FIXTURES.md`                                  |
 | `poi/xlsx`         | 210 XLSX and XLTX workbooks                 | As `poi/docx`                                                                                                                                                                        |
 | `poi/pptx`         | 74 PPTX and POTX presentations              | As `poi/docx`                                                                                                                                                                        |
@@ -356,7 +358,7 @@ Fixture ID format depends on the corpus's `profile_mode` (see manifest schema):
 - `none` (pdfjs): one fixture per PDF, ID = `<basename>`.
 - `auto` (govdocs/pdf, pdf20, facturx): one fixture per PDF, profile read from the document's XMP claim. Files claiming `PDF_A-Nx` or `PDF_UA-N` get ID = `<profile>/<basename>` and run compliance/remediation. Files with no claim get ID = `<basename>` and run only the profile-agnostic features (text, metadata).
 
-A converter corpus (`wpt`, `resvg`, `weasyprint`, `litho/html`, `litho/docx`, `litho/xlsx`, `litho/pptx`, `litho/odt`, `litho/ods`, `litho/odp`, `litho/csv`, `litho/epub`, `litho/email`, `libreoffice/*`, `poi/*`, `openxmlsdk/*`, `govdocs/doc`, `govdocs/rtf`, `govdocs/xls`, `govdocs/ppt`, `govdocs/docx`, `govdocs/xlsx`, `govdocs/pptx`) lists source documents instead of PDFs, through its manifest's `inputs`. Its fixture IDs are the WPT paths of the tests (`css/CSS2/floats/float-001.html`), the resvg paths of the SVG tests (`shapes/rect/simple-case.svg`), the fixture file names (`test_float__test_float`), the source directory names (`invoice`), the parts directory names (`run-underline`, `hostile-deflate-bomb`), and, for a fetched LibreOffice test document, its directory and file name (`ooxmlexport/tdf123.docx`), or the module of a Calc, Impress, DrawingML or chart test and its file name (`sc/tdf123.xlsx`, `chart2/tdf456.ods`, `sd/tdf789.pptx`, `oox/tdf1.pptx`), `sd-data` for the Impress test directory itself (`sd-data/tdf2.odp`).
+A converter corpus (`wpt`, `resvg`, `weasyprint`, `litho/html`, `litho/docx`, `litho/xlsx`, `litho/pptx`, `litho/odt`, `litho/ods`, `litho/odp`, `litho/odg`, `litho/csv`, `litho/epub`, `litho/email`, `libreoffice/*`, `poi/*`, `openxmlsdk/*`, `govdocs/doc`, `govdocs/rtf`, `govdocs/xls`, `govdocs/ppt`, `govdocs/docx`, `govdocs/xlsx`, `govdocs/pptx`) lists source documents instead of PDFs, through its manifest's `inputs`. Its fixture IDs are the WPT paths of the tests (`css/CSS2/floats/float-001.html`), the resvg paths of the SVG tests (`shapes/rect/simple-case.svg`), the fixture file names (`test_float__test_float`), the source directory names (`invoice`), the parts directory names (`run-underline`, `hostile-deflate-bomb`), and, for a fetched LibreOffice test document, its directory and file name (`ooxmlexport/tdf123.docx`), or the module of a Calc, Impress, DrawingML or chart test and its file name (`sc/tdf123.xlsx`, `chart2/tdf456.ods`, `sd/tdf789.pptx`, `oox/tdf1.pptx`), `sd-data` for the Impress test directory itself (`sd-data/tdf2.odp`), and, for a drawing, the names the libreoffice/odg corpus's `FIXTURES.md` lists (`svx/tdf3.odg`).
 
 Auto-mode provisioning scans the XMP claims first (`corpus scan-claims` runs the same scan on its own), writing `<testdata_root>/claims.csv` keyed `<basename>,<profile>`. The veraPDF stage of `corpus provision` reads that file and validates each PDF only against the profile it claims (one veraPDF invocation per profile, hard-linked staging buckets), so cost scales with corpus size, not corpus size × profile count. The runner picks up the same CSV on `corpus run` to skip the live XMP scan. Delete the CSV (or `make corpus-clean`) to force a re-scan.
 
@@ -370,12 +372,12 @@ A new corpus becomes regression-gated only after the next `make corpus-baseline`
 
 A converter corpus scores litho against the PDF the source's own application prints, and that application decides what a conversion should look like:
 
-| Formats               | Application                                             | Reference                                                 |
-| --------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
-| DOCX, RTF, XLSX, PPTX | Microsoft Office, as Office for the web prints the file | built through Microsoft Graph                             |
-| ODT, ODS, ODP, CSV    | LibreOffice, as Writer, Calc and Impress print the file | built with the pinned Gotenberg image's LibreOffice route |
-| HTML, Markdown        | Chromium, as it prints the page                         | built with the pinned Gotenberg image's Chromium route    |
-| EPUB, EML, MSG        | none prints them as one PDF; Chromium for their HTML    | the same, from an HTML twin written by hand               |
+| Formats                 | Application                                                   | Reference                                                 |
+| ----------------------- | ------------------------------------------------------------- | --------------------------------------------------------- |
+| DOCX, RTF, XLSX, PPTX   | Microsoft Office, as Office for the web prints the file       | built through Microsoft Graph                             |
+| ODT, ODS, ODP, ODG, CSV | LibreOffice, as Writer, Calc, Impress and Draw print the file | built with the pinned Gotenberg image's LibreOffice route |
+| HTML, Markdown          | Chromium, as it prints the page                               | built with the pinned Gotenberg image's Chromium route    |
+| EPUB, EML, MSG          | none prints them as one PDF; Chromium for their HTML          | the same, from an HTML twin written by hand               |
 
 For the Microsoft formats, Office for the web is Microsoft Office: no behaviour is held back because another edition of Office is believed to print the file otherwise, and a rule that is Office's alone leaves the OpenDocument corpora unmoved, as a rule that is LibreOffice's alone leaves the Microsoft ones. A converter fault is a difference from the application's page.
 

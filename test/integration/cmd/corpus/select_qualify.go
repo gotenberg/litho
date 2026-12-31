@@ -45,6 +45,7 @@ var (
 		"csv":  func(string) bool { return true },
 		"pptx": pptxQualifies,
 		"odp":  odpQualifies,
+		"odg":  odgQualifies,
 		"rtf":  rtfQualifies,
 		"doc":  docQualifies,
 		"xls":  xlsQualifies,
@@ -221,6 +222,16 @@ func odpQualifies(path string) bool {
 		return ok && !flatMedia.Match(content)
 	}
 	return packageQualifies(path, []byte("<office:presentation"), append(append([]string{}, odfDeniedPics...), mediaExtensions...))
+}
+
+// odgQualifies keeps a drawing whatever pictures it holds: LibreOffice core has
+// few drawings, and a picture litho does not draw is a difference to score.
+func odgQualifies(path string) bool {
+	if strings.HasSuffix(path, ".fodg") {
+		content, ok := flatQualifies(path, []byte("<office:drawing"))
+		return ok && !flatMedia.Match(content)
+	}
+	return packageQualifies(path, []byte("<office:drawing"), mediaExtensions)
 }
 
 // packageQualifies reports whether the OpenDocument package at path holds

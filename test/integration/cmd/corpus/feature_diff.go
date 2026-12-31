@@ -284,7 +284,7 @@ func flattenOutline(marks []models.Bookmark) []diffOutlineItem {
 // sizes, outline), and drawn by litho's renderer when scored, as litho's
 // conversion is ([drawDiffPage]). It scores the Office
 // converters against LibreOffice alike: each docx, odt, xlsx, ods, csv,
-// pptx or odp corpus source is converted at the LibreOffice route's fields its
+// pptx, odp or odg corpus source is converted at the LibreOffice route's fields its
 // options.json names and compared with the PDF that route wrote, a
 // reference the host builds and [diffFeature.Prepare] checks, both sides
 // drawn without annotations. It scores the EPUB and the email converters

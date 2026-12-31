@@ -201,7 +201,7 @@ func TestPaperDocsDeterministic(t *testing.T) {
 // of a committed fixture or of another paper document of its corpus.
 func TestPaperDocsNamesAreUnique(t *testing.T) {
 	t.Parallel()
-	for _, corpus := range []string{"litho/docx", "litho/xlsx", "litho/pptx", "litho/odt", "litho/ods", "litho/odp", "litho/html", "litho/csv"} {
+	for _, corpus := range []string{"litho/docx", "litho/xlsx", "litho/pptx", "litho/odt", "litho/ods", "litho/odp", "litho/odg", "litho/html", "litho/csv"} {
 		seen := map[string]bool{}
 		dir := "parts"
 		if !buildFormats[filepath.Base(corpus)] {
@@ -260,6 +260,7 @@ func TestFlatPaperDocsStatePageSetup(t *testing.T) {
 		{"litho/csv", "paper-table-default-landscape", fixture.OptionsFile, []string{"{\n  \"landscape\": true\n}\n"}},
 		{"litho/odp", "paper-deck-dia", odpPaperPart, []string{`fo:page-width="3.6cm" fo:page-height="2.4cm" style:print-orientation="landscape"`}},
 		{"litho/odp", "paper-deck-postcard", odpPaperPart, []string{`fo:page-width="10cm" fo:page-height="14.8cm" style:print-orientation="portrait"`}},
+		{"litho/odg", "paper-drawing-a0", odgPaperPart, []string{`fo:page-width="84.1cm" fo:page-height="118.9cm" style:print-orientation="portrait"`}},
 		{"litho/html", "paper-option-legal-landscape", fixture.OptionsFile, []string{`"paperWidth": 8.5`, `"paperHeight": 14`, `"landscape": true`}},
 		{"litho/html", "paper-css-jis-b4-landscape-paper", htmlPaperPart, []string{"@page { size: JIS-B4 landscape; }"}},
 		{"litho/html", "paper-css-jis-b4-landscape-paper", fixture.OptionsFile, []string{`"preferCssPageSize": false`}},
@@ -292,7 +293,7 @@ func TestFlatPaperDocsStatePageSetup(t *testing.T) {
 // route accepts, and that two builds write the same bytes.
 func TestFlatPaperDocsLoad(t *testing.T) {
 	t.Parallel()
-	for _, corpus := range []string{"litho/odt", "litho/ods", "litho/odp", "litho/html", "litho/csv"} {
+	for _, corpus := range []string{"litho/odt", "litho/ods", "litho/odp", "litho/odg", "litho/html", "litho/csv"} {
 		a, b := buildFlatPaperCorpus(t, corpus), buildFlatPaperCorpus(t, corpus)
 		for _, name := range paperDocNames(corpus) {
 			dir := filepath.Join(a, name)
@@ -384,6 +385,7 @@ func TestPaperDocsMatrix(t *testing.T) {
 		}},
 		{"litho/pptx", []row{{`paper-deck-[a-z0-9-]+`, 18}}},
 		{"litho/odp", []row{{`paper-deck-[a-z0-9-]+`, 17}}},
+		{"litho/odg", []row{{`paper-drawing-[a-z0-9-]+`, 9}}},
 	}
 	for _, c := range cases {
 		names := paperDocNames(c.corpus)

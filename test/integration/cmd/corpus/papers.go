@@ -260,6 +260,8 @@ func paperDocs(corpus string) []paperDoc {
 		return odsPaperDocs()
 	case "litho/odp":
 		return odpPaperDocs()
+	case "litho/odg":
+		return odgPaperDocs()
 	case "litho/html":
 		return htmlPaperDocs()
 	case "litho/csv":
@@ -932,9 +934,9 @@ func odsPaperDocs() []paperDoc {
 	return docs
 }
 
-// odpSize is a slide size Impress offers in its slide properties, in
-// centimetres.
-type odpSize struct {
+// odfPageSize is a page size of a presentation or a drawing, in centimetres,
+// as Impress offers it in its slide properties and Draw in its page ones.
+type odfPageSize struct {
 	key  string
 	w, h float64
 }
@@ -943,7 +945,7 @@ type odpSize struct {
 // 16:9, 16:10, Widescreen and the On-screen Show ones), its paper formats
 // in landscape (A3, A4, A5, B5 (ISO), Letter, Legal, Tabloid), the 36 by 24
 // mm Dia Slide, and the Japanese Postcard and A4 portrait.
-var odpSizes = []odpSize{
+var odpSizes = []odfPageSize{
 	{"screen-4x3", 28, 21},
 	{"screen-16x9", 28, 15.75},
 	{"screen-16x10", 28, 17.5},
@@ -975,8 +977,14 @@ const (
 // [odpSizes]. None takes an option: Impress prints a slide on a page of its
 // own size whatever the route asks.
 func odpPaperDocs() []paperDoc {
-	docs := make([]paperDoc, 0, len(odpSizes))
-	for _, s := range odpSizes {
+	return odfPageDocs(odpPaperBase, odpPaperPart, odpBaseSlideSz, odpSizes)
+}
+
+// odfPageDocs are the source base, whose flat file is part, on each page
+// size of sizes, in place of the one its page layout states, baseSize.
+func odfPageDocs(base, part, baseSize string, sizes []odfPageSize) []paperDoc {
+	docs := make([]paperDoc, 0, len(sizes))
+	for _, s := range sizes {
 		o := "landscape"
 		if s.h > s.w {
 			o = "portrait"
@@ -984,14 +992,44 @@ func odpPaperDocs() []paperDoc {
 		size := fmt.Sprintf(`fo:page-width="%scm" fo:page-height="%scm" style:print-orientation="%s"`,
 			strconv.FormatFloat(s.w, 'f', -1, 64), strconv.FormatFloat(s.h, 'f', -1, 64), o)
 		docs = append(docs, paperDoc{
-			name: "paper-deck-" + s.key,
-			base: odpPaperBase,
+			name: base + "-" + s.key,
+			base: base,
 			edit: func(files map[string][]byte) error {
-				return replaceOnce(files, odpPaperPart, odpBaseSlideSz, size)
+				return replaceOnce(files, part, baseSize, size)
 			},
 		})
 	}
 	return docs
+}
+
+// odgSizes are the ODG drawings' page sizes beside the paper base's A4
+// landscape: Draw's paper formats in portrait, a DL envelope, and A0, the
+// largest A sheet.
+var odgSizes = []odfPageSize{
+	{"a3", 29.7, 42},
+	{"a4", 21, 29.7},
+	{"a5", 14.8, 21},
+	{"b5iso", 17.6, 25},
+	{"letter", 21.59, 27.94},
+	{"legal", 21.59, 35.56},
+	{"tabloid", 27.94, 43.18},
+	{"a0", 84.1, 118.9},
+	{"dl-envelope", 22, 11},
+}
+
+// The page size of the ODG base, paper-drawing: A4 landscape, the page
+// layout of its Default master page.
+const (
+	odgPaperBase  = "paper-drawing"
+	odgPaperPart  = "paper-drawing.fodg"
+	odgBasePageSz = `fo:page-width="29.7cm" fo:page-height="21cm" style:print-orientation="landscape"`
+)
+
+// odgPaperDocs are the ODG paper documents: paper-drawing on each page size
+// of [odgSizes]. None takes an option: Draw prints a page at its own size
+// whatever the route asks.
+func odgPaperDocs() []paperDoc {
+	return odfPageDocs(odgPaperBase, odgPaperPart, odgBasePageSz, odgSizes)
 }
 
 // cssPageSizes are the page-size keywords of CSS Paged Media Level 3, 7.2.1

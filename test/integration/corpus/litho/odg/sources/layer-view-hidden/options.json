@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice prints the layers that PrintableLayers names, and its PDF export leaves out those that VisibleLayers does not name"
+  }
+}

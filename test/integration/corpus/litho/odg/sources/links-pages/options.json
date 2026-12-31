@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "rig",
+    "note": "LibreOffice writes the link to another page as a link to the file the route saves the upload at, a temporary folder named by a UUID"
+  }
+}

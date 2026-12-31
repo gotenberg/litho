@@ -213,6 +213,9 @@ func TestPackageQualifies(t *testing.T) {
 			"content.xml": "<office:spreadsheet>", "Object 1/content.xml": "",
 			"META-INF/manifest.xml": `<manifest:file-entry manifest:media-type="application/vnd.oasis.opendocument.formula" manifest:full-path="Object 1/"/>`,
 		}, false},
+		{"odg with a metafile picture", odgQualifies, map[string]string{"content.xml": "<office:drawing>", "Pictures/a.svm": ""}, true},
+		{"odg with a video", odgQualifies, map[string]string{"content.xml": "<office:drawing>", "Media/a.mp4": ""}, false},
+		{"odg holding a presentation", odgQualifies, map[string]string{"content.xml": "<office:presentation>"}, false},
 		{"odp with macros", odpQualifies, map[string]string{"content.xml": "<office:presentation>", "Basic/a.xml": ""}, false},
 	}
 	for _, c := range cases {

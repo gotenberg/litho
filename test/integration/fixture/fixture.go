@@ -71,6 +71,7 @@ const (
 	FormatCSV      Format = "csv"
 	FormatPPTX     Format = "pptx"
 	FormatODP      Format = "odp"
+	FormatODG      Format = "odg"
 	FormatImage    Format = "image"
 	FormatEPUB     Format = "epub"
 	FormatEML      Format = "eml"

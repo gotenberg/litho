@@ -268,16 +268,21 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 		"csv":  {"sc/qa/unit/data/csv": 9},
 		"pptx": {"sd/qa/unit/data/pptx": 200, "oox/qa/unit/data": 61, "chart2/qa/extras/data/pptx": 38, "sd/qa/unit/data": 20},
 		"odp":  {"sd/qa/unit/data/odp": 150, "sd/qa/unit/data": 20},
+		"odg": {
+			"sd/qa/unit/data/odg": 20, "sd/qa/unit/data": 20, "sd/qa/unit/tiledrendering/data": 10,
+			"svx/qa/unit/data": 20, "svx/doc": 5, "xmloff/qa/unit/data": 20, "filter/qa/unit/data": 10,
+			"vcl/qa/cppunit/pdfexport/data": 10, "desktop/qa/data": 5, "sfx2/qa/cppunit/data": 5, "xmlsecurity/doc": 5,
+		},
 	}
 	exts := map[string][]string{
 		"docx": {"docx"}, "rtf": {"rtf"}, "odt": {"odt", "fodt"}, "xlsx": {"xlsx"}, "ods": {"ods", "fods"}, "csv": {"csv"},
-		"pptx": {"pptx"}, "odp": {"odp", "fodp"},
+		"pptx": {"pptx"}, "odp": {"odp", "fodp"}, "odg": {"odg", "fodg"},
 	}
 	// corePath is the LibreOffice core path of a fixture ID: a Writer test
 	// directory's name, the module of a Calc, Impress or chart test
 	// directory named by the extension (Impress keeps its flat
-	// presentations beside the packaged ones), the DrawingML tests' module,
-	// or sd-data for the mixed Impress test directory itself.
+	// presentations and drawings beside the packaged ones), the module of the
+	// other tests that draw, or the name libreOfficeDirNames gives.
 	corePath := func(sub, name string) string {
 		ext := name[strings.LastIndexByte(name, '.')+1:]
 		switch sub {
@@ -287,8 +292,18 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 			return "sd/qa/unit/data/" + strings.TrimPrefix(ext, "f") + "/" + name
 		case "sd-data":
 			return "sd/qa/unit/data/" + name
-		case "oox":
-			return "oox/qa/unit/data/" + name
+		case "sd-tiledrendering":
+			return "sd/qa/unit/tiledrendering/data/" + name
+		case "oox", "svx", "xmloff", "filter":
+			return sub + "/qa/unit/data/" + name
+		case "vcl":
+			return "vcl/qa/cppunit/pdfexport/data/" + name
+		case "desktop":
+			return "desktop/qa/data/" + name
+		case "sfx2":
+			return "sfx2/qa/cppunit/data/" + name
+		case "svx-doc", "xmlsecurity":
+			return strings.TrimSuffix(sub, "-doc") + "/doc/" + name
 		case "core":
 			return "sw/qa/core/data/" + ext + "/pass/" + name
 		case "writerfilter":

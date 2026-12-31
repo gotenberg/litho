@@ -34,6 +34,7 @@ func TestConvert_SpoolKeepsTheBytes(t *testing.T) {
 		{format: formatODS, path: "libreoffice/ods/sources/sc/fdo62729.ods"},
 		{format: formatPPTX, path: "libreoffice/pptx/sources/oox/tdf163803_image_with_fill.pptx"},
 		{format: formatODP, path: "libreoffice/odp/sources/sd/16-9.odp"},
+		{format: formatODG, path: "libreoffice/odg/sources/svx/tdf125782_QuadraticCurveTo.odg"},
 	} {
 		t.Run(string(tc.format), func(t *testing.T) {
 			t.Parallel()

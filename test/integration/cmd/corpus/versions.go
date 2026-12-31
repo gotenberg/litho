@@ -238,6 +238,7 @@ var sourcePins = map[string][]string{
 	"litho/odt": nil,
 	"litho/ods": nil,
 	"litho/odp": nil,
+	"litho/odg": nil,
 	"litho/csv": nil,
 
 	"litho/stress": nil,
@@ -260,6 +261,7 @@ var sourcePins = map[string][]string{
 	"libreoffice/csv":  nil,
 	"libreoffice/pptx": nil,
 	"libreoffice/odp":  nil,
+	"libreoffice/odg":  nil,
 	"poi/docx":         nil,
 	"poi/xlsx":         nil,
 	"poi/pptx":         nil,
