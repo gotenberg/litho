@@ -508,6 +508,9 @@ func (r *reader) measure(el *odf.Element, ss *shapeStyle, pc *pageCtx) *slides.S
 	if !ok {
 		return nil
 	}
+	if !hasParagraphs(el) {
+		r.warn("measure-text", warn.ContentUnsupported, warn.Omitted, "the value of a dimension line that holds no text is not drawn")
+	}
 	b := m.Bounds
 	pic := &layout.Picture{Width: math.Max(b.Width, 1), Height: math.Max(b.Height, 1), NoRatio: true}
 	pic.Vector = func(_ context.Context, box typeset.Rect) []typeset.Fragment {

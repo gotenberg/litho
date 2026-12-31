@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // drawingBytes returns f as a flat drawing of the same pages.
@@ -142,6 +143,25 @@ func TestReadDrawing_Size(t *testing.T) {
 	}
 	if doc, _ := readDrawing(t, flat{}, letter); doc.Width != 612 || doc.Height != 792 {
 		t.Errorf("a drawing of no page is %v by %v, want the default paper whatever its master page names", doc.Width, doc.Height)
+	}
+}
+
+// TestRead_MeasureWithoutText checks that a dimension line whose value is not
+// drawn is warned of, and one that writes its own is not.
+func TestRead_MeasureWithoutText(t *testing.T) {
+	t.Parallel()
+	const ends = ` svg:x1="1cm" svg:y1="2cm" svg:x2="5cm" svg:y2="2cm"`
+	for body, want := range map[string]int{
+		`<draw:measure` + ends + `/>`: 1,
+		`<draw:measure` + ends + `><text:p><text:measure text:kind="value">4</text:measure></text:p></draw:measure>`: 0,
+	} {
+		_, inDrawing := readDrawing(t, flat{body: page(body)}, office.Options{})
+		_, inPresentation := read(t, flat{body: page(body)}.bytes())
+		for _, w := range [][]typeset.Warning{inDrawing, inPresentation} {
+			if len(w) != want || want > 0 && !hasWarningAbout(w, warn.ContentUnsupported, "the value of a dimension line") {
+				t.Errorf("%s: warnings %+v, want %d", body, w, want)
+			}
+		}
 	}
 }
 
