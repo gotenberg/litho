@@ -81,14 +81,14 @@ func formulaPackage(t testing.TB) (*ooxml.Package, *Workbook) {
 	}
 	xtis = append(xtis, bytes.Join([][]byte{
 		xti(1, 0, 1), xti(1, -1, -1), xti(1, 0, 99), xti(9, 0, 0), // 10 to 13
-		xti(0, 0, 0), xti(0, 1, 1), xti(0, -2, -2), xti(3, 0, 1), xti(2, -2, -2), xti(4, 0, 0), xti(1, 1, 0), xti(0, -1, -1), xti(5, -2, -2), // 14 to 22
+		xti(0, 0, 0), xti(0, 1, 1), xti(0, -2, -2), xti(3, 0, 1), xti(2, -2, -2), xti(4, 0, 0), xti(1, 1, 0), xti(0, -1, -1), xti(5, -2, -2), xti(6, -2, -2), // 14 to 23
 	}, nil)...)
 	name := func(flags, scope uint32, name string, tokens []byte) []byte {
 		return record(brtName, flags, uint8(0), scope, name, parsedFormula(tokens, nil), uint32(nullString))
 	}
 	const whole = math.MaxUint32
 	book = append(book, record(brtEndBundleShs), record(353),
-		record(brtSupBookSrc, "rIdX"), record(brtSupSelf), record(brtSupAddin), record(brtSupBookSrc, "rIdY"), record(brtSupBookSrc, "rIdZ"), record(brtSupSame),
+		record(brtSupBookSrc, "rIdX"), record(brtSupSelf), record(brtSupAddin), record(brtSupBookSrc, "rIdY"), record(brtSupBookSrc, "rIdZ"), record(brtSupSame), record(brtSupBookSrc, "rIdW"),
 		record(brtExternSheet, uint32(len(xtis)/12), xtis), record(354), //nolint:gosec // test data
 		name(0, whole, "Rate", toks(0x1F, le(0.5))),
 		name(0, 1, "rate", num(2)),
@@ -106,6 +106,8 @@ func formulaPackage(t testing.TB) (*ooxml.Package, *Workbook) {
 	part("xl/workbook.bin", book...)
 	relate("xl/workbook.bin", "rIdX", "externalLink", "xl/link1.bin")
 	relate("xl/workbook.bin", "rIdY", "externalLink", "xl/link2.bin")
+	relate("xl/workbook.bin", "rIdW", "externalLink", "xl/link3.bin")
+	part("xl/link3.bin", record(brtBeginSupBook, uint16(1), "Excel", "topic"), record(brtSupNameStart, "item"), record(587), record(brtEndSupBook))
 	part("xl/link1.bin", record(brtBeginSupBook, uint16(0), "rId1", uint32(nullString)), record(brtSupTabs, uint32(2), "Far", "Far away"),
 		record(brtSupNameStart, "There"), record(587), record(brtSupNameStart, "Fn"), record(587), record(brtEndSupBook))
 	part("xl/link2.bin", record(brtBeginSupBook, uint16(0), "rId1", uint32(nullString)), record(brtSupTabs, uint32(2), "S1", "S 2"), record(brtEndSupBook))
@@ -210,6 +212,7 @@ func TestFormula(t *testing.T) {
 		"a damaged name":                {toks(name(6)), nil, ``},
 		"a name of no sheet":            {toks(name(7)), nil, ``},
 		"no linked name":                {toks(nameX(16, 9)), nil, ``},
+		"an item of another program":    {toks(nameX(23, 1)), nil, ``},
 		"no table":                      {toks(list(8, 0, 0, 0)), nil, ``},
 		"a table of another workbook":   {toks(list(7, 1<<13, 0, 0)), nil, ``},
 		"no column":                     {toks(list(7, 1, 4, 0)), nil, ``},
@@ -277,7 +280,7 @@ func TestWorkbook_Names(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `<externalReferences><externalReference id="rIdX"/><externalReference id="rIdY"/><externalReference id="rIdZ"/></externalReferences>` +
+	want := `<externalReferences><externalReference id="rIdX"/><externalReference id="rIdY"/><externalReference id="rIdZ"/><externalReference id="rIdW"/></externalReferences>` +
 		`<definedNames><definedName name="Rate">0.5</definedName><definedName name="rate" localSheetId="1">2</definedName><definedName name="Local" localSheetId="1">3</definedName>` +
 		`<definedName name="Mine" localSheetId="0">4</definedName><definedName name="Lost" localSheetId="77">5</definedName>` +
 		`<definedName name="_xlnm.Print_Area" localSheetId="0">'My Sheet'!$A$1:$D$10,'My Sheet'!XFD1048576</definedName>` +
