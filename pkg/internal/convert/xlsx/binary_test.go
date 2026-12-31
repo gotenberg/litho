@@ -1,0 +1,306 @@
+package xlsx_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/xlsx"
+	"github.com/gotenberg/litho/pkg/models"
+	"github.com/gotenberg/litho/pkg/pdf"
+)
+
+// packFiles returns the zip archive of files.
+func packFiles(t testing.TB, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(files[name]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// convertBook converts a workbook to PDF, and returns the pages and what the
+// conversion says of it: its error and its warnings.
+func convertBook(t testing.TB, data []byte, fonts string, opts ...pdf.SpreadsheetOption) ([]byte, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	var out bytes.Buffer
+	opts = append(opts, pdf.WithConvertFontDirs(fonts), pdf.WithDate(time.Unix(0, 0)))
+	report, err := pdf.FromXLSX(bytes.NewReader(data), opts...).WriteTo(ctx, &out)
+	if err != nil {
+		return out.Bytes(), "error: " + err.Error()
+	}
+	var said strings.Builder
+	for _, w := range report.Warnings {
+		fmt.Fprintf(&said, "%s %s\n", w.Code, w.Message)
+	}
+	return out.Bytes(), said.String()
+}
+
+// sameBook reports how the two forms of twin differ once converted, "" for not
+// at all.
+func sameBook(t testing.TB, twin *binaryTwin, fonts string) string {
+	t.Helper()
+	xmlPDF, xmlSays := convertBook(t, packFiles(t, twin.xml), fonts)
+	binPDF, binSays := convertBook(t, packFiles(t, twin.binary), fonts)
+	for bin, part := range twin.names {
+		binSays = strings.ReplaceAll(binSays, bin, part)
+	}
+	switch {
+	case xmlSays != binSays:
+		return fmt.Sprintf("the .xlsx says\n%s\nand the .xlsb\n%s", xmlSays, binSays)
+	case !bytes.Equal(xmlPDF, binPDF):
+		return fmt.Sprintf("the .xlsx makes %d bytes and the .xlsb others, %d", len(xmlPDF), len(binPDF))
+	}
+	return ""
+}
+
+// sameDerived reports how the pages of an .xlsb of files differ from those of
+// the .xlsx that its trees make, "" for not at all.
+func sameDerived(t testing.TB, files map[string][]byte, fonts string) string {
+	t.Helper()
+	data := packFiles(t, files)
+	derived, _, err := deriveBook(files, data, false)
+	if err != nil {
+		return "no .xlsx of its trees: " + err.Error()
+	}
+	want, _ := convertBook(t, data, fonts)
+	got, says := convertBook(t, packFiles(t, derived), fonts)
+	if !bytes.Equal(got, want) {
+		return fmt.Sprintf("the .xlsx of its trees makes %d bytes, and the .xlsb others, %d; it says\n%s", len(got), len(want), says)
+	}
+	return ""
+}
+
+// unpackFiles returns the parts of a package on disk, which are of 50 MiB each
+// at most and hold no document type.
+func unpackFiles(name string) (map[string][]byte, error) {
+	zr, err := zip.OpenReader(name)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close() //nolint:errcheck // read only
+	const longest = 50 << 20
+	files := map[string][]byte{}
+	for _, f := range zr.File {
+		if strings.HasSuffix(f.Name, "/") {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, longest+1))
+		switch {
+		case err != nil:
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		case len(data) > longest || bytes.Contains(data, []byte("<!DOCTYPE")):
+			return nil, fmt.Errorf("%s is too long, or has a document type", f.Name)
+		}
+		files[f.Name] = data
+	}
+	return files, nil
+}
+
+// readParts returns the files under dir, which are the parts of a package.
+func readParts(t testing.TB, dir string) map[string][]byte {
+	t.Helper()
+	files := map[string][]byte{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(rel)], err = os.ReadFile(p)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// expectedLeft are what the workbooks of the repository hold that an .xlsb
+// has no place for, or that this package does not read of one: the formulas,
+// the names, the tables, the pivot tables, the conditional formats and what
+// lies in extensions, which the pairs lack in both forms.
+var expectedLeft = []string{
+	"formula", "element definedNames", "element externalReferences", "element conditionalFormatting", "element extLst", "element tableParts",
+	"element pivotCaches", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "relationship table",
+	"relationship pivotTable", "relationship ctrlProp", "a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
+	"a fraction of col@width",
+}
+
+// TestConvert_BinaryWorkbook prints each workbook of the repository twice,
+// from its .xlsx and from the .xlsb Excel would save of it, and expects the
+// same bytes and the same warnings.
+func TestConvert_BinaryWorkbook(t *testing.T) {
+	t.Parallel()
+	const parts = "../../../../test/integration/corpus/litho/xlsx/parts"
+	dirs, err := os.ReadDir(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fonts := xlsx.FontDir(t)
+	for _, d := range dirs {
+		t.Run(d.Name(), func(t *testing.T) {
+			t.Parallel()
+			twin, err := newBinaryTwin(readParts(t, filepath.Join(parts, d.Name())))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for what, n := range twin.left {
+				if !slices.Contains(expectedLeft, what) {
+					t.Errorf("neither form holds %q (%d)", what, n)
+				}
+			}
+			if diff := sameBook(t, twin, fonts); diff != "" {
+				t.Error(diff)
+			}
+			if diff := sameDerived(t, twin.binary, fonts); diff != "" {
+				t.Error(diff)
+			}
+			wantFormats, wantTables := xlsx.NamedStyles(t, packFiles(t, twin.xml))
+			formats, tables := xlsx.NamedStyles(t, packFiles(t, twin.binary))
+			if !reflect.DeepEqual(formats, wantFormats) {
+				t.Errorf("the differential formats read as %+v, want %+v", formats, wantFormats)
+			}
+			if !reflect.DeepEqual(tables, wantTables) {
+				t.Errorf("the table styles read as %+v, want %+v", tables, wantTables)
+			}
+		})
+	}
+}
+
+// TestConvert_BinaryWorkbookInputLimit checks that the records of an .xlsb
+// count against [models.Limits.MaxConvertInputBytes] as the XML of an .xlsx
+// does, to the byte: the parts of both are all parsed here.
+func TestConvert_BinaryWorkbookInputLimit(t *testing.T) {
+	t.Parallel()
+	twin, err := newBinaryTwin(readParts(t, "../../../../test/integration/corpus/litho/xlsx/parts/rich_text"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for form, files := range map[string]map[string][]byte{".xlsx": twin.xml, ".xlsb": twin.binary} {
+		data := packFiles(t, files)
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed int64
+		for _, f := range zr.File {
+			parsed += int64(f.CompressedSize64) //nolint:gosec // a small part
+		}
+		for _, tc := range []struct {
+			limit int64
+			want  error
+		}{{parsed, nil}, {parsed - 1, pdf.ErrConvertInputTooLarge}} {
+			_, err := pdf.FromXLSX(bytes.NewReader(data), pdf.WithConvertFontDirs(xlsx.FontDir(t)),
+				pdf.WithConvertLimits(models.Limits{MaxConvertInputBytes: tc.limit})).WriteTo(context.Background(), io.Discard)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("an %s of %d bytes under a limit of %d: %v, want %v", form, parsed, tc.limit, err, tc.want)
+			}
+		}
+	}
+}
+
+// TestConvert_BinaryCorpora is TestConvert_BinaryWorkbook over the workbooks
+// that LITHO_XLSB_SOURCES names, a directory, with the fonts of the corpora.
+// An .xlsb is read as it is and as the .xlsx of its trees. It writes to
+// LITHO_XLSB_OUT, if set, both forms of each .xlsx, and of each .xlsb the
+// .xlsx of its trees, on Letter where a sheet names no paper.
+func TestConvert_BinaryCorpora(t *testing.T) {
+	dir, out := os.Getenv("LITHO_XLSB_SOURCES"), os.Getenv("LITHO_XLSB_OUT")
+	if dir == "" {
+		t.Skip("LITHO_XLSB_SOURCES names no directory")
+	}
+	const fonts = "../../../../test/integration/testdata/fonts"
+	same, all := 0, 0
+	write := func(name string, files map[string][]byte) {
+		if out == "" {
+			return
+		}
+		if err := os.WriteFile(filepath.Join(out, strings.ReplaceAll(name, "/", "_")), packFiles(t, files), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !slices.Contains([]string{".xlsb", ".xlsx", ".xlsm", ".xltx", ".xltm"}, strings.ToLower(filepath.Ext(p))) {
+			return err
+		}
+		name, err := filepath.Rel(dir, p)
+		if err != nil || strings.Contains(name, "hostile-") || strings.Contains(name, "stress") {
+			return err
+		}
+		all++
+		files, err := unpackFiles(p)
+		if err != nil {
+			t.Logf("%s: not read: %v", name, err)
+			return nil
+		}
+		var left []string
+		diff := ""
+		if strings.EqualFold(filepath.Ext(p), ".xlsb") {
+			derived, dropped, err := deriveBook(files, packFiles(t, files), true)
+			if err != nil {
+				t.Logf("%s: no .xlsx of its trees: %v", name, err)
+				return nil
+			}
+			ext := ".xlsx"
+			if slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(s string) bool { return strings.HasSuffix(s, "vbaProject.bin") }) {
+				ext = ".xlsm"
+			}
+			write(strings.TrimSuffix(name, filepath.Ext(name))+ext, derived)
+			left, diff = dropped, sameDerived(t, files, fonts)
+		} else {
+			twin, err := newBinaryTwin(files)
+			if err != nil {
+				t.Logf("%s: no pair: %v", name, err)
+				return nil
+			}
+			write(name+".pair.xlsx", twin.xml)
+			write(name+".pair.xlsb", twin.binary)
+			left, diff = slices.Sorted(maps.Keys(twin.left)), sameBook(t, twin, fonts)
+			if diff == "" {
+				diff = sameDerived(t, twin.binary, fonts)
+			}
+		}
+		if diff == "" {
+			same++
+			diff = "same"
+		}
+		t.Logf("%s: %s (without %s)", name, diff, strings.Join(left, "; "))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d of %d the same", same, all)
+}
