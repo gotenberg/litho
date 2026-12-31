@@ -178,11 +178,11 @@ func TestConvert_FormulaOverANamedRange(t *testing.T) {
 func TestShapeText_NotLaidOut(t *testing.T) {
 	fonts := testFonts(t)
 	st := &shapeText{late: &lateText{}, paras: []shapePara{{size: 10, runs: []text.Run{{Text: "Hello", Style: text.Style{Size: 10, Families: []string{"Ahem"}, Color: typeset.Color{A: 1}}}}}}}
-	if out := st.draw(t.Context(), fonts, typeset.Rect{Width: 100, Height: 20}); len(out) != 1 || len(st.late.warnings()) != 0 {
+	if out := st.draw(t.Context(), fonts, typeset.Rect{Width: 100, Height: 20}, wholeDrawing()); len(out) != 1 || len(st.late.warnings()) != 0 {
 		t.Errorf("%d fragments, warnings %v, want one run and no warning", len(out), st.late.warnings())
 	}
 	st.paras = []shapePara{{size: -1}}
-	st.draw(t.Context(), fonts, typeset.Rect{Width: 100, Height: 20})
+	st.draw(t.Context(), fonts, typeset.Rect{Width: 100, Height: 20}, wholeDrawing())
 	if w := st.late.warnings(); len(w) != 1 || w[0].Code != warn.TextNotLaidOut {
 		t.Errorf("warnings %v, want one for the text not laid out", w)
 	}

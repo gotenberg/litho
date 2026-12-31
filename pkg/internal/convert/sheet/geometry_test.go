@@ -372,3 +372,21 @@ func TestUsedRange_DrawingPastTheSheet(t *testing.T) {
 		}
 	}
 }
+
+// TestDrawingParts_OneBoxUnderCalc checks that a drawing whose parts run to the
+// right and below reaches the cells of the corner between them in Calc, which
+// prints that page blank, and not in Excel.
+func TestDrawingParts_OneBoxUnderCalc(t *testing.T) {
+	for _, excel := range []bool{false, true} {
+		sh := &Sheet{Name: "S", Page: a4(), DefaultRowHeight: 20, Drawings: []Drawing{{Absolute: true, Width: 10, Height: 10, Shape: true, Reach: func(context.Context, typeset.Rect) []typeset.Rect {
+			return []typeset.Rect{{Width: 10, Height: 1000}, {Width: 1000, Height: 10}}
+		}}}}
+		doc := newDoc(sh)
+		doc.ExcelRules = excel
+		g := newGrid(t.Context(), doc, sh)
+		corner := &region{rows: band{first: 30, last: 40}, cols: band{first: 5, last: 9}}
+		if got := reaches(g.drawn(t.Context())[0], []*region{corner}); got == excel {
+			t.Errorf("Excel's rules %t: the drawing reaches the corner %t", excel, got)
+		}
+	}
+}

@@ -1,7 +1,6 @@
 package ods
 
 import (
-	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -64,6 +63,12 @@ type shapeText struct {
 	// mode turns the lines in the area ([sheet.TurnText]), pad staying on its
 	// sides of the shape; vertical and across are those of the turned area.
 	mode css.WritingMode
+	// spaced says that a paragraph asks for space around it or for a height of
+	// its lines, which the layout does not give: how high the text is in
+	// LibreOffice is then not known.
+	spaced bool
+	// lines lays it out for the pages that show it.
+	lines sheet.TextLines
 	// late takes the error of a paragraph that does not lay out.
 	late *lateText
 }
@@ -128,14 +133,15 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	}
 	st := &shapeText{vertical: p.Get("draw:textarea-vertical-align"), narrow: custom, across: 0.5, late: r.late}
 	st.runOn = !custom && !container.Is(odf.NSDraw, "caption") && !container.Is(odf.NSDraw, "text-box") && !odf.PlainTextWraps(p)
-	align := ""
+	// given are the paragraph properties the paragraphs take from the shape.
+	var given odf.Props
 	for _, l := range r.styles.ShapeTextLayers(odf.ScopeContent, styleName, odf.ParagraphProps) {
-		align = cmp.Or(l.Get("fo:text-align"), align)
+		given = given.Over(l)
 	}
 	for _, s := range r.styles.Chain(odf.ScopeContent, odf.FamilyParagraph, container.A(odf.NSDraw, "text-style-name")) {
-		align = cmp.Or(s.Props(odf.ParagraphProps).Get("fo:text-align"), align)
+		given = given.Over(s.Props(odf.ParagraphProps))
 	}
-	st.before = odf.OverflowBefore(align, odf.AbsoluteStartEnd(r.pkg))
+	st.before = odf.OverflowBefore(given.Get("fo:text-align"), odf.AbsoluteStartEnd(r.pkg))
 	switch p.Get("draw:textarea-horizontal-align") {
 	case "left":
 		st.narrow, st.across = true, 0
@@ -155,7 +161,9 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 		name := c.A(odf.NSText, "style-name")
 		f := r.foldFont(base, r.styles.Layers(odf.ScopeContent, odf.FamilyParagraph, name, odf.TextProps))
 		para := shapePara{size: f.Size}
-		switch r.styles.Resolve(odf.ScopeContent, odf.FamilyParagraph, name, odf.ParagraphProps).Get("fo:text-align") {
+		pp := r.styles.Resolve(odf.ScopeContent, odf.FamilyParagraph, name, odf.ParagraphProps)
+		st.spaced = st.spaced || asksSpace(given.Over(pp))
+		switch pp.Get("fo:text-align") {
 		case "center":
 			para.shift = 0.5
 		case "end", "right":
@@ -171,6 +179,18 @@ func (r *reader) shapeTextOf(container *odf.Element, styleName string, p odf.Pro
 	}
 	r.paintAutomatic(st, r.drawStyles().Behind(p, fill))
 	return st
+}
+
+// asksSpace reports whether the paragraph properties p ask for space above or
+// below the paragraph, or for lines of another height than their font's.
+func asksSpace(p odf.Props) bool {
+	for _, k := range [...]string{"fo:margin", "fo:margin-top", "fo:margin-bottom", "style:line-height-at-least", "style:line-spacing"} {
+		if v, ok := odf.Length(p.Get(k)); ok && v != 0 {
+			return true
+		}
+	}
+	h := p.Get("fo:line-height")
+	return h != "" && h != "normal" && h != "100%"
 }
 
 // alignLines places the vertical lines of st, whose first one is at the right
@@ -276,56 +296,118 @@ func runStyle(f sheet.Font) text.Style {
 	return s
 }
 
-// draw lays the text out in box, the shape's own box, and returns its
-// glyph runs ([shapeText.lay]).
-func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect) []typeset.Fragment {
-	frags, _ := st.lay(ctx, fonts, box)
-	return frags
+// draw lays the text out in box, the shape's own box, and returns the glyph
+// runs a page that shows the part v of it needs ([sheet.TextLines.Lay]).
+func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, v view) []typeset.Fragment {
+	box, pad, turn, turned := sheet.TurnText(st.mode, box, st.pad)
+	if turned {
+		v = v.in(turn)
+	}
+	band := sheet.BandOf(v.area, v.to)
+	lines, block := st.lay(ctx, fonts, box, pad, band)
+	out := make([]typeset.Fragment, 0, len(lines))
+	for _, l := range lines {
+		x := block.X + float64((block.Width-l.Width)*st.paras[l.Para].shift)
+		out = append(out, band.Part(&l.Line, x, l.Y)...)
+	}
+	if !turned || len(out) == 0 {
+		return out
+	}
+	return []typeset.Fragment{&typeset.Group{Transform: turn, Opacity: 1, Content: out}}
 }
 
-// lay lays the text out in box, the shape's own box, and returns its glyph runs
-// and the block its lines fill. A paragraph that does not lay out draws nothing
-// and is reported to st.late.
-func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rect) ([]typeset.Fragment, typeset.Rect) {
+// reach returns the block the lines of the text fill in box, the shape's own
+// box. The blank lines at its end count in a custom shape, a caption and a text
+// box alone.
+//
+// # Corpus evidence
+//
+//   - probe, ods: a label of one word and twelve empty paragraphs, near the
+//     bottom of a page, prints one page in a rectangle and in an ellipse, two
+//     in a custom shape, in a caption and in a text box. Twelve line breaks at
+//     the end of the word print one page in a rectangle, twelve paragraphs of a
+//     space each two.
+func (st *shapeText) reach(ctx context.Context, fonts *text.Fonts, box typeset.Rect) typeset.Rect {
 	box, pad, turn, turned := sheet.TurnText(st.mode, box, st.pad)
+	_, block := st.lay(limits.WithLayoutRuns(ctx), fonts, box, pad, sheet.NoLine)
+	if turned {
+		return turn.Bounds(block)
+	}
+	return block
+}
+
+// longestLine is how long the line of a label that does not wrap in its shape
+// grows before it wraps all the same: 10 m, in points.
+//
+// # Corpus evidence
+//
+//   - probe, ods: one paragraph of 16,200 and one of 67,500 letters, aligned
+//     left in a rectangle 1 cm from the left edge, print 111 pages of 256
+//     points across, the last of them filled up to 28,310 points from the
+//     start of the line, and go on below. In a rectangle and an ellipse 3 cm
+//     from the edge they print 111 pages aligned left, 56 centered and one
+//     aligned right.
+const longestLine = 1_000_000 * 72 / 2540.0
+
+// lay lays the lines of the text that reach band out in box inside pad,
+// unturned, and returns them with the block all its lines fill
+// ([shapeText.reach]). A paragraph that does not lay out draws nothing and is
+// reported to st.late.
+func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pad [4]float64, band sheet.Band) ([]sheet.TextLine, typeset.Rect) {
 	avail := box.Width - pad[1] - pad[3]
 	w := avail
-	if w <= 0 || st.runOn {
-		// Nothing wraps, nor does it where padding leaves no room: the lines
-		// lay out in a width far past a line's.
+	switch {
+	case st.runOn:
+		w = longestLine
+	case w <= 0:
+		// Nothing wraps where padding leaves no room: the lines lay out in a
+		// width far past a line's.
 		w = 1 << 16
 	}
-	type placed struct {
-		line  text.Line
-		shift float64
-	}
-	var lines []placed
-	height, widest := 0.0, 0.0
+	size := 0.0
 	for _, p := range st.paras {
-		runs := p.runs
-		if len(runs) == 0 {
-			runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{shapeTextFamily}}}}
-		}
-		ls, _, err := fonts.Layout(ctx, runs, w, text.Options{Whitespace: text.Preserve})
-		if err != nil {
-			st.late.add(err)
-			continue
-		}
-		for _, l := range ls {
-			lines = append(lines, placed{l, p.shift})
-			height += l.Ascent + l.Descent + l.LineGap
-			widest = max(widest, l.Width)
+		for _, r := range p.runs {
+			size = max(size, r.Style.Size)
 		}
 	}
-	top := box.Y + pad[0]
-	inner := box.Height - pad[0] - pad[2]
-	switch st.vertical {
-	case "middle":
-		top += float64((inner - height) / 2)
-	case "bottom":
-		top += inner - height
+	lines, idx, top := st.lines.Lay(ctx, sheet.TextLayout{
+		Paras: len(st.paras),
+		Width: w,
+		Avail: avail,
+		Lines: func(i int) []text.Line {
+			p := st.paras[i]
+			runs := p.runs
+			if len(runs) == 0 {
+				runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{shapeTextFamily}}}}
+			}
+			ls, _, err := fonts.Layout(ctx, runs, w, text.Options{Whitespace: text.Preserve})
+			if err != nil {
+				st.late.add(err)
+				return nil
+			}
+			if len(p.runs) == 0 {
+				for k := range ls {
+					ls[k].Runs = nil
+				}
+			}
+			return ls
+		},
+		Top: func(height float64) float64 {
+			inner := box.Height - pad[0] - pad[2]
+			switch st.vertical {
+			case "middle":
+				return box.Y + pad[0] + float64((inner-height)/2)
+			case "bottom":
+				return box.Y + pad[0] + inner - height
+			}
+			return box.Y + pad[0]
+		},
+		Reach: size,
+	}, band)
+	if idx == nil {
+		return nil, typeset.Rect{}
 	}
-	left, span := box.X+pad[3], avail
+	left, span, widest := box.X+pad[3], avail, max(idx.X1, 0)
 	switch {
 	case st.narrow && (widest < avail || st.runOn):
 		left += float64((avail - widest) * st.across)
@@ -334,37 +416,26 @@ func (st *shapeText) lay(ctx context.Context, fonts *text.Fonts, box typeset.Rec
 		span = max(avail, widest)
 		left += float64((avail - span) * st.before)
 	}
-	out := make([]typeset.Fragment, 0, len(lines))
-	y := top
-	for _, pl := range lines {
-		l := pl.line
-		y += l.Ascent
-		x := left + float64((span-l.Width)*pl.shift)
-		out = append(out, l.At(x, y)...)
-		y += l.Descent + l.LineGap
+	height := idx.Height
+	if st.runOn {
+		height = idx.Inked
 	}
-	block := typeset.Rect{X: left, Y: top, Width: span, Height: height}
-	if !turned || len(out) == 0 {
-		return out, block
-	}
-	return []typeset.Fragment{&typeset.Group{Transform: turn, Opacity: 1, Content: out}}, turn.Bounds(block)
+	return lines, typeset.Rect{X: left, Y: top, Width: span, Height: height}
 }
 
 // losses reports what LibreOffice does to the text st of the shape or text box
 // el, w by h points and of the graphic properties p, and the sheet does not
-// ([odf.WrappedTextLosses], [odf.TextSizing]).
+// ([odf.WrappedTextLosses], [odf.TextSizing]). Of a text whose height in
+// LibreOffice is not known it says nothing that depends on it.
 func (r *reader) losses(el *odf.Element, p odf.Props, st *shapeText, w, h float64) {
 	if st == nil {
 		return
 	}
 	lost := odf.WrappedTextLosses(el, p)
-	if t := odf.TextSizingOf(el, p, st.mode.Vertical()); t != (odf.TextSizing{}) {
-		_, block := st.lay(limits.WithLayoutRuns(r.ctx), r.fonts, typeset.Rect{Width: w, Height: h})
-		need, room := block.Height, h-st.pad[0]-st.pad[2]
-		if st.mode.Vertical() {
-			need, room = block.Width, w-st.pad[1]-st.pad[3]
-		}
-		if msg := t.Loss(need, room); msg != "" {
+	if t := odf.TextSizingOf(el, p, st.mode.Vertical()); t != (odf.TextSizing{}) && !st.spaced {
+		box, pad, _, _ := sheet.TurnText(st.mode, typeset.Rect{Width: w, Height: h}, st.pad)
+		_, block := st.lay(limits.WithLayoutRuns(r.ctx), r.fonts, box, pad, sheet.NoLine)
+		if msg := t.Loss(block.Height, box.Height-pad[0]-pad[2]); msg != "" {
 			lost = append(lost, msg)
 		}
 	}
@@ -387,15 +458,25 @@ func (st *shapeText) shown(mem *limits.Budget) string {
 }
 
 // withText returns art with the text st drawn over it in the shape's
-// unturned box, turned with the shape.
+// unturned box, turned with the shape. The pages its lines reach past the shape
+// print them ([sheet.Drawing.Reach]).
+//
+// # Corpus evidence
+//
+//   - probe, ods: a label longer than its rectangle, at its left edge,
+//     centered or at its right edge, prints whole up to the sheet's origin,
+//     on a second page where it passes the first; so do the lines below a
+//     rectangle, a label anchored to a cell or to two, and one turned with
+//     its rectangle. On a right-to-left sheet, a label running left off its
+//     rectangle takes a second page.
 func (r *reader) withText(art shapeArt, st *shapeText) shapeArt {
 	lb := art.logic
 	if st == nil || lb == nil {
 		return art
 	}
 	fonts, shapeLocal := r.fonts, lb.local
-	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
-		return append(shapeLocal(ctx, box), st.draw(ctx, fonts, box)...)
+	local := func(ctx context.Context, box typeset.Rect, v view) []typeset.Fragment {
+		return append(shapeLocal(ctx, box, v), st.draw(ctx, fonts, box, v)...)
 	}
 	nb := *lb
 	nb.local = local
@@ -403,8 +484,12 @@ func (r *reader) withText(art shapeArt, st *shapeText) shapeArt {
 	m.E, m.F = lb.x, lb.y
 	art.logic = &nb
 	art.text = st.shown(limits.BudgetFrom(r.ctx))
-	art.draw = func(ctx context.Context) []typeset.Fragment {
-		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: nb.w, Height: nb.h})}}
+	art.lines = func(ctx context.Context) typeset.Rect {
+		return st.reach(ctx, fonts, typeset.Rect{Width: nb.w, Height: nb.h})
+	}
+	art.pages = true
+	art.draw = func(ctx context.Context, v view) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: nb.w, Height: nb.h}, v.in(m))}}
 	}
 	return art
 }
@@ -439,13 +524,13 @@ func (r *reader) alongLine(art shapeArt, st *shapeText, connector bool, x1, y1, 
 	fonts, line := r.fonts, art.draw
 	// The text widens the drawing, but not past the sheet's origin, which would
 	// move it.
-	_, block := st.lay(limits.WithLayoutRuns(r.ctx), fonts, box)
-	b := m.Bounds(block)
+	b := m.Bounds(st.reach(r.ctx, fonts, box))
 	left, top := min(max(b.X, 0), art.bounds.X), min(max(b.Y, 0), art.bounds.Y)
 	art.bounds = art.bounds.Union(typeset.Rect{X: left, Y: top, Width: max(b.X+b.Width-left, 0), Height: max(b.Y+b.Height-top, 0)})
 	art.text = st.shown(limits.BudgetFrom(r.ctx))
-	art.draw = func(ctx context.Context) []typeset.Fragment {
-		return append(line(ctx), &typeset.Group{Transform: m, Opacity: 1, Content: st.draw(ctx, fonts, box)})
+	art.pages = true
+	art.draw = func(ctx context.Context, v view) []typeset.Fragment {
+		return append(line(ctx, v), &typeset.Group{Transform: m, Opacity: 1, Content: st.draw(ctx, fonts, box, v.in(m))})
 	}
 	return art
 }

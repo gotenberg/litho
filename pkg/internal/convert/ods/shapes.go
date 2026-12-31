@@ -34,7 +34,10 @@ func shapeElement(el *odf.Element) bool {
 // shapeArt is what a shape paints, in sheet coordinates: draw returns
 // its fragments, and bounds the box they cover.
 type shapeArt struct {
-	draw   func(ctx context.Context) []typeset.Fragment
+	// draw draws the art on the sheet, for a page that shows the part v of it.
+	// Each page the art reaches draws its own, and the budget is charged for it
+	// until the page is written.
+	draw   func(ctx context.Context, v view) []typeset.Fragment
 	bounds typeset.Rect
 	// logic, when set, is the shape's unturned box, which the anchors of
 	// a shape resized with its cells place (ODF 1.3, Part 3, 19.661
@@ -47,6 +50,12 @@ type shapeArt struct {
 	// text is the text the shape shows ([sheet.Drawing.Text]), "" for
 	// none.
 	text string
+	// pages is set for art that leaves out the lines of text a page does not
+	// show ([sheet.Drawing.Draw]).
+	pages bool
+	// lines, when not nil, returns the box the lines of the text fill in the
+	// box (0, 0, w, h) of logic, which they can run past.
+	lines func(ctx context.Context) typeset.Rect
 	// field, when not nil, makes the art of a form control a form field
 	// ([sheet.Drawing.Field]); its functions draw in the box of logic.
 	field *ctrlField
@@ -65,11 +74,27 @@ type ctrlField struct {
 
 // logicBox is a shape's unturned box: its corner (x, y) on the sheet, its
 // size w by h, the linear part lin of its transform about that corner,
-// and what local draws in the box (0, 0, w, h).
+// and what local draws in the box (0, 0, w, h) for a page that shows the part
+// v of it.
 type logicBox struct {
 	x, y, w, h float64
 	lin        typeset.Matrix
-	local      func(ctx context.Context, box typeset.Rect) []typeset.Fragment
+	local      func(ctx context.Context, box typeset.Rect, v view) []typeset.Fragment
+}
+
+// view is what a page shows of a drawing: the part area of the coordinates to
+// carries those of the drawing into, infinite for a page that shows it whole.
+type view struct {
+	area typeset.Rect
+	to   typeset.Matrix
+}
+
+// in returns v from the coordinates m carries into those of the drawing.
+func (v view) in(m typeset.Matrix) view { return view{area: v.area, to: m.Then(v.to)} }
+
+// wholeDrawing is the view of a page that shows all of a drawing.
+func wholeDrawing() view {
+	return view{area: typeset.Rect{X: math.Inf(-1), Y: math.Inf(-1), Width: math.Inf(1), Height: math.Inf(1)}, to: typeset.Identity}
 }
 
 // shape reads a drawing shape (ODF 1.3, Part 3, 10.3 and 10.6) into a
@@ -152,12 +177,14 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 		b.Height = 1
 	}
 	draw := art.draw
-	pic := &layout.Picture{Width: b.Width, Height: b.Height}
-	pic.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+	drawIn := func(ctx context.Context, rect typeset.Rect, v view) []typeset.Fragment {
 		sx, sy := rect.Width/b.Width, rect.Height/b.Height
 		m := typeset.Matrix{A: sx, D: sy, E: rect.X - float64(b.X*sx), F: rect.Y - float64(b.Y*sy)}
-		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: draw(ctx)}}
+		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: draw(ctx, v.in(m))}}
 	}
+	pic := &layout.Picture{Width: b.Width, Height: b.Height, Vector: func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+		return drawIn(ctx, rect, wholeDrawing())
+	}}
 	// local maps the control's unturned box into the box rect the drawing
 	// is drawn in ([fieldOf]).
 	local := func(rect typeset.Rect) typeset.Matrix {
@@ -192,15 +219,33 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 		local = resized
 		if pic != nil {
 			pic.Width, pic.Height = lb.w, lb.h
-			pic.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
-				return []typeset.Fragment{&typeset.Group{Transform: resized(rect), Opacity: 1, Content: lb.local(ctx, typeset.Rect{Width: lb.w, Height: lb.h})}}
+			drawIn = func(ctx context.Context, rect typeset.Rect, v view) []typeset.Fragment {
+				m := resized(rect)
+				return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: lb.local(ctx, typeset.Rect{Width: lb.w, Height: lb.h}, v.in(m))}}
 			}
 		}
 	default:
 		d.From = sheet.Anchor{Row: at.Row, Column: at.Column, DX: b.X - ts.colLeft(at.Column), DY: b.Y - ts.rowY}
 	}
+	if art.pages {
+		d.Draw = func(ctx context.Context, rect, area typeset.Rect) []typeset.Fragment {
+			frags := drawIn(ctx, rect, view{area: area, to: typeset.Identity})
+			limits.BudgetFrom(ctx).Take(1, typeset.TextHeld(&typeset.Page{Content: frags}), "glyph runs")
+			return frags
+		}
+	}
 	if art.field != nil && art.logic != nil {
 		d.Field = drawingField(art.field, art.logic, local)
+	}
+	if art.lines != nil && art.logic != nil {
+		painted := d.Painted
+		d.Reach = func(ctx context.Context, rect typeset.Rect) []typeset.Rect {
+			lines := local(rect).Bounds(art.lines(ctx))
+			if painted != nil {
+				rect = typeset.Rect{X: rect.X + painted.X, Y: rect.Y + painted.Y, Width: painted.Width, Height: painted.Height}
+			}
+			return []typeset.Rect{rect, lines}
+		}
 	}
 	r.drawings++
 	ts.sh.Drawings = append(ts.sh.Drawings, d)
@@ -435,7 +480,7 @@ func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	}
 	return shapeArt{
 		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, pad),
-		draw: func(ctx context.Context) []typeset.Fragment {
+		draw: func(ctx context.Context, _ view) []typeset.Fragment {
 			return stroke(limits.BudgetFrom(ctx), typeset.LineOps(x1, y1, x2, y2), s)
 		},
 	}, true
@@ -451,7 +496,7 @@ func (r *reader) measureArt(el *odf.Element, p odf.Props, dx, dy float64) (shape
 	}
 	b := m.Bounds
 	b.X, b.Y = b.X+dx, b.Y+dy
-	art := shapeArt{bounds: b, draw: func(context.Context) []typeset.Fragment { return m.Draw(dx, dy) }}
+	art := shapeArt{bounds: b, draw: func(context.Context, view) []typeset.Fragment { return m.Draw(dx, dy) }}
 	if m.Text != "" {
 		art.text = office.Caption(limits.BudgetFrom(r.ctx), m.Text)
 	}
@@ -529,7 +574,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	if s != nil {
 		pad = s.Width / 2
 	}
-	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
+	local := func(ctx context.Context, box typeset.Rect, _ view) []typeset.Fragment {
 		var out []typeset.Fragment
 		paths := shape.Paths(g, box)
 		var placed shape.Paint
@@ -556,8 +601,8 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	lin.E, lin.F = 0, 0
 	return shapeArt{
 		bounds: bounds(pts, pad),
-		draw: func(ctx context.Context) []typeset.Fragment {
-			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: w, Height: h})}}
+		draw: func(ctx context.Context, v view) []typeset.Fragment {
+			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: w, Height: h}, v.in(m))}}
 		},
 		logic: &logicBox{x: m.E, y: m.F, w: w, h: h, lin: lin, local: local},
 	}, true
@@ -644,10 +689,12 @@ func (r *reader) transformedPicture(ts *tableState, el *odf.Element, at *sheet.A
 	lin.E, lin.F = 0, 0
 	r.place(ts, el, at, shapeArt{
 		bounds: bounds(pts, 0),
-		draw: func(ctx context.Context) []typeset.Fragment {
+		draw: func(ctx context.Context, _ view) []typeset.Fragment {
 			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: pic.Paint(ctx, typeset.Rect{Width: w, Height: h})}}
 		},
-		logic:   &logicBox{x: m.E, y: m.F, w: w, h: h, lin: lin, local: pic.Paint},
+		logic: &logicBox{x: m.E, y: m.F, w: w, h: h, lin: lin, local: func(ctx context.Context, box typeset.Rect, _ view) []typeset.Fragment {
+			return pic.Paint(ctx, box)
+		}},
 		picture: true,
 	})
 }

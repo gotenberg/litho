@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,41 +192,229 @@ func TestShapeText_RunOn(t *testing.T) {
 	}
 }
 
+// TestShapeText_Fitted checks that a shape that fits its text to its outline or
+// scales it to its box wraps it there, and what the sheet reports of that.
+func TestShapeText_Fitted(t *testing.T) {
+	fonts := testFonts(t)
+	for _, tt := range []struct{ shape, prop, warning string }{
+		{"rect", `draw:fit-to-size="shrink-to-fit"`, "scaled to fit"},
+		{"rect", `style:shrink-to-fit="true"`, "scaled to fit"},
+		{"rect", `draw:fit-to-size="true"`, "scaled to fit"},
+		{"ellipse", `draw:fit-to-contour="true"`, "the outline of a shape"},
+		{"custom-shape", "", "sized to its text"},
+	} {
+		f := flat{
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/></style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` svg:x="2in" svg:y="1in" svg:width="0.5in" svg:height="0.3in" draw:style-name="gr"><text:p>aa bb cc</text:p></draw:` + tt.shape + `></table:shapes></table:table>`,
+		}
+		doc, warnings, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil || len(warnings) != 1 || !hasWarningAbout(warnings, warn.ContentUnsupported, tt.warning) {
+			t.Fatalf("%s %s: warnings %v, error %v", tt.shape, tt.prop, warnings, err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		if d.Reach == nil {
+			continue
+		}
+		for _, r := range d.Reach(context.Background(), typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}) {
+			if r.X+r.Width > d.X+d.Width+1 {
+				t.Errorf("%s %s: the text reaches %.1f, past its box", tt.shape, tt.prop, r.X+r.Width)
+			}
+		}
+	}
+}
+
 // TestShapeText_Losses checks that a sheet reports the shapes and text boxes
 // that their text does not fit by the lines it lays out, along the room those
 // take: down a shape, across one of vertical text.
 func TestShapeText_Losses(t *testing.T) {
 	fonts := testFonts(t)
-	const sized, scaled, shrink = "a shape sized to its text", "the text scaled to fit", `draw:fit-to-size="shrink-to-fit"`
+	const sized, scaled, shrink, down = "a shape sized to its text", "the text scaled to fit", `draw:fit-to-size="shrink-to-fit"`, "tb-rl"
 	// The three words set three lines of ten points, and one of eighty.
-	for _, tt := range []struct{ shape, size, prop, mode, warning string }{
+	for _, tt := range []struct{ shape, size, prop, para, warning string }{
 		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, "", scaled},
+		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, `fo:margin-top="0cm" fo:line-height="100%"`, scaled},
+		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, `fo:line-height="80%"`, ""},
+		{"rect", `svg:width="36pt" svg:height="25pt"`, shrink, `fo:margin-bottom="1cm"`, ""},
 		{"rect", `svg:width="36pt" svg:height="31pt"`, shrink, "", ""},
 		{"rect", `svg:width="90pt" svg:height="11pt"`, shrink, "", ""},
-		{"rect", `svg:width="25pt" svg:height="36pt"`, shrink, "tb-rl", ""},
+		{"rect", `svg:width="25pt" svg:height="36pt"`, shrink, down, ""},
 		{"custom-shape", `svg:width="36pt" svg:height="50pt"`, "", "", ""},
 		{"custom-shape", `svg:width="36pt" svg:height="70pt"`, "", "", sized},
-		{"custom-shape", `svg:width="50pt" svg:height="36pt"`, "", "tb-rl", ""},
-		{"custom-shape", `svg:width="70pt" svg:height="36pt"`, "", "tb-rl", sized},
-		{"custom-shape", `svg:width="25pt" svg:height="36pt"`, "", "tb-rl", sized},
+		{"custom-shape", `svg:width="50pt" svg:height="36pt"`, "", down, ""},
+		{"custom-shape", `svg:width="70pt" svg:height="36pt"`, "", down, sized},
+		{"custom-shape", `svg:width="25pt" svg:height="36pt"`, "", down, sized},
 		{"frame", `svg:width="36pt" svg:height="25pt"`, "", "", sized},
 		{"frame", `svg:width="36pt" svg:height="31pt"`, "", "", ""},
 	} {
-		text := `<text:p>aa bb cc</text:p>`
+		text := `<text:p text:style-name="p">aa bb cc</text:p>`
 		if tt.shape == "frame" {
 			text = `<draw:text-box>` + text + `</draw:text-box>`
 		}
-		mode := ""
-		if tt.mode != "" {
-			mode = `<style:paragraph-properties style:writing-mode="` + tt.mode + `"/>`
+		mode, para := "", ""
+		if tt.para == down {
+			mode = `<style:paragraph-properties style:writing-mode="tb-rl"/>`
+		} else if tt.para != "" {
+			para = `<style:style style:name="p" style:family="paragraph"><style:paragraph-properties ` + tt.para + `/></style:style>`
 		}
 		_, warnings, err := Read(context.Background(), flat{
-			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/>` + mode + `</style:style>`,
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties ` + tt.prop + `/>` + mode + `</style:style>` + para,
 			styles: tenPoints,
 			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` svg:x="2in" svg:y="1in" ` + tt.size + ` draw:style-name="gr">` + text + `</draw:` + tt.shape + `></table:shapes></table:table>`,
 		}.bytes(), fonts, office.Options{})
 		if err != nil || len(warnings) > 1 || (len(warnings) == 1) != (tt.warning != "") || tt.warning != "" && !hasWarningAbout(warnings, warn.ContentUnsupported, tt.warning) {
-			t.Errorf("%s %s %s %s: warnings %v, %v, want %q", tt.shape, tt.size, tt.prop, tt.mode, warnings, err, tt.warning)
+			t.Errorf("%s %s %s %s: warnings %v, %v, want %q", tt.shape, tt.size, tt.prop, tt.para, warnings, err, tt.warning)
+		}
+	}
+}
+
+// TestShapeText_Spacing checks that a shape that asks for space around its
+// paragraphs is not warned about for its size, whichever style asks for it, and
+// that one whose nearer style takes that space back is.
+func TestShapeText_Spacing(t *testing.T) {
+	fonts := testFonts(t)
+	const space, none = `fo:margin-top="1cm"`, `fo:margin-top="0cm"`
+	for _, tt := range []struct {
+		// far and near are of the shape's common style and its parent, text
+		// of the style draw:text-style-name names, para of the paragraph's.
+		far, near, text, para string
+		warned                bool
+	}{
+		{warned: true},
+		{far: space},
+		{near: space},
+		{text: space},
+		{para: space},
+		{far: space, near: none, warned: true},
+		{near: space, text: none, warned: true},
+		{text: space, para: none, warned: true},
+		{far: none, near: none, text: none, para: space},
+	} {
+		style := func(name, family, parent, props string) string {
+			return `<style:style style:name="` + name + `" style:family="` + family + `"` + parent + `><style:paragraph-properties ` + props + `/></style:style>`
+		}
+		_, warnings, err := Read(context.Background(), flat{
+			auto: `<style:style style:name="gr" style:family="graphic" style:parent-style-name="near"><style:graphic-properties draw:fit-to-size="shrink-to-fit"/></style:style>` +
+				style("T", "paragraph", "", tt.text) + style("p", "paragraph", "", tt.para),
+			styles: tenPoints + style("far", "graphic", ` style:parent-style-name="ten"`, tt.far) + style("near", "graphic", ` style:parent-style-name="far"`, tt.near),
+			body:   `<table:table table:name="S"><table:shapes><draw:rect svg:x="2in" svg:y="1in" svg:width="36pt" svg:height="25pt" draw:style-name="gr" draw:text-style-name="T"><text:p text:style-name="p">aa bb cc</text:p></draw:rect></table:shapes></table:table>`,
+		}.bytes(), fonts, office.Options{})
+		if err != nil || (len(warnings) == 1) != tt.warned || len(warnings) > 1 || tt.warned && !hasWarningAbout(warnings, warn.ContentUnsupported, "the text scaled to fit") {
+			t.Errorf("%+v: warnings %v, %v", tt, warnings, err)
+		}
+	}
+}
+
+// TestShapeText_Reach checks the box the lines of a shape's text fill where
+// they run past it, which the sheet prints as far as they go: past its sides,
+// below it, turned with it, and beside the box of the cells that size it.
+func TestShapeText_Reach(t *testing.T) {
+	fonts := testFonts(t)
+	const own, long = `svg:width="0.5in" svg:height="0.5in"`, `<text:p>a label longer than its shape</text:p>`
+	at, low, blank := `svg:x="2in" svg:y="1in" `+own, strings.Repeat(`<text:p>x</text:p>`, 9), strings.Repeat(`<text:p/>`, 9)
+	for _, tt := range []struct {
+		name, shape, align, text string
+		cell                     bool
+		// want are the sides of the lines' box on the sheet.
+		want [4]float64
+	}{
+		{"left", "rect " + at, "left", long, false, [4]float64{144, 72, 434, 82}},
+		{"center", "rect " + at, "center", long, false, [4]float64{17, 72, 307, 82}},
+		{"right", "rect " + at, "right", long, false, [4]float64{-110, 72, 180, 82}},
+		{"below", "custom-shape " + at, "left", low, false, [4]float64{144, 72, 154, 162}},
+		{"blank lines below", "rect " + at, "left", `<text:p>x</text:p>` + blank, false, [4]float64{144, 72, 154, 82}},
+		{"line breaks below", "ellipse " + at, "left", `<text:p>x` + strings.Repeat(`<text:line-break/>`, 9) + `</text:p>`, false, [4]float64{144, 72, 154, 82}},
+		{"longer than a line", "rect " + at, "left", `<text:p>` + strings.Repeat("lorem ipsum dolor ", 180) + `</text:p>`, false, [4]float64{144, 72, 144 + 28310, 92}},
+		{"blank lines above", "rect " + at, "left", blank + `<text:p>x</text:p>`, false, [4]float64{144, 72, 154, 172}},
+		{"blank lines of a custom shape", "custom-shape " + at, "left", `<text:p>x</text:p>` + blank, false, [4]float64{144, 72, 154, 172}},
+		{"blank lines of a caption", "caption " + at, "left", `<text:p>x</text:p>` + blank, false, [4]float64{144, 72, 154, 172}},
+		{"in a cell", "rect " + at, "left", long, true, [4]float64{144, 72, 434, 82}},
+		{"turned", `rect draw:transform="rotate (-1.5707963) translate (2in 1in)" ` + own, "left", long, false, [4]float64{134, 72, 144, 362}},
+		{"turned in cells", `rect table:end-cell-address="S.A1" table:end-x="2.5in" table:end-y="1.5in" draw:transform="rotate (-1.5707963) translate (2in 1in)" ` + own, "left", long, true, [4]float64{134, 72, 144, 362}},
+	} {
+		name, _, _ := strings.Cut(tt.shape, " ")
+		shape := `<draw:` + tt.shape + ` draw:style-name="gr">` + tt.text + `</draw:` + name + `>`
+		f := flat{
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties draw:auto-grow-height="false" draw:textarea-horizontal-align="` + tt.align + `"/></style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes>` + shape + `</table:shapes></table:table>`,
+		}
+		if tt.cell {
+			f.body = `<table:table table:name="S"><table:table-row><table:table-cell>` + shape + `</table:table-cell></table:table-row></table:table>`
+		}
+		doc, warnings, err := Read(context.Background(), f.bytes(), fonts, office.Options{})
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%s: warnings %v, error %v", tt.name, warnings, err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		box := typeset.Rect{X: d.X, Y: d.Y, Width: d.Width, Height: d.Height}
+		if !d.Absolute {
+			box.X, box.Y = d.From.DX, d.From.DY
+		}
+		if d.Reach == nil {
+			t.Errorf("%s: the drawing reaches no further than its shape", tt.name)
+			continue
+		}
+		r := d.Reach(context.Background(), box)
+		got := r[len(r)-1]
+		for i, v := range [4]float64{got.X, got.Y, got.X + got.Width, got.Y + got.Height} {
+			if math.Abs(v-tt.want[i]) > 0.01 {
+				t.Errorf("%s: the lines fill %+v, want the sides %v", tt.name, got, tt.want)
+				break
+			}
+		}
+	}
+}
+
+// TestShapeText_DrawnByPage draws a label that runs over many pages on each of
+// them: together they hold few more glyphs than the label, and a page holds the
+// lines it shows where the whole drawing sets them.
+func TestShapeText_DrawnByPage(t *testing.T) {
+	const pages = 60
+	fonts := testFonts(t)
+	for name, tt := range map[string]struct {
+		shape, text string
+		dx, dy      float64
+	}{
+		"along a line": {`line svg:x1="0in" svg:y1="1in" svg:x2="1in" svg:y2="1in"`, `<text:p>` + strings.Repeat("lorem ipsum ", 1000) + `</text:p>`, 2000, 0},
+		"across":       {`rect svg:x="0in" svg:y="0in" svg:width="1in" svg:height="0.5in"`, `<text:p>` + strings.Repeat("lorem ipsum ", 1000) + `</text:p>`, 2000, 0},
+		"down":         {`custom-shape svg:x="0in" svg:y="0in" svg:width="1in" svg:height="0.5in"`, `<text:p>` + strings.Repeat("lorem ", 1000) + `</text:p>`, 0, 200},
+		"paragraphs":   {`custom-shape svg:x="0in" svg:y="0in" svg:width="1in" svg:height="0.5in"`, strings.Repeat(`<text:p>lorem</text:p>`, 1000), 0, 200},
+	} {
+		el, _, _ := strings.Cut(tt.shape, " ")
+		doc, warnings, err := Read(context.Background(), flat{
+			auto:   `<style:style style:name="gr" style:family="graphic" style:parent-style-name="ten"><style:graphic-properties draw:auto-grow-height="false" draw:textarea-horizontal-align="left"/></style:style>`,
+			styles: tenPoints,
+			body:   `<table:table table:name="S"><table:shapes><draw:` + tt.shape + ` draw:style-name="gr">` + tt.text + `</draw:` + el + `></table:shapes></table:table>`,
+		}.bytes(), fonts, office.Options{})
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%s: warnings %v, error %v", name, warnings, err)
+		}
+		d := doc.Sheets[0].Drawings[0]
+		if d.Draw == nil {
+			t.Fatalf("%s: the drawing is drawn whole on every page", name)
+		}
+		box := typeset.Rect{Width: d.Width, Height: d.Height}
+		glyphs := func(frags []typeset.Fragment) (n int, at []typeset.Point) {
+			eachText(frags, func(r *typeset.Text) { n, at = n+len(r.Glyphs), append(at, r.Origin) })
+			return n, at
+		}
+		whole, all := glyphs(d.Picture.Vector(context.Background(), box))
+		drawn := 0
+		for p := range pages {
+			n, at := glyphs(d.Draw(context.Background(), box, typeset.Rect{X: tt.dx * float64(p), Y: tt.dy * float64(p), Width: 2000, Height: 200}))
+			if n == 0 && p < 10 {
+				t.Errorf("%s: page %d holds no glyph", name, p)
+			}
+			for _, o := range at {
+				if !slices.ContainsFunc(all, func(w typeset.Point) bool { return math.Abs(w.X-o.X) < 1e-6 && math.Abs(w.Y-o.Y) < 1e-6 }) {
+					t.Errorf("%s: page %d starts a line at %v, where the drawing has none", name, p, o)
+				}
+			}
+			drawn += n
+		}
+		if whole < 5000 || drawn < whole || drawn > 2*whole {
+			t.Errorf("%s: %d pages hold %d glyphs of a label of %d", name, pages, drawn, whole)
 		}
 	}
 }

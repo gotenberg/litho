@@ -1198,16 +1198,16 @@ type Drawing struct {
 	// a shape its anchors size unturned and its transform turns. The
 	// print range reaches the painted box, not the anchors'.
 	Painted *typeset.Rect
-	// Reach, when not nil and Painted is nil, returns the boxes a drawing
-	// whose anchors place it at box covers, in box's coordinates: what it
-	// paints, a shape turned, projected by a 3-D camera, outlined or
-	// painting effects past its anchors, and apart from it the lines of
-	// its text running past them, which can also end within box. Nil when
-	// it paints just box or nothing. The print range reaches the boxes'
-	// union, as it reaches Painted, and every page one of them reaches
-	// prints the drawing. ctx is the conversion's. The function may hold
-	// the conversion's fonts, to lay out the text that runs past the box:
-	// it does not outlive the conversion.
+	// Reach, when not nil, returns the boxes a drawing whose anchors place
+	// it at box covers, in box's coordinates: what it paints, a shape
+	// turned, projected by a 3-D camera, outlined or painting effects past
+	// its anchors, and apart from it the lines of its text running past
+	// them, which can also end within box. Nil when it paints just box,
+	// Painted or nothing. The print range reaches the boxes' union in place
+	// of Painted, and every page one of them reaches prints the drawing.
+	// ctx is the conversion's. The function may hold the conversion's
+	// fonts, to lay out the text that runs past the box: it does not
+	// outlive the conversion.
 	Reach func(ctx context.Context, box typeset.Rect) []typeset.Rect
 	// Draw, when not nil, draws the drawing as its Picture's Vector does
 	// into r, for a page region that culls what it draws to area, the

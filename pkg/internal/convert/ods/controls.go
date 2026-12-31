@@ -98,7 +98,7 @@ func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anc
 	// local draws the whole control in its unturned box: what stays on the
 	// page and what its widget draws, the state it holds. A control resized
 	// with its cells is drawn by it ([reader.place]).
-	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
+	local := func(ctx context.Context, box typeset.Rect, _ view) []typeset.Fragment {
 		if !ok {
 			return page(ctx, box)
 		}
@@ -109,8 +109,8 @@ func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anc
 	art.logic = &nb
 	m := nb.lin
 	m.E, m.F = nb.x, nb.y
-	art.draw = func(ctx context.Context) []typeset.Fragment {
-		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: nb.w, Height: nb.h})}}
+	art.draw = func(ctx context.Context, v view) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: nb.w, Height: nb.h}, v.in(m))}}
 	}
 	art.text = fe.A(odf.NSForm, "label")
 	if ok {

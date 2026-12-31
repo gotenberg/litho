@@ -33,7 +33,7 @@ func (g *grid) rowY(r int) float64 {
 // sign at its number's left), under Excel's as the cell's reading order
 // says ([pageBuilder.cellRTL]). A drawing whose painted box differs from
 // its anchors' box, a turned shape, is placed by its painted box
-// mirrored.
+// mirrored ([mirroredBox]).
 //
 // # Corpus evidence
 //
@@ -314,10 +314,17 @@ func reaches(parts []Range, regs []*region) bool {
 
 // drawingParts returns, for each box a drawing reaches, the cells it covers
 // ([Drawing.Reach]), as [grid.drawingCells] returns those of their union:
-// a page prints the drawing where one of them reaches it.
+// a page prints the drawing where one of them reaches it. Calc counts the union
+// alone.
 //
 // # Corpus evidence
 //
+//   - probe, ods: a rectangle over a row break, 2 cm wide, its label on one
+//     line over two column breaks, prints six pages, three of them below the
+//     break, two of these blank; an arc whose line end alone passes a row
+//     break and whose curve alone passes a column break prints four, the last
+//     one blank. On a right-to-left sheet Calc leaves out the last of the
+//     four though the line end lies on it; it is printed here.
 //   - probe, xlsx: x63a-painted-extent-bounds's textwide, an unfilled
 //     borderless text box B12:H16 whose 14 one-word lines run in column B
 //     past a row break after row 19, with a column break after E, prints
@@ -329,7 +336,7 @@ func (g *grid) drawingParts(ctx context.Context, d *Drawing) []Range {
 		return nil
 	}
 	parts := g.reachedParts(d)
-	if len(parts) < 2 {
+	if len(parts) < 2 || !g.doc.ExcelRules {
 		return []Range{all}
 	}
 	out := make([]Range, 0, len(parts))
@@ -381,18 +388,19 @@ func (g *grid) withinSheet(ctx context.Context, d *Drawing, r Range) (row, colum
 }
 
 // paintedBox returns the box a drawing whose anchors' box is rc paints
-// on the sheet, in layout coordinates, where it differs from rc: its
-// Painted box from the point From places, or the union of the boxes its
-// Reach returns for rc under ctx, kept from the last call for the same
-// rc with the boxes ([grid.reachedParts]). False for a drawing that
+// on the sheet, in layout coordinates, where it differs from rc: the
+// union of the boxes its Reach returns for rc under ctx, kept from the
+// last call for the same rc with the boxes ([grid.reachedParts]), or its
+// Painted box from the point From places. False for a drawing that
 // paints within rc.
 func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
 	switch {
+	case d.Reach != nil:
 	case d.Painted != nil && !d.Absolute && numeric.Finite(d.Painted.X) && numeric.Finite(d.Painted.Y):
 		p := d.Painted
 		dx, dy := min(max(p.X, -maxSide), maxSide), min(max(p.Y, -maxSide), maxSide)
 		return typeset.Rect{X: max(rc.X+dx, 0), Y: max(rc.Y+dy, 0), Width: clampSide(p.Width), Height: clampSide(p.Height)}, true
-	case d.Painted != nil || d.Reach == nil:
+	default:
 		return typeset.Rect{}, false
 	}
 	if m, ok := g.reached[d]; ok && m.box == rc {
@@ -401,6 +409,9 @@ func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typ
 	var parts []typeset.Rect
 	var out typeset.Rect
 	for _, p := range d.Reach(ctx, rc) {
+		if g.mirrored() {
+			p = mirror(d, rc, p)
+		}
 		if !numeric.Finite(p.X+p.Width) || !numeric.Finite(p.Y+p.Height) {
 			parts = nil
 			break
@@ -422,6 +433,26 @@ func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typ
 	}
 	g.reached[d] = reachedBox{box: rc, out: out, parts: parts}
 	return out, len(parts) > 0
+}
+
+// mirroredBox returns the left edge and the width of the box a right-to-left
+// sheet mirrors for a drawing whose anchors' box is rc: its Painted box, else
+// rc ([grid.mirrored]).
+func mirroredBox(d *Drawing, rc typeset.Rect) (left, width float64) {
+	if p := d.Painted; p != nil && !d.Absolute && numeric.Finite(p.X) {
+		return rc.X + p.X, clampSide(p.Width)
+	}
+	return rc.X, rc.Width
+}
+
+// mirror returns where the box p, painted beside a drawing whose anchors' box
+// is rc, lies on a right-to-left sheet: the drawing is moved and not turned,
+// so what it paints past its left side lies over the columns past its right
+// side.
+func mirror(d *Drawing, rc, p typeset.Rect) typeset.Rect {
+	left, width := mirroredBox(d, rc)
+	p.X = float64(2*left) + width - p.X - p.Width
+	return p
 }
 
 // reachedParts returns the boxes the last [grid.paintedBox] of a drawing

@@ -76,6 +76,9 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		// a region its painted box reaches prints it.
 		var reach [4]float64
 		if p, ok := g.paintedBox(b.ctx, d, rc); ok {
+			if g.mirrored() && d.Reach != nil {
+				p = mirror(d, rc, p)
+			}
 			reach = [4]float64{max(rc.X-p.X, 0), max(rc.Y-p.Y, 0), max(p.X+p.Width-rc.X-rc.Width, 0), max(p.Y+p.Height-rc.Y-rc.Height, 0)}
 		}
 		for _, rg := range regs {
@@ -85,10 +88,7 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 				// The columns run from the right, and the drawing with
 				// them, unturned ([grid.mirrored]): the box it paints is
 				// mirrored, its anchors' box moving with it.
-				left, width := rc.X, rc.Width
-				if p := d.Painted; p != nil && !d.Absolute && numeric.Finite(p.X) {
-					left, width = rc.X+p.X, clampSide(p.Width)
-				}
+				left, width := mirroredBox(d, rc)
 				x = rg.x0 + rg.w - (left + width - g.layoutColX(rg.cols.first)) - (left - rc.X)
 			}
 			y := rg.y0 + rc.Y - g.layoutRowY(rg.rows.first)

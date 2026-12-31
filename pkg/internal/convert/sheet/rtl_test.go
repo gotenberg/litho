@@ -125,3 +125,41 @@ func TestConvert_RightToLeftPaintedDrawing(t *testing.T) {
 		t.Errorf("drawn at %+v on %d pages, want once from x %.2f in the region", got, len(out.Pages), want)
 	}
 }
+
+// TestConvert_RightToLeftReach checks the pages of a drawing that paints past
+// its anchors on a right-to-left sheet: what lies left of it goes on over the
+// next columns, to a second page, what lies right of it ends with the first
+// column.
+func TestConvert_RightToLeftReach(t *testing.T) {
+	for _, tt := range []struct {
+		past    [2]float64
+		painted *typeset.Rect
+		want    int
+	}{
+		{[2]float64{600, 0}, nil, 2},
+		{[2]float64{0, 600}, nil, 1},
+		{[2]float64{600, 0}, &typeset.Rect{Width: 60, Height: 20}, 2},
+	} {
+		pic := &layout.Picture{Width: 40, Height: 20, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+			line := typeset.Rect{X: r.X - tt.past[0], Y: r.Y, Width: r.Width + tt.past[0] + tt.past[1], Height: r.Height}
+			return []typeset.Fragment{&typeset.Path{Ops: typeset.RectOps(line), Fill: &typeset.Fill{Color: typeset.Color{A: 1}}}}
+		}}
+		sh := &Sheet{Name: "S", Page: a4(), DefaultColumnWidth: 85, RightToLeft: true, Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "A1", nil)}}}}
+		sh.Drawings = []Drawing{{
+			From: Anchor{Row: 1, DX: 10}, Width: 40, Height: 20, Unbounded: true, Shape: true, Picture: pic, Painted: tt.painted,
+			Reach: func(_ context.Context, box typeset.Rect) []typeset.Rect {
+				return []typeset.Rect{box, {X: box.X - tt.past[0], Y: box.Y, Width: box.Width + tt.past[0] + tt.past[1], Height: box.Height}}
+			},
+		}}
+		out := convert(t, newDoc(sh), office.Options{})
+		drawn := 0
+		for _, pg := range out.Pages {
+			if len(filledPaths(pg)) > 0 {
+				drawn++
+			}
+		}
+		if len(out.Pages) != tt.want || drawn != tt.want {
+			t.Errorf("past %v, painted %v: drawn on %d of %d pages, want %d", tt.past, tt.painted, drawn, len(out.Pages), tt.want)
+		}
+	}
+}
