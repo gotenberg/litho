@@ -24,7 +24,11 @@ unknown	-webkit-print-color-adjust	a legacy name Chromium 156 reads as print-col
 unknown	-webkit-ruby-position	a legacy name Chromium 156 reads as ruby-position under keywords of its own (before and inter-character as over, after as under), that webref does not list
 unknown	-webkit-text-combine	a legacy name Chromium 156 reads as text-combine-upright under keywords of its own (horizontal as all), that webref does not list
 unknown	app-region	ignored by design, without a warning: the legacy name of window-drag (CSS UI 4, 8.1, a note) that Chromium 156 parses (CSS.supports true) and webref does not list; a printed page has no window
+unknown	block-progression	ignored by design, without a warning: a property of drafts of CSS 3, which drawing programs write, in no specification webref reads (Chromium 156: CSS.supports false)
 unknown	buffered-rendering	ignored by design, without a warning: a rendering hint of SVG Tiny 1.2, 11.10.5 that Chromium 156 parses (CSS.supports true) and prints nothing for, in no specification webref reads
 unknown	color-rendering	ignored by design, without a warning: a rendering hint of SVG 1.1, 11.7.2 that Chromium 156 parses (CSS.supports true) and prints nothing for, in no specification webref reads
+unknown	enable-background	ignored by design, without a warning: a property of SVG 1.1, 15.6 that SVG 2 removed, which drawing programs write, in no specification webref reads (Chromium 156: CSS.supports false)
 unknown	font-smooth	ignored by design, without a warning: a rendering hint with no effect on paper, in no specification webref reads (Chromium 156: CSS.supports false)
+unknown	solid-color	ignored by design, without a warning: a property of SVG Tiny 1.2 and of drafts of SVG 2, which drawing programs write, in no specification webref reads (Chromium 156: CSS.supports false)
+unknown	solid-opacity	ignored by design, without a warning: a property of SVG Tiny 1.2 and of drafts of SVG 2, which drawing programs write, in no specification webref reads (Chromium 156: CSS.supports false)
 unknown	text-autospace-size	open: a property of an older CSS Text 4 draft, which Chromium 156 does not parse (CSS.supports false)

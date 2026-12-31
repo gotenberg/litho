@@ -213,6 +213,12 @@ var silentProperties = map[string]bool{
 	// screen. color-rendering (SVG 1.1, 11.7.2) and buffered-rendering
 	// (SVG Tiny 1.2, 11.10.5) are hints a renderer may ignore.
 	"color-interpolation": true, "color-rendering": true, "buffered-rendering": true,
+	// Illustrator and Inkscape write these into most of their files, and no
+	// browser reads them: enable-background of SVG 1.1 (15.6), which SVG 2
+	// removed, solid-color and solid-opacity of SVG Tiny 1.2, and
+	// properties of drafts of SVG 2 and CSS.
+	"enable-background": true, "solid-color": true, "solid-opacity": true,
+	"shape-padding": true, "block-progression": true,
 	// scroll-margin and scroll-padding move the snap positions of a snap
 	// container and the target of a scroll into view (CSS Scroll Snap 1,
 	// 4.1 and 4.2): a printed page scrolls to no target, and the initial
