@@ -217,3 +217,39 @@ func TestConvert_EffectsOnASlideOfItsOwnSize(t *testing.T) {
 		t.Errorf("the shadow lies at %+v, want %+v", got, want)
 	}
 }
+
+// TestConvert_SlideLongerThanAPaper checks that a slide of its own size past
+// 14,400 points prints on a page of that size, scaled down past the limit of
+// the file's version, with a warning, and on a paper asked for.
+func TestConvert_SlideLongerThanAPaper(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		opts office.Options
+		// w is the slide's width, 900 points high, page its page's.
+		w    float64
+		page [2]float64
+		warn string
+	}{
+		{name: "six meters", w: 17000, page: [2]float64{17000, 900}},
+		{name: "the longest page", w: 1 << 20, page: [2]float64{1 << 20, 900}},
+		{name: "past it", w: 1 << 21, page: [2]float64{1 << 20, 900}, warn: "a slide of 2097152 by 900 points prints on a page of 1048576 points a side at most, scaled down to fit it"},
+		{name: "PDF 1.4", w: 40000, opts: office.Options{FittedLimit: 32767}, page: [2]float64{32767, 900}, warn: "a slide of 40000 by 900 points prints on a page of 32767 points a side at most, scaled down to fit it"},
+		{name: "on a paper", w: 17000, opts: office.Options{PageWidth: 850, PageHeight: 600}, page: [2]float64{850, 600}},
+	} {
+		doc := deck(&Slide{Width: tc.w, Height: 900, Background: Fill{Kind: FillSolid, Color: red}})
+		out := convert(t, doc, tc.opts)
+		pg := out.Pages[0]
+		if pg.Width != tc.page[0] || pg.Height != tc.page[1] || pg.Fitted != (tc.page[0] > office.MaxPageSide) {
+			t.Errorf("%s: a page of %v by %v, fitted %v; want %v", tc.name, pg.Width, pg.Height, pg.Fitted, tc.page)
+		}
+		h := 900 * tc.page[0] / tc.w
+		if p, want := slidePicture(t, pg, 0), (typeset.Rect{Y: (tc.page[1] - h) / 2, Width: tc.page[0], Height: h}); !rectNear(p, want, 1e-6) {
+			t.Errorf("%s: the slide paints %+v, want %+v", tc.name, p, want)
+		}
+		switch {
+		case tc.warn == "" && len(out.Warnings) != 0, tc.warn != "" && (len(out.Warnings) != 1 || out.Warnings[0].Message != tc.warn):
+			t.Errorf("%s: warnings %+v, want %q", tc.name, out.Warnings, tc.warn)
+		}
+	}
+}

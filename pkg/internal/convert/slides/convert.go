@@ -560,14 +560,14 @@ func outlineTitles(slides []*Slide) map[*Slide]string {
 	return out
 }
 
-// slideSize returns the size of the slide s, the document's for one that gives
-// none and for a nil s, and Impress's default for a document that gives none,
-// each side within the PDF's limits.
+// slideSize returns the size of the slide s, or, for one that gives none and
+// for a nil s, the document's, Impress's default for a document that gives
+// none, each side within the PDF's limits.
 func (b *builder) slideSize(s *Slide) (float64, float64) {
-	w, h := b.doc.Width, b.doc.Height
-	if s != nil && s.Width > 0 && s.Height > 0 {
-		w, h = s.Width, s.Height
+	if s != nil && numeric.PositiveFinite(s.Width) && numeric.PositiveFinite(s.Height) {
+		return s.Width, s.Height
 	}
+	w, h := b.doc.Width, b.doc.Height
 	if !numeric.PositiveFinite(w) || !numeric.PositiveFinite(h) {
 		w, h = defaultSlideWidth, defaultSlideHeight
 	}
@@ -589,12 +589,27 @@ func fitMatrix(w, h, pw, ph float64) typeset.Matrix {
 }
 
 // slidePage draws the slide s, numbered n, on its page, and returns
-// the page with the slide's structure element.
+// the page with the slide's structure element. A slide of its own size may be
+// longer than 14,400 points, as the banners Draw makes are, on a page as long
+// ([typeset.Page.Fitted]); past [office.Options.FittedPageLimit] it is scaled
+// down to a page of that side.
+//
+// # Corpus evidence
+//
+//   - probe, odg: the pinned LibreOffice bounds no page: of drawings one page
+//     of 500 to 2,000,000 cm wide, it exports each whole, at most 14,400 units
+//     a side under a /UserUnit, and saves each at its size. It prints what the
+//     printer's paper holds of it.
 func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem) {
 	sw, sh := b.slideSize(s)
 	pw, ph := b.pageSize(sw, sh)
+	if limit := b.opts.FittedPageLimit(); pw > limit || ph > limit {
+		_, page := b.doc.nouns()
+		b.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a %s of %.0f by %.0f points prints on a page of %.0f points a side at most, scaled down to fit it", page, pw, ph, limit))
+		pw, ph = min(pw, limit), min(ph, limit)
+	}
 	content, links, sect := b.slideContent(s, n, sw, sh)
-	pg := &typeset.Page{Width: pw, Height: ph}
+	pg := &typeset.Page{Width: pw, Height: ph, Fitted: max(pw, ph) > office.MaxPageSide}
 	m := fitMatrix(sw, sh, pw, ph)
 	if m == typeset.Identity {
 		pg.Content = content
@@ -735,10 +750,15 @@ func (b *builder) slideContent(s *Slide, n int, w, h float64) ([]typeset.Fragmen
 	b.groupFit = b.groupFits(s.Shapes)
 	sect := &typeset.StructElem{Role: "Sect"}
 	var out []typeset.Fragment
-	m := s.BackgroundMargins
-	x0, y0, x1, y1 := m[css.Left], m[css.Top], w-m[css.Right], h-m[css.Bottom]
+	// A background longer than a box may be is drawn smaller and scaled up.
+	m, k := s.BackgroundMargins, max(1, w/maxCoordinate, h/maxCoordinate)
+	x0, y0, x1, y1 := m[css.Left]/k, m[css.Top]/k, (w-m[css.Right])/k, (h-m[css.Bottom])/k
 	area := typeset.Rect{X: min(x0, x1), Y: min(y0, y1), Width: math.Abs(x1 - x0), Height: math.Abs(y1 - y0)}
-	out = append(out, b.fill(&s.Background, area, typeset.RectOps(area), shape.FillNorm)...)
+	background := b.fill(&s.Background, area, typeset.RectOps(area), shape.FillNorm)
+	if k > 1 && len(background) > 0 {
+		background = []typeset.Fragment{&typeset.Group{Transform: typeset.Matrix{A: k, D: k}, Opacity: 1, Content: background}}
+	}
+	out = append(out, background...)
 	for _, sp := range s.Shapes {
 		if err := b.ctx.Err(); err != nil {
 			break

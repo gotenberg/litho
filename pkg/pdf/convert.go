@@ -750,8 +750,11 @@ func FromODP(src io.Reader, opts ...PresentationOption) *Conversion {
 //
 // It prints one page per page of the drawing, at the page's own size, the
 // shapes of its master page under its own, each drawn as [FromODP] draws a
-// shape of a slide, and one blank page for a drawing of none. A drawing has
-// no hidden page, no notes and no handouts: what a slide show would hide
+// shape of a slide, and one blank page for a drawing of none. A page longer
+// than 14,400 points a side keeps its size, as [WithSinglePage] says, up to
+// 1,048,576 points, 32,767 under [WithConvertVersion] "1.4", past which it is
+// scaled down to that size, with a [models.WarningLimitReached]. A drawing
+// has no hidden page, no notes and no handouts: what a slide show would hide
 // prints. A shape prints when its layer prints, as the drawing was last
 // saved, whether the screen shows the layer or not. A page's background stays
 // within its margins unless the drawing says it covers the page.
