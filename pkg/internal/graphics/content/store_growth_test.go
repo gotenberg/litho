@@ -12,6 +12,9 @@ import (
 // what the rest of the stream holds, and is not copied each time it takes a
 // quarter more.
 func TestParse_LongStreamGrowsItsOperationsOnce(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector allocates more")
+	}
 	const operations = 8 * maxReservedOperations
 	data := bytes.Repeat([]byte("h\n"), operations)
 	var before, after runtime.MemStats

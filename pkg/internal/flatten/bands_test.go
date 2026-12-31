@@ -105,6 +105,9 @@ var twoBands = models.Limits{MaxRenderPixels: 12_000}
 // to flatten, the one its regions are found on and the renderings', however
 // many bands it is drawn in.
 func TestFlattenReadsThePageOnceForItsBands(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector allocates more")
+	}
 	const operations = 200_000
 	flatten := func(content string) uint64 {
 		f := bandsPage
