@@ -2,7 +2,6 @@ package svg
 
 import (
 	"cmp"
-	"container/heap"
 	"context"
 	"iter"
 	"math"
@@ -31,8 +30,9 @@ import (
 // An animation applies while it runs, and after its end where its fill freezes
 // it. AnimationsAtStart takes the document at time zero, an animation that
 // begins later giving nothing. AnimationsAtEnd takes each animation finished,
-// one that never ends at the end of its first repetition; one that waits for
-// an event has not begun. One with a value that is not valid, or under an
+// one that never ends at the end of its first repetition, those that begin one
+// another for ever at the end of their first round; one that waits for an event
+// has not begun. One with a value that is not valid, or under an
 // element whose conditional attributes fail, gives nothing.
 //
 // # Corpus evidence
@@ -44,10 +44,9 @@ import (
 //     script and layout take a second. A drawing at time zero is that of the
 //     first two, and of the CSS animations of all three.
 //   - probe, html: of 87 animations, Chromium takes those whose begin is an
-//     offset or the begin or the end of another, by the first interval that
-//     ends after time zero; it ignores a begin it cannot parse, keyTimes that
-//     do not match the values, animate on a transform and an xlink:href, and
-//     it ends an animation without fill.
+//     offset or the begin or the end of another; it ignores a begin it cannot
+//     parse, keyTimes that do not match the values, animate on a transform
+//     and an xlink:href, and it ends an animation without fill.
 //   - probe, html: of 81 animations with a value it cannot parse, Chromium
 //     keeps the value the element has, for a list of points, of lengths or of
 //     path data with an error at its end too.
@@ -67,8 +66,9 @@ func Animate(ctx context.Context, root *html.Node, at css.AnimationTime, mem *li
 	if len(a.list) == 0 || !a.take(int64(len(a.list)), animationCost) {
 		return
 	}
-	a.schedule()
-	a.apply()
+	if a.schedule() {
+		a.apply()
+	}
 	mem.Release(a.held)
 }
 
@@ -85,9 +85,6 @@ func (a *animator) take(count, cost int64) bool {
 	a.held += count * cost
 	return true
 }
-
-// animationCost is what the memory budget is charged for an animation element.
-const animationCost = 256
 
 // animationElements are the elements that animate another.
 var animationElements = map[string]bool{"animate": true, "set": true, "animateTransform": true, "animateMotion": true}
@@ -106,45 +103,6 @@ func motionOf(n *html.Node) typeset.Matrix {
 	return identity
 }
 
-// animation is an animation element and the interval it runs in, in seconds of
-// the document's time.
-type animation struct {
-	n     *html.Node
-	index int // its place among the others
-	// begin and end are those of its interval, infinite before they are
-	// known, and active is the longest it lasts.
-	begin, end, active float64
-	// simple is its simple duration, infinite for one that is indefinite.
-	simple float64
-	// after is the last of its static ends that time zero has passed.
-	after float64
-	// ends are those the other animations gave it, and waits how many more
-	// may; open reports an end that is not known, as that of an event.
-	ends       []float64
-	waits      int
-	open       bool
-	begun      bool
-	ended      bool
-	bounded    bool // an end it states ends it
-	restricted bool // it states an end
-	follows    bool // it waits for another animation
-	never      bool
-	followers  []follower
-}
-
-// follower is an animation that begins, or ends, with the begin or the end of
-// another.
-type follower struct {
-	*animation
-
-	ends, atEnd bool
-	shift       float64
-}
-
-// followerCost is what the memory budget is charged for a [follower], with the
-// moment it brings and the event that comes of it.
-const followerCost = 80
-
 // animator applies the animation elements of a tree.
 type animator struct {
 	ctx context.Context //nolint:containedctx // it lives as long as the call
@@ -159,7 +117,6 @@ type animator struct {
 	ids    map[string]*html.Node
 	byNode map[*html.Node]*animation
 	paths  map[*html.Node]*textPath
-	events events
 	// around is the element [animator.drawn] was asked for last, and passed
 	// its answer; checked is a style the values are tried on.
 	around  *html.Node
@@ -222,7 +179,7 @@ func (a *animator) apply() {
 	// Those that begin later take precedence, then those that come later
 	// (SVG Animations 2, 2.10).
 	order := slices.Clone(a.list)
-	slices.SortStableFunc(order, func(x, y *animation) int { return cmp.Compare(x.begin, y.begin) })
+	slices.SortStableFunc(order, func(x, y *animation) int { return cmp.Compare(x.taken.begin, y.taken.begin) })
 	values := map[targetKey]*animatedValue{}
 	var keys []targetKey
 	for _, an := range order {
@@ -330,280 +287,6 @@ var animated = func() map[string]bool {
 	}
 	return set
 }()
-
-// schedule finds the interval of every animation: the first that ends after
-// time zero (SVG Animations 2, 2.3). It walks their begins and their ends in
-// the order of time, so that those that begin or end by one another do in any
-// order of the document, each once.
-//
-// # Corpus evidence
-//
-//   - probe, html: Chromium 156 ends a set by the begin of another animation,
-//     at time zero too. A begin and an end of an interval that time zero has
-//     passed bring nothing. An animation whose ends are all before its begin
-//     does not run, and one that waits for an end that may never come does.
-func (a *animator) schedule() {
-	for i, an := range a.list {
-		if i%1024 == 1023 && a.ctx.Err() != nil {
-			return
-		}
-		if !a.read(an) {
-			return
-		}
-	}
-	for i, an := range a.list {
-		an.index = i
-		switch {
-		case math.IsInf(an.begin, 1):
-		case !an.follows && len(an.followers) == 0:
-			a.start(an)
-		default:
-			a.events = append(a.events, event{at: an.begin, animation: an})
-		}
-	}
-	heap.Init(&a.events)
-	for i := 0; len(a.events) > 0; i++ {
-		if i%1024 == 1023 && a.ctx.Err() != nil {
-			break
-		}
-		e := heap.Pop(&a.events).(event) //nolint:forcetypeassert,errcheck // events holds nothing else
-		an := e.animation
-		switch {
-		case e.ends && !an.ended && e.at == an.end:
-			an.ended = true
-		case !e.ends && !an.begun && e.at == an.begin && !an.never:
-			a.start(an)
-		default:
-			continue
-		}
-		for _, f := range an.followers {
-			if f.atEnd == e.ends && !an.never {
-				a.follow(f, e.at+f.shift)
-			}
-		}
-	}
-	for _, an := range a.list {
-		an.never = an.never || !an.begun || an.restricted && !an.bounded && !an.open && an.waits == 0
-	}
-	a.events = nil
-}
-
-// start begins the interval of an, which the first end after it closes.
-func (a *animator) start(an *animation) {
-	an.begun, an.end = true, an.begin+an.active
-	consider := func(t float64) {
-		if t >= an.begin {
-			an.bounded, an.end = true, min(an.end, t)
-		}
-	}
-	for v := range strings.SplitSeq(attrOf(an.n, "end"), ";") {
-		if t, ok := offset(v); ok {
-			consider(t)
-		}
-	}
-	for _, t := range an.ends {
-		consider(t)
-	}
-	if an.restricted && !an.bounded && !an.open && an.waits == 0 {
-		an.never = true
-		return
-	}
-	if len(an.followers) > 0 && !math.IsInf(an.end, 1) {
-		heap.Push(&a.events, event{at: an.end, ends: true, animation: an})
-	}
-}
-
-// follow gives f the moment t.
-func (a *animator) follow(f follower, t float64) {
-	an := f.animation
-	switch {
-	case f.ends:
-		an.waits--
-		if !an.begun {
-			an.ends = append(an.ends, t)
-		} else if t >= an.begin {
-			if an.bounded = true; !an.ended && t < an.end {
-				an.end = t
-				heap.Push(&a.events, event{at: t, ends: true, animation: an})
-			}
-		}
-	case !an.begun && t > max(-an.active, an.after) && t < an.begin:
-		an.begin = t
-		heap.Push(&a.events, event{at: t, animation: an})
-	}
-}
-
-// read reads the timing of an, its begin the first its offsets give, and has it
-// follow the animations it names. It reports false when the budget refuses.
-func (a *animator) read(an *animation) bool {
-	an.begin, an.end, an.simple, an.after = math.Inf(1), math.Inf(1), math.Inf(1), math.Inf(-1)
-	if d, ok := clock(attrOf(an.n, "dur")); ok && d > 0 {
-		an.simple = d
-	}
-	an.active = an.simple
-	count, counted := attrOK(an.n, "repeatCount")
-	repeat, timed := attrOK(an.n, "repeatDur")
-	if count = strings.TrimSpace(count); count == "indefinite" {
-		an.active = math.Inf(1)
-	} else if n, ok := parseNumber(count); ok && n > 0 {
-		an.active *= n
-	}
-	if timed {
-		if d, ok := clock(repeat); ok && d > 0 {
-			if !counted {
-				an.active = d
-			}
-			an.active = min(an.active, d)
-		} else if !counted {
-			an.active = math.Inf(1)
-		}
-	}
-	if d, ok := clock(attrOf(an.n, "max")); ok && d > 0 {
-		an.active = min(an.active, d)
-	}
-	follow := func(v string, ends bool) (found, ok bool) {
-		base, f, found := a.syncBase(v)
-		if !found {
-			return false, true
-		}
-		if f.animation, f.ends = an, ends; !a.take(1, followerCost) {
-			return true, false
-		}
-		base.followers, an.follows = append(base.followers, f), true
-		return true, true
-	}
-	if v, ok := attrOK(an.n, "end"); ok {
-		an.restricted = true
-		for v := range strings.SplitSeq(v, ";") {
-			if t, ok := offset(v); ok {
-				if t <= 0 {
-					an.after = max(an.after, t)
-				}
-				continue
-			}
-			found, ok := follow(v, true)
-			if !ok {
-				return false
-			}
-			if found {
-				an.waits++
-			} else {
-				an.open = true
-			}
-		}
-	}
-	begins, ok := attrOK(an.n, "begin")
-	if !ok {
-		begins = "0"
-	}
-	for v := range strings.SplitSeq(begins, ";") {
-		if t, ok := offset(v); ok {
-			if t > max(-an.active, an.after) {
-				an.begin = min(an.begin, t)
-			}
-		} else if _, ok := follow(v, false); !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// event is a moment an animation begins or ends at.
-type event struct {
-	at   float64
-	ends bool
-	*animation
-}
-
-// events are a heap of the events to come, the first in time and then in the
-// document at its top.
-type events []event
-
-func (e events) Len() int { return len(e) }
-
-func (e events) Less(i, j int) bool {
-	return cmp.Or(cmp.Compare(e[i].at, e[j].at), cmp.Compare(e[i].index, e[j].index)) < 0
-}
-
-func (e events) Swap(i, j int) { e[i], e[j] = e[j], e[i] }
-
-// Push and Pop are those of [heap.Interface].
-func (e *events) Push(x any) { *e = append(*e, x.(event)) } //nolint:forcetypeassert,errcheck // events holds nothing else
-
-func (e *events) Pop() any {
-	last := len(*e) - 1
-	x := (*e)[last]
-	(*e)[last] = event{}
-	*e = (*e)[:last]
-	return x
-}
-
-// syncBase parses a moment that names another animation, id.begin or id.end,
-// with an offset (SVG Animations 2, 2.4.4).
-func (a *animator) syncBase(v string) (base *animation, f follower, ok bool) {
-	v = strings.TrimSpace(v)
-	i := strings.LastIndex(v, ".begin")
-	if j := strings.LastIndex(v, ".end"); j > i {
-		i, f.atEnd = j, true
-	}
-	if i <= 0 {
-		return nil, f, false
-	}
-	rest := strings.TrimPrefix(strings.TrimPrefix(v[i:], ".begin"), ".end")
-	if rest = strings.TrimSpace(rest); rest != "" {
-		if f.shift, ok = offset(rest); !ok || rest[0] != '+' && rest[0] != '-' {
-			return nil, f, false
-		}
-	}
-	if a.byNode == nil {
-		a.byNode = make(map[*html.Node]*animation, len(a.list))
-		for _, an := range a.list {
-			a.byNode[an.n] = an
-		}
-	}
-	base = a.byNode[a.byID(v[:i])]
-	return base, f, base != nil
-}
-
-// progress returns the progress of an in its simple duration and the
-// repetitions before it, false where it has no effect (SVG Animations 2, 2.6
-// and 2.7).
-func (a *animator) progress(an *animation) (p, iteration float64, ok bool) {
-	t := -an.begin
-	if an.never || t < 0 && !a.atEnd {
-		return 0, 0, false
-	}
-	duration := an.end - an.begin
-	if duration <= 0 {
-		return 0, 0, false
-	}
-	ended := a.atEnd || t >= duration
-	switch {
-	case !ended:
-	case math.IsInf(duration, 1):
-		if t = 0; !math.IsInf(an.simple, 1) {
-			return 1, 0, true
-		}
-	default:
-		if attrOf(an.n, "fill") != "freeze" {
-			return 0, 0, false
-		}
-		t = duration
-	}
-	if math.IsInf(an.simple, 1) {
-		return 0, 0, true
-	}
-	p = t / an.simple
-	if whole := math.Round(p); ended && math.Abs(p-whole) < 1e-9 {
-		p = whole
-	}
-	iteration = math.Floor(p)
-	p -= iteration
-	if p == 0 && ended && iteration > 0 {
-		p, iteration = 1, iteration-1
-	}
-	return p, iteration, true
-}
 
 // stepBy gives v the steps of the animate or set element n, an animation of the
 // attribute key, false where it gives none.
@@ -1329,50 +1012,4 @@ func (a *animator) path(d string) *textPath {
 		tp.line(ops[0].P[0], ops[0].P[0])
 	}
 	return tp
-}
-
-// clock parses a clock value in seconds (SVG Animations 2, 2.4.4): a number
-// with a unit or not, or minutes or hours of two digits.
-func clock(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	if strings.IndexByte(s, ':') == 2 {
-		total := 0.0
-		parts := strings.Split(s, ":")
-		if len(parts) > 3 {
-			return 0, false
-		}
-		for i, p := range parts {
-			v, err := strconv.ParseFloat(p, 64)
-			if err != nil || v < 0 || i < len(parts)-1 && len(p) != 2 || i > 0 && v >= 60 {
-				return 0, false
-			}
-			total = float64(total*60) + v
-		}
-		return total, true
-	}
-	unit := 1.0
-	for _, u := range [...]struct {
-		name string
-		s    float64
-	}{{"ms", 1e-3}, {"min", 60}, {"h", 3600}, {"s", 1}} {
-		if v, ok := strings.CutSuffix(s, u.name); ok {
-			s, unit = v, u.s
-			break
-		}
-	}
-	v, ok := parseNumber(s)
-	return v * unit, ok && !isWSP(s[len(s)-1]) && numeric.Finite(v)
-}
-
-// offset parses a signed clock value.
-func offset(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	sign := 1.0
-	if v, ok := strings.CutPrefix(s, "-"); ok {
-		s, sign = v, -1
-	} else {
-		s = strings.TrimPrefix(s, "+")
-	}
-	v, ok := clock(strings.TrimSpace(s))
-	return sign * v, ok && !strings.HasPrefix(strings.TrimSpace(s), "-")
 }
