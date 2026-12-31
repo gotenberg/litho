@@ -98,6 +98,16 @@ func TestProbeIntegrityText_ReadsAPageOnceWithoutArtifacts(t *testing.T) {
 		"a font chosen":           {"/Artifact BMC BT /F1 12 Tf ET EMC BT 72 700 Td (body) Tj ET\n", true},
 		"a font chosen before":    {"/F2 9 Tf q /F1 12 Tf " + "/Artifact BMC Q 0 g EMC BT 72 700 Td (body) Tj ET\n", true},
 		"a move of the text line": {"/F1 12 Tf 72 700 Td /Artifact BMC 0 -20 Td EMC (body) Tj\n", false},
+		// An /ActualText or an /Alt puts the characters drawn in its
+		// sequence in order and adds none, so one over nothing drawn reads
+		// as nothing in either reading.
+		"an /ActualText alone":                {"/Artifact BMC /Span <</ActualText (rule)>> BDC EMC EMC " + text("body"), false},
+		"an /ActualText on an empty artifact": {"/Artifact <</ActualText (rule)>> BDC EMC " + text("body"), false},
+		"an /Alt on an artifact of a rule":    {"/Artifact <</Alt (rule)>> BDC 0 0 10 10 re f EMC " + text("body"), false},
+		"an /ActualText in an artifact":       {"/Artifact BMC /Span <</ActualText (rule)>> BDC " + text("elur") + "EMC EMC " + text("body"), true},
+		"an /ActualText on an artifact":       {"/Artifact <</ActualText (rule)>> BDC " + text("elur") + "EMC " + text("body"), true},
+		"an /ActualText over an artifact":     {"/Span <</ActualText (body)>> BDC /Artifact BMC " + text("rule") + "EMC " + text("ydob") + "EMC\n", true},
+		"an /ActualText over an empty one":    {"/Span <</ActualText (body)>> BDC /Artifact BMC EMC " + text("ydob") + "EMC\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := openLimited(t, textPagesPDF(tc.content), models.Limits{})
