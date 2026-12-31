@@ -43,12 +43,21 @@ type application struct {
 	// placeholders of its master that show on it (ODF 1.3, Part 3, 10.9.3 and
 	// 20.232 to 20.236). Without it a page and its whole master print.
 	slideShow bool
+	// shapeLayers says that a shape prints as its own layer says
+	// ([readLayers], [reader.layerPrints]), a form control and a page's
+	// background as well, and a group by its shapes. Without it a group's
+	// layer decides for its shapes, and controls and backgrounds print
+	// whatever their layer.
+	shapeLayers bool
+	// viewLayers says that the settings of the document's view may name the
+	// layers that print in place of the layers themselves.
+	viewLayers bool
 }
 
 // impress and draw are the two applications.
 var (
 	impress = application{document: "presentation", mime: odf.MimePresentation, template: odf.MimePresentationTemplate, unnamed: defaultSlidePrefix, slideShow: true}
-	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page "}
+	draw    = application{document: "drawing", mime: odf.MimeGraphics, template: odf.MimeGraphicsTemplate, unnamed: "Page ", shapeLayers: true, viewLayers: true}
 )
 
 // defaultSize returns the size of a page whose master page names none: the

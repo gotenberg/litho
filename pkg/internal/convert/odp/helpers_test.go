@@ -28,14 +28,17 @@ const nsDecl = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" 
 	`xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" ` +
 	`xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" ` +
 	`xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" ` +
+	`xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" ` +
+	`xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" ` +
 	`xmlns:anim="urn:oasis:names:tc:opendocument:xmlns:animation:1.0" ` +
 	`xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0" ` +
 	`xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"`
 
 // flat is a flat presentation's parts: the office:styles content, the
-// automatic styles, the master styles and the office:presentation body.
+// automatic styles, the master styles, the office:presentation body, the
+// metadata and the settings.
 type flat struct {
-	fonts, styles, auto, master, body, meta string
+	fonts, styles, auto, master, body, meta, settings string
 }
 
 // bytes returns the flat document; a master page "Default" of a 28 cm by
@@ -49,6 +52,7 @@ func (f flat) bytes() []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?><office:document ` + nsDecl +
 		` office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">` +
 		`<office:meta>` + f.meta + `</office:meta>` +
+		`<office:settings>` + f.settings + `</office:settings>` +
 		`<office:font-face-decls>` + f.fonts + `</office:font-face-decls>` +
 		`<office:styles>` + f.styles + `</office:styles>` +
 		`<office:automatic-styles>` + auto + `</office:automatic-styles>` +

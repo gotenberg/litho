@@ -99,7 +99,7 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 	case el.Name.Space != odf.NSDraw:
 		return nil
 	}
-	if d := r.layers[el.A(odf.NSDraw, "layer")]; d == "none" || d == "screen" {
+	if !r.layerPrints(el) {
 		return nil
 	}
 	if !r.model.Take(1, slides.ShapeSize, "shapes") {

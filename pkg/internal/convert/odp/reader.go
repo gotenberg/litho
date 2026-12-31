@@ -96,9 +96,10 @@ type reader struct {
 	base       *layer
 	// tabs holds the positions each style:tab-stops read lists.
 	tabs map[*odf.Element][]css.TabStop
-	// layers maps a draw:layer name to its draw:display (ODF 1.3, Part 3,
-	// 10.2.3 and 19.153): always, screen, printer or none.
-	layers map[string]string
+	// layers says of each layer, by name, whether its shapes print, and
+	// backgrounds whether the pages' backgrounds do ([readLayers]).
+	layers      map[string]bool
+	backgrounds bool
 	// footers, headers and dates are the presentation's declarations
 	// (10.9.3.2 to 10.9.3.6) by presentation:name.
 	footers, headers map[string]string
@@ -157,14 +158,10 @@ func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts, app *ap
 		app: app, ctx: ctx, mem: limits.BudgetFrom(ctx), model: slides.NewMeter(limits.BudgetFrom(ctx)), pkg: pkg, fonts: fonts,
 		styles: odf.NewStyles(limits.BudgetFrom(ctx), pkg), draw: odf.NewDrawStyles(limits.BudgetFrom(ctx), pkg), data: odf.NewDataStyles(pkg),
 		builtin: builtinStyles(ctx), absoluteAlign: odf.AbsoluteStartEnd(pkg),
-		warned: map[string]bool{}, pics: map[string]*picResult{}, layers: map[string]string{},
+		warned: map[string]bool{}, pics: map[string]*picResult{},
 		footers: map[string]string{}, headers: map[string]string{}, dates: map[string]*odf.Element{},
 	}
-	for _, l := range odf.Section(pkg.Styles, "master-styles").Child(odf.NSDraw, "layer-set").All(odf.NSDraw, "layer") {
-		if name := l.A(odf.NSDraw, "name"); name != "" {
-			r.layers[name] = l.A(odf.NSDraw, "display")
-		}
-	}
+	r.layers, r.backgrounds = readLayers(pkg, app)
 	r.fieldBreakLine = !ignoresFieldBreak(pkg.Settings)
 	return r
 }
@@ -515,7 +512,7 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 		mdp = r.styles.Resolve(odf.ScopeStyles, odf.FamilyDrawingPage, mp.El.A(odf.NSDraw, "style-name"), odf.DrawingPageProps)
 	}
 	s.Hidden = r.hidden(dp)
-	if !r.app.slideShow || dp.Get("presentation:background-visible") != "false" {
+	if r.backgrounds && (!r.app.slideShow || dp.Get("presentation:background-visible") != "false") {
 		// A page's own fill replaces the master's background; none, or no
 		// fill at all, shows the master's (20.232).
 		if f := dp.Get("draw:fill"); f != "" && f != "none" {

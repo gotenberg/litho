@@ -22,7 +22,8 @@ import (
 // prints and becomes no field. A control that does not print
 // (form:printable false) is none; one turned by a draw:transform, one
 // naming no element of the page's office:forms and one of another kind
-// print nothing, with a warning.
+// print nothing, with a warning. In a drawing one whose layer does not print
+// ([reader.layerPrints]) is none either.
 //
 // # Corpus evidence
 //
@@ -31,6 +32,9 @@ import (
 //     exportFormFields false and true alike: each control's value or
 //     label shows on the page, in its frame where its style draws one.
 func (r *reader) formControl(el *odf.Element, pc *pageCtx) {
+	if r.app.shapeLayers && !r.layerPrints(el) {
+		return
+	}
 	fe := r.pageForms[el.A(odf.NSDraw, "control")]
 	if fe == nil {
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls whose element the forms do not hold are not drawn")
