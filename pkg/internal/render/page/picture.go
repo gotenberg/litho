@@ -183,19 +183,26 @@ func (r *renderer) pictureKey(s *scope, ref ast.PdfIndirectRef, dict ast.PdfDict
 		r.doc.Logger.Debug("render: reading the /ColorSpace resources of an image", slog.Any("err", err))
 	}
 	key.spaces = identity(spaces)
-	sized := r.pastPixels(dict, maxPixels)
+	if r.pastPixels(dict, maxPixels) || r.masksPastPixels(dict, maxPixels) {
+		key.cols, key.rows = cols, rows
+	}
+	return key, spaces
+}
+
+// masksPastPixels reports whether [renderer.pastPixels] holds for a mask of the
+// image dictionary dict.
+func (r *renderer) masksPastPixels(dict ast.PdfDict, maxPixels int64) bool {
 	for _, entry := range []ast.PdfName{"SMask", "Mask"} {
-		if _, ok := dict[entry]; !ok || sized {
+		if _, ok := dict[entry]; !ok {
 			continue
 		}
 		mask, err := document.ResolveStream(r.ctx, r.doc, dict[entry])
 		// A colour key is no stream, and has the size of the image.
-		sized = err == nil && mask.Dict != nil && r.pastPixels(mask.Dict, maxPixels)
+		if err == nil && mask.Dict != nil && r.pastPixels(mask.Dict, maxPixels) {
+			return true
+		}
 	}
-	if sized {
-		key.cols, key.rows = cols, rows
-	}
-	return key, spaces
+	return false
 }
 
 // pastPixels reports whether the image dictionary dict states a size past

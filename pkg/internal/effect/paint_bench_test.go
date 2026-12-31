@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // benchContent returns, by name, one effect's content over a region of
@@ -147,4 +150,39 @@ func BenchmarkPaint_Batch(b *testing.B) {
 			}
 		}
 	})
+}
+
+// BenchmarkPaint_SamePicture paints a picture of a million pixels again and
+// again in a square of 20 points, as the filtered elements that show one file
+// are, alone and under [KeepPictures].
+func BenchmarkPaint_SamePicture(b *testing.B) {
+	const side = 1000
+	img := image.NewNRGBA(image.Rect(0, 0, side, side))
+	seed := uint32(1)
+	for i := range img.Pix {
+		seed = seed*1664525 + 1013904223
+		img.Pix[i] = uint8(seed >> 24) //nolint:gosec // the top 8 bits
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	src, err := typeset.EncodeImage(context.Background(), img)
+	if err != nil {
+		b.Fatal(err)
+	}
+	c := Content{Fragments: []typeset.Fragment{&typeset.Image{Rect: typeset.Rect{Width: 20, Height: 20}, Source: src}}, Grid: Grid{Scale: 1}, W: 20, H: 20}
+	budgeted, _, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	for name, ctx := range map[string]context.Context{"decoded": budgeted, "kept": KeepPictures(budgeted)} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				s, err := Paint(ctx, []Content{c})
+				if err != nil {
+					b.Fatal(err)
+				}
+				s[0].Release()
+			}
+		})
+	}
 }

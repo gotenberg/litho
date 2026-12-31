@@ -430,10 +430,17 @@ func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, str
 		if cs, ok := dict["ColorSpace"]; ok && pdfimage.PaintsNothing(r.ctx, r.doc, cs, s.resources, r.page.Dict) {
 			return nil
 		}
-		if err := r.decodePicture(s, name, pic, bool(interpolate), toDevice); err != nil {
+		digest, shared := r.digest(s, pic, ref, int(width), int(height), maxPixels)
+		if known := r.sharedPicture(digest, shared); known != nil {
+			pic.img, pic.masks = known.img, known.masks
+			r.work.spent = before + known.work
+		} else if err := r.decodePicture(s, name, pic, bool(interpolate), toDevice); err != nil {
 			return r.imageFailed(err)
 		}
 		pic.work = r.work.spent - before
+		if shared {
+			r.allPictures.keep(digest, &picture{img: pic.img, masks: pic.masks, work: pic.work})
+		}
 		r.keepPicture(key, pic)
 	}
 	img, masks := pic.img, pic.masks

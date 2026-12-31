@@ -22,6 +22,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/pptx"
 	"github.com/gotenberg/litho/pkg/internal/convert/xlsx"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -1064,6 +1065,8 @@ func (c *Conversion) convert(ctx context.Context, dst io.Writer, o convertConfig
 			o.logger.Debug("convert: removing the picture store failed", slog.Any("error", err))
 		}
 	}()
+
+	ctx = effect.KeepPictures(ctx)
 
 	dirs := o.fontDirs
 	if len(dirs) == 0 {

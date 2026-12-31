@@ -514,6 +514,19 @@ func (l *Lease) take(ctx context.Context, n int64, key any) error {
 	return ctx.Err()
 }
 
+// try gives l, which has started, n bytes more where the pool holds them and no
+// one waits for it, and reports whether it did.
+func (l *Lease) try(n int64) bool {
+	p := l.pool
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if l.stopped || len(p.waiting) > 0 || p.held+n > p.size {
+		return false
+	}
+	p.add(l, n)
+	return true
+}
+
 // give takes n bytes back.
 func (l *Lease) give(n int64) {
 	p := l.pool

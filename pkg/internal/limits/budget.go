@@ -48,6 +48,9 @@ type Budget struct {
 	// lasting is the part of what the account holds that lasts until the
 	// conversion ends ([Budget.Passing]).
 	lasting atomic.Int64
+	// spare is the part of what the account holds that the conversion can do
+	// without ([Budget.ChargeSpare]).
+	spare atomic.Int64
 
 	mu     sync.Mutex
 	err    error
@@ -58,6 +61,10 @@ type Budget struct {
 	// took it.
 	tags                int64
 	noTags, tagsRefused bool
+	// dropSpare gives back what spare counts, nil when nothing was charged
+	// since it was called, and dropping is held while it is.
+	dropSpare func()
+	dropping  sync.Mutex
 
 	// once holds the keys [Budget.ChargeOnce] charged.
 	once map[any]struct{}
@@ -122,31 +129,50 @@ func (b *Budget) Lease(ctx context.Context, l *Lease, again bool) (context.Conte
 }
 
 // settle makes the lease of b follow held, what b holds after a charge of n
-// bytes, shared under key when it is not nil, or a release.
+// bytes, shared under key when it is not nil, or a release. What the conversion
+// can do without ([Budget.ChargeSpare]) gives way before it waits.
 func (b *Budget) settle(held, n int64, key any) error {
 	if b.lease == nil {
 		return nil
 	}
 	if key != nil {
+		b.refuseSpare()
+		b.giveBack(b.held.Load() - n - b.shared)
 		if err := b.lease.take(b.ctx, n, key); err != nil {
 			return err
 		}
 		b.shared += n
 		return nil
 	}
-	switch own := held - b.shared; {
-	case own > b.leased:
+	own := held - b.shared
+	if n > 0 && own > b.leased && b.spare.Load() > 0 {
+		if more := max(own-b.leased, poolGrain); b.lease.try(more) {
+			b.leased += more
+			return nil
+		}
+		b.refuseSpare()
+		own = b.held.Load() - b.shared
+	}
+	if n > 0 && own > b.leased {
 		more := max(own-b.leased, poolGrain)
 		if err := b.lease.take(b.ctx, more, nil); err != nil {
 			return err
 		}
 		b.leased += more
-	case b.leased-own > 4*poolGrain:
+		return nil
+	}
+	b.giveBack(own)
+	return nil
+}
+
+// giveBack gives the pool what the lease holds past own, the bytes the
+// conversion holds of its own, when it is worth it.
+func (b *Budget) giveBack(own int64) {
+	if b.leased-own > 4*poolGrain {
 		less := b.leased - own - poolGrain
 		b.leased -= less
 		b.lease.give(less)
 	}
-	return nil
 }
 
 // BudgetFrom returns the Budget ctx carries, nil when it carries none.
@@ -291,6 +317,10 @@ func (b *Budget) charge(n int64, what string, key any) error {
 		return nil
 	}
 	held := b.held.Add(n)
+	if held > b.limit || held < 0 {
+		b.refuseSpare()
+		held = b.held.Load()
+	}
 	if (held > b.limit || held < 0) && b.refuseTags() {
 		held = b.held.Load()
 	}
@@ -302,14 +332,83 @@ func (b *Budget) charge(n int64, what string, key any) error {
 		b.held.Add(-n)
 		return b.Refuse(err)
 	}
+	b.note(n, held, what)
+	return nil
+}
+
+// note records a charge of n bytes that made the account hold held.
+func (b *Budget) note(n, held int64, what string) {
 	if b.trace != nil {
 		b.trace.add(what, n, held)
 	}
 	for {
 		p := b.peak.Load()
 		if held <= p || b.peak.CompareAndSwap(p, held) {
-			return nil
+			return
 		}
+	}
+}
+
+// ChargeSpare charges n bytes of what the conversion can do without, such as a
+// picture kept decoded for its next use, and reports whether they fit: a charge
+// that does not refuses nothing. The bytes last until [Budget.ReleaseSpare], as
+// those [Budget.Keep] marks do, and a later charge of anything else that would
+// pass the limit, or wait for the pool, calls drop first, which releases them
+// all.
+func (b *Budget) ChargeSpare(n int64, what string, drop func()) bool {
+	if b == nil || n <= 0 {
+		return true
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.err != nil {
+		return false
+	}
+	held := b.held.Load()
+	for {
+		if n > b.limit-held {
+			return false
+		}
+		if b.held.CompareAndSwap(held, held+n) {
+			break
+		}
+		held = b.held.Load()
+	}
+	if b.lease != nil {
+		if !b.lease.try(n) {
+			b.held.Add(-n)
+			return false
+		}
+		b.leased += n
+	}
+	b.lasting.Add(n)
+	b.spare.Add(n)
+	b.dropSpare = drop
+	b.note(n, held+n, what)
+	return true
+}
+
+// ReleaseSpare gives back n bytes of [Budget.ChargeSpare].
+func (b *Budget) ReleaseSpare(n int64) {
+	if b == nil || n <= 0 {
+		return
+	}
+	b.lasting.Add(-n)
+	b.spare.Add(-n)
+	b.Release(n)
+}
+
+// refuseSpare gives back what the conversion can do without for a charge past
+// the limit, or waits for another charge to have done so.
+func (b *Budget) refuseSpare() {
+	b.dropping.Lock()
+	defer b.dropping.Unlock()
+	b.mu.Lock()
+	drop := b.dropSpare
+	b.dropSpare = nil
+	b.mu.Unlock()
+	if drop != nil {
+		drop()
 	}
 }
 
@@ -522,12 +621,13 @@ func (b *Budget) Held() int64 {
 }
 
 // Left returns the bytes the account may still hold, those of the tags it holds
-// ([Budget.ChargeTags]) not counted: the default limit for a nil b.
+// ([Budget.ChargeTags]) not counted, and those it can do without
+// ([Budget.ChargeSpare]) counted: the default limit for a nil b.
 func (b *Budget) Left() int64 {
 	if b == nil {
 		return DefaultMaxConvertMemoryBytes
 	}
-	return max(b.limit-b.held.Load(), 0)
+	return max(b.limit-b.held.Load()+b.spare.Load(), 0)
 }
 
 // Peak returns the most bytes the account has held at once.

@@ -257,6 +257,68 @@ func TestBudget_TakesTheTagsBeforeItRefuses(t *testing.T) {
 	})
 }
 
+// TestBudget_ChargeSpare pins what the memory a conversion can do without gives
+// way to: any charge that does not fit beside it, before the tags do.
+func TestBudget_ChargeSpare(t *testing.T) {
+	t.Parallel()
+	_, b, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1000})
+	defer done()
+	if err := errors.Join(b.Charge(200, "cells"), b.ChargeTags(1, 100)); err != nil {
+		t.Fatal(err)
+	}
+	drops := 0
+	drop := func() { drops++; b.ReleaseSpare(600) }
+	if !b.ChargeSpare(600, "pictures", drop) || b.Held() != 900 || b.Passing() != 300 || b.Left() != 700 {
+		t.Fatalf("%d bytes held, %d passing, %d left, want 900, 300 and 700", b.Held(), b.Passing(), b.Left())
+	}
+	if b.ChargeSpare(101, "pictures", drop) || drops != 0 || b.Err() != nil {
+		t.Errorf("spare bytes past the limit: %d drops, %v, want them left out alone", drops, b.Err())
+	}
+	if err := b.Charge(700, "boxes"); err != nil || drops != 1 || b.TagsRefused() || b.Held() != 1000 || b.Left() != 0 {
+		t.Errorf("%v, %d drops, tags refused %v, %d bytes held, want 1000 and the tags kept", err, drops, b.TagsRefused(), b.Held())
+	}
+	if err := b.Charge(200, "boxes"); !errors.Is(err, limits.ErrMemoryBudget) || drops != 1 {
+		t.Errorf("err = %v after %d drops, want ErrMemoryBudget and nothing dropped again", err, drops)
+	}
+	if b.ChargeSpare(1, "pictures", drop) {
+		t.Error("spare bytes charged after a refusal")
+	}
+}
+
+// TestBudget_ChargeSpareInAPool pins that a conversion gives up what it can do
+// without rather than wait for the pool, or be refused as past it.
+func TestBudget_ChargeSpareInAPool(t *testing.T) {
+	t.Parallel()
+	const mib = 1 << 20
+	for name, charge := range map[string]func(*limits.Budget) error{
+		"of its own": func(b *limits.Budget) error { return b.Charge(60*mib, "boxes") },
+		"shared":     func(b *limits.Budget) error { return b.ChargeOnce("font", 60*mib, "fonts") },
+	} {
+		p := limits.NewPool(100*mib, 1, nil)
+		_, b, done := limits.WithBudget(t.Context(), models.Limits{})
+		defer done()
+		l := p.Conversion(t.Context())
+		if _, err := b.Lease(t.Context(), l, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Charge(30*mib, "cells"); err != nil {
+			t.Fatal(err)
+		}
+		drops := 0
+		drop := func() { drops++; b.ReleaseSpare(50 * mib) }
+		if b.ChargeSpare(90*mib, "pictures", drop) || b.Held() != 30*mib || !b.ChargeSpare(50*mib, "pictures", drop) || p.Stats().Held < 80*mib {
+			t.Errorf("%s: %d MiB held, %d of the pool, want 80 with the spare ones that fit", name, b.Held()/mib, p.Stats().Held/mib)
+		}
+		if err := charge(b); err != nil || drops != 1 || b.Held() != 90*mib || p.Peak() > 100*mib {
+			t.Errorf("%s: %v, %d drops, %d MiB held, a peak of %d of the pool", name, err, drops, b.Held()/mib, p.Peak()/mib)
+		}
+		l.End()
+		if p.Stats().Held != 0 {
+			t.Errorf("%s: the pool holds %d bytes at the end", name, p.Stats().Held)
+		}
+	}
+}
+
 // TestBudget_ChargeOnce pins the charge of memory a conversion shares: once
 // a key, whole for each conversion, and refused as any charge is.
 func TestBudget_ChargeOnce(t *testing.T) {

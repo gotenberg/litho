@@ -152,6 +152,9 @@ type Options struct {
 	// Shared, when not nil, holds what the renders that pass it compute alike
 	// ([Shared]), so each is computed once.
 	Shared *Shared
+	// Pictures, when not nil, keeps the images decoded for the renders of other
+	// documents that pass it ([Pictures]).
+	Pictures *Pictures
 	// Pool, when not nil, provides the pixels of the page group
 	// ([surface.Pool]): a caller that draws page after page releases the
 	// groups it is done with to it ([Result.Release]).
@@ -553,6 +556,7 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		plain:       opts.NoTransparency,
 		within:      opts.Within,
 		shared:      opts.Shared,
+		allPictures: opts.Pictures,
 		imagePixels: opts.ImagePixels,
 		stopOver:    opts.StopOverBudget,
 		stopCoarse:  opts.StopCoarseMasks,

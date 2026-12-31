@@ -330,6 +330,39 @@ func TestPaint_BudgetReturnsToZero(t *testing.T) {
 	}
 }
 
+// TestPaint_KeepsPictures checks that a picture painted again stays decoded in
+// the budget of the conversion [KeepPictures] is called for, and that a part of
+// it, on a goroutine of its own, leaves that budget alone.
+func TestPaint_KeepsPictures(t *testing.T) {
+	t.Parallel()
+	const side = 300
+	src, err := typeset.EncodeImage(context.Background(), image.NewNRGBA(image.Rect(0, 0, side, side)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := []Content{{Fragments: []typeset.Fragment{&typeset.Image{Rect: typeset.Rect{Width: 20, Height: 20}, Source: src}}, Grid: Grid{Scale: 1}, W: 20, H: 20}}
+	ctx, budget, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	ctx = KeepPictures(ctx)
+	part, _, donePart := budget.Part(ctx, 1<<30)
+	defer donePart()
+	for _, tc := range []struct {
+		ctx  context.Context
+		kept bool
+	}{{part, false}, {ctx, true}} {
+		for range 2 {
+			s, err := Paint(tc.ctx, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s[0].Release()
+		}
+		if got := budget.Held() >= side*side; got != tc.kept {
+			t.Errorf("picture kept %v, want %v: %d bytes held", got, tc.kept, budget.Held())
+		}
+	}
+}
+
 func TestPaint_RefusesBadGrids(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

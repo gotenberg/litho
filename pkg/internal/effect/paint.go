@@ -45,6 +45,19 @@ type Content struct {
 	W, H int
 }
 
+// picturesKey addresses the pictures [KeepPictures] installs on a context for
+// the conversion of a budget: a part of it on a goroutine of its own, whose
+// budget is another ([limits.Budget.Part]), finds none.
+type picturesKey struct{ budget *limits.Budget }
+
+// KeepPictures returns a context under which the calls of [Paint] of one
+// conversion, whose budget ctx carries, decode a picture they draw again and
+// again twice at most, while the budget has room for it ([page.Pictures]).
+func KeepPictures(ctx context.Context) context.Context {
+	b := limits.BudgetFrom(ctx)
+	return context.WithValue(ctx, picturesKey{b}, page.NewPictures(b))
+}
+
 // Paint draws each content into a new [RGBA] surface of its size and
 // grid, over transparent black, and returns the surfaces in the order of
 // contents. What lies outside a content's region is cut off.
@@ -209,7 +222,8 @@ func untagged(frags []typeset.Fragment, depth int) []typeset.Fragment {
 // renderContent renders pg, the page c was written as, at c's grid's
 // resolution and quantises its pixels into a new surface.
 func renderContent(ctx context.Context, d *document.Document, pg *document.Page, c *Content) (*Surface, error) {
-	canvas, _, err := page.Render(ctx, d, pg, page.Options{DPI: float64(c.Grid.Scale * pointsPerInch)})
+	pictures, _ := ctx.Value(picturesKey{limits.BudgetFrom(ctx)}).(*page.Pictures) // nil when it carries none
+	canvas, _, err := page.Render(ctx, d, pg, page.Options{DPI: float64(c.Grid.Scale * pointsPerInch), Pictures: pictures})
 	if err != nil {
 		return nil, fmt.Errorf("rendering: %w", err)
 	}
