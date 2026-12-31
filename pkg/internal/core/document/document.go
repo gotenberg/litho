@@ -225,7 +225,8 @@ type Document struct {
 	// startHeaders records, for each entry of objectStarts, whether the
 	// bytes there open the header of the object it names, once a lookup has
 	// read them (see [Document.startHeaderMatches]). Allocated once during
-	// construction; its entries are written once each, atomically.
+	// construction; its entries are written atomically, always with the same
+	// answer.
 	startHeaders []atomic.Uint32
 
 	// XRefTableOffsets records the byte offsets of traditional xref tables

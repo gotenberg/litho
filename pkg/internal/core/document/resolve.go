@@ -1612,12 +1612,18 @@ func (d *Document) augmentationChanges(ctx context.Context, discovered map[int]x
 // match triggers the augmentation path because it signals that the
 // xref table misrepresents where the body of the object lives.
 func objectHeaderMatches(r io.ReaderAt, offset int64, expected int) bool {
-	var buf [64]byte
-	n, err := r.ReadAt(buf[:], offset)
-	if n == 0 && err != nil {
-		return false
-	}
-	s := buf[:n]
+	var buf [objectHeaderBytes]byte
+	n, _ := r.ReadAt(buf[:], offset) // What it read is all there is to look at.
+	return opensObjectHeader(buf[:n], expected)
+}
+
+// objectHeaderBytes is how many bytes from an object's offset are looked at
+// for its header, white space before it included.
+const objectHeaderBytes = 64
+
+// opensObjectHeader is [objectHeaderMatches] over s, the first
+// [objectHeaderBytes] bytes at the offset, fewer at the end of the file.
+func opensObjectHeader(s []byte, expected int) bool {
 	// Skip leading whitespace before the decimal.
 	i := 0
 	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n') {
@@ -1693,6 +1699,10 @@ const (
 // remembers the answer in [Document.startHeaders]: the bytes of the file do
 // not change, and a large file whose cache replaces objects parses the same
 // object, and checks the header of the one after it, many times.
+//
+// One read of [startHeadersBytes] answers for every start after it whose
+// header lies in what it read: a file writes most objects one after the other,
+// and a parse asks for them in about that order.
 func (d *Document) startHeaderMatches(starts []objectStart, i int) bool {
 	s := starts[i]
 	if len(starts) != len(d.objectStarts) || len(d.startHeaders) != len(d.objectStarts) || &starts[0] != &d.objectStarts[0] {
@@ -1704,7 +1714,27 @@ func (d *Document) startHeaderMatches(starts []objectStart, i int) bool {
 	case headerMissed:
 		return false
 	}
-	ok := objectHeaderMatches(d.r, s.offset, s.num)
+	buf := make([]byte, startHeadersBytes)
+	n, _ := d.r.ReadAt(buf, s.offset) // What it read is all there is to look at.
+	ok := d.recordStartHeader(i, buf[:min(n, objectHeaderBytes)])
+	for i++; i < len(starts); i++ {
+		at := starts[i].offset - s.offset
+		if at > int64(n-objectHeaderBytes) {
+			break
+		}
+		d.recordStartHeader(i, buf[at:at+objectHeaderBytes])
+	}
+	return ok
+}
+
+// startHeadersBytes is how much [Document.startHeaderMatches] reads at once,
+// a few small objects.
+const startHeadersBytes = 1 << 10
+
+// recordStartHeader remembers and reports whether header, the bytes at the
+// offset of the start at index i, opens the header of its object.
+func (d *Document) recordStartHeader(i int, header []byte) bool {
+	ok := opensObjectHeader(header, d.objectStarts[i].num)
 	state := headerMissed
 	if ok {
 		state = headerOpens

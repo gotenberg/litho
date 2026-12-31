@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -162,9 +163,50 @@ func TestHeaderOfEachObjectReadOnce(t *testing.T) {
 			}
 		}
 	}
-	for n := 1; n <= objects; n++ {
-		if got := counter.reads[[2]int64{offsets[n], 64}]; got != 1 {
-			t.Errorf("the header of object %d was read %d times over 5 parses, want once", n, got)
+	// One read answers for the objects after it, save the last ones, whose
+	// header stands too near the end of what it read.
+	reads := 0
+	for at, n := range counter.reads {
+		if at[1] == startHeadersBytes {
+			reads += n
+		}
+	}
+	if reads < 1 || reads > 3 {
+		t.Errorf("the headers of %d small objects took %d reads over 5 parses", objects, reads)
+	}
+}
+
+// TestStartHeadersReadTogetherAnswerAlone checks that a start answered from
+// the read of an earlier one has the answer its own read gives, where the
+// starts name another object, a place inside a header or one past the file.
+func TestStartHeadersReadTogetherAnswerAlone(t *testing.T) {
+	t.Parallel()
+	bodies := make([]string, 60)
+	for i := range bodies {
+		bodies[i] = "<< /N " + strings.Repeat("1", i) + "0 >>\n"
+	}
+	data, offsets := formatViolationPDF(t, bodies...)
+	for first := range 8 {
+		doc := formatViolationDoc(data, offsets)
+		for num := 1; num <= len(bodies); num++ {
+			start := objectStart{offset: offsets[num], num: num}
+			switch num % 7 {
+			case 3:
+				start.offset--
+			case 4:
+				start.offset += 2
+			case 5:
+				start.num++
+			}
+			doc.objectStarts = append(doc.objectStarts, start)
+		}
+		doc.objectStarts = append(doc.objectStarts, objectStart{offset: int64(len(data)) + 5, num: 99})
+		doc.startHeaders = make([]atomic.Uint32, len(doc.objectStarts))
+		for i := first; i < len(doc.objectStarts); i++ {
+			s := doc.objectStarts[i]
+			if got, want := doc.startHeaderMatches(doc.objectStarts, i), objectHeaderMatches(doc.r, s.offset, s.num); got != want {
+				t.Errorf("start %+v matches %t, want %t", s, got, want)
+			}
 		}
 	}
 }
