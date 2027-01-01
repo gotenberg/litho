@@ -1,9 +1,12 @@
 package slides
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/go-text/typesetting/font"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -438,6 +441,9 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			x, y := sm.ApplyXY(cx, cy)
 			tm = typeset.Translate(x-cx, y-cy)
 		}
+		if s.Text.AnchoredOverflow && b.pastEdge(txt.frags, tm.Then(m)) {
+			b.warn(warn.ContentUnsupported, warn.Omitted, "the text of a connector falls off the page")
+		}
 		ts := b.charged(b.textSolid(s, txt, box))
 		tb, faceClip := b.textBevel(s, txt, box)
 		out = append(out, ts.Under...)
@@ -457,6 +463,77 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	out = append(out, sol.Over...)
 	b.link(s, sm.Then(m), box, parent)
 	return out
+}
+
+// pastEdge reports whether a glyph of frags, mapped to the slide by m, paints
+// past the edges that cut the slide ([builder.edges]).
+//
+// # Corpus evidence
+//
+//   - probe, odg: LibreOffice prints the text of a connector longer than its
+//     page past the page's edges, which cut it.
+func (b *builder) pastEdge(frags []typeset.Fragment, m typeset.Matrix) bool {
+	const tol = 0.01
+	past := func(ops []typeset.PathOp) bool {
+		r, e := pathBounds(ops, m), b.edges
+		return len(ops) > 0 && (r.X < e.X-tol || r.Y < e.Y-tol || r.X+r.Width > e.X+e.Width+tol || r.Y+r.Height > e.Y+e.Height+tol)
+	}
+	var ops []typeset.PathOp
+	for _, f := range frags {
+		switch f := f.(type) {
+		case *typeset.Group:
+			if b.pastEdge(f.Content, f.Transform.OrIdentity().Then(m)) {
+				return true
+			}
+		case *typeset.Text:
+			if !past(typeset.RectOps(b.runReach(f))) {
+				continue
+			}
+			for i := range f.Glyphs {
+				if ops = b.glyphInk(ops[:0], f, i); past(ops) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// runReach returns a rectangle that holds what the run t paints, without
+// reading an outline: the advances of its glyphs, and twice its size around
+// them, past what a letter reaches over its line or its neighbors.
+func (b *builder) runReach(t *typeset.Text) typeset.Rect {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	hs := cmp.Or(t.HScale, 1)
+	for i, g := range t.Glyphs {
+		x, y := t.Origin.X+float64(g.X*hs), t.Origin.Y+t.GlyphY(i)
+		x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x+b.outlines.Advance(t, i)), max(y1, y)
+	}
+	pad := float64(2 * t.Size * max(hs, 1))
+	return typeset.Rect{X: x0 - pad, Y: y0 - pad, Width: x1 - x0 + pad + pad, Height: y1 - y0 + pad + pad}
+}
+
+// glyphInk appends to ops the outline of glyph i of the run t, or, for one
+// drawn from a picture or from color layers, its box: its advance, from its
+// face's ascent to its descent. A blank appends nothing.
+func (b *builder) glyphInk(ops []typeset.PathOp, t *typeset.Text, i int) []typeset.PathOp {
+	if ops = b.outlines.Glyph(ops, t, i); len(ops) > 0 {
+		return ops
+	}
+	face, g := b.outlines.Face(t.Face), t.Glyphs[i]
+	if face == nil {
+		return ops
+	}
+	switch face.GlyphData(font.GID(g.GID)).(type) {
+	case nil, font.GlyphOutline:
+		return ops
+	}
+	ext, _ := face.FontHExtents()
+	k := t.Size / float64(face.Upem())
+	return append(ops, typeset.RectOps(typeset.Rect{
+		X: t.Origin.X + float64(g.X*cmp.Or(t.HScale, 1)), Y: t.Origin.Y + t.GlyphY(i) - float64(float64(ext.Ascender)*k),
+		Width: b.outlines.Advance(t, i), Height: float64(float64(ext.Ascender-ext.Descender) * k),
+	})...)
 }
 
 // wireLine returns the line the edges of s's solid are stroked with: its

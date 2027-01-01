@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2027-01-01T02:41:19Z",
+  "captured_at": "2027-01-01T04:50:54Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -28501,13 +28501,13 @@
               "text_f1": 1
             },
             "svx-doc/drawing_layer_UNO_objects.odg": {
-              "layout": 0.8861,
+              "layout": 0.9458,
               "link_recall": 1,
               "missing_words": 0,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.881
+              "text_f1": 0.9146
             },
             "svx/FontWork.odg": {
               "layout": 0.5898,

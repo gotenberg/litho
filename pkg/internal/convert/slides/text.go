@@ -299,6 +299,9 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		}
 	}
 	inner := b.insetRect(shape.TextRect(g, box), body.Insets)
+	if body.AnchoredOverflow {
+		inner = insetRect(shape.TextRect(g, box), body.Insets, false)
+	}
 	if body.Vertical == css.VerticalLR && !body.Stacked {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
@@ -348,8 +351,11 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		// text's lines alike.
 		if natural > lw {
 			share := overflowShare(body)
-			if centred {
+			switch {
+			case centred:
 				share = 0.5
+			case body.AnchoredOverflow:
+				share = body.OverflowBefore
 			}
 			dx = (lw - natural) * share
 			lw = natural
@@ -397,7 +403,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			dy = lh - h
 		case AnchorTop:
 		}
-		if body.Anchor == AnchorBottom && body.FontLineSpacing && !vertical {
+		if body.Anchor == AnchorBottom && body.FontLineSpacing && !vertical && !body.AnchoredOverflow {
 			// OpenDocument text anchored at the bottom of a rectangle it
 			// overflows starts at the rectangle's top instead.
 			dy = max(dy, 0)

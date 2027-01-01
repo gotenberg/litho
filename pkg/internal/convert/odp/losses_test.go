@@ -31,7 +31,6 @@ func TestRead_Losses(t *testing.T) {
 		contour  = `fitted to the outline`
 		mirrored = `mirrored top to bottom`
 		level    = `a line is set level`
-		label    = `the text of a connector`
 		faint    = `transparent text is drawn opaque`
 		mean     = `a transparency gradient is drawn as its mean`
 		callout  = `the line of a caption`
@@ -83,8 +82,9 @@ func TestRead_Losses(t *testing.T) {
 		{"leaning line", "", "", "", line("line", "1", "1", "9", "2"), level},
 		{"wide connector", "", "", "", line("connector", "1", "1", "9", "2"), ""},
 		{"rising connector", "", "", "", line("connector", "1", "2", "9", "1"), ""},
-		{"upright connector", `fo:wrap-option="wrap"`, "", "", line("connector", "1", "1", "1", "9"), label},
-		{"upright connector of lines that run on", `fo:wrap-option="no-wrap"`, "", "", line("connector", "1", "1", "1", "9"), ""},
+		{"upright connector", `fo:wrap-option="wrap"`, "", "", line("connector", "1", "1", "1", "9"), ""},
+		{"connector of a vertical shape", `style:writing-mode="tb-rl"`, "", "", line("connector", "1", "1", "1", "9"), ""},
+		{"vertical text of a connector", `style:writing-mode="tb-rl"`, `style:writing-mode="tb-rl"`, "", line("connector", "1", "1", "1", "9"), vertical},
 		{"transparent text", "", "", "", span("faint"), faint},
 		{"transparent text of a field", "", "", "", strings.Replace(span("faint"), "words", "<text:page-number>1</text:page-number>", 1), faint},
 		{"transparent text in an opaque color", "", "", "", span("opaque"), ""},

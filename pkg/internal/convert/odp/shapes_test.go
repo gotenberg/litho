@@ -579,6 +579,82 @@ func TestRead_EmbeddedPDFFallsBack(t *testing.T) {
 	}
 }
 
+// TestConnectorText checks that the text of a connector runs on unless it
+// shrinks to fit a box wider than its padding, and that the alignment of the
+// connector, not of its paragraphs, places it.
+func TestConnectorText(t *testing.T) {
+	t.Parallel()
+	const middle, end = 0.5, 1.0
+	for _, tc := range []struct {
+		name string
+		// graphic and para are attributes of the connector's style, text those
+		// of its text style, own those of its paragraph's.
+		graphic, para, text, own string
+		width                    string
+		wrap                     bool
+		before                   float64
+	}{
+		{"none", "", "", "", "", "1", false, 0},
+		{"wrap", `fo:wrap-option="wrap" draw:auto-grow-height="true"`, "", "", "", "1", false, 0},
+		{"left", `draw:textarea-horizontal-align="left"`, `fo:text-align="center"`, "", "", "1", false, 0},
+		{"center", `draw:textarea-horizontal-align="center"`, "", "", "", "0", false, middle},
+		{"right", `draw:textarea-horizontal-align="right"`, "", "", "", "1", false, end},
+		{"justify", `draw:textarea-horizontal-align="justify"`, `fo:text-align="right"`, "", "", "1", false, end},
+		{"own style", "", `fo:text-align="center"`, "", "", "1", false, middle},
+		{"end", "", `fo:text-align="end"`, "", "", "1", false, 0},
+		{"text style", "", "", `fo:text-align="center"`, "", "1", false, middle},
+		{"paragraph", "", "", "", `fo:text-align="center"`, "1", false, 0},
+		{"paragraph on an upright line", "", "", "", `fo:text-align="center"`, "0", false, middle},
+		{"left paragraph on an upright line", `draw:textarea-horizontal-align="left"`, "", "", `fo:text-align="center"`, "0", false, 0},
+		{"shrinks", `draw:fit-to-size="shrink-to-fit" draw:auto-grow-height="true"`, "", "", "", "1", true, 0},
+		{"shrinks on an upright line", `style:shrink-to-fit="true"`, "", "", "", "0", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			paragraph := func(name, attrs string) string {
+				return `<style:style style:name="` + name + `" style:family="paragraph"><style:paragraph-properties ` + attrs + `/></style:style>`
+			}
+			s := firstShape(t, flat{
+				auto: `<style:style style:name="g" style:family="graphic"><style:graphic-properties fo:padding-left="0.25cm" fo:padding-right="0.25cm" ` + tc.graphic + `/><style:paragraph-properties ` + tc.para + `/></style:style>` +
+					paragraph("T", tc.text) + paragraph("P", tc.own),
+				body: page(`<draw:connector draw:style-name="g" draw:text-style-name="T" draw:type="line" svg:x1="5cm" svg:y1="1cm" svg:x2="` + fmt.Sprintf("%c", tc.width[0]+5) + `cm" svg:y2="5cm"><text:p text:style-name="P">A label</text:p></draw:connector>`),
+			})
+			if fit := s.Text.Autofit == slides.AutofitShrink; s.Text.Wrap != tc.wrap || fit != tc.wrap {
+				t.Errorf("wraps %v, shrinks %v, want %v", s.Text.Wrap, fit, tc.wrap)
+			}
+			if !s.Text.AnchoredOverflow || s.Text.OverflowBefore != tc.before {
+				t.Errorf("anchored %v, %v before its box, want %v", s.Text.AnchoredOverflow, s.Text.OverflowBefore, tc.before)
+			}
+		})
+	}
+}
+
+// TestConnectorText_Exceptions checks that the text of a connector aligned end
+// stands at the right end of its box in a drawing LibreOffice wrote, that the
+// writing modes of its shape leave it level, and that stretched text stays
+// stretched.
+func TestConnectorText_Exceptions(t *testing.T) {
+	t.Parallel()
+	read := func(graphic, para string) *slides.TextBody {
+		return firstShape(t, flat{
+			meta: `<meta:generator>LibreOffice/7.4.2.3$Linux_X86_64 LibreOffice_project/abc</meta:generator>`,
+			auto: `<style:style style:name="g" style:family="graphic"><style:graphic-properties ` + graphic + `/><style:paragraph-properties ` + para + `/></style:style>`,
+			body: page(`<draw:connector draw:style-name="g" draw:type="line" svg:x1="5cm" svg:y1="1cm" svg:x2="9cm" svg:y2="5cm"><text:p>A label</text:p></draw:connector>`),
+		}).Text
+	}
+	if tb := read("", `fo:text-align="end"`); tb.OverflowBefore != 1 {
+		t.Errorf("aligned end, %v of what runs on is before the box, want all", tb.OverflowBefore)
+	}
+	for _, mode := range []string{`style:writing-mode="tb-rl"`, `loext:writing-mode="tb-rl90"`, `loext:writing-mode="bt-lr"`} {
+		if tb := read(mode+` draw:textarea-horizontal-align="center"`, ""); tb.Vertical.Vertical() || tb.Wrap || tb.OverflowBefore != 0.5 {
+			t.Errorf("under %s the text reads %+v, want it level, in one line", mode, tb)
+		}
+	}
+	if tb := read(`draw:fit-to-size="true" fo:wrap-option="wrap"`, ""); tb.Autofit != slides.AutofitStretch || !tb.Wrap {
+		t.Errorf("stretched text fits by %v, wraps %v, want it stretched and wrapped", tb.Autofit, tb.Wrap)
+	}
+}
+
 // TestDrawShape_ConnectorText checks that the text of a connector stands
 // upright whichever way its line runs, and that the line keeps its ends, with
 // text or without.

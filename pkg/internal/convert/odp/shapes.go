@@ -1,9 +1,11 @@
 package odp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -528,10 +530,13 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.Text = r.textBody(el, ss, pc)
 		r.inFontwork = false
 		r.textBodyProps(s.Text, ss.graphic, false)
-		if el.Name.Local == "connector" && s.FlipV {
-			// Its line alone is mirrored: its text stands upright.
-			s.Geometry.MirrorH, s.Geometry.MirrorV = s.FlipH, true
-			s.FlipH, s.FlipV = false, false
+		if el.Name.Local == "connector" {
+			r.connectorText(s.Text, ss, s.Box.Width)
+			if s.FlipV {
+				// Its line alone is mirrored: its text stands upright.
+				s.Geometry.MirrorH, s.Geometry.MirrorV = s.FlipH, true
+				s.FlipH, s.FlipV = false, false
+			}
 		}
 		if el.Name.Local == "custom-shape" {
 			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
@@ -542,6 +547,69 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	}
 	r.effects(ss.graphic, s)
 	return s
+}
+
+// connectorText sets how the text tb of a connector of style ss whose box is
+// width wide runs: in level lines that run on past the box, which does not grow
+// with them, unless they shrink to fit it.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp: a connector 1 and 6 cm wide prints each paragraph of its
+//     text in one line, however long, under each fo:wrap-option,
+//     draw:auto-grow-width and draw:auto-grow-height. The longest starts at the
+//     left padding of the box under a draw:textarea-horizontal-align of left,
+//     stands in its middle under center and ends at its right padding under
+//     right. Under justify or none, a fo:text-align of center or right of the
+//     connector's own style, its parent or its draw:text-style-name does so in
+//     its place, and that of a paragraph does not.
+//   - probe, odg, odp: under a draw:textarea-vertical-align of bottom the text
+//     of a level connector stands over the line, under middle on it and under
+//     top below it, all within its padding.
+//   - probe, odg, odp: text that shrinks to fit wraps at the width of the box
+//     under each draw:auto-grow-height, and runs on at its size in a box no
+//     wider than its padding.
+//   - probe, odg, odp: in a box no wider than its padding, LibreOffice prints
+//     centered text alone, that of a centered paragraph too where no
+//     draw:textarea-horizontal-align but justify is set.
+//   - probe, odg, odp: the graphic properties' style:writing-mode of tb-rl and
+//     loext:writing-mode of tb-rl90 and bt-lr leave the text of a connector
+//     level; the paragraph properties' tb-rl turns it ([reader.textLosses]).
+//   - libreoffice/odg: svx-doc/drawing_layer_UNO_objects.odg centers its labels
+//     on its vertical connectors.
+func (r *reader) connectorText(tb *slides.TextBody, ss *shapeStyle, width float64) {
+	if tb == nil {
+		return
+	}
+	tb.Vertical = css.HorizontalTB
+	p := ss.graphic
+	narrow := width <= tb.Insets[css.Left]+tb.Insets[css.Right]
+	if tb.Autofit != slides.AutofitStretch {
+		shrinks := p.Get("style:shrink-to-fit") == "true" || p.Get("draw:fit-to-size") == "shrink-to-fit"
+		tb.Wrap, tb.Autofit = false, slides.AutofitNone
+		if shrinks && !narrow {
+			tb.Wrap, tb.Autofit = true, slides.AutofitShrink
+		}
+	}
+	at := p.Get("draw:textarea-horizontal-align")
+	if at != "left" && at != "center" && at != "right" {
+		for _, l := range slices.Concat(ss.text, ss.shapeText) {
+			at = cmp.Or(l.para.Get("fo:text-align"), at)
+		}
+		switch {
+		case at == "end" && r.absoluteAlign:
+			at = "right"
+		case narrow && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool { return p.Align == css.AlignCenter }):
+			at = "center"
+		}
+	}
+	tb.AnchoredOverflow = true
+	switch at {
+	case "center":
+		tb.OverflowBefore = 0.5
+	case "right":
+		tb.OverflowBefore = 1
+	}
 }
 
 // measure draws the dimension line el of style ss as Impress prints it

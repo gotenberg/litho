@@ -1321,3 +1321,124 @@ func TestBuilder_GivesBackWhatItMeasures(t *testing.T) {
 		t.Errorf("measuring the text left %d bytes charged past the fonts' %d", held-faces, faces)
 	}
 }
+
+// TestText_AnchoredOverflow checks that lines longer than their text rectangle
+// stand around it by OverflowBefore alone, that text anchored at the bottom
+// ends there, and that a rectangle smaller than its insets centers its text
+// between them.
+func TestText_AnchoredOverflow(t *testing.T) {
+	at := func(width, height float64, before float64, set func(*TextBody)) run {
+		p := para("Wider than the shape", arial(20))
+		p.Align = css.AlignEnd
+		sh := box(100, 100, width, height, p)
+		sh.Text.Insets = [4]float64{4, 8, 4, 8}
+		sh.Text.Wrap, sh.Text.FontLineSpacing = false, true
+		sh.Text.AnchoredOverflow, sh.Text.OverflowBefore = true, before
+		if set != nil {
+			set(sh.Text)
+		}
+		doc := deck(&Slide{Shapes: []*Shape{sh}})
+		doc.Fallback = text.FallbackLibreOffice
+		return find(t, convert(t, doc, office.Options{}).Pages[0], "Wider")
+	}
+	left, center, right := at(56, 40, 0, nil), at(56, 40, 0.5, nil), at(56, 40, 1, nil)
+	length := 148 - right.x
+	if !near(left.x, 108, 0.05) || !near(center.x, 128-length/2, 0.05) || length < 100 {
+		t.Errorf("a line of %.2f starts at %.2f, %.2f and %.2f", length, left.x, center.x, right.x)
+	}
+	// The anchor of the block changes nothing.
+	if r := at(56, 40, 0.5, func(tb *TextBody) { tb.HorizontalAnchor = HorizontalEnd }); !near(r.x, center.x, 0.05) {
+		t.Errorf("anchored at the end, the line starts at %.2f, want %.2f", r.x, center.x)
+	}
+	// On an upright line the text stands in its middle.
+	if r := at(0, 40, 0.5, nil); !near(r.x, 100-length/2, 0.05) {
+		t.Errorf("on an upright line the text starts at %.2f, want %.2f", r.x, 100-length/2)
+	}
+	// Text taller than its box leaves it by the top.
+	low := func(a Anchor) float64 { return at(56, 10, 0, func(tb *TextBody) { tb.Anchor = a }).y }
+	top, middle, bottom := low(AnchorTop), low(AnchorMiddle), low(AnchorBottom)
+	if !near(middle, (top+bottom)/2, 0.05) || top-bottom < 15 {
+		t.Errorf("text over a low box stands at %.2f, %.2f and %.2f", top, middle, bottom)
+	}
+}
+
+// TestText_FallsOffThePage checks that the text of a connector warns once a
+// letter of it, not a blank, prints past an edge of its page, and that the text
+// of other shapes does not.
+func TestText_FallsOffThePage(t *testing.T) {
+	letter := office.Options{PageWidth: 612, PageHeight: 792}
+	for name, tc := range map[string]struct {
+		text   string
+		x, y   float64
+		before float64
+		opts   office.Options
+		want   int
+	}{
+		"on the page":          {"A label", 200, 100, 0.5, office.Options{}, 0},
+		"past the left edge":   {"A label", 10, 100, 1, office.Options{}, 1},
+		"past the right edge":  {"A label", 680, 100, 0, office.Options{}, 1},
+		"past the top":         {"A label", 200, -15, 0.5, office.Options{}, 1},
+		"past the bottom":      {"A label", 200, 530, 0.5, office.Options{}, 1},
+		"blanks past the edge": {"i" + strings.Repeat("\u00a0", 60), 600, 100, 0, office.Options{}, 0},
+		"a picture":            {"\U0001F600", 690, 100, 0, office.Options{}, 0},
+		"a picture past":       {"\U0001F600", 705, 100, 0, office.Options{}, 1},
+		// The slide lies scaled on the paper, 166 points from its top and bottom.
+		"below the slide, on the paper": {"A label", 200, 560, 0.5, letter, 0},
+		"beside the paper's side":       {"A label", 630, 100, 0, letter, 0},
+		"past the paper's side":         {"A label", 680, 100, 0, letter, 1},
+		"past the paper's bottom":       {"A label", 200, 730, 0.5, letter, 1},
+		"on a handout":                  {"A label", 200, 100, 0.5, office.Options{Handouts: 2}, 0},
+		"past the slide of a handout":   {"A label", 200, 530, 0.5, office.Options{Handouts: 2}, 1},
+	} {
+		sh := box(tc.x, tc.y, 10, 20, para(tc.text, arial(20)))
+		sh.Text.Wrap, sh.Text.AnchoredOverflow, sh.Text.OverflowBefore = false, true, tc.before
+		other := box(680, 100, 10, 20, para("A label", arial(20)))
+		other.Text.Wrap = false
+		d := deck(&Slide{Shapes: []*Shape{sh, sh, other}})
+		d.Fallback = text.FallbackLibreOffice
+		out := convert(t, d, tc.opts)
+		if len(out.Warnings) != tc.want {
+			t.Errorf("%s: warnings %v, want %d", name, out.Warnings, tc.want)
+		}
+	}
+}
+
+// TestText_TurnedFallsOffThePage checks a label turned a quarter turn in a group
+// turned another, which reads leftward past the page's edge: either turn alone,
+// or the two the other way round, leaves it on the page.
+func TestText_TurnedFallsOffThePage(t *testing.T) {
+	for x, want := range map[float64]int{300: 0, 100: 1} {
+		sh := box(90, 150, 20, 20, para("A label turned twice", arial(20)))
+		sh.Rotation = 90
+		sh.Text.Wrap, sh.Text.AnchoredOverflow = false, true
+		d := deck(&Slide{Shapes: []*Shape{{
+			Kind: KindGroup, Box: typeset.Rect{X: x, Y: 150, Width: 200, Height: 200}, Child: typeset.Rect{Width: 200, Height: 200},
+			Rotation: 90, Kids: []*Shape{sh},
+		}}})
+		d.Fallback = text.FallbackLibreOffice
+		if out := convert(t, d, office.Options{}); len(out.Warnings) != want {
+			t.Errorf("a group at %v: warnings %v, want %d", x, out.Warnings, want)
+		}
+	}
+}
+
+// TestText_NotesEdges checks that a label of a notes page is compared with the
+// notes page, and one of a handout's master with the handout page, not with the
+// slide, which both are longer than.
+func TestText_NotesEdges(t *testing.T) {
+	for y, want := range map[float64]int{600: 0, 715: 1} {
+		sh := box(100, y, 10, 20, para("A label", arial(20)))
+		sh.Text.Wrap, sh.Text.AnchoredOverflow = false, true
+		d := deck(&Slide{HasNotes: true, NotesShapes: []*Shape{sh}})
+		d.Fallback, d.NotesWidth, d.NotesHeight = text.FallbackLibreOffice, 540, 720
+		if out := convert(t, d, office.Options{Notes: models.NotesOnly}); len(out.Warnings) != want {
+			t.Errorf("notes at %v: warnings %v, want %d", y, out.Warnings, want)
+		}
+		d = deck(&Slide{})
+		d.Fallback, d.HandoutShapes = text.FallbackLibreOffice, []*Shape{sh}
+		d.HandoutWidth, d.HandoutHeight = 540, 720
+		if out := convert(t, d, office.Options{Handouts: 2}); len(out.Warnings) != want {
+			t.Errorf("handout at %v: warnings %v, want %d", y, out.Warnings, want)
+		}
+	}
+}

@@ -117,6 +117,10 @@ type builder struct {
 	effectBitmaps effectBitmaps
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
+	// edges is what cuts the slide, the notes page or the handout page being
+	// drawn, in its coordinates: the page it goes on, or the clip of its
+	// picture on a page of several.
+	edges typeset.Rect
 	// stackedBelow is how far the columns of the stacked body being laid
 	// out run past their baselines ([builder.stackedLine]).
 	stackedBelow float64
@@ -626,6 +630,13 @@ func fitScale(w, h, s float64) float64 {
 	return math.Floor(s*k*scaleSteps) / scaleSteps / k
 }
 
+// edgesOn returns the page of size pw by ph a sheet of size w by h is placed on
+// ([fitMatrix]), in the sheet's coordinates: what cuts what the sheet holds.
+func edgesOn(w, h, pw, ph float64) typeset.Rect {
+	m := fitMatrix(w, h, pw, ph)
+	return typeset.Rect{X: -m.E / m.A, Y: -m.F / m.D, Width: pw / m.A, Height: ph / m.D}
+}
+
 // placedBy returns g, what a sheet of size w by h holds, under m, which scales
 // both axes alike. A sheet longer than 14,400 points takes a group more, of a
 // tenth, for each power of ten its scale lies under [smallestScale], whose own
@@ -661,6 +672,7 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		b.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a %s of %.0f by %.0f points prints on a page of %.0f points a side at most, scaled down to fit it", page, pw, ph, limit))
 		pw, ph = min(pw, limit), min(ph, limit)
 	}
+	b.edges = edgesOn(sw, sh, pw, ph)
 	content, links, sect := b.slideContent(s, n, sw, sh)
 	pg := &typeset.Page{Width: pw, Height: ph, Fitted: max(pw, ph) > office.MaxPageSide}
 	m := fitMatrix(sw, sh, pw, ph)

@@ -683,6 +683,13 @@ type TextBody struct {
 	// Wrap wraps the lines at the text rectangle's width; false lets them
 	// run on, the box growing as Autofit says.
 	Wrap bool
+	// AnchoredOverflow places unwrapped lines longer than the text rectangle
+	// by OverflowBefore, the share of what they pass it by that falls before
+	// it, 0 to 1, whatever their paragraphs' alignment, lets text anchored
+	// at the bottom pass the rectangle's top, and centers the text of a
+	// rectangle smaller than its insets between them.
+	AnchoredOverflow bool
+	OverflowBefore   float64
 	// Rotation turns the text clockwise by this many degrees about the
 	// centre of its text rectangle, inside the shape (21.1.2.1.1 bodyPr
 	// rot); 0 for none.

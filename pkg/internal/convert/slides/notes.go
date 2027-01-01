@@ -134,6 +134,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	if master {
 		frame = area
 	}
+	b.edges = typeset.Rect{Width: sw, Height: sh}
 	content, links, sect := b.slideContent(s, n, sw, sh)
 	if b.opts.Notes != models.NotesOnly {
 		// The slide printed on its own page: its picture here is one
@@ -143,6 +144,10 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		sect = &typeset.StructElem{Role: "Sect", Kids: []*typeset.StructElem{fig}}
 	}
 	pw, ph = b.grown(pw, ph)
+	b.edges = typeset.Rect{Width: pw, Height: ph}
+	if !corner {
+		b.edges = edgesOn(nw, nh, pw, ph)
+	}
 	pg := &typeset.Page{Width: pw, Height: ph}
 	place := typeset.Matrix{A: k, D: k, E: img.X, F: img.Y}
 	if b.opts.Notes == models.NotesOnly {

@@ -2,8 +2,8 @@ package odp
 
 import (
 	"math"
+	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -36,10 +36,9 @@ func (r *reader) approximated(what, msg string) {
 //   - probe, odg, odp: a custom shape of draw:mirror-vertical prints its text
 //     turned a half turn, one of draw:mirror-horizontal alone upright.
 //   - probe, odg, odp: the text of a draw:line runs along it, upside down where
-//     it goes left; that of a connector is level, in one line.
+//     it goes left; that of a connector is level.
 func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
-	width, ok := textWidth(s.Text)
-	if !ok {
+	if !holdsText(s.Text) {
 		return
 	}
 	mode := ""
@@ -68,28 +67,14 @@ func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 		if s.FlipH || s.Box.Height > 0 {
 			r.approximated("line-text", "the text of a line is set level, not along it")
 		}
-	case "connector":
-		if s.Text.Wrap && width > s.Box.Width {
-			r.approximated("connector-text", "the text of a connector is broken into the lines its box holds")
-		}
 	}
 }
 
-// textWidth returns about how wide the longest paragraph of tb is in one line,
-// half its size a character, and whether tb holds text at all.
-func textWidth(tb *slides.TextBody) (width float64, ok bool) {
-	if tb == nil {
-		return 0, false
-	}
-	for _, p := range tb.Paragraphs {
-		w := 0.0
-		for _, run := range p.Runs {
-			ok = ok || strings.TrimSpace(run.Text) != ""
-			w += float64(float64(utf8.RuneCountInString(run.Text)) * run.Style.Size / 2)
-		}
-		width = max(width, w)
-	}
-	return width, ok
+// holdsText reports whether tb holds text, blanks aside.
+func holdsText(tb *slides.TextBody) bool {
+	return tb != nil && slices.ContainsFunc(tb.Paragraphs, func(p slides.Paragraph) bool {
+		return slices.ContainsFunc(p.Runs, func(run slides.Run) bool { return strings.TrimSpace(run.Text) != "" })
+	})
 }
 
 // objectText reports the text over the embedded object el, which LibreOffice

@@ -246,6 +246,7 @@ func (b *builder) handoutPage(n int, group []*Slide, numberOf func(*Slide) int) 
 	for i, s := range group {
 		sw, sh := b.slideSize(s)
 		areas, ruled := handoutAreas(hw, hh, b.doc.HandoutMargins, sw, sh, b.opts.Handouts)
+		b.edges = typeset.Rect{Width: sw, Height: sh}
 		frags, slideLinks, sect := b.slideContent(s, numberOf(s), sw, sh)
 		sects = append(sects, sect)
 		if i >= len(areas) || !numeric.Positive(areas[i].Width) {
@@ -273,6 +274,7 @@ func (b *builder) handoutPage(n int, group []*Slide, numberOf func(*Slide) int) 
 	// artifacts (ISO 32000-1, 14.8.2.2.2), their links left out with their
 	// structure.
 	b.slide, b.number, b.links = nil, n, nil
+	b.edges = edgesOn(hw, hh, pw, ph)
 	scratch := &typeset.StructElem{}
 	for _, sp := range b.doc.HandoutShapes {
 		if sp == nil {
