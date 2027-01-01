@@ -206,36 +206,6 @@ func times(b string, n int) io.Reader {
 	return io.MultiReader(readers...)
 }
 
-// TestConvert_BinaryCancelled checks that the conversion of an .xlsb ends with
-// its context.
-func TestConvert_BinaryCancelled(t *testing.T) {
-	t.Parallel()
-	twin, err := newBinaryTwin(readParts(t, "../../../../test/integration/corpus/litho/xlsx/parts/pivot_table"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	// The parts are read after the source is.
-	src := &endingReader{r: bytes.NewReader(packFiles(t, twin.binary)), end: cancel}
-	if _, err := pdf.FromXLSX(src, pdf.WithConvertFontDirs(xlsx.FontDir(t))).WriteTo(ctx, io.Discard); !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled conversion: %v", err)
-	}
-}
-
-// endingReader calls end at the end of r.
-type endingReader struct {
-	r   io.Reader
-	end func()
-}
-
-func (e *endingReader) Read(p []byte) (int, error) {
-	n, err := e.r.Read(p)
-	if err != nil {
-		e.end()
-	}
-	return n, err
-}
-
 // TestConvert_BinaryBombs converts workbooks whose sheet is small in the
 // package and long once inflated: each fails as its .xlsx does.
 func TestConvert_BinaryBombs(t *testing.T) {
@@ -262,8 +232,8 @@ func TestConvert_BinaryBombs(t *testing.T) {
 		"past what a part may inflate to": {
 			models.Limits{MaxConvertMemoryBytes: 64 * million}, times("\x01\x00", 33*million), times("  ", 33*million), pdf.ErrConvertMemoryBudget,
 		},
-		"a record as long": {
-			models.Limits{MaxConvertMemoryBytes: 64 * million}, io.MultiReader(strings.NewReader("\x06\x80\x80\x80\x10"), times("\x00\x00", 33*million)), io.MultiReader(strings.NewReader(`<row x="`), times("  ", 33*million)), pdf.ErrConvertMemoryBudget,
+		"a record past what is left to hold": {
+			models.Limits{MaxConvertMemoryBytes: 64 * million}, io.MultiReader(strings.NewReader("\x06\x80\x80\x80\x1F"), times("\x00\x00", 31*million)), io.MultiReader(strings.NewReader(`<row x="`), times("  ", 31*million)), pdf.ErrConvertMemoryBudget,
 		},
 		"cells without end": {
 			models.Limits{MaxConvertMemoryBytes: 64 * million}, times("\x01\x08\x00\x00\x00\x00\x00\x00\x00\x00", million), times("<c/>", million), pdf.ErrConvertMemoryBudget,

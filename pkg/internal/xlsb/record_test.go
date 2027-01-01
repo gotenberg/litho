@@ -28,7 +28,7 @@ func TestRecords_Next(t *testing.T) {
 		{0x06, 0x81, 0x80, 0x80, 0x00, 0xCC},                   // a size of four bytes that needs one
 	}, nil)
 	for _, src := range []io.Reader{bytes.NewReader(data), iotest.OneByteReader(bytes.NewReader(data))} {
-		r := &records{ctx: context.Background(), in: office.NewTokenReader(src, nil)}
+		r := &records{in: office.NewTokenReader(src, nil)}
 		for _, want := range []struct {
 			typ  recordType
 			size int
@@ -124,6 +124,21 @@ const many = uint32(0xC0C0C0C0)
 // saying returns records that say n for [many].
 func saying(n uint32, records []byte) []byte { return bytes.ReplaceAll(records, le(many), le(n)) }
 
+// TestRecords_LongRecordLeft checks that a long record leaves its buffer to none
+// after it: the budget no longer counts it.
+func TestRecords_LongRecordLeft(t *testing.T) {
+	t.Parallel()
+	r := &records{in: office.NewTokenReader(bytes.NewReader(slicesConcat(record(brtCellSt, make([]byte, 2*keptRecord)), record(brtCellSt))), nil)}
+	for range 2 {
+		if _, _, err := r.next(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := cap(r.buf); got > keptRecord {
+		t.Errorf("a record of no bytes holds %d", got)
+	}
+}
+
 // TestRead_ManyRecords checks the tree many small records make against what
 // it is charged: an element costs more than the bytes of its record, so what
 // it takes must be counted, and before the elements after it are made.
@@ -146,33 +161,36 @@ func TestRead_ManyRecords(t *testing.T) {
 		"formulas":                 {open, record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(num(1), nil)), shut},
 		"formulas of two cells": {open, slicesConcat(record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0)))),
 			record(brtShrFmla, make([]byte, 16), parsedFormula(num(1), nil)), record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0))))), shut},
+		"shared formulas of a long text": {open, slicesConcat(record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0)))),
+			record(brtShrFmla, make([]byte, 16), parsedFormula(toks(spaces, num(1)), nil)), record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0))))), shut},
 		"arrays of a long text": {open, slicesConcat(record(brtFmlaNum, uint32(1), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(1)))),
 			record(brtArrFmla, make([]byte, 16), uint8(0), parsedFormula(toks(spaces, num(1)), nil))), shut},
-		"names of a long text": {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(toks(spaces, num(1)), nil)), record(brtEndBook)},
-		"names of no formula":  {record(brtBeginBook), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "n", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)},
-		"links to the book":    {record(brtBeginBook), record(brtSupSelf), record(brtEndBook)},
-		"names":                {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(num(1), nil)), record(brtEndBook)},
-		"links":                {record(brtBeginBook), record(brtSupBookSrc, "r"), record(brtEndBook)},
-		"sheets":               {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", "a b"), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
-		"linked names":         {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)},
-		"columns":              {slicesConcat(tableOf(many), record(brtBeginListCols, many)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
-		"filters":              {sheet, filterOf([4]uint32{}), sheetEnd},
-		"filtered columns":     {slicesConcat(sheet, record(brtBeginAFilter, make([]byte, 16))), slicesConcat(record(brtBeginFilterColumn, make([]byte, 6)), record(brtEndFilterColumn)), slicesConcat(record(brtEndAFilter), sheetEnd)},
-		"tables":               {slicesConcat(sheet, record(brtBeginListParts)), record(brtListPart, "r"), slicesConcat(record(brtEndListParts), sheetEnd)},
-		"styles of a table":    {tableOf(1), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)},
-		"conditional formats":  {sheet, slicesConcat(formatOf([4]uint32{}), record(brtEndConditionalFormatting)), sheetEnd},
-		"rules":                {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 30, 0, 1, 0, 1<<1), noText), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
-		"rules of a long text": {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 1, 0, 1, 0, 0, 1), noText, parsedFormula(toks(spaces, num(1)), nil)), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
-		"thresholds":           {slicesConcat(sheet, formatOf([4]uint32{}), record(brtBeginCFRule, ruleHead(3, 2, 0, 1, 0, 0), noText), record(brtBeginColorScale)), record(brtCFVO, uint32(1), 1.0, uint32(0), uint32(0), uint32(0)), slicesConcat(record(brtEndColorScale), record(brtEndCFRule), record(brtEndConditionalFormatting), sheetEnd)},
-		"extensions":           {sheet, extensionOf(record(brtBeginConditionalFormattings)), sheetEnd},
-		"formats of a rule":    {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
-		"authors":              {slicesConcat(record(brtBeginComments), record(brtBeginCommentAuthors)), record(brtCommentAuthor, ""), slicesConcat(record(brtEndCommentAuthors), record(brtEndComments))},
-		"comments":             {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
-		"blocks of metadata":   {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdtinfo, uint32(1)), record(brtMdtinfo, uint64(0), "a"), record(brtEndEsmdtinfo), record(brtBeginEsfmd, uint32(1), "a"), record(brtBeginFmd), record(brtEndEsfmd), record(brtBeginEsmdb, many, uint32(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
-		"cube functions":       {slicesConcat(record(brtBeginMetadata), record(brtBeginEsstr, uint32(1)), record(brtStr, "a"), record(brtEndEsstr), record(brtBeginEsmdx, many)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
-		"fields of a pivot":    {slicesConcat(viewOf(0, 0), record(brtBeginSXVDs, many)), slicesConcat(record(brtBeginSXVD, make([]byte, 20)), record(brtEndSXVD)), slicesConcat(record(brtEndSXVDs), record(brtEndSXView))},
-		"lines of a pivot":     {slicesConcat(viewOf(0, 0), record(brtBeginSXLIRws, many)), slicesConcat(record(brtBeginSXLI, uint32(0), uint32(2), uint32(0)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI)), slicesConcat(record(brtEndSXLIRws), record(brtEndSXView))},
-		"fields of a cache":    {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, many)), cacheFieldOf(ofSource, "a"), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef))},
+		"names of a long text":    {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(toks(spaces, num(1)), nil)), record(brtEndBook)},
+		"names of no formula":     {record(brtBeginBook), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "n", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)},
+		"links to the book":       {record(brtBeginBook), record(brtSupSelf), record(brtEndBook)},
+		"names":                   {record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "n", parsedFormula(num(1), nil)), record(brtEndBook)},
+		"links":                   {record(brtBeginBook), record(brtSupBookSrc, "r"), record(brtEndBook)},
+		"sheets":                  {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", "a b"), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
+		"sheets of a quoted name": {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", strings.Repeat("'", 200)), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
+		"linked names":            {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)},
+		"columns":                 {slicesConcat(tableOf(many), record(brtBeginListCols, many)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
+		"filters":                 {sheet, filterOf([4]uint32{}), sheetEnd},
+		"filtered columns":        {slicesConcat(sheet, record(brtBeginAFilter, make([]byte, 16))), slicesConcat(record(brtBeginFilterColumn, make([]byte, 6)), record(brtEndFilterColumn)), slicesConcat(record(brtEndAFilter), sheetEnd)},
+		"tables":                  {slicesConcat(sheet, record(brtBeginListParts)), record(brtListPart, "r"), slicesConcat(record(brtEndListParts), sheetEnd)},
+		"styles of a table":       {tableOf(1), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)},
+		"conditional formats":     {sheet, slicesConcat(formatOf([4]uint32{}), record(brtEndConditionalFormatting)), sheetEnd},
+		"rules":                   {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 30, 0, 1, 0, 1<<1), noText), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
+		"rules of a long text":    {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 1, 0, 1, 0, 0, 1), noText, parsedFormula(toks(spaces, num(1)), nil)), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
+		"thresholds":              {slicesConcat(sheet, formatOf([4]uint32{}), record(brtBeginCFRule, ruleHead(3, 2, 0, 1, 0, 0), noText), record(brtBeginColorScale)), record(brtCFVO, uint32(1), 1.0, uint32(0), uint32(0), uint32(0)), slicesConcat(record(brtEndColorScale), record(brtEndCFRule), record(brtEndConditionalFormatting), sheetEnd)},
+		"extensions":              {sheet, extensionOf(record(brtBeginConditionalFormattings)), sheetEnd},
+		"formats of a rule":       {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
+		"authors":                 {slicesConcat(record(brtBeginComments), record(brtBeginCommentAuthors)), record(brtCommentAuthor, ""), slicesConcat(record(brtEndCommentAuthors), record(brtEndComments))},
+		"comments":                {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
+		"blocks of metadata":      {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdtinfo, uint32(1)), record(brtMdtinfo, uint64(0), "a"), record(brtEndEsmdtinfo), record(brtBeginEsfmd, uint32(1), "a"), record(brtBeginFmd), record(brtEndEsfmd), record(brtBeginEsmdb, many, uint32(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
+		"cube functions":          {slicesConcat(record(brtBeginMetadata), record(brtBeginEsstr, uint32(1)), record(brtStr, "a"), record(brtEndEsstr), record(brtBeginEsmdx, many)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
+		"fields of a pivot":       {slicesConcat(viewOf(0, 0), record(brtBeginSXVDs, many)), slicesConcat(record(brtBeginSXVD, make([]byte, 20)), record(brtEndSXVD)), slicesConcat(record(brtEndSXVDs), record(brtEndSXView))},
+		"lines of a pivot":        {slicesConcat(viewOf(0, 0), record(brtBeginSXLIRws, many)), slicesConcat(record(brtBeginSXLI, uint32(0), uint32(2), uint32(0)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI)), slicesConcat(record(brtEndSXLIRws), record(brtEndSXView))},
+		"fields of a cache":       {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, many)), cacheFieldOf(ofSource, "a"), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef))},
 		"items of a cache": {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, uint32(1)), record(brtBeginPCDField, uint16(ofSource), make([]byte, 18), "a"), record(brtBeginPCDFAtbl, uint16(1<<3), many)),
 			record(brtBeginPCDIRun, uint16(0x10), uint32(1), uint8(0)), slicesConcat(record(brtEndPCDFAtbl), record(brtEndPCDField), record(brtEndPCDFields), record(brtEndPivotCacheDef))},
 		"sparklines": {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup, uint32(0), uint16(0), bytes.Repeat([]byte{3, 0, 0, 0, 0, 0, 0, 0}, 8), make([]byte, 28)), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), ref(1, 1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
@@ -217,30 +235,17 @@ func TestRead_ManyNames(t *testing.T) {
 	)
 	const whole = uint32(math.MaxUint32)
 	named := slicesConcat(record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0)))), record(brtShrFmla, make([]byte, 16), parsedFormula(num(1), nil)))
-	// A cell that names something of the part related as typ, whose parts the
-	// workbook reads to write its formula.
-	naming := func(typ string, tokens []byte, part func() io.Reader) (*Workbook, []byte) {
-		pkg := ooxml.NewPackage(nil)
-		pkg.AddPart("xl/part.bin", part)
-		source := "xl/workbook.bin"
-		if typ == "table" {
-			source = "xl/sheet.bin"
-			pkg.Relate("xl/workbook.bin", ooxml.Relationship{ID: "s", Type: ooxml.NSR + "/worksheet", Target: source})
-		}
-		pkg.Relate(source, ooxml.Relationship{ID: "r", Type: ooxml.NSR + "/" + typ, Target: "xl/part.bin"})
-		w := NewWorkbook(pkg)
-		pkg.ReadBinary(w.Reader())
-		if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(slicesConcat(record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "s", "S"), record(brtEndBundleShs),
-			record(brtSupBookSrc, "r"), record(brtExternSheet, uint32(1), make([]byte, 12)), record(brtEndBook))), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
-			t.Fatal(err)
-		}
-		return w, slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil)), record(brtEndSheet))
-	}
-	linked, ofLink := naming("externalLink", toks(0x39, le(uint16(0), uint32(1))), func() io.Reader {
+	linked, ofLink := naming(t, "externalLink", ofBook, func() io.Reader {
 		return repeated(record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook), n)
 	})
-	tables, ofTable := naming("table", toks(0x18, 0x19, le(uint16(0), uint16(0), uint32(0), uint16(0), uint16(0))), func() io.Reader {
+	tables, ofTable := naming(t, "table", ofTables, func() io.Reader {
 		return repeated(slicesConcat(tableOf(n), record(brtBeginListCols, uint32(n))), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList)), n)
+	})
+	related, ofRelated := naming(t, "table", ofTables, func() io.Reader { return bytes.NewReader(tableOf(1)) })
+	related.rels = []string{"other"}
+	related.pkg.Relate("xl/workbook.bin", ooxml.Relationship{ID: "other", Type: ooxml.NSR + "/worksheet", Target: "xl/other.bin"})
+	related.pkg.AddPart("xl/_rels/other.bin.rels", func() io.Reader {
+		return repeated([]byte(`<Relationships>`), []byte(`<Relationship Id="r"/>`), []byte(`</Relationships>`), n)
 	})
 	for name, tc := range map[string]struct {
 		w  *Workbook
@@ -251,6 +256,7 @@ func TestRead_ManyNames(t *testing.T) {
 		"shared formulas":     {testWorkbook(), repeated(slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)), named, record(brtEndSheet), n)},
 		"linked names":        {linked, bytes.NewReader(ofLink)},
 		"columns of a table":  {tables, bytes.NewReader(ofTable)},
+		"what a sheet names":  {related, bytes.NewReader(ofRelated)},
 	} {
 		ctx, mem := budget(t, room)
 		var before, after runtime.MemStats
@@ -267,17 +273,91 @@ func TestRead_ManyNames(t *testing.T) {
 	}
 }
 
-// TestRead_Cancelled checks that a part without end stops with its context.
+// ofBook are the tokens of a name of a linked workbook, and ofTables those of a
+// reference to a table ([MS-XLSB] 2.2.2).
+var (
+	ofBook   = toks(0x39, le(uint16(0), uint32(1)))
+	ofTables = toks(0x18, 0x19, le(uint16(0), uint16(1), uint32(7), uint16(0), uint16(0)))
+)
+
+// naming returns a workbook whose part, related as typ, is read to write the
+// formula of tokens, and a sheet with a cell of that formula.
+func naming(t *testing.T, typ string, tokens []byte, part func() io.Reader) (*Workbook, []byte) {
+	t.Helper()
+	pkg := ooxml.NewPackage(nil)
+	pkg.AddPart("xl/part.bin", part)
+	source := "xl/workbook.bin"
+	if typ == "table" {
+		source = "xl/sheet.bin"
+		pkg.Relate("xl/workbook.bin", ooxml.Relationship{ID: "s", Type: ooxml.NSR + "/worksheet", Target: source})
+	}
+	pkg.Relate(source, ooxml.Relationship{ID: "r", Type: ooxml.NSR + "/" + typ, Target: "xl/part.bin"})
+	w := NewWorkbook(pkg)
+	pkg.ReadBinary(w.Reader())
+	if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(slicesConcat(record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "s", "S"), record(brtEndBundleShs),
+		record(brtSupBookSrc, "r"), record(brtExternSheet, uint32(1), uint32(0), int32(-2), int32(-2)), record(brtEndBook))), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+		t.Fatal(err)
+	}
+	cell := record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil))
+	return w, slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), cell, cell, cell, record(brtEndSheetData), record(brtEndSheet))
+}
+
+// TestRead_NamedOnce checks that the parts formulas name are read once, however
+// many formulas name them and however often their sheet relates them.
+func TestRead_NamedOnce(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		typ          string
+		tokens, part []byte
+		want         string
+	}{
+		"a linked workbook": {"externalLink", ofBook, slicesConcat(record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)), "<f>[1]!n</f>"},
+		"a table":           {"table", ofTables, slicesConcat(tableOf(1), record(brtBeginListCols, uint32(1)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), record(brtEndListCols), record(brtEndList)), "<f>T[c]</f>"},
+	} {
+		opened := 0
+		w, sheet := naming(t, tc.typ, tc.tokens, func() io.Reader { opened++; return bytes.NewReader(tc.part) })
+		if tc.typ == "table" {
+			w.pkg.Relate("xl/sheet.bin", ooxml.Relationship{ID: "again", Type: ooxml.RelTable, Target: "xl/part.bin"})
+		}
+		root, err := readPart(context.Background(), w, sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := show(root); strings.Count(got, tc.want) != 3 {
+			t.Errorf("%s: %s, want %s three times", name, got, tc.want)
+		}
+		if opened != 1 {
+			t.Errorf("%s is read %d times", name, opened)
+		}
+	}
+}
+
+// TestRead_Cancelled checks that a part without end stops with its context, and
+// that so does one that a formula of another names.
 func TestRead_Cancelled(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	src := &cancelling{r: repeated(record(brtBeginSheet), record(3000), nil, 1<<30), after: 1 << 20, cancel: cancel}
-	_, err := testWorkbook().read(ctx, "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("a cancelled read: %v", err)
-	}
-	if src.after < -(1 << 20) {
-		t.Errorf("a cancelled read went on for %d bytes", -src.after)
+	for name, of := range map[string]func(src io.Reader) *Workbook{
+		"a part": func(src io.Reader) *Workbook {
+			pkg := ooxml.NewPackage(nil)
+			pkg.AddPart("sheet.bin", func() io.Reader { return src })
+			return NewWorkbook(pkg)
+		},
+		"a part a formula names": func(src io.Reader) *Workbook {
+			w, sheet := naming(t, "externalLink", ofBook, func() io.Reader { return src })
+			w.pkg.AddPart("sheet.bin", func() io.Reader { return bytes.NewReader(sheet) })
+			return w
+		},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		src := &cancelling{r: repeated(record(brtBeginSupBook, uint16(0), "r", ""), record(3000), nil, 1<<30), after: 1 << 20, cancel: cancel}
+		w := of(src)
+		w.pkg.ReadBinary(w.Reader())
+		if _, err := w.pkg.ParseXML(ctx, "sheet.bin", nil); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s, cancelled: %v", name, err)
+		}
+		if src.after < -(1 << 20) {
+			t.Errorf("%s, cancelled, went on for %d bytes", name, -src.after)
+		}
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -207,7 +208,7 @@ func TestRead_ShortContent(t *testing.T) {
 		"its values":       {record(brtBeginPivotCacheDef), record(brtBeginPCDFields, uint32(1)), cacheFieldOf(0, "a", itemsOfField(1<<6, 1, record(brtBeginPCDIRun, uint16(1), uint32(math.MaxUint32), 1.0))), record(brtEndPivotCacheDef)},
 		"a linked name":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
 	} {
-		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
+		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) || !strings.Contains(err.Error(), "too short") {
 			t.Errorf("%s cut short: %v", name, err)
 		}
 	}
