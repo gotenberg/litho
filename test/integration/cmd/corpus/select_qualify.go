@@ -135,7 +135,7 @@ func metafileQualifies(path string) bool {
 		if strings.HasSuffix(low, "vbaproject.bin") || strings.Contains(low, "/activex/") || strings.HasSuffix(low, ".svm") || hasAnySuffix(low, mediaExtensions) {
 			return false
 		}
-		main = main || low == "word/document.xml" || low == "xl/workbook.xml" || low == "ppt/presentation.xml"
+		main = main || low == "word/document.xml" || low == "xl/workbook.xml" || low == "xl/workbook.bin" || low == "ppt/presentation.xml"
 		held = held || hasAnySuffix(low, metafilePics)
 	}
 	return main && held
@@ -196,7 +196,7 @@ func xlsxQualifies(path string) bool {
 		return false
 	}
 	defer z.Close()
-	if !containsString(names, "xl/workbook.xml") {
+	if !containsString(names, "xl/workbook.xml") && !containsString(names, "xl/workbook.bin") {
 		return false
 	}
 	for _, n := range names {

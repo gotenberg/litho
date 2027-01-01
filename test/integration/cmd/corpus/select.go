@@ -257,9 +257,10 @@ func licenceFiles(checkout string, paths ...string) ([]selected, error) {
 }
 
 // officeExtensions are the extensions the poi and openxmlsdk corpora read
-// per format: a template converts as its document does.
+// per format: a template converts as its document does, and a binary workbook
+// as any other.
 var officeExtensions = map[string][]string{
-	"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "pptx": {".pptx", ".potx"},
+	"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx", ".xlsb"}, "pptx": {".pptx", ".potx"},
 	"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"},
 }
 

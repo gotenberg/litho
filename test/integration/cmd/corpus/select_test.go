@@ -193,6 +193,8 @@ func TestPackageQualifies(t *testing.T) {
 		{"docx with an EMF", docxQualifies, map[string]string{"word/document.xml": "", "word/media/a.EMF": ""}, false},
 		{"docx with a chart", docxQualifies, map[string]string{"word/document.xml": "", "word/charts/chart1.xml": ""}, false},
 		{"xlsx", xlsxQualifies, map[string]string{"xl/workbook.xml": ""}, true},
+		{"xlsb", xlsxQualifies, map[string]string{"xl/workbook.bin": ""}, true},
+		{"xlsb with ActiveX", xlsxQualifies, map[string]string{"xl/workbook.bin": "", "xl/activeX/a.xml": ""}, false},
 		{"xlsx with ActiveX", xlsxQualifies, map[string]string{"xl/workbook.xml": "", "xl/activeX/a.xml": ""}, false},
 		{"pptx with a chart's workbook", pptxQualifies, map[string]string{
 			"ppt/presentation.xml": "", "ppt/embeddings/a.xlsx": "",
@@ -232,14 +234,15 @@ func TestMetafileQualifies(t *testing.T) {
 		files map[string]string
 		want  bool
 	}{
-		"an EMF picture":                {map[string]string{"word/document.xml": "", "word/media/image1.emf": ""}, true},
-		"the preview of an object":      {map[string]string{"xl/workbook.xml": "", "xl/media/image1.WMF": "", "xl/embeddings/oleObject1.bin": ""}, true},
-		"a TIFF picture":                {map[string]string{"ppt/presentation.xml": "", "ppt/media/image1.tif": ""}, true},
-		"no such picture":               {map[string]string{"word/document.xml": "", "word/media/image1.png": ""}, false},
-		"macros":                        {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/vbaProject.bin": ""}, false},
-		"an ActiveX control":            {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/activeX/activeX1.xml": ""}, false},
-		"an SVM picture beside the EMF": {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/media/image2.svm": ""}, false},
-		"no main part":                  {map[string]string{"word/media/image1.emf": ""}, false},
+		"an EMF picture":                 {map[string]string{"word/document.xml": "", "word/media/image1.emf": ""}, true},
+		"the preview of an object":       {map[string]string{"xl/workbook.xml": "", "xl/media/image1.WMF": "", "xl/embeddings/oleObject1.bin": ""}, true},
+		"a picture of a binary workbook": {map[string]string{"xl/workbook.bin": "", "xl/media/image1.emf": ""}, true},
+		"a TIFF picture":                 {map[string]string{"ppt/presentation.xml": "", "ppt/media/image1.tif": ""}, true},
+		"no such picture":                {map[string]string{"word/document.xml": "", "word/media/image1.png": ""}, false},
+		"macros":                         {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/vbaProject.bin": ""}, false},
+		"an ActiveX control":             {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/activeX/activeX1.xml": ""}, false},
+		"an SVM picture beside the EMF":  {map[string]string{"word/document.xml": "", "word/media/image1.emf": "", "word/media/image2.svm": ""}, false},
+		"no main part":                   {map[string]string{"word/media/image1.emf": ""}, false},
 	} {
 		if got := metafileQualifies(writeZip(t, c.files)); got != c.want {
 			t.Errorf("%s: qualifies %v, want %v", name, got, c.want)
