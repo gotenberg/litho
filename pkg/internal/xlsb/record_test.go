@@ -150,6 +150,13 @@ func TestRead_ManyRecords(t *testing.T) {
 		"sheets":               {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", "a b"), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
 		"linked names":         {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)},
 		"columns":              {slicesConcat(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
+		"conditional formats":  {sheet, slicesConcat(formatOf([4]uint32{}), record(brtEndConditionalFormatting)), sheetEnd},
+		"rules":                {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 30, 0, 1, 0, 1<<1), noText), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
+		"rules of a long text": {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 1, 0, 1, 0, 0, 1), noText, parsedFormula(toks(spaces, num(1)), nil)), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
+		"thresholds":           {slicesConcat(sheet, formatOf([4]uint32{}), record(brtBeginCFRule, ruleHead(3, 2, 0, 1, 0, 0), noText), record(brtBeginColorScale)), record(brtCFVO, uint32(1), 1.0, uint32(0), uint32(0), uint32(0)), slicesConcat(record(brtEndColorScale), record(brtEndCFRule), record(brtEndConditionalFormatting), sheetEnd)},
+		"extensions":           {sheet, extensionOf(record(brtBeginConditionalFormattings)), sheetEnd},
+		"formats of a rule":    {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
+		"sparklines":           {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			const n = 100_000

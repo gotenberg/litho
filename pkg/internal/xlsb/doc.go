@@ -21,7 +21,13 @@
 //     (2.2.2): what it names by a number, a sheet, a name, a table or another
 //     workbook, it has by its name. One this package has no text for, such as
 //     one that calls an add-in or reads the table of another workbook, is a
-//     formula without text, and the cell keeps the result it stores.
+//     formula without text: the cell keeps the result it stores, and the rule
+//     of a conditional format is one the reader of a workbook does not apply
+//     and reports.
+//   - What a newer Excel adds, an .xlsx holds in extensions and an .xlsb in
+//     groups of future records (2.1.6): those of a sheet that hold
+//     conditional formats and sparklines become the extensions of it, and the
+//     formats such a rule finds by a number in the styles go into the rule.
 //   - A string escapes, as an ST_Xstring does (22.9.2.19), the characters XML
 //     does not hold.
 //

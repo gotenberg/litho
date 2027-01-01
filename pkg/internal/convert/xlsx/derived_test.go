@@ -114,7 +114,7 @@ var schemaRules = map[string]schemaRule{
 	"indexedColors":     {kids: "rgbColor*!"},
 	"rgbColor":          {attrs: "rgb:argb"},
 
-	"worksheet":       {kids: "sheetPr sheetViews sheetFormatPr cols* sheetData! mergeCells hyperlinks printOptions pageMargins pageSetup headerFooter rowBreaks colBreaks drawing legacyDrawing legacyDrawingHF picture"},
+	"worksheet":       {kids: "sheetPr sheetViews sheetFormatPr cols* sheetData! mergeCells conditionalFormatting* hyperlinks printOptions pageMargins pageSetup headerFooter rowBreaks colBreaks drawing legacyDrawing legacyDrawingHF picture extLst"},
 	"chartsheet":      {kids: "sheetPr sheetViews! pageMargins pageSetup headerFooter drawing! legacyDrawing legacyDrawingHF picture"},
 	"sheetPr":         {kids: "pageSetUpPr"},
 	"pageSetUpPr":     {attrs: "fitToPage:bool"},
@@ -149,7 +149,58 @@ var schemaRules = map[string]schemaRule{
 	"legacyDrawing":   partRule,
 	"legacyDrawingHF": partRule,
 	"picture":         partRule,
+
+	"conditionalFormatting": {attrs: "sqref!:ranges", kids: "cfRule*!"},
+	"cfRule":                {attrs: ruleAttrs + "priority!:count dxfId:uint", kids: "formula* colorScale dataBar iconSet extLst"},
+	"formula":               textRule,
+	"colorScale":            {kids: "cfvo*! color*!"},
+	"dataBar":               {attrs: barAttrs, kids: "cfvo*! color!"},
+	"iconSet":               {attrs: "iconSet:" + iconSets2007 + " showValue:bool reverse:bool", kids: "cfvo*!"},
+	"cfvo":                  {attrs: "type!:num|percent|max|min|formula|percentile val:string gte:bool"},
+	"extLst":                {kids: "ext*"},
+	// An extension may hold anything: these are what this one does.
+	"ext": {attrs: "uri!:guid", kids: "x14:conditionalFormattings x14:sparklineGroups x14:id"},
+
+	// The elements of Excel 2010 ([MS-XLSX] 2.6).
+	"x14:id":                     {text: "guid"},
+	"x14:conditionalFormattings": {kids: "x14:conditionalFormatting*"},
+	"x14:conditionalFormatting":  {kids: "x14:cfRule* xm:sqref"},
+	"x14:cfRule":                 {attrs: ruleAttrs + "priority:count id:guid", kids: "xm:f* x14:colorScale x14:dataBar x14:iconSet x14:dxf"},
+	"x14:colorScale":             {kids: "x14:cfvo*! x14:color*!"},
+	"x14:dataBar": {
+		attrs: barAttrs + " border:bool gradient:bool direction:context|leftToRight|rightToLeft negativeBarColorSameAsPositive:bool negativeBarBorderColorSameAsPositive:bool axisPosition:automatic|middle|none",
+		kids:  "x14:cfvo*! x14:fillColor x14:borderColor x14:negativeFillColor x14:negativeBorderColor x14:axisColor",
+	},
+	"x14:iconSet": {attrs: "iconSet:" + iconSets2007 + "|3Stars|3Triangles|5Boxes|NoIcons showValue:bool reverse:bool custom:bool", kids: "x14:cfvo*! x14:cfIcon*"},
+	"x14:cfIcon":  {attrs: "iconSet!:" + iconSets2007 + "|3Stars|3Triangles|5Boxes|NoIcons iconId!:uint"},
+	"x14:cfvo":    {attrs: "type!:num|percent|max|min|formula|percentile|autoMin|autoMax gte:bool", kids: "xm:f"},
+	"x14:dxf":     {kids: "font numFmt fill border"},
+	"x14:color":   colorRule, "x14:fillColor": colorRule, "x14:borderColor": colorRule, "x14:negativeFillColor": colorRule,
+	"x14:negativeBorderColor": colorRule, "x14:axisColor": colorRule,
+	"x14:sparklineGroups": {kids: "x14:sparklineGroup*!"},
+	"x14:sparklineGroup": {
+		attrs: "manualMax:double manualMin:double lineWeight:points type:line|column|stacked dateAxis:bool displayEmptyCellsAs:span|gap|zero markers:bool high:bool low:bool first:bool last:bool negative:bool displayXAxis:bool displayHidden:bool minAxisType:individual|group|custom maxAxisType:individual|group|custom rightToLeft:bool",
+		kids:  "x14:colorSeries x14:colorNegative x14:colorAxis x14:colorMarkers x14:colorFirst x14:colorLast x14:colorHigh x14:colorLow xm:f x14:sparklines!",
+	},
+	"x14:colorSeries": colorRule, "x14:colorNegative": colorRule, "x14:colorAxis": colorRule, "x14:colorMarkers": colorRule,
+	"x14:colorFirst": colorRule, "x14:colorLast": colorRule, "x14:colorHigh": colorRule, "x14:colorLow": colorRule,
+	"x14:sparklines": {kids: "x14:sparkline*!"},
+	"x14:sparkline":  {kids: "xm:f xm:sqref!"},
+	"xm:f":           textRule,
+	"xm:sqref":       {text: "ranges"},
 }
+
+const (
+	ruleAttrs = "type!:expression|cellIs|colorScale|dataBar|iconSet|top10|uniqueValues|duplicateValues|containsText|notContainsText|beginsWith|endsWith|containsBlanks|notContainsBlanks|containsErrors|notContainsErrors|timePeriod|aboveAverage " +
+		"stopIfTrue:bool aboveAverage:bool percent:bool bottom:bool operator:lessThan|lessThanOrEqual|equal|notEqual|greaterThanOrEqual|greaterThan|between|notBetween|containsText|notContains|beginsWith|endsWith " +
+		"text:string timePeriod:today|yesterday|tomorrow|last7Days|thisMonth|lastMonth|nextMonth|thisWeek|lastWeek|nextWeek rank:uint stdDev:uint equalAverage:bool "
+	barAttrs     = "minLength:percent maxLength:percent showValue:bool"
+	iconSets2007 = "3Arrows|3ArrowsGray|3Flags|3TrafficLights1|3TrafficLights2|3Signs|3Symbols|3Symbols2|4Arrows|4ArrowsGray|4RedToBlack|4Rating|4TrafficLights|5Arrows|5ArrowsGray|5Rating|5Quarters"
+)
+
+// schemaPrefixes are the prefixes schemaRules names the elements of an
+// extension by, and treeBytes writes them with.
+var schemaPrefixes = map[string]string{ooxml.NSSpreadsheet: "", ooxml.NSX14: "x14:", ooxml.NSXM: "xm:"}
 
 // between returns a check of a number from low to high.
 func between(low, high float64) func(string) bool {
@@ -182,14 +233,25 @@ var schemaValues = map[string]func(string) bool{
 	"angle":     func(s string) bool { return s == "255" || between(0, 180)(s) },
 	"rowNumber": between(1, 1048576),
 	"cell":      regexp.MustCompile(`^[A-Z]{1,3}[1-9]\d{0,6}$`).MatchString,
+	"percent":   between(0, 100),
+	"points":    between(0, 1584),
+	"guid":      regexp.MustCompile(`^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`).MatchString,
+	"ranges":    regexp.MustCompile(`^[A-Z]{1,3}[1-9]\d{0,6}(:[A-Z]{1,3}[1-9]\d{0,6})?( [A-Z]{1,3}[1-9]\d{0,6}(:[A-Z]{1,3}[1-9]\d{0,6})?)*$`).MatchString,
 	"range":     regexp.MustCompile(`^[A-Z]{1,3}[1-9]\d{0,6}(:[A-Z]{1,3}[1-9]\d{0,6})?$`).MatchString,
 }
 
 // validTree returns what is not valid in the tree of a part where it stands,
 // nil for nothing.
 func validTree(e *ooxml.Element) error {
-	rule, ok := schemaRules[e.Local]
-	if !ok || e.Space != ooxml.NSSpreadsheet {
+	prefixed := func(e *ooxml.Element) string {
+		prefix, ok := schemaPrefixes[e.Space]
+		if !ok {
+			return ""
+		}
+		return prefix + e.Local
+	}
+	rule, ok := schemaRules[prefixed(e)]
+	if !ok {
 		return fmt.Errorf("no element %s:%s", e.Space, e.Local)
 	}
 	attrs := map[string]string{}
@@ -207,7 +269,7 @@ func validTree(e *ooxml.Element) error {
 		space := ""
 		switch name {
 		case "id":
-			if !slices.Contains([]string{"brk", "table", "tableColumn"}, e.Local) {
+			if !slices.Contains([]string{"brk", "table", "tableColumn", "cfRule"}, e.Local) {
 				space = ooxml.NSR
 			}
 		case "knownFonts":
@@ -228,14 +290,14 @@ func validTree(e *ooxml.Element) error {
 			return fmt.Errorf("%s has no %s", e.Local, need)
 		}
 	}
-	if e.Text != "" && (rule.text == "" || !xmlText(e.Text)) {
+	if e.Text != "" && (rule.text == "" || !schemaValues[rule.text](e.Text) || !xmlText(e.Text)) {
 		return fmt.Errorf("%s holds %q", e.Local, e.Text)
 	}
 	kids := e.Children
 	for k := range strings.FieldsSeq(rule.kids) {
 		name := strings.TrimRight(k, "*!")
 		n := 0
-		for n < len(kids) && kids[n].Local == name {
+		for n < len(kids) && prefixed(kids[n]) == name {
 			n++
 		}
 		if n == 0 && strings.Contains(k, "!") || n > 1 && !strings.Contains(k, "*") {
@@ -262,7 +324,6 @@ func xmlText(s string) bool {
 }
 
 const (
-	nsMacro   = "http://schemas.microsoft.com/office/excel/2006/main"
 	typeMain  = "application/vnd.openxmlformats-officedocument.spreadsheetml."
 	typeExcel = "application/vnd.ms-excel."
 )
@@ -273,10 +334,7 @@ func treeBytes(root *ooxml.Element) []byte {
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n")
 	var write func(e *ooxml.Element, more string)
 	write = func(e *ooxml.Element, more string) {
-		name := e.Local
-		if e.Space == nsMacro {
-			name = "xm:" + name
-		}
+		name := schemaPrefixes[e.Space] + e.Local
 		b.WriteString("<" + name + more)
 		for _, a := range e.Attrs {
 			prefix := map[string]string{ooxml.NSR: "r:", ooxml.NSX14ac: "x14ac:"}[a.Name.Space]
@@ -294,7 +352,7 @@ func treeBytes(root *ooxml.Element) []byte {
 		}
 		b.WriteString("</" + name + ">")
 	}
-	write(root, ` xmlns="`+ooxml.NSSpreadsheet+`" xmlns:r="`+ooxml.NSR+`" xmlns:xm="`+nsMacro+`" xmlns:x14ac="`+ooxml.NSX14ac+
+	write(root, ` xmlns="`+ooxml.NSSpreadsheet+`" xmlns:r="`+ooxml.NSR+`" xmlns:x14="`+ooxml.NSX14+`" xmlns:xm="`+ooxml.NSXM+`" xmlns:x14ac="`+ooxml.NSX14ac+
 		`" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x14ac"`)
 	return b.Bytes()
 }
@@ -455,7 +513,7 @@ func derivedTree(tree *ooxml.Element, contentType string, metadata, letter bool)
 		root.Children = slices.Insert(root.Children, at, setup)
 	}
 	if strings.Contains(contentType, "macrosheet") {
-		root.Space, root.Local = nsMacro, "macrosheet"
+		root.Space, root.Local = ooxml.NSXM, "macrosheet"
 	}
 	return &root
 }

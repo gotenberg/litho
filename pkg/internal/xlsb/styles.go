@@ -44,7 +44,7 @@ func (p *part) styles(typ recordType, f *fields) {
 	case brtBeginDXFs:
 		p.section("dxfs", brtEndDXFs)
 	case brtDXF:
-		p.differential(f)
+		p.differential(ooxml.NSSpreadsheet, f)
 	case brtBeginTableStyles:
 		p.section("tableStyles", brtEndTableStyles)
 	case brtBeginTableStyle:
@@ -202,11 +202,14 @@ func (f *fields) color() color {
 //
 //   - poi/xlsb: sample.xlsb and its .xlsx twin give the theme colors of
 //     their fonts the same index: 1, the text, for those of the Normal style.
-func (p *part) color(name string, c color) {
+func (p *part) color(name string, c color) { p.colorNS(ooxml.NSSpreadsheet, name, c) }
+
+// colorNS adds the color c as the element space:name.
+func (p *part) colorNS(space, name string, c color) {
 	if c.kind > colorTheme {
 		return
 	}
-	p.begin(name, noEnd)
+	p.beginNS(space, name, noEnd)
 	switch c.kind {
 	case colorAuto:
 		p.set("auto", "1")
@@ -606,10 +609,10 @@ func (f *fields) properties() *properties {
 // its font, number format, fill and border (ECMA-376 Part 1, 18.8.14), each
 // of which holds the properties the format sets and no other. Its alignment
 // and its protection are left out: no reader of a workbook applies them.
-func (p *part) differential(f *fields) {
+func (p *part) differential(space string, f *fields) {
 	f.skip(2) // whether the borders may lie within a range
 	s := f.properties()
-	p.begin("dxf", noEnd)
+	p.beginNS(space, "dxf", noEnd)
 	defer p.end()
 	p.differentialFont(s)
 	id, hasID := s.get(propFormat)

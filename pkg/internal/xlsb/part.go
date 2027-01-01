@@ -18,6 +18,9 @@ type Workbook struct {
 	// runFonts are the properties a run of a string has in each font of the
 	// styles part, which every run in that font shares.
 	runFonts []*ooxml.Element
+	// formats14 are the differential formats of the extension of the styles
+	// part.
+	formats14 []*ooxml.Element
 	books
 	formula formula
 	// pkg is the package of the parts, and inner says that a formula of one
@@ -41,6 +44,8 @@ type kind struct {
 	root   string
 	end    recordType
 	record func(p *part, typ recordType, f *fields)
+	// extension, if any, is what each record of an extension makes.
+	extension func(p *part, typ recordType, f *fields)
 	// begin, if any, reads the fields of the record that begins the part.
 	begin func(p *part, f *fields)
 	// named marks a part a formula of another one names something of.
@@ -58,9 +63,9 @@ func kindOf(typ recordType) (kind, bool) {
 	case brtBeginSst:
 		return kind{root: "sst", end: brtEndSst, record: (*part).sharedString}, true
 	case brtBeginStyleSheet:
-		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, done: (*part).shareFonts}, true
+		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, extension: (*part).stylesExtension, done: (*part).shareFonts}, true
 	case brtBeginSheet:
-		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet}, true
+		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet, extension: (*part).sheetExtension}, true
 	case brtBeginList:
 		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableColumn, named: true}, true
 	case brtBeginSupBook:
@@ -111,20 +116,27 @@ func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader
 	if k.begin != nil {
 		k.begin(p, first)
 	}
-	// passed counts the groups open that are not for Excel as it is now, each
-	// in the one before.
-	passed := 0
+	// passed counts the groups open that are not for Excel as it is now, or
+	// that this package does not know, each in the one before, and extending
+	// says that one it may know is open around them.
+	passed, extending := 0, false
 	for len(p.open) > 0 && p.err == nil {
 		typ, f, err := recs.next()
 		if err != nil {
 			return nil, unfinished(err)
 		}
 		switch {
+		case typ == brtFRTBegin && k.extension != nil && passed == 0 && !extending:
+			extending = true
 		case typ == brtFRTBegin, typ == brtACBegin && (passed > 0 || !current(f)):
 			passed++
+		case typ == brtFRTEnd && passed == 0:
+			extending = false
 		case typ == brtFRTEnd, typ == brtACEnd:
 			passed = max(passed-1, 0)
 		case passed > 0, typ == brtACBegin, p.endBy(typ):
+		case extending:
+			k.extension(p, typ, f)
 		default:
 			k.record(p, typ, f)
 		}
@@ -156,9 +168,6 @@ const everLater = 0x8000
 // now ([MS-XLSB] 2.1.6.2, 2.4.2): one of the versions it lists is of Excel
 // and stands for those after it. A version named alone is one of the past,
 // whose group Excel writes beside another for the versions since.
-//
-// The groups of BrtFRTBegin, which an application passes over when it does
-// not know them, hold nothing this package reads.
 func current(f *fields) bool {
 	for range f.u16() {
 		b := f.take(4)

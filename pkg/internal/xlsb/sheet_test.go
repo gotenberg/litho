@@ -1,6 +1,7 @@
 package xlsb
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math"
@@ -197,7 +198,8 @@ func fuzzParts() [][]byte {
 		join(record(brtBeginStyleSheet), record(brtBeginFills), record(brtFill, uint32(0x28), color, color, uint32(1), make([]byte, 40), uint32(1), color, 0.5), record(brtEndFills),
 			record(brtBeginBorders), record(brtBorder, uint8(3), make([]byte, 50)), record(brtEndBorders), record(brtBeginCellXFs), record(brtXF, make([]byte, 12), uint32(0xFFFF)), record(brtEndCellXFs),
 			record(brtBeginDXFs), record(brtDXF, uint16(0), uint16(0), uint16(3), prop(propGradient, make([]byte, 44)), prop(propStop, uint16(0), 0.5, color), prop(propTop, color, uint16(1))), record(brtEndDXFs),
-			record(brtBeginTableStyles), record(brtBeginTableStyle, uint16(2), uint32(1), "T"), record(brtTableStyleElement, uint32(1), uint32(1), uint32(0)), record(brtEndTableStyle), record(brtEndTableStyles), record(brtEndStyleSheet)),
+			record(brtBeginTableStyles), record(brtBeginTableStyle, uint16(2), uint32(1), "T"), record(brtTableStyleElement, uint32(1), uint32(1), uint32(0)), record(brtEndTableStyle), record(brtEndTableStyles),
+			record(brtFRTBegin, uint32(0)), record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(1), prop(propTextColor, color)), record(brtFRTEnd), record(brtEndStyleSheet)),
 		join(record(brtBeginSheet), record(brtWsProp, make([]byte, 23)), height, record(brtBeginColInfos), record(brtColInfo, make([]byte, 18)), record(brtBeginSheetData), rowOf(0),
 			record(brtCellMeta, int32(1)), record(brtCellRk, uint32(3), uint32(1), uint32(1)), record(shortCells), record(brtCellRString, uint32(9), uint32(0), uint8(1), "ab", uint32(1), uint16(1), uint16(1)),
 			record(brtFmlaNum, uint32(10), uint32(0), 1.5, make([]byte, 10)), record(brtEndSheetData), record(brtBeginMergeCells), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells),
@@ -208,6 +210,17 @@ func fuzzParts() [][]byte {
 			formula(2, toks(0x3A, le(uint16(14), uint32(1), uint16(2)), 0x3B, le(uint16(11), make([]byte, 12)), 0x11, 0x39, le(uint16(16), uint32(1)), 0x08, 0x18, 0x19, le(uint16(0), uint16(0x10<<2|1), uint32(7), uint16(1), uint16(1)), 0x08), nil),
 			formula(3, toks(0x01, le(uint32(0))), le(uint32(3))), record(brtShrFmla, make([]byte, 16), parsedFormula(toks(0x2C, le(uint32(9), uint16(rel|3)), 0x2D, make([]byte, 12), 0x10), nil)), formula(4, toks(0x01, le(uint32(0))), le(uint32(3))),
 			formula(5, toks(0x01, le(uint32(0))), le(uint32(5))), record(brtArrFmla, make([]byte, 17), parsedFormula(num(1), nil)), formula(6, toks(0x01, le(uint32(0))), le(uint32(6))), record(brtTable, make([]byte, 33)), record(brtEndSheetData), record(brtEndSheet)),
+		join(record(brtBeginSheet), formatOf([4]uint32{1, 2, 1, 2}, [4]uint32{}), record(brtBeginCFRule, ruleHead(1, 0, 0, 1, 1, 2, 3, 3), noText, parsedFormula(num(1), nil), parsedFormula(toks(0x4C, le(uint32(1), uint16(rel|1))), nil)), record(brtEndCFRule),
+			record(brtBeginCFRule, ruleHead(3, 2, 0, 1, 0, 0), noText), record(brtBeginColorScale), record(brtCFVO, uint32(7), 0.0, uint32(1), uint32(0), uint32(3), parsedFormula(num(1), nil)), record(brtColor, color), record(brtEndColorScale), record(brtEndCFRule),
+			record(brtBeginCFRule, ruleHead(4, 3, 0, 1, 0, 0), noText), record(brtBeginDatabar, uint8(1), uint8(2), uint8(0)), record(brtEndDatabar), record(brtFRTBegin, uint32(0)), record(brtCFRuleExt, uint32(0), guidBytes), record(brtFRTEnd), record(brtEndCFRule),
+			record(brtBeginCFRule, ruleHead(6, 4, 0, 1, 0, 0), noText), record(brtBeginIconSet, uint32(0), uint16(6)), record(brtEndIconSet), record(brtEndCFRule), record(brtEndConditionalFormatting), record(brtEndSheet)),
+		join(record(brtBeginSheet), record(brtFRTBegin, uint32(0)), record(brtBeginConditionalFormattings), record(brtBeginConditionalFormatting14, ofFormat(rangesOf([4]uint32{})), uint32(1), uint32(0)),
+			record(brtBeginCFRule14, ofFormat(nil, num(1)), ruleHead(4, 3, 0, -1, 0, 0), uint32(0), guidBytes, uint32(1), "a"), record(brtBeginDatabar14, uint32(0), uint8(0), uint8(90), uint8(0), uint8(2), uint8(1), uint16(13)),
+			record(brtCFVO14, ofFormat(nil, num(1)), uint32(7), 0.0, uint32(1), uint32(0), uint32(3)), record(brtColor14, uint32(0), color), record(brtEndDatabar14), record(brtEndCFRule14),
+			record(brtBeginCFRule14, uint32(0), ruleHead(6, 4, 0, 1, 0, 0), uint32(0), guidBytes, uint32(1), noText), record(brtBeginIconSet14, uint32(0), uint32(19), uint16(7)), record(brtCFIcon, uint32(0), uint32(0), uint32(1)), record(brtEndIconSet14), record(brtEndCFRule14),
+			record(brtBeginCFRule14, uint32(0), ruleHead(3, 2, 0, 1, 0, 0), uint32(0), guidBytes, uint32(1), noText), record(brtBeginColorScale14, uint32(0)), record(brtEndColorScale14), record(brtEndCFRule14), record(brtEndConditionalFormatting14), record(brtEndConditionalFormattings), record(brtFRTEnd),
+			record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup, ofFormat(nil, ref(1, 1)), uint16(0x7FFF), bytes.Repeat(color, 8), 1.0, 2.0, 0.75, uint32(1)), record(brtBeginSparklines),
+			record(brtSparkline, ofFormat(rangesOf([4]uint32{}), ref(1, 1))), record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), record(brtEndSheet)),
 		join(record(brtBeginBook), record(353), record(brtSupBookSrc, "rIdX"), record(brtSupSelf), record(brtSupSame), record(brtSupAddin), record(brtExternSheet, uint32(1), make([]byte, 12)), record(354),
 			record(brtName, uint32(1<<5), uint8(0), uint32(0), "Print_Area", parsedFormula(toks(0x3A, make([]byte, 8)), nil)), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "f", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)),
 		join(record(brtBeginSupBook, uint16(0), "rId1", ""), record(brtSupTabs, uint32(2), "a", "b"), record(brtSupNameStart, "n"), record(brtEndSupBook)),

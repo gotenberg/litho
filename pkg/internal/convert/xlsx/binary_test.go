@@ -147,12 +147,13 @@ func readParts(t testing.TB, dir string) map[string][]byte {
 	return files
 }
 
-// expectedLeft are what the workbooks of the repository hold that an .xlsb
-// has no place for, or that this package does not read of one: the formulas,
-// the names, the tables, the pivot tables, the conditional formats and what
-// lies in extensions, which the pairs lack in both forms.
+// expectedLeft are what the workbooks of the repository hold that the pairs
+// lack in both forms. An .xlsb has no place for the fractions, for a formula
+// without a result or for a sheet that says nothing of its default height. This
+// package reads no comments, controls and pivot tables of one, nor its tables
+// and filters.
 var expectedLeft = []string{
-	"element conditionalFormatting", "element extLst", "element tableParts",
+	"element tableParts",
 	"element pivotCaches", "element autoFilter", "element tableStyleInfo", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "a formula without a result", "a formula of a syntax of its own",
 	"relationship pivotTable", "relationship ctrlProp", "a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
 	"a fraction of col@width",

@@ -36,10 +36,12 @@ type tree struct {
 }
 
 // openElement is an element whose children are still to come: they start at
-// first in the tree's kids. The record end closes it.
+// first in the tree's kids, and last, if any, comes after them. The record end
+// closes it.
 type openElement struct {
 	el    *ooxml.Element
 	first int
+	last  *ooxml.Element
 	end   recordType
 }
 
@@ -55,11 +57,14 @@ func (t *tree) fail(err error) {
 
 // begin opens the element name of SpreadsheetML in the last one open. It is
 // closed by [tree.end], by the record end or with an element around it.
-func (t *tree) begin(name string, end recordType) {
+func (t *tree) begin(name string, end recordType) { t.beginNS(ooxml.NSSpreadsheet, name, end) }
+
+// beginNS opens the element space:name as begin does.
+func (t *tree) beginNS(space, name string, end recordType) {
 	t.keepAttrs()
 	t.fail(t.charge.Element(len(t.open) + 1))
 	t.fail(t.charge.Text(elementBytes))
-	el := &ooxml.Element{Space: ooxml.NSSpreadsheet, Local: name}
+	el := &ooxml.Element{Space: space, Local: name}
 	t.kids = append(t.kids, el)
 	t.open = append(t.open, openElement{el: el, first: len(t.kids), end: end})
 }
@@ -77,12 +82,26 @@ func (t *tree) keepAttrs() {
 func (t *tree) end() {
 	t.keepAttrs()
 	top := t.open[len(t.open)-1]
+	if top.last != nil {
+		t.kids = append(t.kids, top.last)
+	}
 	if len(t.kids) > top.first {
 		top.el.Children = slices.Clone(t.kids[top.first:])
 		t.kids = t.kids[:top.first]
 	}
 	t.open = t.open[:len(t.open)-1]
 }
+
+// takeLast takes the last child of the element open back from it.
+func (t *tree) takeLast() *ooxml.Element {
+	el := t.kids[len(t.kids)-1]
+	t.kids = t.kids[:len(t.kids)-1]
+	return el
+}
+
+// atEnd makes el the child of the element open that comes after those still to
+// be added.
+func (t *tree) atEnd(el *ooxml.Element) { t.open[len(t.open)-1].last = el }
 
 // endTo closes the elements open past the first n.
 func (t *tree) endTo(n int) {
@@ -158,6 +177,13 @@ func (t *tree) real(local string, v float64) {
 func (t *tree) text(s string) {
 	t.fail(t.charge.Text(len(s)))
 	t.open[len(t.open)-1].el.Text = s
+}
+
+// textLeaf adds the element space:name, whose text is s.
+func (t *tree) textLeaf(space, name, s string) {
+	t.beginNS(space, name, noEnd)
+	t.text(s)
+	t.end()
 }
 
 // leaf adds the element name, whose val attribute is v.

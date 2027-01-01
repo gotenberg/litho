@@ -397,7 +397,8 @@ func (f *binaryFormula) cells(sheet []byte, class byte) []byte {
 		row, col       int
 		rowRel, colRel bool
 	}
-	offsets := f.shared || f.name
+	// One to a sheet holds offsets in a name alone ([MS-XLSB] 2.5.98.69).
+	offsets := f.shared && sheet == nil || f.name
 	fields := func(p place) (row, col []byte) {
 		if offsets && p.rowRel {
 			p.row = (p.row - int(f.row) + 1<<20) % (1 << 20)

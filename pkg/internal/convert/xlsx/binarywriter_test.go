@@ -246,6 +246,8 @@ type binaryTwin struct {
 	strs     []*xmlNode
 	book     binaryBook
 	formulas binaryFormulas
+	// formats are the differential formats the rules of 2010 hold.
+	formats []*xmlNode
 }
 
 func (w *binaryTwin) leave(what string) { w.left[what]++ }
@@ -318,7 +320,7 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		if sheet.space != nsWorkbook {
 			return nil, fmt.Errorf("%s: a sheet of %s", r.target, sheet.space)
 		}
-		w.strip(sheet, "conditionalFormatting", "tableParts", "extLst", "AlternateContent", "controls", "oleObjects")
+		w.strip(sheet, "tableParts", "AlternateContent", "controls", "oleObjects")
 		if err := w.stripRelations(r.target, "comments", "pivotTable", "ctrlProp", "slicer", "timeline"); err != nil {
 			return nil, err
 		}
@@ -336,7 +338,6 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 	}
 	if styles != nil {
 		// Written after every string, for the styles hold the fonts of runs.
-		w.strip(styles, "extLst")
 		w.save(stylesPart, styles, w.styleSheet(styles))
 	}
 	if strs != nil {
@@ -540,6 +541,11 @@ var unwritable = map[string]bool{
 	"printOptions@gridLinesSet": true, "pageSetup@horizontalDpi": true, "pageSetup@verticalDpi": true, "pageSetup@copies": true,
 	"pageSetup@id": true, "hyperlink@display": true, "hyperlink@tooltip": true, "xf@xfId": true, "border@outline": true,
 	"tableStyle@count": true, "dxf/": true,
+	// What the other extensions of a sheet and those of the styles hold shows
+	// on no page.
+	"styleSheet/extLst": true,
+	"ext@uri":           true, "ext/dataValidations": true, "ext/slicerList": true, "ext/ignoredErrors": true, "ext/protectedRanges": true,
+	"ext/timelineRefs": true, "ext/webExtensions": true, "ext/PLV": true, "cfRule@activePresent": true,
 }
 
 // unwritten leaves, with a word, each attribute of the tree nothing wrote.
@@ -564,8 +570,11 @@ type recordWriter struct{ bytes.Buffer }
 // float64 as an Xnum, a string as an XLWideString.
 func (r *recordWriter) rec(typ int, fields ...any) {
 	var b bytes.Buffer
-	for _, f := range fields {
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
 		switch v := f.(type) {
+		case []any:
+			fields = slices.Concat(fields[:i+1], v, fields[i+1:])
 		case string:
 			u := utf16.Encode([]rune(v))
 			_ = binary.Write(&b, binary.LittleEndian, uint32(len(u))) //nolint:gosec // test data
@@ -957,6 +966,7 @@ func (w *binaryTwin) styleSheet(root *xmlNode) []byte {
 		r.rec(566)
 		r.rec(474)
 	}
+	w.futureFormats(&r)
 	r.rec(279)
 	return r.Bytes()
 }
@@ -1200,6 +1210,7 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		}
 		r.rec(178)
 	}
+	w.conditionalFormats(&r, root)
 	for _, l := range root.child("hyperlinks").all("hyperlink") {
 		ref, _ := l.get("ref")
 		area, ok := areaOf(ref)
@@ -1265,6 +1276,7 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 			r.rec(d.typ, k.orNull("id"))
 		}
 	}
+	w.extensions(&r, root)
 	r.rec(130)
 	return r.Bytes(), nil
 }

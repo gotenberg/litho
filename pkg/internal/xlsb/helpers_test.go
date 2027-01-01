@@ -56,12 +56,15 @@ func readPart(ctx context.Context, w *Workbook, records ...[]byte) (*ooxml.Eleme
 	return w.read(ctx, "", in, ooxml.NewTreeCharge(mem, new(int)))
 }
 
-// show writes a tree as XML without its namespaces.
+// show writes a tree as XML, whose prefixes stand for the namespaces of an
+// extension.
 func show(e *ooxml.Element) string {
+	prefixes := map[string]string{ooxml.NSSpreadsheet: "", ooxml.NSX14: "x14:", ooxml.NSXM: "xm:"}
 	var s strings.Builder
 	var write func(e *ooxml.Element)
 	write = func(e *ooxml.Element) {
-		s.WriteString("<" + e.Local)
+		name := prefixes[e.Space] + e.Local
+		s.WriteString("<" + name)
 		for _, a := range e.Attrs {
 			fmt.Fprintf(&s, " %s=%q", a.Name.Local, a.Value)
 		}
@@ -73,7 +76,7 @@ func show(e *ooxml.Element) string {
 		for _, k := range e.Children {
 			write(k)
 		}
-		s.WriteString("</" + e.Local + ">")
+		s.WriteString("</" + name + ">")
 	}
 	if e != nil {
 		write(e)

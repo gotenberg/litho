@@ -30,6 +30,12 @@ type sheetState struct {
 	// number in decimal: a run of cells of one style shares it.
 	style     uint32
 	styleText string
+	// formatAt is the first cell of the conditional format open. barExtends
+	// says that its rule tells more of the data bar of another, and barColors
+	// what the next colors of the bar are of.
+	formatAt   cellPlace
+	barExtends bool
+	barColors  []string
 }
 
 // sheet reads a record of a worksheet, a chart sheet, a dialog sheet or a
@@ -72,6 +78,8 @@ func (p *part) sheet(typ recordType, f *fields) {
 		p.mergeCell(f)
 	case brtHLink:
 		p.hyperlink(f)
+	case brtBeginConditionalFormatting, brtBeginCFRule, brtBeginColorScale, brtBeginDatabar, brtBeginIconSet, brtCFVO, brtColor:
+		p.conditionalFormats(typ, f)
 	default:
 		p.sheetSetup(typ, f)
 	}

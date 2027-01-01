@@ -143,6 +143,46 @@ const (
 	brtCsPageSetup       recordType = 652
 )
 
+// The records of the conditional formats of a sheet, and of its extensions.
+const (
+	brtBeginConditionalFormatting   recordType = 461
+	brtEndConditionalFormatting     recordType = 462
+	brtBeginCFRule                  recordType = 463
+	brtEndCFRule                    recordType = 464
+	brtBeginIconSet                 recordType = 465
+	brtEndIconSet                   recordType = 466
+	brtBeginDatabar                 recordType = 467
+	brtEndDatabar                   recordType = 468
+	brtBeginColorScale              recordType = 469
+	brtEndColorScale                recordType = 470
+	brtCFVO                         recordType = 471
+	brtColor                        recordType = 564
+	brtBeginSparklineGroup          recordType = 1041
+	brtEndSparklineGroup            recordType = 1042
+	brtSparkline                    recordType = 1043
+	brtBeginConditionalFormatting14 recordType = 1046
+	brtEndConditionalFormatting14   recordType = 1047
+	brtBeginCFRule14                recordType = 1048
+	brtEndCFRule14                  recordType = 1049
+	brtCFVO14                       recordType = 1050
+	brtBeginDatabar14               recordType = 1051
+	brtBeginIconSet14               recordType = 1052
+	brtColor14                      recordType = 1055
+	brtBeginSparklines              recordType = 1056
+	brtEndSparklines                recordType = 1057
+	brtBeginSparklineGroups         recordType = 1058
+	brtEndSparklineGroups           recordType = 1059
+	brtCFIcon                       recordType = 1112
+	brtBeginConditionalFormattings  recordType = 1135
+	brtEndConditionalFormattings    recordType = 1136
+	brtCFRuleExt                    recordType = 1146
+	brtEndIconSet14                 recordType = 1155
+	brtEndDatabar14                 recordType = 1156
+	brtBeginColorScale14            recordType = 1157
+	brtEndColorScale14              recordType = 1158
+	brtDXF14                        recordType = 1171
+)
+
 // The records from shortCells to shortCellsEnd are the cells of the types
 // from [brtCellBlank] to [brtCellIsst], in their order, without their column,
 // which is the one after the cell before. The specification does not list
