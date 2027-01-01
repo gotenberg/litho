@@ -25,7 +25,7 @@ const hostileBuildRaceSample = 4
 // corpus's committed base twice: each builds, to the same bytes.
 func TestHostileDocsBuild(t *testing.T) {
 	t.Chdir(filepath.Join("..", "..", "..", ".."))
-	for _, format := range []string{"docx", "xlsx", "pptx", bookFormat, mailFormat} {
+	for _, format := range []string{"docx", "xlsx", binaryFormat, "pptx", bookFormat, mailFormat} {
 		built := 0
 		base, err := readParts(filepath.Join(corpusRoot(), "litho", format, "parts", hostileBase))
 		if err != nil {

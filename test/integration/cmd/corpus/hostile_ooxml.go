@@ -47,6 +47,8 @@ func mainPart(format string) string {
 		return "word/document.xml"
 	case "xlsx":
 		return "xl/worksheets/sheet1.xml"
+	case binaryFormat:
+		return "xl/worksheets/sheet1.bin"
 	default:
 		return "ppt/slides/slide1.xml"
 	}
@@ -57,7 +59,7 @@ func mediaDir(format string) string {
 	switch format {
 	case "docx":
 		return "word/media"
-	case "xlsx":
+	case "xlsx", binaryFormat:
 		return "xl/media"
 	default:
 		return "ppt/media"
@@ -138,7 +140,8 @@ func xmlEscape(s string) string {
 
 // withBody returns the main part of format with content added to its body:
 // before the document's last section properties, at the end of the slide's
-// shape tree, or as the sheet's rows, replacing the ones it has.
+// shape tree, or as the sheet's rows, replacing the ones it has. That of an
+// .xlsb is of records, and so is its content.
 func withBody(format string, xml, content string) (string, error) {
 	switch format {
 	case "docx":
@@ -159,6 +162,9 @@ func withBody(format string, xml, content string) (string, error) {
 		}
 		end := strings.Index(xml[start:], "/>")
 		return xml[:start] + "<sheetData>" + content + "</sheetData>" + xml[start+end+2:], nil
+	case binaryFormat:
+		part, err := withRows([]byte(xml), []byte(content))
+		return string(part), err
 	default:
 		if !strings.Contains(xml, "</p:spTree>") {
 			return "", fmt.Errorf("the %s main part has no p:spTree", format)
@@ -186,6 +192,8 @@ func textBlock(format, text string) string {
 		return `<w:p><w:r><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
 	case "xlsx":
 		return `<row r="1"><c r="A1" t="inlineStr"><is><t xml:space="preserve">` + text + `</t></is></c></row>`
+	case binaryFormat:
+		return string(binaryRow(0, textCell(0, text)))
 	default:
 		return shapeText(1, 0, 0, 8000000, 1000000, text)
 	}
@@ -211,7 +219,7 @@ type picture struct {
 // adding the media, relationships and, for a sheet, the drawing they need.
 func addPictures(parts map[string][]byte, format string, pics []picture) error {
 	from := mainPart(format)
-	if format == "xlsx" {
+	if isSheetFormat(format) {
 		from = "xl/drawings/drawingH1.xml"
 	}
 	var blocks strings.Builder
@@ -234,7 +242,7 @@ func addPictures(parts map[string][]byte, format string, pics []picture) error {
 		}
 		blocks.WriteString(pictureXML(format, i+1, attr, id))
 	}
-	if format != "xlsx" {
+	if !isSheetFormat(format) {
 		return setBody(parts, format, blocks.String())
 	}
 	parts[from] = []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
@@ -243,6 +251,9 @@ func addPictures(parts map[string][]byte, format string, pics []picture) error {
 	addOverride(parts, from, ctDrawing)
 	sheet := mainPart(format)
 	id := addRel(parts, sheet, relDrawing, relTarget(sheet, from), false)
+	if format == binaryFormat {
+		return insertRecords(parts, sheet, brtEndSheet, record(brtDrawing, id))
+	}
 	xml := string(parts[sheet])
 	mark := "</worksheet>"
 	for _, m := range []string{"<legacyDrawing", "<tableParts", "<extLst"} {
@@ -259,6 +270,10 @@ func addPictures(parts map[string][]byte, format string, pics []picture) error {
 	return nil
 }
 
+// isSheetFormat reports whether format is one of a workbook, whose pictures
+// stand in a drawing of their own.
+func isSheetFormat(format string) bool { return format == "xlsx" || format == binaryFormat }
+
 // pictureXML returns the markup of picture n of a format, its image the
 // relationship id names through attr (r:embed or r:link).
 func pictureXML(format string, n int, attr, id string) string {
@@ -271,7 +286,7 @@ func pictureXML(format string, n int, attr, id string) string {
 			`<pic:nvPicPr><pic:cNvPr id="%d" name="h%d"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>%s<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
 			`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm>%s</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
 			nsWP, 1000+n, n, nsA, nsPic, 1000+n, n, blip, geom)
-	case "xlsx":
+	case "xlsx", binaryFormat:
 		return fmt.Sprintf(`<xdr:oneCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>`+
 			`<xdr:ext cx="914400" cy="914400"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="%d" name="h%d"/><xdr:cNvPicPr/></xdr:nvPicPr>`+
 			`<xdr:blipFill>%s<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm>%s</xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`,

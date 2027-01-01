@@ -8,6 +8,7 @@
 /pkg/pdf/testdata/gotenberg-i18n/
 /test/integration/corpus/litho/docx/parts/
 /test/integration/corpus/litho/xlsx/parts/
+/test/integration/corpus/litho/xlsb/parts/
 /test/integration/corpus/litho/pptx/parts/
 /test/integration/corpus/litho/epub/parts/
 /test/integration/corpus/litho/email/parts/

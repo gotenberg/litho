@@ -467,9 +467,9 @@ func TestEverySourceReadsItsPin(t *testing.T) {
 			continue
 		}
 		// The stress corpus is scored by robustness alone, and the image
-		// corpus by robustness and targets, against the documents corpus
-		// build writes: neither installs a PDF.
-		if m.CommittedPDFs == "" && m.References == nil && m.Name != stressCorpus && m.Name != imageCorpus {
+		// corpus and that of binary workbooks by robustness and targets,
+		// against the documents corpus build writes: none installs a PDF.
+		if m.CommittedPDFs == "" && m.References == nil && !slices.Contains([]string{stressCorpus, imageCorpus, "litho/" + binaryFormat}, m.Name) {
 			t.Errorf("%s: corpus goldens has no PDFs to install: no fetch, no committed_pdfs, no references", m.Name)
 		}
 		if len(keys) > 0 {

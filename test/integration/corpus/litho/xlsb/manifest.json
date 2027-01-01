@@ -1,0 +1,13 @@
+{
+  "name": "litho/xlsb",
+  "source": "litho/xlsb",
+  "pdf_root": "pdfs",
+  "inputs": {
+    "build": "parts",
+    "list_root": "sources"
+  },
+  "goldens": {
+    "targets": "sources",
+    "robustness": "sources"
+  }
+}

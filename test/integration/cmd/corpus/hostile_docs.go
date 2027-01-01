@@ -60,8 +60,9 @@ const (
 const hostileMarker = "Hostile marker text"
 
 // hostileDocs returns the hostile documents of a format, by name: the ones
-// every Office format shares, then the format's own. A book and an email
-// have their own alone.
+// every Office format shares, then the format's own. An .xlsb, whose parts are
+// not of XML, shares those of the package alone, and a book and an email have
+// their own alone.
 func hostileDocs(format string) []hostileDoc {
 	var docs []hostileDoc
 	switch format {
@@ -71,6 +72,8 @@ func hostileDocs(format string) []hostileDoc {
 		docs = append(genericHostile(format), xlsxHostile()...)
 	case "pptx":
 		docs = append(genericHostile(format), pptxHostile()...)
+	case binaryFormat:
+		docs = append(packageHostile(format), binaryHostile()...)
 	case bookFormat:
 		docs = bookHostile()
 	case mailFormat:
@@ -123,6 +126,14 @@ func entryNamed(entries []rawEntry, name string) (int, error) {
 	return 0, fmt.Errorf("no entry %s", name)
 }
 
+// padded writes the part name with n bytes that change nothing of it.
+func padded(name string, part []byte, n int64) func(w io.Writer) error {
+	if path.Ext(name) == ".bin" {
+		return paddedRecords(part, n)
+	}
+	return paddedXML(part, n)
+}
+
 // paddedXML writes part with n bytes of white space after its XML
 // declaration, or before its root element when it has none: still the same
 // well-formed document (XML 1.0, 2.8, Misc).
@@ -145,12 +156,12 @@ func paddedXML(part []byte, n int64) func(w io.Writer) error {
 	}
 }
 
-// xmlParts returns the names of the XML parts of parts but the content
-// types and the relationships, in package order.
-func xmlParts(parts map[string][]byte) []string {
+// markupParts returns the names of the parts of XML or of records of parts but
+// the content types and the relationships, in package order.
+func markupParts(parts map[string][]byte) []string {
 	var out []string
 	for _, n := range packageOrder(parts) {
-		if n != contentTypesPart && path.Ext(n) == ".xml" {
+		if n != contentTypesPart && slices.Contains([]string{".xml", ".bin"}, path.Ext(n)) {
 			out = append(out, n)
 		}
 	}
@@ -181,8 +192,14 @@ var strictNamespaces = strings.NewReplacer(
 	"http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships",
 )
 
-// genericHostile returns the hostile documents every format shares.
+// genericHostile returns the hostile documents every format of XML shares.
 func genericHostile(format string) []hostileDoc {
+	return append(packageHostile(format), xmlHostile(format)...)
+}
+
+// packageHostile returns the hostile documents of a package, whatever its
+// parts are written in.
+func packageHostile(format string) []hostileDoc {
 	main := mainPart(format)
 	media := mediaDir(format)
 	return append([]hostileDoc{
@@ -251,12 +268,12 @@ func genericHostile(format string) []hostileDoc {
 			if err != nil {
 				return nil, err
 			}
-			for _, n := range xmlParts(base) {
+			for _, n := range markupParts(base) {
 				i, err := entryNamed(entries, n)
 				if err != nil {
 					return nil, err
 				}
-				if entries[i].d, err = deflate(paddedXML(base[n], partBombBytes)); err != nil {
+				if entries[i].d, err = deflate(padded(n, base[n], partBombBytes)); err != nil {
 					return nil, err
 				}
 			}
@@ -315,11 +332,20 @@ func genericHostile(format string) []hostileDoc {
 		})},
 		{"rels-cycle", edited(func(parts map[string][]byte) error {
 			from := main
-			if format == "xlsx" {
+			if isSheetFormat(format) {
 				from = "xl/drawings/drawingH1.xml"
 			}
 			return addPictures(parts, format, []picture{{name: from}, {name: relsOf(from)}, {name: contentTypesPart}})
 		})},
+		{"long-word", withBodyContent(format, func() string { return textBlock(format, strings.Repeat("a", longWord)) })},
+	}, fuzzed(main)...)
+}
+
+// xmlHostile returns the hostile documents whose main part is of a hostile
+// XML.
+func xmlHostile(format string) []hostileDoc {
+	main := mainPart(format)
+	return []hostileDoc{
 		{"xml-billion-laughs", edited(func(parts map[string][]byte) error {
 			var d strings.Builder
 			d.WriteString(`<!DOCTYPE lolz [<!ENTITY l0 "lol">`)
@@ -346,12 +372,7 @@ func genericHostile(format string) []hostileDoc {
 			return nil
 		})},
 		{"xml-garbage", edited(func(parts map[string][]byte) error {
-			r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // deterministic noise, not a secret
-			junk := make([]byte, 4096)
-			for i := range junk {
-				junk[i] = byte(r.UintN(256)) //nolint:gosec // below 256
-			}
-			parts[main] = junk
+			parts[main] = noise(4096)
 			return nil
 		})},
 		{"xml-utf16", edited(func(parts map[string][]byte) error {
@@ -367,7 +388,6 @@ func genericHostile(format string) []hostileDoc {
 			parts[main] = out
 			return nil
 		})},
-		{"long-word", withBodyContent(format, func() string { return textBlock(format, strings.Repeat("a", longWord)) })},
 		{"strict-namespaces", edited(func(parts map[string][]byte) error {
 			if err := setBody(parts, format, textBlock(format, hostileMarker)); err != nil {
 				return err
@@ -379,11 +399,11 @@ func genericHostile(format string) []hostileDoc {
 			}
 			return nil
 		})},
-	}, fuzzed(main)...)
+	}
 }
 
-// bomb builds the base with its main part padded with [bombBytes] of white
-// space, its headers stating declared bytes when set.
+// bomb builds the base with its main part padded to [bombBytes] (see
+// [padded]), its headers stating declared bytes when set.
 func bomb(base map[string][]byte, main string, declared uint64) ([]byte, error) {
 	entries, err := rawPackage(base)
 	if err != nil {
@@ -393,7 +413,7 @@ func bomb(base map[string][]byte, main string, declared uint64) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	if entries[i].d, err = deflate(paddedXML(base[main], bombBytes)); err != nil {
+	if entries[i].d, err = deflate(padded(main, base[main], bombBytes)); err != nil {
 		return nil, err
 	}
 	entries[i].declared = declared
@@ -401,7 +421,7 @@ func bomb(base map[string][]byte, main string, declared uint64) ([]byte, error) 
 }
 
 // fuzzed returns [fuzzVariants] copies of the base whose main part has bytes
-// flipped, from a fixed seed: the package stays sound, the XML need not.
+// flipped, from a fixed seed: the package stays sound, the part need not.
 func fuzzed(main string) []hostileDoc {
 	out := make([]hostileDoc, 0, fuzzVariants)
 	for v := range fuzzVariants {

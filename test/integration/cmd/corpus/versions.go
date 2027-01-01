@@ -231,6 +231,7 @@ var sourcePins = map[string][]string{
 	"litho/text": nil,
 	"litho/docx": nil,
 	"litho/xlsx": nil,
+	"litho/xlsb": nil,
 	"litho/pptx": nil,
 	"litho/html": nil,
 	// The flat OpenDocument sources, against LibreOffice references the

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -261,6 +262,60 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 				t.Errorf("the table styles read as %+v, want %+v", tables, wantTables)
 			}
 		})
+	}
+}
+
+var updateBinaryParts = flag.Bool("update-xlsb-parts", false, "rewrite the workbooks of the litho/xlsb corpus from those of litho/xlsx")
+
+// TestConvert_BinaryParts checks that each workbook of the litho/xlsb corpus
+// is the .xlsb of its namesake of litho/xlsx, and that both, as the
+// repository holds them, make the same bytes and the same warnings.
+func TestConvert_BinaryParts(t *testing.T) {
+	t.Parallel()
+	const corpus = "../../../../test/integration/corpus/litho/"
+	dirs, err := os.ReadDir(corpus + "xlsb/parts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fonts := xlsx.FontDir(t)
+	for _, d := range dirs {
+		t.Run(d.Name(), func(t *testing.T) {
+			t.Parallel()
+			parts := filepath.Join(corpus, "xlsb/parts", d.Name())
+			files := readParts(t, filepath.Join(corpus, "xlsx/parts", d.Name()))
+			twin, err := newBinaryTwin(files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if *updateBinaryParts {
+				writeParts(t, parts, twin.binary)
+			}
+			held := readParts(t, parts)
+			if !maps.EqualFunc(held, twin.binary, bytes.Equal) {
+				t.Errorf("%v are not those of the .xlsx, %v: -update-xlsb-parts writes them again", slices.Sorted(maps.Keys(held)), slices.Sorted(maps.Keys(twin.binary)))
+			}
+			twin.xml, twin.binary = files, held
+			if diff := sameBook(t, twin, fonts); diff != "" {
+				t.Error(diff)
+			}
+		})
+	}
+}
+
+// writeParts replaces the directory dir by the parts of a package.
+func writeParts(t *testing.T, dir string, files map[string][]byte) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

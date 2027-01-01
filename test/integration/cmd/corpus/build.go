@@ -24,7 +24,11 @@ import (
 // buildFormats are the formats a build corpus may be in (see
 // [InputSpec.Build]): the last element of its name. An "email" corpus holds
 // Internet messages and Outlook items (see [builtExt]).
-var buildFormats = map[string]bool{"docx": true, "xlsx": true, "pptx": true, bookFormat: true, mailFormat: true}
+var buildFormats = map[string]bool{"docx": true, "xlsx": true, binaryFormat: true, "pptx": true, bookFormat: true, mailFormat: true}
+
+// binaryFormat is the format of the workbooks whose parts are of records, not
+// of XML ([MS-XLSB]).
+const binaryFormat = "xlsb"
 
 // builtExt returns the extension of the document of the fixture name in a
 // build corpus of format, the format itself but for an email: "msg" for a
@@ -158,7 +162,7 @@ func isBuildCorpus(m *Manifest) bool {
 func buildFormat(m *Manifest) (string, error) {
 	format := path.Base(m.Name)
 	if !buildFormats[format] {
-		return "", fmt.Errorf("%s: a build corpus is named after its format (docx, xlsx, pptx, epub, email), not %q", m.Name, format)
+		return "", fmt.Errorf("%s: a build corpus is named after its format (docx, xlsx, xlsb, pptx, epub, email), not %q", m.Name, format)
 	}
 	return format, nil
 }
