@@ -589,7 +589,8 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	for i := range inner {
 		inner[i] += usedWidth(ps.border[i]) + ps.padding[i]
 	}
-	bg, fullFill := f.pageBackground(mp, pp, ps)
+	bg, fullFill, dark := f.pageBackground(mp, pp, ps)
+	box.Dark = dark
 	if bg != nil {
 		g.pictureFill = bg.BackgroundImage != ""
 		box.Background = bg
@@ -689,18 +690,18 @@ func usedWidth(bd css.Border) float64 {
 	return bd.Width
 }
 
-// pageBackground returns the page box's background, nil for none, and
-// whether it covers the whole page rather than the area inside its
-// margins. The fill of the master page's drawing-page style (draw:fill,
-// which Writer 7 and later writes) wins, then the draw:fill of the page
-// layout (Writer 6), each over the page or inside its margins as
-// draw:background-size says; when it says nothing, a stretched bitmap
-// and a bitmap drawn once inside the margins, any other fill over the
-// page; else the page layout's fo:background-color and
-// style:background-image (ODF 1.3, Part 3, 20.175 and 17.3), which Writer
-// paints inside the margins. The fill is painted as a frame's is
-// ([builder.frameFill]); a gradient the document does not define leaves the
-// fo:background-color the page layout keeps beside it.
+// pageBackground returns the page box's background, nil for none, whether it
+// covers the whole page rather than the area inside its margins, and whether
+// text of the automatic color is white on it ([odf.DrawStyles.BehindFrame]),
+// which it is not on a picture. The fill of the master page's drawing-page
+// style (draw:fill, which Writer 7 and later writes) wins, then the draw:fill
+// of the page layout (Writer 6), each over the page or inside its margins as
+// draw:background-size says; when it says nothing, a stretched bitmap and a
+// bitmap drawn once inside the margins, any other fill over the page; else the
+// page layout's fo:background-color and style:background-image (ODF 1.3, Part
+// 3, 20.175 and 17.3), which Writer paints inside the margins. The fill is
+// painted as a frame's is ([builder.frameFill]); a gradient the document does
+// not define leaves the fo:background-color the page layout keeps beside it.
 //
 // # Corpus evidence
 //
@@ -724,7 +725,9 @@ func usedWidth(bd css.Border) float64 {
 //     draw:background-size of border, and a gradient and a color of a
 //     draw:opacity of 30% and a gradient of a draw:opacity-name let the white
 //     of the paper through.
-func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState) (*css.Style, bool) {
+//   - probe, odt: on pages of every fill, text of the automatic color prints
+//     in the color it has in a frame of that fill.
+func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState) (st *css.Style, full, dark bool) {
 	fill := pp
 	if mp != nil {
 		dp := f.b.styles.Resolve(odf.ScopeStyles, odf.FamilyDrawingPage, mp.El.A(odf.NSDraw, "style-name"), odf.DrawingPageProps)
@@ -732,30 +735,31 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 			fill = dp
 		}
 	}
-	st := baseStyle()
+	st = baseStyle()
 	if !fill.Has("draw:fill") {
 		st.BackgroundColor = ps.background
 		if ps.bgImage != nil {
 			f.b.backgroundImage(st, ps.bgImage)
 		}
-		if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {
-			return nil, false
+		if !filled(st) {
+			return nil, false, false
 		}
-		return st, false
+		return st, false, st.BackgroundImage == "" && office.LibreOfficeDark(ps.background)
 	}
-	full := fill.Get("draw:background-size") != "border"
+	full = fill.Get("draw:background-size") != "border"
 	if !fill.Has("draw:background-size") && fill.Get("draw:fill") == "bitmap" {
 		r := fill.Get("style:repeat")
 		full = r != "stretch" && r != "no-repeat"
 	}
 	f.b.frameFill(st, fill)
+	behind := f.b.draws().BehindFrame(fill).Color(f.b.ctx, &f.b.pictureColors)
 	if fill.Get("draw:fill") == "gradient" && st.BackgroundImage == "" {
-		st.BackgroundColor = ps.background
+		st.BackgroundColor, behind = ps.background, odf.OverWhite(ps.background)
 	}
-	if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {
-		return nil, false
+	if !filled(st) {
+		return nil, false, false
 	}
-	return st, full
+	return st, full, office.LibreOfficeDark(behind)
 }
 
 // fillImage sets st's background to the bitmap a draw:fill bitmap names
@@ -1066,7 +1070,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		rn.Children = append(rn.Children, partNode(hg, y, hfPartIDs[k], f.hfNodes(hg, e.number, count, after, part.format, info.Index+1, y, e.box.Width)))
 	}
 	opts := layout.Options{
-		Page:    layout.PageBox{Width: e.box.Width, Height: pageH},
+		Page:    layout.PageBox{Width: e.box.Width, Height: pageH, Dark: e.box.Dark},
 		Targets: f.anchors,
 		Image:   f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, CellMarginOut: f.b.cellMarginOut, PrinterMetrics: f.b.printerMetrics,
 		// A single page may be taller than the pages a file is cut into.

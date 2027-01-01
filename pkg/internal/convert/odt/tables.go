@@ -133,6 +133,7 @@ func (b *builder) table(c *odf.Element, ctx blockCtx) []*layout.Node {
 		st.BreakInside = css.InsideAvoid
 	}
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Table", ID: c.A(odf.NSTable, "name")})
+	defer b.on(st.BackgroundColor)()
 	tb := &tableBuild{ctx: ctx, table: c, widest: widestSpan(c)}
 	tb.ctx.item, tb.ctx.indent, tb.ctx.list = nil, nil, nil
 	n.Children = b.tableParts(c, tb, false)
@@ -242,6 +243,7 @@ func (b *builder) row(c *odf.Element, tb *tableBuild, header bool) *layout.Node 
 	if filled {
 		st.BackgroundColor = fill
 	}
+	defer b.on(st.BackgroundColor)()
 	n := b.node(&layout.Node{Kind: layout.Element, Style: b.share(st), Role: "TR"})
 	for _, cell := range c.Children {
 		if !cell.Is(odf.NSTable, "table-cell") {

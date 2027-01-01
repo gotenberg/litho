@@ -500,6 +500,9 @@ func (e *engine) distribute(it *ditem, depth, n int, used map[*typeset.StructEle
 				f = cloneFragment(f)
 				e.chargeCopied(copyCost(f), false)
 			}
+			if k.onPaper {
+				f = e.overPaper(f, p)
+			}
 			markTree(f, used)
 			if depth == 0 && k.page >= 0 {
 				// A line or a replaced box sits on one page whole (CSS
@@ -633,6 +636,9 @@ func (e *engine) flatten(it *ditem, depth int, artifact bool) []typeset.Fragment
 			continue
 		}
 		f := e.fitLeaf(k.frag, depth)
+		if k.onPaper {
+			f = e.overPaper(f, k.page)
+		}
 		if artifact {
 			f = artifactCopy(f)
 		}
@@ -661,6 +667,38 @@ func mapKeys(m map[int][]typeset.Fragment) func(func(int) bool) {
 			}
 		}
 	}
+}
+
+// overPaper returns the fragment f of [ditem.onPaper] as page p shows it: a
+// copy in white on a dark page, f on another.
+func (e *engine) overPaper(f typeset.Fragment, p int) typeset.Fragment {
+	if !e.box(p).Dark {
+		return f
+	}
+	f = cloneFragment(f)
+	e.chargeCopied(copyCost(f), false)
+	white := typeset.Color{R: 1, G: 1, B: 1, A: 1}
+	switch v := f.(type) {
+	case *typeset.Text:
+		v.Color = white
+	case *typeset.Path:
+		if v.Fill != nil {
+			fill := *v.Fill
+			fill.Color = white
+			v.Fill = &fill
+		}
+		if v.Stroke != nil {
+			stroke := *v.Stroke
+			stroke.Color = white
+			v.Stroke = &stroke
+		}
+	case *typeset.Group:
+		v.Content = slices.Clone(v.Content)
+		for i, c := range v.Content {
+			v.Content[i] = e.overPaper(c, p)
+		}
+	}
+	return f
 }
 
 // cloneFragment returns a copy of a fragment painted on several pages.

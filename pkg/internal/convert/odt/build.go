@@ -269,8 +269,9 @@ type builder struct {
 	// which its runs take ([lineBreak]).
 	lineBreak css.LineBreak
 	// backdrop is the background colour the runs being built sit on, the
-	// nearest of their paragraph's, cell's, frame's or shape's and header's
-	// or footer's, a zero color for the paper's ([builder.autoColor]).
+	// nearest of their paragraph's, cell's, row's, table's, section's, frame's
+	// or shape's and header's or footer's, a zero color for the page's
+	// ([builder.runStyle]).
 	backdrop css.Color
 	// scriptRuns records the runs of the paragraph being built, which
 	// [builder.splitScripts] cuts by script; nil outside a paragraph.
@@ -1005,12 +1006,8 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	outer, outerBreak, outerSpan, outerMet := b.scriptRuns, b.lineBreak, b.lastSpan, b.spanMet
 	runs := b.takeRuns()
 	b.scriptRuns, b.lineBreak, b.spanMet = &runs, st.LineBreak, false
-	outerBack := b.backdrop
-	if p.background.A > 0 {
-		b.backdrop = p.background
-	}
+	defer b.on(p.background)()
 	b.inline(el, t, &kids, ws, ctx.depth)
-	b.backdrop = outerBack
 	lastSpan, spanMet := b.lastSpan, b.spanMet
 	b.scriptRuns, b.lastSpan, b.spanMet = outer, outerSpan, outerMet
 	if p.dropCap != nil {
@@ -1420,35 +1417,51 @@ func (b *builder) run(s string, t textState) *layout.Node {
 	return n
 }
 
-// autoColor reports a run of the automatic color t that Writer prints white:
-// the background it sits on, its own character background, else the nearest
-// of its paragraph's, cell's, frame's or shape's and header's or footer's, is
-// dark ([office.LibreOfficeDark]); on a light or no background it prints
-// black.
+// runStyle sets on st the text properties t of a run, as [applyText] does,
+// its color when that is the automatic one (ODF 1.3, Part 3, 20.402
+// style:use-window-font-color, which fo:color beside it does not override):
+// white where the nearest background behind it is dark
+// ([office.LibreOfficeDark]), black where it is light. That is its own
+// character background, else its paragraph's, cell's, row's, table's,
+// section's, frame's, shape's, or header's or footer's, else the page's, which
+// the layout knows ([css.Office.OnPaper]). The lines drawn in the color of the
+// font follow it, the footnote separator keeps its own.
 //
 // # Corpus evidence
 //
+//   - probe, odt: on a page of #303070, text of the automatic color, its
+//     underline, overline and line-through, its tab leaders, the labels of its
+//     lists, and its footnotes print white, and black in a white cell, a row, a
+//     table or a section of #ffffcc, a white frame and on a yellow character
+//     background. Text of #000000 prints black there, and so do an underline
+//     of #000000 and the footnote separator. A paragraph that runs on from
+//     that page to a white one turns black with the page.
 //   - libreoffice/odt: odfexport/tdf104254_noHeaderWrapping.odt sets its
 //     header line of the automatic colour on a paragraph background of
 //     #bf819e; LibreOffice prints it white.
 //   - libreoffice/odt: layout/i94666.odt and odfimport/space.odt print
 //     text of the automatic colour on dark backgrounds white.
-func (b *builder) autoColor(t textState) bool {
-	bg := b.backdrop
-	if t.background.A > 0 {
-		bg = t.background
+func (b *builder) runStyle(st *css.Style, t textState, inline bool) {
+	if t.color == nil {
+		bg := b.backdrop
+		if t.background.A > 0 {
+			bg = t.background
+		}
+		switch {
+		case bg.A == 0:
+			st.OnPaper, st.LinesOnPaper = true, true
+		case office.LibreOfficeDark(bg):
+			t.color = &css.Color{R: 1, G: 1, B: 1, A: 1}
+		}
 	}
-	return office.LibreOfficeDark(bg)
+	applyText(st, t, inline)
 }
 
 // runNode returns the inline node of the text s in the text properties t,
 // marked as changed text when changed.
 func (b *builder) runNode(s string, t textState, changed bool) *layout.Node {
 	sv := baseValue()
-	applyText(&sv, t, true)
-	if t.color == nil && b.autoColor(t) {
-		sv.Color = css.Color{R: 1, G: 1, B: 1, A: 1}
-	}
+	b.runStyle(&sv, t, true)
 	sv.LineBreak = b.lineBreak
 	if t.auto != 0 {
 		sv.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(b.raise(t))}
@@ -2153,6 +2166,7 @@ func (b *builder) section(c *odf.Element, ctx blockCtx) []*layout.Node {
 			st.Margin[i] = css.Pts(pt)
 		}
 	}
+	defer b.on(st.BackgroundColor)()
 	b.columns(st, props.Child("style:columns"), b.currentAreaWidth()-st.Margin[css.Left].Value-st.Margin[css.Right].Value, false)
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Sect", ID: c.A(odf.NSText, "name")})
 	collected := b.sectionNotes(c.A(odf.NSText, "style-name"))

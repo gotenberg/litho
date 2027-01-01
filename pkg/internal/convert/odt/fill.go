@@ -51,7 +51,7 @@ func (b *builder) frameFill(st *css.Style, p odf.Props) {
 	}
 }
 
-// on makes c the color the text built next sits on ([builder.autoColor]), that
+// on makes c the color the text built next sits on ([builder.runStyle]), that
 // of the text around it when c is none, and returns what puts that back.
 func (b *builder) on(c css.Color) func() {
 	back := b.backdrop

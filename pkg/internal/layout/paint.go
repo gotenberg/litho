@@ -28,7 +28,10 @@ type ditem struct {
 	y0, y1 float64
 	page   int
 	group  bool
-	kids   []*ditem
+	// onPaper reports a fragment that a dark page turns white
+	// ([engine.overPaper]).
+	onPaper bool
+	kids    []*ditem
 	// fx holds the group's effects, nil for a leaf and for a group that
 	// draws its content as it is: opacity 1, no clip, transform, blend,
 	// mask or filter, not fixed.
@@ -224,6 +227,8 @@ type painter struct {
 	// maskRef is the inline box fragment whose mask layers are being
 	// drawn ([painter.inlineMask]), nil for a box's own boxes.
 	maskRef *maskRef
+	// onPaper marks what [painter.emit] adds as [ditem.onPaper].
+	onPaper bool
 }
 
 // paint returns the display list of the box tree rooted at root.
@@ -534,7 +539,7 @@ func (p *painter) emit(b *box, content bool, frag typeset.Fragment, y0, y1 float
 	if p.artifact || inLeader(b) {
 		frag = artifactCopy(frag)
 	}
-	d := &ditem{frag: frag, y0: y0, y1: y1, page: page}
+	d := &ditem{frag: frag, y0: y0, y1: y1, page: page, onPaper: p.onPaper}
 	c.kids = append(c.kids, d)
 	p.e.chargeEmitted(d)
 }
@@ -1695,7 +1700,9 @@ func (p *painter) marker(b *box) {
 		c.Origin = typeset.Point{X: m.x + t.Origin.X + p.dx, Y: m.baseline + p.dy}
 		c.Parent = m.elem
 		p.own(&c, b)
+		p.onPaper = m.st != nil && m.st.OnPaper
 		p.emit(b, true, &c, m.baseline-m.ascent, m.baseline, pg)
+		p.onPaper = false
 	}
 }
 
@@ -2084,7 +2091,9 @@ func (p *painter) text(it *lineItem, l *lineBox, page int) {
 	if !p.textPaint(it, l, page, &c, top, bottom) && !p.strokeText(it, l, page, &c, top, bottom) {
 		switch {
 		case c.Color.A > 0:
+			p.onPaper = it.box.st.OnPaper
 			p.emit(it.box, true, &c, top, bottom, page)
+			p.onPaper = false
 		case p.e.opts.BrowserRules:
 			// Text in a transparent colour paints nothing and is still
 			// the text of its element, which a reader reads and Chromium
@@ -2253,7 +2262,9 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 				// Decoration 4, 2.10.5).
 				dl.skip = runs
 			}
+			p.onPaper = d.onPaper && sh == nil
 			p.decoLine(dl)
+			p.onPaper = false
 		}
 	}
 }

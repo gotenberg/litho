@@ -187,7 +187,7 @@ func applyText(st *css.Style, t textState, inline bool) {
 		st.TextDecorationStyle = line.style
 		st.TextDecorationColor = st.Color
 		if line.color != nil {
-			st.TextDecorationColor = *line.color
+			st.TextDecorationColor, st.LinesOnPaper = *line.color, false
 		}
 		if line.bold {
 			st.TextDecorationThickness = css.Pts(math.Max(st.FontSize/10, 1))

@@ -136,6 +136,8 @@ type deco struct {
 	// when hasOffset.
 	offset    float64
 	hasOffset bool
+	// onPaper is the decorating box's [css.Office.LinesOnPaper].
+	onPaper bool
 	// office is the decorating box's Office underline kind and unit the
 	// length its pattern is measured in, in points, 0 for the
 	// decoration's thickness ([css.Office.OfficeUnderline]). They sit in
@@ -161,7 +163,7 @@ const (
 // text.
 func newDeco(origin *box, st *css.Style) deco {
 	size := min(max(clamp(st.FontSize), 0), maxFontSize)
-	d := deco{origin: origin, size: size, lines: st.TextDecoration, color: st.DecorationColor(), style: st.TextDecorationStyle, thick: autoThickness, under: st.TextUnderlinePosition}
+	d := deco{origin: origin, size: size, lines: st.TextDecoration, color: st.DecorationColor(), style: st.TextDecorationStyle, thick: autoThickness, under: st.TextUnderlinePosition, onPaper: st.LinesOnPaper}
 	switch t := st.TextDecorationThickness; t.Kind {
 	case css.Points, css.Percent, css.Calc:
 		d.thick = max(resolve(t, size), 0)

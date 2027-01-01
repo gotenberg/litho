@@ -554,7 +554,7 @@ func (item *itemCtx) attach(b *builder, n *layout.Node, t textState) {
 		}
 	}
 	mst := baseStyle()
-	applyText(mst, lt, false)
+	b.runStyle(mst, lt, false)
 	mst.Display = css.Inline
 	st := *n.Style
 	st.Display = css.ListItem

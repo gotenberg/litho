@@ -640,6 +640,15 @@ type Office struct {
 	// automatic hyphenation, as Writer's loext:hyphenation-no-last-word
 	// asks.
 	HyphenateNoLastWord bool
+	// OnPaper marks text of the automatic color over the page's own
+	// background: its glyphs are white on a page of a dark one
+	// (layout.PageBox.Dark), in the color of the inline box that sets it on
+	// another. It holds in the flow and in the footnotes, not in a box
+	// fixed to every page.
+	OnPaper bool
+	// LinesOnPaper does the same for the underline, overline and
+	// line-through the inline box that sets it draws.
+	LinesOnPaper bool
 	// HyphenateLadder is the most lines in a row of the block container
 	// that sets it that end with a hyphen, 0 for no limit: Writer's
 	// fo:hyphenation-ladder-count, which ODF takes from XSL 1.1. A line

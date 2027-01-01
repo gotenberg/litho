@@ -1846,7 +1846,16 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	if odf.TextColumns(g.props) {
 		b.warn("text-columns", warn.ContentUnsupported, warn.Approximated, odf.ColumnsLost)
 	}
-	restore, uncover := b.comments.apart(), b.on(b.behindFrame(st, g))
+	behind := b.behindFrame(st, g)
+	if behind.A == 0 && b.backdrop.A == 0 && k.A(odf.NSDraw, "chain-next-name") != "" {
+		// The text of linked frames is laid out apart from the pages it prints
+		// on: that of the first frame gives its color.
+		behind = css.Color{R: 1, G: 1, B: 1, A: 1}
+		if b.currentGeom().box.Dark {
+			behind = css.Color{A: 1}
+		}
+	}
+	restore, uncover := b.comments.apart(), b.on(behind)
 	b.boxed++
 	b.textBoxes++
 	cell, inCell, boxW := b.cellStyle, b.inCell, b.boxW

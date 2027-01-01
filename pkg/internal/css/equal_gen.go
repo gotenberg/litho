@@ -2530,6 +2530,12 @@ func equalOffice(a, b *Office) bool {
 	if a.HyphenateNoLastWord != b.HyphenateNoLastWord {
 		return false
 	}
+	if a.OnPaper != b.OnPaper {
+		return false
+	}
+	if a.LinesOnPaper != b.LinesOnPaper {
+		return false
+	}
 	if a.HyphenateLadder != b.HyphenateLadder {
 		return false
 	}
@@ -2600,6 +2606,8 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.WordSmallCaps)
 	h = mixBool(h, x.HyphenateNoCaps)
 	h = mixBool(h, x.HyphenateNoLastWord)
+	h = mixBool(h, x.OnPaper)
+	h = mixBool(h, x.LinesOnPaper)
 	h = mix(h, uint64(x.HyphenateLadder))
 	h = mixPointer(h, x.TextEffects)
 	h = mixPointer(h, x.TextPaint)

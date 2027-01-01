@@ -80,7 +80,7 @@ func (b *builder) dropCap(kids []*layout.Node, runs []scriptRun, drop *odf.Eleme
 		t = b.spanText(t, name)
 	}
 	sv := baseValue()
-	applyText(&sv, t, true)
+	b.runStyle(&sv, t, true)
 	sv.Display = css.Block
 	sv.Float = css.FloatLeft
 	end := css.Right

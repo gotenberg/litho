@@ -810,6 +810,9 @@ type PageBox struct {
 	// word processor's header or footer, which its body text wraps. nil
 	// for none; a pointer keeps PageBox comparable.
 	Exclusions *[]PageExclusion
+	// Dark reports a page whose background turns the text of
+	// css.Office.OnPaper white.
+	Dark bool
 }
 
 // PageExclusion is an area of a page that the page area's lines keep

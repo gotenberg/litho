@@ -834,6 +834,7 @@ func (e *engine) paintNotes() {
 		pt := &painter{e: e, top: &ditem{group: true}, mono: -1}
 		pt.frames = []*frame{{container: pt.top, root: area}}
 		pt.context(area)
+		onPage(pt.top.kids, p, 0)
 		f.disp[p], f.areas[p], f.links[p] = pt.top, area, pt.links
 	}
 }
