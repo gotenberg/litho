@@ -8,6 +8,9 @@ import (
 // Reference is what a source's options say of the reference it is judged
 // against.
 type Reference struct {
+	// Document is the document of an Office source, "" for an HTML or
+	// Markdown one.
+	Document string
 	// Of is the fixture the source's reference_of names, whose reference
 	// stands for the source's own; "" when it names none.
 	Of string
@@ -50,7 +53,7 @@ func LoadReference(path string) (Reference, error) {
 	if err != nil {
 		return Reference{}, err
 	}
-	ref := Reference{Of: src.Options.ReferenceOf, InstalledFonts: src.Options.InstalledFonts, Locale: src.Options.Locale}
+	ref := Reference{Document: src.Document, Of: src.Options.ReferenceOf, InstalledFonts: src.Options.InstalledFonts, Locale: src.Options.Locale}
 	if src.Twin == "" {
 		ref.LithoOptions = src.LithoOptions()
 	}

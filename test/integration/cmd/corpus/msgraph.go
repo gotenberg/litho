@@ -388,6 +388,13 @@ var msGraphTemplates = map[string]msGraphTemplate{
 	".xltx": {".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"},
 }
 
+// msGraphUnread are the extensions of the documents Graph answers HTTP 406
+// for and no rewriting of the package turns into one it converts: a binary
+// workbook holds records where the document Excel would save of it holds XML.
+// It is never asked for one, which borrows the reference of a document that
+// holds the same workbook or has none (see [Manifest.unaskedReference]).
+var msGraphUnread = []string{".xlsb"}
+
 // documentFromTemplate rewrites the [Content_Types].xml of a template
 // package to name its main part a document's, copying every other entry.
 func documentFromTemplate(data []byte, t msGraphTemplate) ([]byte, error) {

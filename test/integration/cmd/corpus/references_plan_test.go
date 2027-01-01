@@ -60,8 +60,10 @@ func TestPlanReferences_ReadsEitherKindOfSource(t *testing.T) {
 	if want := map[string]string{"page-styled": "page", "notes": "page", "memo-marked": "memo"}; !maps.Equal(p.borrowed, want) {
 		t.Errorf("borrowed %v, want %v", p.borrowed, want)
 	}
-	if want := map[string][]string{"styled": {"userStylesheets"}, "draft": {"trackedChanges", "date"}}; !maps.EqualFunc(p.lithoOnly, want, slices.Equal) {
-		t.Errorf("litho only %v, want %v", p.lithoOnly, want)
+	if want := map[string][]string{"styled": {"userStylesheets"}, "draft": {"trackedChanges", "date"}}; !maps.EqualFunc(p.unasked, want, func(none noReference, keys []string) bool {
+		return slices.Equal(none.lithoOptions, keys)
+	}) {
+		t.Errorf("unasked %v, want %v", p.unasked, want)
 	}
 	for _, id := range []string{"page-styled", "styled", "notes", "memo-marked", "draft"} {
 		if !p.ownsNoReference(id) {
@@ -73,14 +75,14 @@ func TestPlanReferences_ReadsEitherKindOfSource(t *testing.T) {
 			t.Errorf("%s owns no reference", id)
 		}
 	}
-	notice := p.lithoOnlyNotice("probe/html", fixtures)
+	notice := strings.Join(p.unaskedNotices("probe/html", fixtures), "\n")
 	for _, want := range []string{"probe/html: 2 fixtures", "draft (trackedChanges, date)", "styled (userStylesheets)", "not scored"} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice %q does not name %q", notice, want)
 		}
 	}
-	if notice := (referencePlan{}).lithoOnlyNotice("probe/html", fixtures); notice != "" {
-		t.Errorf("a plan without litho-only fixtures notices %q", notice)
+	if notices := (referencePlan{}).unaskedNotices("probe/html", fixtures); len(notices) > 0 {
+		t.Errorf("a plan that asks for every reference notices %q", notices)
 	}
 
 	for _, tc := range []struct {
@@ -102,11 +104,11 @@ func TestPlanReferences_ReadsEitherKindOfSource(t *testing.T) {
 		{"a source without a reference", map[string]map[string]string{
 			"a": {"index.html": "x", "options.json": `{"reference_of": "b"}`},
 			"b": {"index.html": "x", "user.css": "", "options.json": `{"userStylesheets": ["user.css"]}`},
-		}, "has no reference: it sets userStylesheets"},
+		}, "has no reference: it sets litho's own userStylesheets"},
 		{"an Office source without a reference", map[string]map[string]string{
 			"a": {"a.pptx": "PK", "options.json": `{"reference_of": "b"}`},
 			"b": {"b.pptx": "PK", "options.json": `{"handouts": 3}`},
-		}, "has no reference: it sets handouts"},
+		}, "has no reference: it sets litho's own handouts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -184,11 +186,11 @@ func TestReferenceProblems_RecordsLithoOnlySources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recorded := referenceFailure{SourceSHA256: src, OptionsSHA256: opt, Status: "0", LithoOptions: []string{"trackedChanges"}}
+	recorded := referenceFailure{SourceSHA256: src, OptionsSHA256: opt, Status: "0", LithoOptions: []string{"trackedChanges"}, Answer: "sets litho's own trackedChanges, which no reference engine takes, and names no reference_of"}
 	otherOptions := recorded
 	otherOptions.OptionsSHA256 = "other"
 	otherKeys := recorded
-	otherKeys.LithoOptions = []string{"date"}
+	otherKeys.Answer = strings.ReplaceAll(recorded.Answer, "trackedChanges", "date")
 	for _, tc := range []struct {
 		name    string
 		man     referenceManifest
@@ -312,6 +314,84 @@ func TestReferenceJobs_FetchedDocumentBorrows(t *testing.T) {
 	}
 	if want := map[string]string{"sheets/a.xlsb": "sheets/a.xlsx"}; !maps.Equal(p.borrowed, want) {
 		t.Errorf("borrowed %v, want %v", p.borrowed, want)
+	}
+}
+
+// Not parallel: it changes the working directory and the environment.
+//
+// TestBuildReferences_AsksGraphForNoBinaryWorkbook checks that Microsoft
+// Graph is never sent a binary workbook: a build converts the document one
+// borrows the reference of and records one without as having none, a build or
+// a prepare of that one alone needs no sign-in, and a run says why it is not
+// scored. LibreOffice reads one and is asked.
+func TestBuildReferences_AsksGraphForNoBinaryWorkbook(t *testing.T) {
+	t.Setenv(msGraphTokenEnv, "")
+	t.Setenv(msGraphClientIDEnv, "")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	noEngine := func(context.Context, []string) (referenceConverter, error) {
+		return nil, errors.New("no converter may start")
+	}
+	pins := &resolvedPins{Values: map[string]string{"GOTENBERG_IMAGE": "img:1"}}
+	for engine, want := range map[string][]string{engineMicrosoft: {"a.xlsx"}, engineLibreOffice: {"a.xlsx", "b.xlsb"}} {
+		m := stubCorpus(t, dir, "stub/"+engine, engine, nil)
+		m.Inputs = &InputSpec{List: "documents.json", ListRoot: "sources"}
+		writeFiles(t, m.SourceDir(), map[string]string{
+			"documents.json":              `[{"id": "a.xlsb"}, {"id": "a.xlsx"}, {"id": "b.xlsb"}]`,
+			"options/a.xlsb/options.json": `{"reference_of": "a.xlsx"}`,
+		})
+		writeFiles(t, m.TestdataRoot(), map[string]string{"sources/a.xlsb": "PK", "sources/a.xlsx": "PK", "sources/b.xlsb": "PK"})
+		conv := &recordingConverter{}
+		if err := buildReferences(t.Context(), func(context.Context, []string) (referenceConverter, error) { return conv, nil }, m, pins, nil); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(conv.names)
+		if !slices.Equal(conv.names, want) {
+			t.Errorf("%s: converted %v, want %v", engine, conv.names, want)
+		}
+		if engine == engineLibreOffice {
+			continue
+		}
+		fail := readReferenceManifest(t, m).Failed["b.xlsb"]
+		if fail.Status != "0" || len(fail.LithoOptions) > 0 || !strings.Contains(fail.Answer, "Microsoft Graph does not convert") {
+			t.Errorf("b.xlsb recorded as %+v", fail)
+		}
+		if err := buildReferences(t.Context(), noEngine, m, pins, []string{"b.xlsb"}); err != nil {
+			t.Errorf("a build of b.xlsb alone: %v", err)
+		}
+		fixtures, err := loadInputFixtures(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := planReferences(m, fixtures)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if notices := p.unaskedNotices(m.Name, fixtures); len(notices) != 1 || !strings.Contains(notices[0], "1 fixtures are of a format Microsoft Graph does not convert") || !strings.HasSuffix(notices[0], ": b.xlsb") {
+			t.Errorf("notices %q", notices)
+		}
+		// An answer Graph gave, and no record at all, are replaced without it.
+		for _, asked := range []map[string]referenceFailure{{"b.xlsb": {Status: "406", Answer: "{}", SourceSHA256: fail.SourceSHA256, Image: microsoftRenderer}}, nil} {
+			man := readReferenceManifest(t, m)
+			built := man.References["a.xlsx"]
+			built.Image = microsoftRenderer
+			man.References["a.xlsx"], man.Failed = built, asked
+			if data, err := json.Marshal(man); err != nil {
+				t.Fatal(err)
+			} else {
+				writeFiles(t, m.TestdataRoot(), map[string]string{"references/manifest.json": string(data)})
+			}
+			if err := prepareReferences(t.Context(), []*Manifest{m}, pins); err != nil {
+				t.Fatalf("prepare: %v", err)
+			}
+			if got := readReferenceManifest(t, m).Failed["b.xlsb"]; got.Answer != fail.Answer {
+				t.Errorf("after prepare, b.xlsb recorded as %+v", got)
+			}
+			check, err := referenceProblems(m, m.TestdataRoot(), fixtures, pins.Values)
+			if err != nil || len(check.rebuild) > 0 || len(check.stale) > 0 || len(check.refused) > 0 {
+				t.Errorf("after prepare: %+v, %v; want nothing to build nor refused", check, err)
+			}
+		}
 	}
 }
 
@@ -443,7 +523,7 @@ func lithoOnlyKeys(t *testing.T, m *Manifest) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p.lithoOnly["styled"]
+	return p.unasked["styled"].lithoOptions
 }
 
 // TestSourceSums_LeaveTheExpectedTextOut pins that naming an expected text

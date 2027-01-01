@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/test/integration/fixture"
@@ -68,8 +67,8 @@ func (r referenceRecord) pinValue(name string) string {
 
 // referenceFailure is a source the route refused, with its answer, or one
 // no reference was asked for because it sets litho's own options, which
-// LithoOptions names (see [referencePlan]): its status is "0" and its
-// answer says why.
+// LithoOptions names, or is of a format the engine does not convert (see
+// [noReference]): its status is "0" and its answer says why.
 type referenceFailure struct {
 	Source        string   `json:"source"`
 	SourceSHA256  string   `json:"source_sha256"`
@@ -118,7 +117,7 @@ func (f *diffFeature) Prepare(_ context.Context, fixtures []Fixture) error {
 		return err
 	}
 	// Notices, not the report: stdout carries the report alone.
-	if notice := plan.lithoOnlyNotice(m.Name, fixtures); notice != "" {
+	for _, notice := range plan.unaskedNotices(m.Name, fixtures) {
 		fmt.Fprintln(os.Stderr, notice)
 	}
 	fixtures, unbuilt := withoutUnbuiltMicrosoftReferences(m, root, fixtures)
@@ -126,7 +125,7 @@ func (f *diffFeature) Prepare(_ context.Context, fixtures []Fixture) error {
 		fmt.Fprintln(os.Stderr, unbuiltMicrosoftNotice(m, unbuilt))
 	}
 	f.mu.Lock()
-	f.borrowed, f.lithoOnly = plan.borrowed, plan.lithoOnly
+	f.borrowed, f.unasked = plan.borrowed, plan.unasked
 	f.mu.Unlock()
 	check, err := referenceProblems(m, root, fixtures, pins)
 	if len(check.refused) > 0 {
@@ -152,9 +151,9 @@ type referenceCheck struct {
 	// [checkReference]).
 	stale []string
 	// rebuild names the fixtures another build may fix: those of stale,
-	// and those that set litho's own options whose record in the reference
-	// manifest does not say so for their current source (see
-	// [referencePlan]), which a build records without asking any engine.
+	// and those no engine is asked for whose record in the reference
+	// manifest does not say why for their current source (see
+	// [referencePlan]), which a build records without asking one.
 	rebuild []string
 	// regolden names the fixtures whose provisioned PDF, the one the
 	// goldens were made from, is not their reference.
@@ -167,8 +166,8 @@ type referenceCheck struct {
 // referenceProblems compares a corpus's references with its fixtures (see
 // [referenceCheck]). root is the corpus's testdata root. A build corpus's
 // hostile documents and a fixture that borrows another's reference have no
-// reference of their own and are skipped, and so is a fixture that sets
-// litho's own options, but for its record (see [referencePlan]). err
+// reference of their own and are skipped, and so is a fixture no engine is
+// asked to print, but for its record (see [referencePlan]). err
 // reports an unreadable reference manifest or an invalid reference_of.
 func referenceProblems(m *Manifest, root string, fixtures []Fixture, pins map[string]string) (referenceCheck, error) {
 	var check referenceCheck
@@ -188,8 +187,8 @@ func referenceProblems(m *Manifest, root string, fixtures []Fixture, pins map[st
 	}
 	for _, fx := range fixtures {
 		name := reportName(fx.ID)
-		if keys, ok := plan.lithoOnly[fx.ID]; ok {
-			if !recordsLithoOptions(man, m.References.Engine, name, fx, keys) {
+		if none, ok := plan.unasked[fx.ID]; ok {
+			if !recordsUnasked(man, m.References.Engine, name, fx, none) {
 				check.rebuild = append(check.rebuild, name)
 			}
 			continue
@@ -217,13 +216,13 @@ func referenceProblems(m *Manifest, root string, fixtures []Fixture, pins map[st
 	return check, nil
 }
 
-// recordsLithoOptions reports whether the reference manifest records the
-// fixture name, which sets the litho-only keys, as built from its current
-// source and options without a reference: no reference, and a failure that
-// names those keys.
-func recordsLithoOptions(man referenceManifest, engine, name string, fx Fixture, keys []string) bool {
+// recordsUnasked reports whether the reference manifest records the fixture
+// name, which no engine is asked to print, as left without a reference from
+// its current source and options: no reference, and a failure that says none's
+// answer.
+func recordsUnasked(man referenceManifest, engine, name string, fx Fixture, none noReference) bool {
 	fail, ok := man.Failed[name]
-	if hasKey(man.References, name) || !ok || !slices.Equal(fail.LithoOptions, keys) {
+	if hasKey(man.References, name) || !ok || fail.Answer != none.answer {
 		return false
 	}
 	srcSum, optSum, srcErr := sourceSums(engine, fx.PDFPath)

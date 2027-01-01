@@ -483,15 +483,15 @@ func chromiumFiles(dir string, opts fixture.Options) ([]formFile, error) {
 
 // referenceJob is one source to convert: path is what its fixture points at
 // (a source directory, or a fetched document), source how the reference
-// manifest names it, options its options.json ("" without one), litho the
-// litho-only keys it sets: a source that sets some is not converted, and
-// the reference manifest records why (see [referencePlan]). fonts are the
+// manifest names it, options its options.json ("" without one), none why no
+// engine is asked to print it, nil when one is: such a source is not
+// converted, and the reference manifest records why. fonts are the
 // fixture font directories its options.json names under installedFonts,
 // installed in the container that converts it, locale the locale its
 // conversion asks for ([fixture.LocaleName]).
 type referenceJob struct {
 	name, path, options, source string
-	litho                       []string
+	none                        *noReference
 	fonts                       []string
 	locale                      string
 }
@@ -689,10 +689,10 @@ func (g *gotenberg) convert(ctx context.Context, engine string, j referenceJob) 
 // the source (see [sourceDigest]), of its options.json and of the PDF, so
 // corpus run refuses a reference built from another pin or from a source
 // that changed since. A source the route refuses is recorded under "failed"
-// with the route's answer, and gets no reference. So is a source that sets
-// litho's own options and names no reference_of, without being converted:
-// no engine takes those options, so its reference would print another
-// document (see [referencePlan]). open is called only when a source is to
+// with the route's answer, and gets no reference. So is a source that names
+// no reference_of and sets litho's own options, or is of a format the engine
+// does not convert, without being converted: no engine takes those options,
+// so its reference would print another document (see [noReference]). open is called only when a source is to
 // be converted, so a run that records only such sources needs no container
 // and no sign-in, and once for each set of installed fixture fonts the
 // sources to convert name: a source converts with exactly the fonts it
@@ -728,7 +728,7 @@ func buildReferences(ctx context.Context, open func(ctx context.Context, fonts [
 	)
 	for _, j := range jobs {
 		key := j.key()
-		if _, ok := convs[key]; ok || len(j.litho) > 0 {
+		if _, ok := convs[key]; ok || j.none != nil {
 			continue
 		}
 		conv, err := open(ctx, j.fonts)
@@ -753,6 +753,10 @@ func buildReferences(ctx context.Context, open func(ctx context.Context, fonts [
 		mu     sync.Mutex
 		ok     = map[string]referenceRecord{}
 		failed = map[string]referenceFailure{}
+		// lithoOnly and unread count the failures no engine was asked about:
+		// sources that set litho's own options, and sources of a format the
+		// engine does not convert.
+		lithoOnly, unread int
 	)
 	runErr := forEach(ctx, len(jobs), referenceJobsAtOnce, func(i int) error {
 		j := jobs[i]
@@ -770,16 +774,21 @@ func buildReferences(ctx context.Context, open func(ctx context.Context, fonts [
 		if err != nil {
 			return err
 		}
-		if len(j.litho) > 0 {
+		if j.none != nil {
 			mu.Lock()
 			defer mu.Unlock()
 			_ = os.Remove(filepath.Join(out, j.name+".pdf")) //nolint:errcheck // a reference built before the source set the options goes; there may be none
 			failed[j.name] = referenceFailure{
 				Source: j.source, SourceSHA256: srcSum, OptionsSHA256: optSum, Image: builder, Status: "0",
-				Answer:       fmt.Sprintf("sets litho's own %s, which no reference engine takes, and names no reference_of", strings.Join(j.litho, ", ")),
-				LithoOptions: j.litho,
+				Answer:       j.none.answer,
+				LithoOptions: j.none.lithoOptions,
 			}
-			fmt.Printf("  %s: %s sets litho's own %s: no reference\n", m.Name, j.name, strings.Join(j.litho, ", "))
+			if len(j.none.lithoOptions) > 0 {
+				lithoOnly++
+			} else {
+				unread++
+			}
+			fmt.Printf("  %s: %s %s: no reference\n", m.Name, j.name, j.none.answer)
 			return nil
 		}
 		status, body, err := convs[j.key()].convert(ctx, engine, j)
@@ -857,13 +866,8 @@ func buildReferences(ctx context.Context, open func(ctx context.Context, fonts [
 	if err := writeFileAtomic(path, append(data, '\n')); err != nil {
 		return err
 	}
-	lithoOnly := 0
-	for _, f := range failed {
-		if len(f.LithoOptions) > 0 {
-			lithoOnly++
-		}
-	}
-	fmt.Printf("  %s: %d references built, %d refused, %d left to litho's own options, with %s\n", m.Name, len(ok), len(failed)-lithoOnly, lithoOnly, builder)
+	fmt.Printf("  %s: %d references built, %d refused, %d left to litho's own options, %d of a format not converted, with %s\n",
+		m.Name, len(ok), len(failed)-lithoOnly-unread, lithoOnly, unread, builder)
 	if signIn {
 		// The run stops here, whatever it kept: the operator must learn
 		// that the other sources have no reference.

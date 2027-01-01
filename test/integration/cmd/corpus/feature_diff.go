@@ -341,11 +341,11 @@ type diffFeature struct {
 	// reads versions.env.
 	pins map[string]string
 	// borrowed maps a fixture whose options.json names reference_of to the
-	// fixture whose goldens it is scored against, and lithoOnly a fixture
-	// that sets litho's own options without one to those options: it has no
-	// golden (see [referencePlan]).
-	borrowed  map[string]string
-	lithoOnly map[string][]string
+	// fixture whose goldens it is scored against, and unasked a fixture no
+	// engine is asked to print to why: it has no golden (see
+	// [referencePlan]).
+	borrowed map[string]string
+	unasked  map[string]noReference
 	// qpdf is the qpdf the forms of the references and of litho's output
 	// are read with ([scoreFields]), "" when it is not installed.
 	qpdf string
@@ -550,7 +550,7 @@ func (f *diffFeature) golden(id string) *diffGolden {
 	if other, ok := f.borrowed[id]; ok {
 		id = other
 	}
-	if _, ok := f.lithoOnly[id]; ok {
+	if _, ok := f.unasked[id]; ok {
 		// A golden left from a reference built before the source set
 		// litho's own options is another document's.
 		return nil

@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/test/integration/fixture"
@@ -20,62 +22,94 @@ type referencePlan struct {
 	// fixture whose reference stands for its own: the diff cell scores it
 	// against that fixture's goldens, and no reference is built for it.
 	borrowed map[string]string
-	// lithoOnly maps a fixture that sets litho's own options and names
-	// no reference_of to those options' keys: no reference engine takes
-	// them, so none is built for it and the diff cell leaves it unscored.
-	lithoOnly map[string][]string
+	// unasked maps a fixture that borrows no reference and that no engine
+	// is asked to print to why: none is built for it, and the diff cell
+	// leaves it unscored.
+	unasked map[string]noReference
+}
+
+// noReference is why no reference engine is asked to print a source that
+// borrows no reference.
+type noReference struct {
+	// lithoOptions are the keys of litho's own options the source sets,
+	// which no engine takes; nil for a format the engine does not convert.
+	lithoOptions []string
+	// answer is what the reference manifest records of the source, in
+	// place of an engine's answer.
+	answer string
+}
+
+// unaskedReference returns why the engine of m is not asked to print the
+// source that says ref of its reference, nil when it is or when the source
+// borrows one.
+func (m *Manifest) unaskedReference(ref fixture.Reference) *noReference {
+	ext := strings.ToLower(filepath.Ext(ref.Document))
+	switch {
+	case ref.Of != "":
+		return nil
+	case ref.Unreferenced():
+		return &noReference{ref.LithoOptions, fmt.Sprintf("sets litho's own %s, which no reference engine takes, and names no reference_of", strings.Join(ref.LithoOptions, ", "))}
+	case m.References != nil && m.References.Engine == engineMicrosoft && slices.Contains(msGraphUnread, ext):
+		return &noReference{answer: fmt.Sprintf("is a %s, which Microsoft Graph does not convert, and names no reference_of", ext)}
+	}
+	return nil
 }
 
 // ownsNoReference reports whether no reference is built for the fixture id:
-// it borrows another's, or sets litho's own options.
+// it borrows another's, or no engine is asked for one.
 func (p referencePlan) ownsNoReference(id string) bool {
 	_, borrows := p.borrowed[id]
-	_, lithoOnly := p.lithoOnly[id]
-	return borrows || lithoOnly
+	_, unasked := p.unasked[id]
+	return borrows || unasked
 }
 
-// lithoOnlyNotice is what a run says of the fixtures p leaves without a
-// reference, one line naming each with the options it sets; "" when there
-// are none.
-func (p referencePlan) lithoOnlyNotice(corpus string, fixtures []Fixture) string {
-	var named []string
+// unaskedNotices is what a run says of the fixtures p leaves without a
+// reference, one line for those that set litho's own options, each with its
+// keys, and one for those the engine does not convert.
+func (p referencePlan) unaskedNotices(corpus string, fixtures []Fixture) []string {
+	var options, formats, notices []string
 	for _, fx := range fixtures {
-		if keys, ok := p.lithoOnly[fx.ID]; ok {
-			named = append(named, fmt.Sprintf("%s (%s)", fx.ID, strings.Join(keys, ", ")))
+		switch none, ok := p.unasked[fx.ID]; {
+		case ok && len(none.lithoOptions) > 0:
+			options = append(options, fmt.Sprintf("%s (%s)", fx.ID, strings.Join(none.lithoOptions, ", ")))
+		case ok:
+			formats = append(formats, fx.ID)
 		}
 	}
-	if len(named) == 0 {
-		return ""
+	if len(options) > 0 {
+		notices = append(notices, fmt.Sprintf("%s: %d fixtures set litho's own options, which no reference engine takes, and name no reference_of, not scored: %s",
+			corpus, len(options), summarize(options)))
 	}
-	return fmt.Sprintf("%s: %d fixtures set litho's own options, which no reference engine takes, and name no reference_of, not scored: %s",
-		corpus, len(named), summarize(named))
+	if len(formats) > 0 {
+		notices = append(notices, fmt.Sprintf("%s: %d fixtures are of a format Microsoft Graph does not convert and name no reference_of, not scored: %s",
+			corpus, len(formats), summarize(formats)))
+	}
+	return notices
 }
 
-// planReferences reads the reference_of and the litho-only options of each
-// fixture's source in m (see [referencePlan]). It fails when a reference_of names
+// planReferences reads the reference each fixture's source in m borrows, and
+// why no engine is asked for one (see [referencePlan]). It fails when a reference_of names
 // the fixture itself, a fixture the corpus does not list, a fixture that
-// borrows in turn or one that has no reference for setting litho's own
-// options. A source that does not load borrows nothing and sets nothing: the
+// borrows in turn or one that no engine is asked to print. A source that does not load borrows nothing and sets nothing: the
 // cells that convert it report why.
 func planReferences(m *Manifest, fixtures []Fixture) (referencePlan, error) {
 	ids := make(map[string]bool, len(fixtures))
 	for _, fx := range fixtures {
 		ids[fx.ID] = true
 	}
-	p := referencePlan{borrowed: map[string]string{}, lithoOnly: map[string][]string{}}
+	p := referencePlan{borrowed: map[string]string{}, unasked: map[string]noReference{}}
 	for _, fx := range fixtures {
 		ref, err := m.sourceReference(fx.ID, fx.PDFPath)
 		if err != nil {
 			continue
 		}
-		switch {
-		case ref.Of != "":
+		if ref.Of != "" {
 			if ref.Of == fx.ID || !ids[ref.Of] {
 				return referencePlan{}, fmt.Errorf("%w: %s names %q, not another fixture of its corpus", errBorrowedReference, fx.ID, ref.Of)
 			}
 			p.borrowed[fx.ID] = ref.Of
-		case ref.Unreferenced():
-			p.lithoOnly[fx.ID] = ref.LithoOptions
+		} else if none := m.unaskedReference(ref); none != nil {
+			p.unasked[fx.ID] = *none
 		}
 	}
 	for _, fx := range fixtures {
@@ -86,8 +120,8 @@ func planReferences(m *Manifest, fixtures []Fixture) (referencePlan, error) {
 		if _, chained := p.borrowed[other]; chained {
 			return referencePlan{}, fmt.Errorf("%w: %s names %s, which borrows a reference too", errBorrowedReference, fx.ID, other)
 		}
-		if keys, ok := p.lithoOnly[other]; ok {
-			return referencePlan{}, fmt.Errorf("%w: %s names %s, which has no reference: it sets %s", errBorrowedReference, fx.ID, other, strings.Join(keys, ", "))
+		if none, ok := p.unasked[other]; ok {
+			return referencePlan{}, fmt.Errorf("%w: %s names %s, which has no reference: it %s", errBorrowedReference, fx.ID, other, none.answer)
 		}
 	}
 	return p, nil
@@ -105,7 +139,7 @@ func (m *Manifest) sourceReference(id, path string) (fixture.Reference, error) {
 	if err != nil {
 		return fixture.Reference{}, err
 	}
-	return fixture.Reference{Of: src.Options.ReferenceOf}, nil
+	return fixture.Reference{Document: src.Document, Of: src.Options.ReferenceOf}, nil
 }
 
 // newReferenceJob returns the job that builds the reference of the source at
@@ -121,5 +155,5 @@ func (m *Manifest) newReferenceJob(id, path, source string) (referenceJob, bool)
 		return referenceJob{}, false
 	}
 	from := referenceSource(path)
-	return referenceJob{reportName(id), from, optionsPath(from), source, ref.LithoOptions, ref.InstalledFonts, ref.Locale}, true
+	return referenceJob{reportName(id), from, optionsPath(from), source, m.unaskedReference(ref), ref.InstalledFonts, ref.Locale}, true
 }
