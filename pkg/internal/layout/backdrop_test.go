@@ -290,6 +290,9 @@ func TestBackdropFilter_PageCap(t *testing.T) {
 // the pixels of the page as an element's do, a function at a time.
 func TestBackdropFilter_CountsItsFunctions(t *testing.T) {
 	for _, tc := range []struct{ functions, limits int }{{4, 0}, {1 << 16, 1}} {
+		if raceEnabled && tc.limits > 0 {
+			continue // its passes over the pixels take too long
+		}
 		fs := slices.Repeat([]css.Filter{invert}, tc.functions)
 		res := run(t, doc(el(sty(bg(red)), square(40, 30, css.Color{}, backdrop(fs...)))), page(60, 60))
 		if w := backdropWarnings(res); len(w) != tc.limits {

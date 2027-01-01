@@ -23,6 +23,9 @@ func layered(deviations ...int) string {
 // lays over it, at their resolution where the bounds of a page hold them and at
 // a lower one, with a warning, where they do not.
 func TestFilter_PagesOfShadowsDraw(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the pixels of its pictures take too long under the race detector")
+	}
 	sheet := func(filter, content string) string {
 		return `<svg width="816" height="1056"><filter id="f" x="-20%" y="-20%" width="140%" height="140%">` + filter + `</filter>` + content + `</svg>`
 	}
@@ -67,6 +70,9 @@ func TestFilter_PagesOfShadowsDraw(t *testing.T) {
 // of a bitmap holds as many as that allows: a whole number of them a user unit,
 // which aligns the others, would draw this one at 1 where 1.18 fits.
 func TestFilterGraph_ReducedKeepsItsPixels(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the pixels of its pictures take too long under the race detector")
+	}
 	g, found := parse(t, `<svg><filter id="f" x="0" y="0" width="1" height="1"><feFlood flood-color="red"/></filter></svg>`).graph(t.Context(), "f", 3000, 4000)
 	if !found {
 		t.Fatal("no filter")

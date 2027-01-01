@@ -2,10 +2,10 @@ package svg
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/effect"
@@ -92,22 +92,30 @@ func TestFilterWork_RealFiltersFit(t *testing.T) {
 // TestFilterDef_ReadOnce checks that a filter is read once however many elements
 // name it, one the pixels of the page refuse among them.
 func TestFilterDef_ReadOnce(t *testing.T) {
-	const kernels, elements = 3000, 3000
-	d := parse(t, `<svg width="400" height="400"><filter id="f">`+strings.Repeat(`<feConvolveMatrix order="3" kernelMatrix="1 2 3 4 5 6 7 8 9"/>`, kernels)+`</filter>`+
-		strings.Repeat(`<rect width="400" height="400" filter="url(#f)"/>`, elements)+`</svg>`)
-	if len(d.filters) != 1 {
-		t.Fatalf("%d filters read, want 1", len(d.filters))
-	}
-	// Read for each element, they take a minute.
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	d.Draw(ctx, typeset.Rect{Width: 300, Height: 300})
-	if ctx.Err() != nil {
-		t.Error("the drawing does not end in time")
-	}
-	fe := d.byID("f")
-	if d.filterDef(fe) != d.filterDef(fe) {
-		t.Error("the filter is read again")
+	for name, tc := range map[string]struct {
+		kernels int
+		refused bool
+	}{"drawn": {2, false}, "refused": {100_000, true}} {
+		t.Run(name, func(t *testing.T) {
+			d := parse(t, `<svg width="40" height="40"><filter id="f">`+strings.Repeat(`<feConvolveMatrix order="3" kernelMatrix="1 2 3 4 5 6 7 8 9"/>`, tc.kernels)+`</filter>`+
+				strings.Repeat(`<rect width="40" height="40" filter="url(#f)"/>`, 3)+`</svg>`)
+			fe := d.byID("f")
+			read := d.filters[fe]
+			if read == nil || len(d.filters) != 1 {
+				t.Fatalf("%d filters read, want that of the elements", len(d.filters))
+			}
+			d.Draw(t.Context(), typeset.Rect{Width: 30, Height: 30})
+			refused := func(w typeset.Warning) bool { return strings.Contains(w.Message, "pixels") }
+			if got := slices.ContainsFunc(d.Warnings(), refused); got != tc.refused {
+				t.Errorf("warnings %+v, want a refusal %t", d.Warnings(), tc.refused)
+			}
+			if d.filters[fe] != read {
+				t.Error("the drawing reads the filter again")
+			}
+			if g, _ := d.graph(t.Context(), "f", 40, 40); g.filterDef != read {
+				t.Error("an element reads the filter again")
+			}
+		})
 	}
 }
 

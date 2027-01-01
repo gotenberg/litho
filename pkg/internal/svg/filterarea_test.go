@@ -13,6 +13,9 @@ import (
 // small view shows is what the whole element has there: what a primitive reads
 // from outside the view is drawn.
 func TestFilterArea_PartOfADrawing(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the pixels of its pictures take too long under the race detector")
+	}
 	const whole, part = 240, 60
 	for name, tc := range map[string]struct {
 		filter string
