@@ -205,6 +205,7 @@ func TestRead_ShortContent(t *testing.T) {
 	inRow := [][]byte{record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)}
 	for name, records := range map[string][][]byte{
 		"a sheet":          {record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1"), record(brtEndBundleShs), record(brtEndBook)},
+		"a sheet of 0":     {record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(0), "rId1"), record(brtEndBundleShs), record(brtEndBook)},
 		"a defined name":   {record(brtBeginBook), record(brtName, uint32(1<<5), uint8(0), uint32(0), "Print_Area"), record(brtEndBook)},
 		"a pivot cache":    {record(brtBeginBook), record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(1)), record(brtEndPivotCacheIDs), record(brtEndBook)},
 		"a string":         {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(2), uint16('a')), record(brtEndSst)},

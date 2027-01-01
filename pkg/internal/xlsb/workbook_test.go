@@ -24,6 +24,16 @@ func TestWorkbook(t *testing.T) {
 			`<sheets><sheet name="S" sheetId="3" id="rId3"/></sheets>`,
 		},
 		{
+			"a sheet of a beta without an identifier",
+			[][]byte{record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(0), uint32(0), "rId3", "S"), record(brtEndBundleShs)},
+			`<sheets><sheet name="S" sheetId="0" id="rId3"/></sheets>`,
+		},
+		{
+			"a sheet of the identifier 0",
+			[][]byte{record(brtBeginBundleShs), sheet(1, 0, "rId1", "A"), sheet(0, 0, null, "B"), record(brtEndBundleShs)},
+			`<sheets><sheet name="A" sheetId="0" state="hidden" id="rId1"/><sheet name="B" sheetId="0"/></sheets>`,
+		},
+		{
 			"properties among the sheets",
 			[][]byte{record(brtBeginBundleShs), record(brtWbProp), sheet(0, 1, "rId1", "A"), record(brtEndBundleShs)},
 			`<sheets><sheet name="A" sheetId="1" id="rId1"/></sheets>`,

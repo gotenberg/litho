@@ -78,22 +78,31 @@ func (p *part) fileVersion(f *fields) {
 var sheetStates = [...]string{"", "hidden", "veryHidden"}
 
 // bundleSheet reads a sheet of the workbook's list ([MS-XLSB] 2.4.316
-// BrtBundleSh). The identifier of a sheet is never 0: where it is, the one
-// that follows is, as a beta of Excel 2007 wrote the record.
+// BrtBundleSh). One whose identifier is 0, which none should be, and that does
+// not hold what the specification says and no more, is as a beta of Excel 2007
+// wrote it: the identifier follows that 0.
 //
 // # Corpus evidence
 //
+//   - calamine/xlsb: unmatched_workbook_record_does_not_lose_sheet.xlsb and
+//     unmatched_workbook_record_does_not_panic.xlsb hold a sheet of the
+//     identifier 0, in a record as the specification has it.
 //   - poi/xlsb: Simple.xlsb, of AppVersion 12.0000, holds twelve bytes ahead
 //     of the relationship of each of its three sheets, the last four its
 //     identifier, 1 to 3. The rest of its records are as the specification
 //     has them, but for a BrtFileVersion without its strings.
 func (p *part) bundleSheet(f *fields) {
+	beta := fields{b: f.b}
 	state, id := f.u32(), f.u32()
-	if id == 0 {
-		id = f.u32()
-	}
 	rel, related := f.text()
 	name, _ := f.text()
+	if id == 0 && (f.short || len(f.b) > 0) {
+		*f = beta
+		f.skip(4 + 4)
+		id = f.u32()
+		rel, related = f.text()
+		name, _ = f.text()
+	}
 	if !p.in("sheets") || !p.holds(f, "a sheet") {
 		return
 	}
