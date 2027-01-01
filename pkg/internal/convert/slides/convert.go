@@ -106,6 +106,10 @@ type builder struct {
 	// effectPixels counts the pixels of the effect bitmaps of the slide
 	// being drawn.
 	effectPixels effect.Page
+	// castPixels counts the pixels of the pictures in the color of a hard
+	// shadow made for the slide being drawn, and castTotal those of the
+	// document ([builder.takeCast]). They take none from the effects.
+	castPixels, castTotal int64
 	// measuring is set while a body is laid out only to be measured
 	// ([builder.measureBody]).
 	measuring bool
@@ -808,7 +812,7 @@ func (b *builder) commentMarks(s *Slide, m typeset.Matrix, sect *typeset.StructE
 // element.
 func (b *builder) slideContent(s *Slide, n int, w, h float64) ([]typeset.Fragment, []typeset.Link, *typeset.StructElem) {
 	b.slide, b.number, b.links = s, n, nil
-	b.effectPixels = effect.Page{}
+	b.effectPixels, b.castPixels = effect.Page{}, 0
 	b.effectPixels.Bind(b.ctx)
 	// A slide longer than a coordinate goes on others takes what lies on it,
 	// and as far past its edges as it is long.

@@ -16,6 +16,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -348,6 +349,119 @@ func TestShape_HardShadowOfGlow(t *testing.T) {
 	corner, middle := got.NRGBAAt(0, 0), got.NRGBAAt(got.Rect.Dx()/2, got.Rect.Dy()/2)
 	if corner.A != 0 || middle != (color.NRGBA{B: 0xFF, A: 0xFF}) {
 		t.Errorf("the blue shadow is %v in its corner and %v in its middle, want transparent and blue", corner, middle)
+	}
+}
+
+// TestShape_HardShadowOfPicture checks that a hard shadow shows through where
+// the picture that casts it is transparent, one inside a group too, that an
+// opaque picture casts its rectangle, as one past the slide's pixels does with a
+// warning, and that one of no size casts nothing, with a warning.
+func TestShape_HardShadowOfPicture(t *testing.T) {
+	half := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	full := image.NewNRGBA(half.Rect)
+	for y := range 4 {
+		for x := range 4 {
+			full.SetNRGBA(x, y, color.NRGBA{G: 0xFF, A: 0xFF})
+			if x < 2 {
+				half.SetNRGBA(x, y, color.NRGBA{G: 0xFF, A: 0xFF})
+			}
+		}
+	}
+	page := func(t *testing.T, src *typeset.ImageSource) ([]placed, []typeset.Warning) {
+		t.Helper()
+		return effectPage(t, EffectsPowerPoint, &Shape{
+			Kind: KindPicture, Box: typeset.Rect{X: 50, Y: 50, Width: 80, Height: 40},
+			Picture: &layout.Picture{Source: src, Width: 4, Height: 4},
+			Shadow:  &Shadow{Color: css.Color{R: 1, A: 1}, Opacity: 0.5, OffsetX: 10, OffsetY: 10},
+		})
+	}
+	t.Run("transparent", func(t *testing.T) {
+		ps, warns := page(t, source(t, half))
+		if len(ps) != 2 || ps[0].img == nil || len(warns) != 0 {
+			t.Fatalf("%d fragments, warnings %v, want the shadow's bitmap then the picture", len(ps), warns)
+		}
+		if got, want := ps[0].bounds(), (typeset.Rect{X: 60, Y: 60, Width: 80, Height: 40}); !rectNear(got, want, 0.01) {
+			t.Errorf("shadow bounds %+v, want %+v", got, want)
+		}
+		if on, off := alphaAt(t, ps[0], 70, 80), alphaAt(t, ps[0], 130, 80); on != 0xFF || off != 0 {
+			t.Errorf("shadow alpha %d under what the picture shows and %d beside it, want 255 and 0", on, off)
+		}
+		if got := decoded(t, ps[0].img.Source).NRGBAAt(0, 0); got != (color.NRGBA{R: 0xFF, A: 0xFF}) {
+			t.Errorf("shadow color %v, want red", got)
+		}
+	})
+	t.Run("opaque", func(t *testing.T) {
+		if ps, warns := page(t, source(t, full)); len(ps) != 2 || ps[0].path == nil || len(warns) != 0 {
+			t.Errorf("%d fragments, warnings %v, want the shadow's rectangle then the picture", len(ps), warns)
+		}
+	})
+	t.Run("in a group", func(t *testing.T) {
+		b := &builder{ctx: context.Background(), warned: map[string]bool{}}
+		in := []typeset.Fragment{&typeset.Group{Opacity: 0.5, Content: []typeset.Fragment{&typeset.Image{Source: source(t, half)}}}}
+		g, ok := b.cast(b.ctx, in, typeset.Color{A: 1}, false)[0].(*typeset.Group)
+		if !ok || g.Opacity != 0.5 || len(g.Content) != 1 {
+			t.Fatalf("cast %+v, want the group", g)
+		}
+		if img, ok := g.Content[0].(*typeset.Image); !ok || decoded(t, img.Source).NRGBAAt(3, 0).A != 0 {
+			t.Errorf("cast %+v, want the picture's transparency", g.Content[0])
+		}
+	})
+	t.Run("past the slide's pixels", func(t *testing.T) {
+		b := &builder{ctx: context.Background(), doc: &Document{}, warned: map[string]bool{}}
+		in := []typeset.Fragment{&typeset.Image{Source: source(t, half)}}
+		first := b.cast(b.ctx, in, typeset.Color{A: 1}, false)
+		b.castPixels = effect.MaxPagePixels
+		if again := b.cast(b.ctx, in, typeset.Color{A: 1}, false); again[0].(*typeset.Image).Source != first[0].(*typeset.Image).Source || len(b.warnings) != 0 { //nolint:forcetypeassert // the case above holds cast to it
+			t.Errorf("a picture cast before drew %+v, warnings %v, want the same one", again[0], b.warnings)
+		}
+		if _, ok := b.cast(b.ctx, in, typeset.Color{R: 1, A: 1}, false)[0].(*typeset.Path); !ok || len(b.warnings) != 1 || b.warnings[0].Code != warn.LimitReached {
+			t.Errorf("another color: a rectangle is %v, warnings %v, want one and its warning", ok, b.warnings)
+		}
+	})
+	t.Run("past the document's pixels", func(t *testing.T) {
+		sh := &Shape{
+			Kind: KindPicture, Box: typeset.Rect{X: 50, Y: 50, Width: 80, Height: 40}, Picture: &layout.Picture{Source: source(t, half), Width: 4, Height: 4},
+			Shadow: &Shadow{Color: css.Color{R: 1, A: 1}, Opacity: 0.5, OffsetX: 10, OffsetY: 10},
+		}
+		d := deck(&Slide{Shapes: []*Shape{sh}})
+		b := &builder{ctx: context.Background(), doc: d, warned: map[string]bool{}}
+		// A slide starts on no pixels of its own, the document goes on.
+		b.castPixels, b.castTotal = effect.MaxPagePixels, effect.MaxDocumentPixels-4*4
+		for i, warned := range []int{0, 1} {
+			b.effectBitmaps = effectBitmaps{}
+			if b.slideContent(d.Slides[0], i+1, 400, 300); len(b.warnings) != warned {
+				t.Errorf("slide %d: warnings %v, want %d", i+1, b.warnings, warned)
+			}
+		}
+		if b.castPixels != 0 || b.castTotal != effect.MaxDocumentPixels {
+			t.Errorf("%d pixels on the slide and %d in the document, want none past its bound", b.castPixels, b.castTotal)
+		}
+	})
+	t.Run("of no size", func(t *testing.T) {
+		b := &builder{ctx: context.Background(), doc: &Document{}, warned: map[string]bool{}}
+		none := source(t, half)
+		none.Width = 0
+		if out := b.cast(b.ctx, []typeset.Fragment{&typeset.Image{Source: none}}, typeset.Color{A: 1}, false); len(out) != 0 || len(b.warnings) != 1 {
+			t.Errorf("cast %v, warnings %v, want nothing and a warning", out, b.warnings)
+		}
+	})
+}
+
+// TestShape_HardShadowOfSoftText checks that the bitmap a text's own soft
+// shadow is drawn as casts its glyphs in the shape's hard shadow, not the
+// rectangle the blur reaches.
+func TestShape_HardShadowOfSoftText(t *testing.T) {
+	st := arial(40)
+	st.Effects = &css.OfficeEffects{Shadow: &css.OfficeShadow{Color: css.Color{A: 1}, Blur: 6, Dist: 2, Dir: 45, SX: 1, SY: 1}}
+	sh := box(100, 100, 300, 100, para("Shadowed", st))
+	sh.Shadow = &Shadow{Color: css.Color{A: 1}, Opacity: 0.5, OffsetX: 3, OffsetY: 3}
+	ps, warns := effectPage(t, EffectsPowerPoint, sh)
+	if len(ps) == 0 || ps[0].img == nil || len(warns) != 0 {
+		t.Fatalf("%d fragments, warnings %v, want the shadow's copy of the text's bitmap first", len(ps), warns)
+	}
+	img := decoded(t, ps[0].img.Source)
+	if got := img.NRGBAAt(0, 0).A; got != 0 {
+		t.Errorf("alpha %d in the corner of the blur's reach, want 0", got)
 	}
 }
 

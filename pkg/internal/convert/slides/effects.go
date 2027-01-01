@@ -710,7 +710,7 @@ func (b *builder) hardShadow(ctx context.Context, sh *Shadow, glows, frags []typ
 			content = append(content, b.castPicture(ctx, img, c)...)
 		}
 	}
-	content = append(content, group(toSlide, b.outlinedText(officefx.Recolor(frags, c, sh.KeepAlpha)))...)
+	content = append(content, group(toSlide, b.outlinedText(b.cast(ctx, frags, c, sh.KeepAlpha)))...)
 	if len(content) == 0 {
 		return nil
 	}
@@ -774,6 +774,66 @@ func (b *builder) castBitmap(ctx context.Context, f typeset.Fragment, sh *Shadow
 		return nil
 	}
 	return []typeset.Fragment{&typeset.Group{Transform: shadowMatrix(sh, bounds), Opacity: min(sh.Opacity, 1), Content: content}}
+}
+
+// cast returns a copy of frags in the one color c as [officefx.Recolor] makes
+// it, but for its pictures: one with transparency casts what it shows
+// ([builder.castPicture]), not its rectangle. So do the bitmaps that hold the
+// soft shadow or the glow of a text, which reach past its glyphs.
+//
+// A picture past the pixels the hard shadows of a slide or of the document may
+// hold casts its rectangle, with a warning.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: v2FxTestFiles/ForTestCase/typical.pptx, slide 8, a banner
+//     of letters with a soft shadow, itself under a hard one at half the
+//     opacity: in PowerPoint's PDF the gray beside the banner holds the blurred
+//     end of the last letter's shadow alone, where the rectangle of the blur
+//     would be an even strip beside it.
+//   - probe, odp: LibreOffice prints the hard shadow of a shape filled with a
+//     picture that is opaque on its left half, half transparent in a quarter
+//     and empty in the rest full, half as strong and not at all there.
+func (b *builder) cast(ctx context.Context, frags []typeset.Fragment, c typeset.Color, keepAlpha bool) []typeset.Fragment {
+	var out []typeset.Fragment
+	for i, f := range frags {
+		switch f := f.(type) {
+		case *typeset.Group:
+			g := *f
+			g.Content = b.cast(ctx, f.Content, c, keepAlpha)
+			out = append(out, &g)
+			continue
+		case *typeset.Image:
+			src := f.Source
+			if src == nil || src.Opaque() {
+				break
+			}
+			_, known := b.effectBitmaps.cast[castKeyOf(src, c)]
+			if known || b.takeCast(src) {
+				out = append(out, b.castPicture(ctx, f, c)...)
+				continue
+			}
+			_, page := b.doc.nouns()
+			b.warn(warn.LimitReached, warn.Approximated, "the hard shadows of pictures past the pixels those of a "+page+" or of the document may hold are drawn as rectangles")
+		}
+		out = append(out, officefx.Recolor(frags[i:i+1], c, keepAlpha)...)
+	}
+	return out
+}
+
+// takeCast accounts the pixels of src, a picture to draw in the color of a hard
+// shadow, and reports true, or reports false without accounting them when they
+// would pass the bounds of the effects of a slide or of a document
+// ([effect.MaxPagePixels], [effect.MaxDocumentPixels]). It counts them apart
+// from those of the effects, which keep their resolution.
+func (b *builder) takeCast(src *typeset.ImageSource) bool {
+	n := int64(src.Width) * int64(src.Height)
+	if n > effect.MaxPagePixels-b.castPixels || n > effect.MaxDocumentPixels-b.castTotal {
+		return false
+	}
+	b.castPixels += n
+	b.castTotal += n
+	return true
 }
 
 // castPicture returns the picture f in the one color c, its alpha kept: what
