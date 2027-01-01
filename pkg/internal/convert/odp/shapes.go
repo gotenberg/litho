@@ -73,9 +73,9 @@ func (r *reader) shapeList(els []*odf.Element, pc *pageCtx, depth int) []*slides
 //     none and an unknown value, the pinned LibreOffice prints to a file the
 //     first and the third, and exports the first two. A shape that prints
 //     needs its layer and every group around it to print too. The shapes of a
-//     master page and the form controls follow the same rule.
+//     master page, the 3-D scenes and the form controls follow the same rule.
 func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*slides.Shape {
-	if el.Name.Space == odf.NSDraw && !printed(el.A(odf.NSDraw, "display")) {
+	if (el.Name.Space == odf.NSDraw || el.Is(odf.NSDr3d, "scene")) && !printed(el.A(odf.NSDraw, "display")) {
 		return nil
 	}
 	switch {

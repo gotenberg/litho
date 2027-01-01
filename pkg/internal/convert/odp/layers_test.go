@@ -196,6 +196,9 @@ func TestRead_ShapesThatDoNotPrint(t *testing.T) {
 	rect := func(name, attrs string) string {
 		return `<draw:rect` + attrs + ` svg:x="1cm" svg:y="1cm" svg:width="5cm" svg:height="1cm"><text:p>` + name + `</text:p></draw:rect>`
 	}
+	scene := func(v string) string {
+		return `<dr3d:scene` + display(v) + ` svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="2cm" dr3d:projection="parallel"><svg:title>scene ` + v + `</svg:title><dr3d:sphere/></dr3d:scene>`
+	}
 	control := func(v string) string {
 		return `<draw:control draw:control="c` + v + `"` + display(v) + ` svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="1cm"/>`
 	}
@@ -210,7 +213,7 @@ func TestRead_ShapesThatDoNotPrint(t *testing.T) {
 	}
 	f := layered([]string{"A:none", "B:printer"})
 	f.master = strings.Replace(f.master, `draw:style-name="m"/>`, `draw:style-name="m">`+rect("m", display("printer"))+rect("n", display("none"))+`</style:master-page>`, 1)
-	f.body = page(`<office:forms><form:form>` + forms + `</form:form></office:forms>` + each + controls +
+	f.body = page(`<office:forms><form:form>` + forms + `</form:form></office:forms>` + each + controls + scene("none") + scene("screen") + scene("printer") +
 		group("none", rect("a", display("always"))) + group("screen", rect("b", display("always")), group("printer", rect("c", ""))) +
 		group("printer", rect("d", ""), rect("e", display("screen"))) +
 		`<draw:a xlink:href="https://example.com/">` + rect("f", display("none")) + rect("g", display("printer")) + `</draw:a>` +
@@ -218,12 +221,16 @@ func TestRead_ShapesThatDoNotPrint(t *testing.T) {
 	drawing, inDrawing := readDrawing(t, f, office.Options{})
 	presentation, inPresentation := read(t, f.bytes())
 	for name, doc := range map[string]*slides.Document{"drawing": drawing, "presentation": presentation} {
-		var got, fields []string
+		var got, fields, scenes []string
 		var walk func(shapes []*slides.Shape)
 		walk = func(shapes []*slides.Shape) {
 			for _, s := range shapes {
 				if s.Kind == slides.KindGroup {
 					walk(s.Kids)
+					continue
+				}
+				if s.Kind == slides.KindSphere {
+					scenes = append(scenes, s.Alt)
 					continue
 				}
 				got = append(got, shapeTexts([]*slides.Shape{s})...)
@@ -235,6 +242,9 @@ func TestRead_ShapesThatDoNotPrint(t *testing.T) {
 		}
 		if want := []string{"m", "!", "always!", "printer!", "d", "g", "i"}; !slices.Equal(got, want) {
 			t.Errorf("%s: shapes %q print, want %q", name, got, want)
+		}
+		if want := []string{"scene printer"}; !slices.Equal(scenes, want) {
+			t.Errorf("%s: scenes %q print, want %q", name, scenes, want)
 		}
 		if want := []string{"", "always", "printer"}; !slices.Equal(fields, want) {
 			t.Errorf("%s: controls %q print, want %q", name, fields, want)
