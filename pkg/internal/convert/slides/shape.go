@@ -123,8 +123,33 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, parent *typeset.StructElem) 
 		}
 		out = group(sm, frags)
 	}
-	b.link(s, sm.Then(m), box, parent)
+	if over, ok := b.drawnBox(s); ok {
+		b.link(s, sm.Then(m), over, parent)
+	}
 	return out
+}
+
+// drawnBox returns the box of s, or, of a group that reaches farther than one
+// shape may, the box of those of its shapes that are drawn ([builder.reached]);
+// ok is false for none.
+func (b *builder) drawnBox(s *Shape) (box typeset.Rect, ok bool) {
+	if s.Kind != KindGroup || b.inReach(s.Box) {
+		return s.Box, true
+	}
+	for _, k := range s.Kids {
+		if k == nil || !b.reached(k) {
+			continue
+		}
+		kid, drawn := b.drawnBox(k)
+		switch {
+		case !drawn:
+		case !ok:
+			box, ok = kid, true
+		default:
+			box = box.Union(kid)
+		}
+	}
+	return box, ok
 }
 
 // reached reports whether s is drawn where it lies ([builder.inReach]). The box
