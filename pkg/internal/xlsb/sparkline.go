@@ -1,6 +1,11 @@
 package xlsb
 
-import "github.com/gotenberg/litho/pkg/internal/ooxml"
+import (
+	"slices"
+	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
+)
 
 // sparklines reads a record of the sparklines of a sheet ([MS-XLSX] 2.6.89
 // CT_SparklineGroups).
@@ -18,18 +23,27 @@ func (p *part) sparklines(typ recordType, f *fields) {
 		}
 	case brtSparkline: // [MS-XLSB] 2.4.808
 		h := f.futureHeader()
-		if f.short || h.ranges == "" || !p.in("sparklines") {
+		if !p.in("sparklines") {
 			return
+		}
+		cell := h.ranges
+		if f.short || cell == "" || strings.ContainsAny(cell, ": ") {
+			h = futureHeader{formulas: [ruleFormulas]optionalFormula{{given: true}}}
+			cell = firstCell
+		} else if p.damagedGroup {
+			h.formulas[0] = optionalFormula{given: true}
 		}
 		p.beginNS(ooxml.NSX14, "sparkline", noEnd)
 		p.sparklineRange(h)
-		p.textLeaf(ooxml.NSXM, "sqref", h.ranges)
+		p.textLeaf(ooxml.NSXM, "sqref", cell)
 		p.end()
 	}
 }
 
 // sparklineRange adds the range of the first formula of h, if it has one: an
-// empty text for one that has none, which a reader tells from no range.
+// empty text for one that has none, which a reader tells from no range and
+// reports. A sparkline whose own record or that of its group does not hold
+// together has one of these.
 func (p *part) sparklineRange(h futureHeader) {
 	if !h.formulas[0].given {
 		return
@@ -82,14 +96,19 @@ func (p *part) sparklineGroup(f *fields) {
 		return
 	}
 	p.beginNS(ooxml.NSX14, "sparklineGroup", brtEndSparklineGroup)
-	if f.short {
+	const widest = 1584 // points
+	empty := uint32(flags >> emptyShift & emptyMask)
+	p.damagedGroup = f.short || uint64(kind) >= uint64(len(sparklineTypes)) || int(empty) >= len(emptyCells) || !(weight >= 0 && weight <= widest) ||
+		flags&individualMax != 0 && flags&groupMax != 0 || flags&individualMin != 0 && flags&groupMin != 0 ||
+		slices.ContainsFunc(colors[:], func(c color) bool { return c.kind == colorAuto || c.kind > colorTheme })
+	if p.damagedGroup {
 		return
 	}
 	if name := named(sparklineTypes[:], kind); name != "" {
 		p.set("type", name)
 	}
 	p.real("lineWeight", weight)
-	if name := named(emptyCells[:], uint32(flags>>emptyShift&emptyMask)); name != "" {
+	if name := named(emptyCells[:], empty); name != "" {
 		p.set("displayEmptyCellsAs", name)
 	}
 	for _, a := range []struct {

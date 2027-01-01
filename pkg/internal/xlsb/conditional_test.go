@@ -375,6 +375,11 @@ func TestSheet_Sparklines(t *testing.T) {
 	const uri = `<extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups>`
 	blank := le(uint32(0))
 	end := slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup))
+	// A sparkline of a group that does not hold together has no range.
+	of := func(group []byte) []byte {
+		return slicesConcat(group, record(brtBeginSparklines), record(brtSparkline, ofFormat(rangesOf([4]uint32{2, 2, 3, 3}), area(0, 9, 0, 0))), end)
+	}
+	const unread = `<x14:sparklineGroup><x14:sparklines><x14:sparkline><xm:f/><xm:sqref>D3</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>`
 	var cases []partCase
 	for _, tc := range []struct {
 		name    string
@@ -390,7 +395,22 @@ func TestSheet_Sparklines(t *testing.T) {
 		},
 		{"lines of a group", group(blank, 1<<1|1<<13|1<<14, 0), `<x14:sparklineGroup lineWeight="2.25" displayEmptyCellsAs="gap" maxAxisType="group" minAxisType="group">` + shown + `</x14:sparklineGroup>`},
 		{"lines alone", group(blank, 1<<11|1<<12, 2), `<x14:sparklineGroup type="stacked" lineWeight="2.25" displayEmptyCellsAs="zero">` + shown + `</x14:sparklineGroup>`},
-		{"a group cut short", slicesConcat(record(brtBeginSparklineGroup, blank), record(brtBeginSparklines), record(brtSparkline, blank), end), `<x14:sparklineGroup><x14:sparklines/></x14:sparklineGroup>`},
+		{"a sparkline cut short", slicesConcat(group(blank, 1<<11|1<<12, 2), record(brtBeginSparklines), record(brtSparkline, blank), end), `<x14:sparklineGroup type="stacked" lineWeight="2.25" displayEmptyCellsAs="zero">` + shown + `<x14:sparklines><x14:sparkline><xm:f/><xm:sqref>A1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>`},
+		{
+			"a sparkline whose formula is cut short",
+			slicesConcat(group(blank, 1<<11|1<<12, 2), record(brtBeginSparklines), record(brtSparkline, uint32(1<<1|1<<2), uint32(1), uint32(2), rangesOf([4]uint32{2, 2, 3, 3}), uint32(1), uint32(2), uint32(9), uint32(0)), end),
+			`<x14:sparklineGroup type="stacked" lineWeight="2.25" displayEmptyCellsAs="zero">` + shown + `<x14:sparklines><x14:sparkline><xm:f/><xm:sqref>A1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup>`,
+		},
+		{"a group cut short", of(record(brtBeginSparklineGroup, blank, uint16(0), colors, 0.0, 0.0, 1.0)), unread},
+		{"a type there is not", of(group(blank, 0, 3)), unread},
+		{"empty cells of no kind", of(group(blank, 3<<1, 0)), unread},
+		{"a maximum of its own and of the group", of(group(blank, 1<<11|1<<13, 0)), unread},
+		{"a minimum of its own and of the group", of(group(blank, 1<<12|1<<14, 0)), unread},
+		{"no weight", of(record(brtBeginSparklineGroup, blank, uint16(0), colors, 0.0, 0.0, math.NaN(), uint32(0))), unread},
+		{"a weight below zero", of(record(brtBeginSparklineGroup, blank, uint16(0), colors, 0.0, 0.0, -1.0, uint32(0))), unread},
+		{"a color there is not", of(record(brtBeginSparklineGroup, blank, uint16(0), make([]byte, 8), colors[8:], 0.0, 0.0, 1.0, uint32(0))), unread},
+		{"a weight past the widest", of(record(brtBeginSparklineGroup, blank, uint16(0), colors, 0.0, 0.0, 1585.0, uint32(0))), unread},
+		{"a color of no kind", of(record(brtBeginSparklineGroup, blank, uint16(0), colors[:56], uint8(4<<1), make([]byte, 7), 0.0, 0.0, 1.0, uint32(0))), unread},
 	} {
 		cases = append(cases, partCase{tc.name, [][]byte{extensionOf(record(brtBeginSparklineGroups), tc.records, record(brtEndSparklineGroups))}, uri + tc.want + `</x14:sparklineGroups></ext></extLst>`})
 	}

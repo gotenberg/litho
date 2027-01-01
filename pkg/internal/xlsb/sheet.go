@@ -31,6 +31,9 @@ type sheetState struct {
 	style     uint32
 	styleText string
 	ruleState
+	// damagedGroup says that the record of the group of sparklines open does
+	// not hold together.
+	damagedGroup bool
 	// customViews is the record that ends the custom views being read, 0
 	// outside them: their records are those of the sheet.
 	customViews recordType
