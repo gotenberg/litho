@@ -405,7 +405,8 @@ func TestConvert_ShowFormulasOfDates1904(t *testing.T) {
 
 // TestConvert_ShowFormulasLayout compares a sheet that shows its formulas with
 // the same sheet that does not: its columns are twice as wide, its rows as
-// high, and each text starts at the left of its own cell and ends there.
+// high, and each text starts at the left of its own cell, but for a constant one
+// aligned right or centred, and ends there.
 func TestConvert_ShowFormulasLayout(t *testing.T) {
 	t.Parallel()
 	const sheetXML = `<cols><col min="2" max="2" width="5" customWidth="1"/></cols><sheetData>` +
@@ -416,6 +417,8 @@ func TestConvert_ShowFormulasLayout(t *testing.T) {
 		`<row r="5"><c r="B5" s="3"><f>SUM(A1:A3)+SUM(A1:A3)</f><v>3</v></c><c r="C5" s="3" t="inlineStr"><is><t>one two three four five six</t></is></c></row>` +
 		`<row r="6"><c r="A6" s="6" t="inlineStr"><is><t>up</t></is></c><c r="B6" s="6"><f>1+2</f><v>3</v></c></row>` +
 		`<row r="7"><c r="A7" s="8" t="inlineStr"><is><t>justified justified justified</t></is></c></row>` +
+		`<row r="8"><c r="A8" s="2" t="inlineStr"><is><t>mid</t></is></c><c r="B8" s="2" t="b"><v>1</v></c><c r="C8" s="7" t="e"><v>#N/A</v></c></row>` +
+		`<row r="9"><c r="A9" s="7" t="inlineStr"><is><t>end</t></is></c></row>` +
 		`</sheetData>`
 	plain, _ := shownTexts(t, shownBook(t, showsValues+sheetXML, "", nil))
 	shown, _ := shownTexts(t, shownBook(t, showsFormulas+sheetXML, "", nil))
@@ -439,6 +442,11 @@ func TestConvert_ShowFormulasLayout(t *testing.T) {
 	near("a centred number", at(shown, "3").x, a.x)
 	near("a number indented from the right", at(shown, "4").x, b.x)
 	near("a centred formula", at(shown, "=1+1").x, c.x)
+	near("a centred logical value", at(shown, "TRUE").x, b.x)
+	near("an error indented from the right", at(shown, "#N/A").x, c.x)
+	width := at(plain, "b").x - at(plain, "a").x
+	near("a centred text", at(shown, "mid").x, at(plain, "mid").x+width/2)
+	near("a text indented from the right", at(shown, "end").x, at(plain, "end").x+width)
 	near("the height of a row", at(shown, "one").y, at(plain, "one").y)
 	for _, s := range []string{"a long text", "=SUM(A1:A3)+SUM(A1:A3)+SUM(A1:A3)", "=SUM(A1:A3)+SUM(A1:A3)"} {
 		got := at(shown, s)

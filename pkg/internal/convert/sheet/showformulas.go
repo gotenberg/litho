@@ -240,9 +240,10 @@ func (g *grid) showFormulas() {
 // that shows no text: its formula, or its constant as it was typed, a number in
 // full whatever its format, the zero a view hides included. A number takes the
 // decimal sign of the conversion's locale, and the text of a formula keeps the
-// "." and the "," the file writes it with. Its font and its fill stay. Every
-// text starts at the left; a constant still shrinks and turns as its style says,
-// and wraps when it is a text; a formula does none of them.
+// "." and the "," the file writes it with. Its font and its fill stay. All
+// starts at the left but a constant text whose cell is aligned right or centred;
+// a constant still shrinks and turns as its style says, and wraps when it is a
+// text; a formula does none of them.
 //
 // # Corpus evidence
 //
@@ -254,7 +255,8 @@ func (g *grid) showFormulas() {
 //     constant as its sheet without the setting. Nothing runs over an empty
 //     cell beside it.
 //   - litho/xlsx: show_formulas prints a constant text at the right of a cell
-//     aligned right, where it starts at the left here.
+//     aligned right, and =SUM(D2:D4)*(1+B6) at the left of a centred one. No
+//     page shows a centred constant text, which follows that on the right.
 //   - probe, xlsx: showf-formulas prints the text of an array formula and of a
 //     data table in each of their cells, and that of a dynamic array in the
 //     first alone.
@@ -305,7 +307,8 @@ func (b *pageBuilder) typed(u *unit) *unit {
 	case (al.Horizontal == HJustify || al.Horizontal == HDistributed) && !whole:
 		al.Wrap = true
 	}
-	if al.Rotation == 0 && !al.Stacked {
+	placed := !formula && !whole && (al.Horizontal == HRight || al.Horizontal == HCenter)
+	if al.Rotation == 0 && !al.Stacked && !placed {
 		if al.Horizontal != HGeneral && al.Horizontal != HLeft {
 			al.Indent = 0 // from another edge
 		}
