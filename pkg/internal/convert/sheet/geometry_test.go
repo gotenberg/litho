@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
@@ -334,5 +335,40 @@ func TestGrid_NextShown(t *testing.T) {
 	last := newGrid(t.Context(), newDoc(unlisted), unlisted)
 	if got := last.nextRow(600); got != 601 {
 		t.Errorf("row %d follows the last row shown, want 601", got)
+	}
+}
+
+// TestUsedRange_DrawingPastTheSheet checks the cells printed for a drawing that
+// ends past the last column or the last row: none along that axis in a Calc
+// sheet, those up to the last in an Excel one.
+func TestUsedRange_DrawingPastTheSheet(t *testing.T) {
+	const wide, high = defaultColumnWidth * maxColumns, 20 * maxRows
+	for _, tt := range []struct {
+		name          string
+		width, height float64
+		row, column   int
+	}{
+		{"within", wide - 100, 95, 4, maxColumns - 2},
+		{"past the last column", wide + 1, 95, 4, 0},
+		{"past the last row", 100, high + 1, 0, 1},
+		{"past both", 1e9, 1e9, 0, 0},
+	} {
+		for _, excel := range []bool{false, true} {
+			sh := &Sheet{Name: "S", Page: a4(), DefaultRowHeight: 20, Drawings: []Drawing{{Absolute: true, Width: 10, Height: 10, Shape: true, Reach: func(context.Context, typeset.Rect) []typeset.Rect {
+				return []typeset.Rect{{Width: 10, Height: 10}, {Width: tt.width, Height: tt.height}}
+			}}}}
+			doc := newDoc(sh)
+			doc.ExcelRules = excel
+			row, column := tt.row, tt.column
+			if excel && tt.height > high {
+				row = maxRows - 1
+			}
+			if excel && tt.width > wide {
+				column = maxColumns - 1
+			}
+			if u, ok := newGrid(t.Context(), doc, sh).usedRange(t.Context(), false); !ok || u.LastRow != row || u.LastColumn != column {
+				t.Errorf("%s, Excel's rules %t: %+v %t, want row %d and column %d the last", tt.name, excel, u, ok, row, column)
+			}
+		}
 	}
 }

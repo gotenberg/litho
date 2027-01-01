@@ -681,7 +681,11 @@ func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 	for i := range g.sh.Drawings {
 		if r, ok := g.drawingCells(ctx, &g.sh.Drawings[i]); ok {
 			add(r.FirstRow, r.FirstColumn)
-			add(r.LastRow, r.LastColumn)
+			row, column := r.LastRow, r.LastColumn
+			if !excel {
+				row, column = g.withinSheet(ctx, &g.sh.Drawings[i], r)
+			}
+			add(row, column)
 		}
 	}
 	// Calc extends the range over the merges whose first cell lies in it

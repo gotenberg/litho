@@ -353,6 +353,33 @@ func (g *grid) boxCells(rc typeset.Rect) Range {
 	return r
 }
 
+// withinSheet returns the last row and column Calc extends the print range to
+// for a drawing d of cells r ([grid.drawingCells]): those of r, but the first
+// one along an axis the drawing runs past the end of the sheet on.
+//
+// # Corpus evidence
+//
+//   - probe, ods: on pages of 20 by 20 cm without margins, a line whose end is
+//     360 m long prints 2,278 pages across, and one page when the end is 400 m
+//     long, past the last column; one 600 m long down the rows prints 2,508.
+//     A line whose end runs 447 m across and 224 m down prints the 935 pages
+//     down and none across; one past the last row and the last column prints
+//     one page.
+func (g *grid) withinSheet(ctx context.Context, d *Drawing, r Range) (row, column int) {
+	rc := g.drawingRect(d)
+	if p, ok := g.paintedBox(ctx, d, rc); ok {
+		rc = p
+	}
+	row, column = r.LastRow, r.LastColumn
+	if row == maxRows-1 && rc.Y+rc.Height > g.layoutRowY(maxRows) {
+		row = r.FirstRow
+	}
+	if column == maxColumns-1 && rc.X+rc.Width > g.layoutColX(maxColumns) {
+		column = r.FirstColumn
+	}
+	return row, column
+}
+
 // paintedBox returns the box a drawing whose anchors' box is rc paints
 // on the sheet, in layout coordinates, where it differs from rc: its
 // Painted box from the point From places, or the union of the boxes its
