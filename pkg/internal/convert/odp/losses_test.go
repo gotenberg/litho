@@ -33,7 +33,6 @@ func TestRead_Losses(t *testing.T) {
 		level    = `a line is set level`
 		label    = `the text of a connector`
 		faint    = `transparent text is drawn opaque`
-		gradient = `a transparency gradient beside`
 		mean     = `a transparency gradient is drawn as its mean`
 		callout  = `the line of a caption`
 		flatly   = `the 3-D extrusion`
@@ -92,7 +91,7 @@ func TestRead_Losses(t *testing.T) {
 		{"transparent text in the automatic color", "", "", "", span("automatic"), ""},
 		{"automatic color as written", "", "", "", span("plain"), ""},
 		{"transparent blank", "", "", "", strings.Replace(span("faint"), "words", " ", 1), ""},
-		{"gradient beside an opacity", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="fade"`, "", "", ellipse, gradient},
+		{"gradient beside an opacity", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="fade"`, "", "", ellipse, mean},
 		{"gradient beside a lower opacity", `draw:fill="solid" draw:opacity="50%" draw:opacity-name="fade"`, "", "", ellipse, ""},
 		{"opaque gradient", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="full"`, "", "", ellipse, ""},
 		{"gradient alone", `draw:fill="solid" draw:opacity-name="fade"`, "", "", ellipse, mean},

@@ -34,24 +34,23 @@ const hairline = 0.5
 // opacity returns the opacity of a fill: draw:opacity, else 1 less
 // draw:transparency (ODF 1.3, Part 3, 20.152 and 20.169), 1 when
 // neither is set. A draw:opacity-name gradient is approximated by its
-// mean, with a warning, and left out, with one too, beside a draw:opacity
-// that is opaque.
+// mean, with a warning; a draw:opacity that lets anything through takes its
+// place.
 //
 // # Corpus evidence
 //
 //   - probe, odg, odp: a fill of a transparency gradient and a draw:opacity
 //     of 100% prints with the gradient, one of 50% evenly at 50%.
 func (r *reader) opacity(p odf.Props) float64 {
+	g := r.draw.Opacities[p.Get("draw:opacity-name")]
 	if v, ok := odf.Percent(p.Get("draw:opacity")); ok {
-		if g := r.draw.Opacities[p.Get("draw:opacity-name")]; g != nil && v >= 1 && (g.StartValue < 1 || g.EndValue < 1) {
-			r.approximated("opacity-gradient-left-out", "a transparency gradient beside an opacity of 100% is not drawn")
+		if v < 1 || g == nil {
+			return math.Max(0, math.Min(1, v))
 		}
-		return math.Max(0, math.Min(1, v))
-	}
-	if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
+	} else if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
 		return math.Max(0, math.Min(1, 1-v))
 	}
-	if g := r.draw.Opacities[p.Get("draw:opacity-name")]; g != nil {
+	if g != nil {
 		if g.StartValue != g.EndValue {
 			r.warn("opacity-gradient", warn.ContentUnsupported, warn.Approximated, "a transparency gradient is drawn as its mean opacity")
 		}

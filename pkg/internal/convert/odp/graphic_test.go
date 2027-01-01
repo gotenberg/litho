@@ -26,7 +26,7 @@ func styledRect(drawStyles, props string) flat {
 
 func TestRead_Fill(t *testing.T) {
 	red, blue := css.Color{R: 1, A: 1}, css.Color{B: 1, A: 1}
-	grads := `<draw:gradient draw:name="lin" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:angle="90deg" draw:border="40%"/>` +
+	grads := `<draw:opacity draw:name="fade" draw:style="linear" draw:start="100%" draw:end="50%"/><draw:gradient draw:name="lin" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:angle="90deg" draw:border="40%"/>` +
 		`<draw:gradient draw:name="ax" draw:style="axial" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:angle="0deg" draw:border="50%"/>` +
 		`<draw:gradient draw:name="rad" draw:style="radial" draw:cx="25%" draw:cy="75%" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:border="50%"/>` +
 		`<draw:gradient draw:name="int" draw:style="linear" draw:start-color="#ff0000" draw:end-color="#0000ff" draw:start-intensity="50%"/>` +
@@ -39,6 +39,12 @@ func TestRead_Fill(t *testing.T) {
 		{"pool default", ``, slides.Fill{Kind: slides.FillSolid, Color: poolFill.CSS()}},
 		{"none", `draw:fill="none"`, slides.Fill{}},
 		{"solid with opacity", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="25%"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.25}}},
+		// A transparency gradient, from opaque to half transparent, prints at
+		// its mean beside an opacity of 100%, and not at all beside a lower one.
+		{"opacity gradient", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
+		{"opacity gradient beside 100%", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="100%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
+		{"opacity gradient beside 100% and a transparency", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="100%" draw:transparency="90%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.75}}},
+		{"opacity gradient beside 50%", `draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="50%" draw:opacity-name="fade"`, slides.Fill{Kind: slides.FillSolid, Color: css.Color{R: 1, A: 0.5}}},
 		// Measured on the pinned LibreOffice: a linear gradient at 90
 		// degrees runs left to right, its border in the start colour.
 		{"linear", `draw:fill="gradient" draw:fill-gradient-name="lin"`, slides.Fill{Kind: slides.FillGradient, Gradient: &slides.Gradient{
