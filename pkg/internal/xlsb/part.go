@@ -114,6 +114,8 @@ type part struct {
 	// cacheKinds are those of the pivot cache read.
 	cacheKinds []recordType
 	metadataState
+	// tableColumns is how many columns the range of the table has.
+	tableColumns uint32
 }
 
 // read reads the part in into the tree of its XML form, as

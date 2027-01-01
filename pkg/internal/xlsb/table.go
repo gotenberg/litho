@@ -22,15 +22,19 @@ func (p *part) table(f *fields) {
 		// The flags, the formats of the rows and the connection.
 		beforeNames = 4 + 6*4 + 4
 	)
+	corner := fields{b: f.b}
+	top, bottom, left, right := corner.u32(), corner.u32(), corner.u32(), corner.u32()
 	area := f.area()
 	f.skip(listType)
 	id, header, totals := f.u32(), f.u32(), f.u32()
 	f.skip(beforeNames)
 	name, named := f.text()
-	shown, _ := f.text()
-	if !p.holds(f, "a table") {
+	shown, visible := f.text()
+	if !p.holds(f, "a table") || !p.agrees(id > 0 && visible && header <= 1 && totals <= 1, "a table") ||
+		!p.agrees(left <= right && top <= bottom && uint64(bottom-top) >= uint64(header+totals), "the range of a table") {
 		return
 	}
+	p.tableColumns = right - left + 1
 	p.num("id", id)
 	if named {
 		p.set("name", name)
@@ -55,7 +59,8 @@ func (p *part) tableRecord(typ recordType, f *fields) {
 	case brtTableStyleClient:
 		p.tableStyleInfo(f)
 	case brtBeginListCols:
-		p.section("tableColumns", brtEndListCols)
+		p.list("tableColumns", brtEndListCols, f)
+		p.agrees(p.open[len(p.open)-1].says == int64(p.tableColumns), "the columns of a table")
 	case brtBeginListCol: // [MS-XLSB] 2.4.101
 		// The function and the formats of the column, and its query field.
 		const beforeNames = 5 * 4
@@ -86,7 +91,7 @@ func (p *part) tableStyleInfo(f *fields) {
 	)
 	flags := f.u16()
 	name, named := f.text()
-	if f.short || !p.leafOfRoot() {
+	if !p.holds(f, "the style of a table") || !p.leafOfRoot() {
 		return
 	}
 	p.begin("tableStyleInfo", noEnd)
