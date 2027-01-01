@@ -245,9 +245,8 @@ func TestRead_ManyNames(t *testing.T) {
 		if !errors.Is(err, limits.ErrMemoryBudget) {
 			t.Errorf("%s in 8 MiB: %v", name, err)
 		}
-		// More than the room, as a list that grows is copied, and more yet
-		// under the race detector.
-		if got := after.TotalAlloc - before.TotalAlloc; got > 4*room {
+		// Twice, as a list that grows is copied.
+		if got := after.TotalAlloc - before.TotalAlloc; got > 2*room && !raceEnabled {
 			t.Errorf("%s refused at 8 MiB took %d bytes", name, got)
 		}
 	}
