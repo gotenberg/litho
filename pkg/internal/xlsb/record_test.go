@@ -192,6 +192,67 @@ func TestRead_ManyRecords(t *testing.T) {
 	}
 }
 
+// TestRead_ManyNames checks what a [Workbook] keeps of its parts for the
+// formulas to name, from many small records of each: a budget they do not fit
+// refuses them before they take more than it holds.
+func TestRead_ManyNames(t *testing.T) {
+	const (
+		n    = 50_000
+		room = 8 << 20
+	)
+	const whole = uint32(math.MaxUint32)
+	named := slicesConcat(record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(toks(0x01, le(uint32(0))), le(uint32(0)))), record(brtShrFmla, make([]byte, 16), parsedFormula(num(1), nil)))
+	// A cell that names something of the part related as typ, whose parts the
+	// workbook reads to write its formula.
+	naming := func(typ string, tokens []byte, part func() io.Reader) (*Workbook, []byte) {
+		pkg := ooxml.NewPackage(nil)
+		pkg.AddPart("xl/part.bin", part)
+		source := "xl/workbook.bin"
+		if typ == "table" {
+			source = "xl/sheet.bin"
+			pkg.Relate("xl/workbook.bin", ooxml.Relationship{ID: "s", Type: ooxml.NSR + "/worksheet", Target: source})
+		}
+		pkg.Relate(source, ooxml.Relationship{ID: "r", Type: ooxml.NSR + "/" + typ, Target: "xl/part.bin"})
+		w := NewWorkbook(pkg)
+		pkg.ReadBinary(w.Reader())
+		if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(slicesConcat(record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "s", "S"), record(brtEndBundleShs),
+			record(brtSupBookSrc, "r"), record(brtExternSheet, uint32(1), make([]byte, 12)), record(brtEndBook))), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+			t.Fatal(err)
+		}
+		return w, slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil)), record(brtEndSheet))
+	}
+	linked, ofLink := naming("externalLink", toks(0x39, le(uint16(0), uint32(1))), func() io.Reader {
+		return repeated(record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook), n)
+	})
+	tables, ofTable := naming("table", toks(0x18, 0x19, le(uint16(0), uint16(0), uint32(0), uint16(0), uint16(0))), func() io.Reader {
+		return repeated(slicesConcat(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList)), n)
+	})
+	for name, tc := range map[string]struct {
+		w  *Workbook
+		in io.Reader
+	}{
+		"the tokens of names": {testWorkbook(), repeated(record(brtBeginBook), record(brtName, uint32(0), uint8(0), whole, "n", parsedFormula(make([]byte, 4000), nil)), record(brtEndBook), n)},
+		"ranges of sheets":    {testWorkbook(), repeated(record(brtBeginBook), record(brtExternSheet, uint32(100), make([]byte, 1200)), record(brtEndBook), n)},
+		"shared formulas":     {testWorkbook(), repeated(slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)), named, record(brtEndSheet), n)},
+		"linked names":        {linked, bytes.NewReader(ofLink)},
+		"columns of a table":  {tables, bytes.NewReader(ofTable)},
+	} {
+		ctx, mem := budget(t, room)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := tc.w.read(ctx, "", office.NewTokenReader(tc.in, mem), ooxml.NewTreeCharge(mem, new(int)))
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s in 8 MiB: %v", name, err)
+		}
+		// More than the room, as a list that grows is copied, and more yet
+		// under the race detector.
+		if got := after.TotalAlloc - before.TotalAlloc; got > 4*room {
+			t.Errorf("%s refused at 8 MiB took %d bytes", name, got)
+		}
+	}
+}
+
 // TestRead_Cancelled checks that a part without end stops with its context.
 func TestRead_Cancelled(t *testing.T) {
 	t.Parallel()

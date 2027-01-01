@@ -217,7 +217,9 @@ func (p *part) partTree(r ooxml.Relationship) *ooxml.Element {
 }
 
 // readLink reads the names of the sheets and of the defined names of b from
-// the part of its link (ECMA-376 Part 1, 18.14).
+// the part of its link (ECMA-376 Part 1, 18.14). The budget holds the charge of
+// the part's tree until the conversion ends ([ooxml.Package.ParseXML]), which
+// is more than the names b keeps of it.
 func (p *part) readLink(b *book) {
 	rel, ok := p.w.pkg.RelationshipByID(p.ctx, p.w.main, b.rel)
 	if !ok {
@@ -232,7 +234,6 @@ func (p *part) readLink(b *book) {
 		name, _ := d.Attr("name")
 		b.names = append(b.names, name)
 	}
-	p.fail(p.charge.Text(len(b.names) * sheetBytes))
 }
 
 // sheetName returns the name of a sheet as a formula writes it.

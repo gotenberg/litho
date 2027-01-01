@@ -119,7 +119,8 @@ func (p *part) filter(typ recordType, f *fields) {
 }
 
 // addTable keeps the table whose part has the root root, for the formulas to
-// name it.
+// name it. The budget holds the charge of the part's tree until the conversion
+// ends ([ooxml.Package.ParseXML]), which is more than what is kept of it.
 func (p *part) addTable(root *ooxml.Element) {
 	if !root.Is(ooxml.NSSpreadsheet, "table") {
 		return
@@ -135,8 +136,6 @@ func (p *part) addTable(root *ooxml.Element) {
 		column, _ := c.Attr("name")
 		t.columns = append(t.columns, column)
 	}
-	const stringBytes = 16
-	p.fail(p.charge.Text((1 + len(t.columns)) * stringBytes * 2))
 	p.w.tables[uint32(id)] = t //nolint:gosec // fits: checked above
 }
 

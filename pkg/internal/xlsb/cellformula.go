@@ -45,12 +45,10 @@ func (p *part) cellFormula(f *fields, at cellPlace) {
 	p.end()
 }
 
-// sharedBytes is what the entry of a formula in the map of those the cells
-// name takes in memory.
-const sharedBytes = 64
-
 // follows reports whether a record that says what the formula of a cell is
-// comes after one, and keeps what the other cells that name it have.
+// comes after one, and keeps what the other cells that name it have. The entry
+// it adds to the map is not charged: it takes less than a tenth of what the
+// three elements of its cell are charged.
 func (p *part) follows(others *ooxml.Element) bool {
 	if p.formulaEl == nil {
 		return false
@@ -59,7 +57,6 @@ func (p *part) follows(others *ooxml.Element) bool {
 		p.shared = map[cellPlace]*ooxml.Element{}
 	}
 	p.shared[p.formulaAt] = others
-	p.fail(p.charge.Text(sharedBytes))
 	return true
 }
 
