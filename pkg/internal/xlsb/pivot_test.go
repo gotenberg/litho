@@ -294,7 +294,7 @@ func TestPivotRecords(t *testing.T) {
 	const name = "xl/pivotCache/records.bin"
 	read := func(n uint32, records ...[]byte) (*ooxml.Element, error) {
 		pkg := ooxml.NewPackage(nil)
-		pkg.Relate("xl/pivotCache/definition.bin", ooxml.Relationship{ID: "r", Type: relPivotRecords, Target: name})
+		pkg.Relate("xl/pivotCache/definition.bin", ooxml.Relationship{ID: "r", Type: ooxml.RelPivotRecords, Target: name})
 		for part, data := range map[string][]byte{"xl/pivotCache/definition.bin": definition, name: slicesConcat(record(brtBeginPivotCacheRecords, n), slicesConcat(records...), record(brtEndPivotCacheRecords))} {
 			pkg.AddPart(part, func() io.Reader { return bytes.NewReader(data) })
 		}

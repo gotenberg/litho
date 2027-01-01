@@ -9,10 +9,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
-// relPivotRecords is the relationship of a pivot cache to its records (ECMA-376
-// Part 1, 12.3.13).
-const relPivotRecords = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords"
-
 // The names of what a pivot table holds, by their numbers, "" for the default:
 // the kinds of its items and lines, the functions and the displays of its data,
 // and the sources of its cache ([MS-XLSB] 2.5.105 PivotItemType, 2.5.28
@@ -584,7 +580,7 @@ func (p *part) keepCacheKinds(*ooxml.Element) {
 	if p.w.cacheKinds == nil {
 		p.w.cacheKinds = map[string][]cacheKind{}
 	}
-	p.w.cacheKinds[partKey(p.w.pkg.RelatedPart(p.ctx, p.key, relPivotRecords))] = p.cacheKinds
+	p.w.cacheKinds[partKey(p.w.pkg.RelatedPart(p.ctx, p.key, ooxml.RelPivotRecords))] = p.cacheKinds
 }
 
 // pivotRecords finds how the records of a pivot cache hold their values, which

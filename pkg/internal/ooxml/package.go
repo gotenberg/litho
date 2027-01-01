@@ -40,8 +40,11 @@ const (
 	RelImage          = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 	RelHyperlink      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 	// RelTable is that of a table part (ECMA-376 Part 1, 12.3.21).
-	RelTable    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
-	RelComments = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+	RelTable = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	// RelPivotRecords is that of a pivot cache to its records (ECMA-376
+	// Part 1, 12.3.13).
+	RelPivotRecords = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords"
+	RelComments     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
 	// RelCommentsExtended names Word's part of the threads and resolution
 	// of a document's comments ([MS-DOCX] 2.3.3).
 	RelCommentsExtended = "http://schemas.microsoft.com/office/2011/relationships/commentsExtended"

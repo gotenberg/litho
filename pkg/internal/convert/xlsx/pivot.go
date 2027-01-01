@@ -12,11 +12,10 @@ import (
 )
 
 // The relationship types of the pivot table parts (ECMA-376 Part 1,
-// 12.3.13 and 12.3.12).
+// 12.3.11 and 12.3.12).
 const (
-	relPivotTable   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable"
-	relPivotCache   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition"
-	relPivotRecords = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords"
+	relPivotTable = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable"
+	relPivotCache = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition"
 )
 
 // maxPivotRecords is the records past which a pivot table is not computed
@@ -154,7 +153,7 @@ func (r *reader) pivotCache(name string) (*pivotCache, error) {
 		}
 		return nil, err
 	}
-	c := &pivotCache{records: r.pkg.RelatedPart(r.ctx, name, relPivotRecords), dummy: -1}
+	c := &pivotCache{records: r.pkg.RelatedPart(r.ctx, name, ooxml.RelPivotRecords), dummy: -1}
 	if src := root.Child(nsMain, "cacheSource"); src != nil {
 		c.worksheet = attr(src, "type") == "worksheet"
 		if ws := src.Child(nsMain, "worksheetSource"); ws != nil {
