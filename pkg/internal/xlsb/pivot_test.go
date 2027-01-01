@@ -116,6 +116,25 @@ func dateOf(year, month uint16, day, hour uint8) []byte {
 	return le(year, month, day, hour, uint8(30), uint8(5))
 }
 
+// malformedPart is a part of whole records that do not hold together, and what
+// the error says of it.
+type malformedPart struct {
+	records []byte
+	want    string
+}
+
+// malformed checks that each of parts, whose records are all whole, is refused
+// with what its error says.
+func malformed(t *testing.T, parts map[string]malformedPart) {
+	t.Helper()
+	for name, tc := range parts {
+		_, err := readPart(context.Background(), testWorkbook(), tc.records)
+		if !errors.Is(err, office.ErrMalformed) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // TestPivotCache reads the definition of a pivot cache ([MS-XLSB] 2.1.7.38).
 func TestPivotCache(t *testing.T) {
 	t.Parallel()

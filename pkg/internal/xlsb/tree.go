@@ -2,10 +2,12 @@ package xlsb
 
 import (
 	"encoding/xml"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
@@ -37,12 +39,15 @@ type tree struct {
 
 // openElement is an element whose children are still to come: they start at
 // first in the tree's kids, and last, if any, comes after them. The record end
-// closes it.
+// closes it, says is how many children the file gives it, -1 when it does not
+// say, and check, if any, is called before it closes.
 type openElement struct {
 	el    *ooxml.Element
 	first int
 	last  *ooxml.Element
 	end   recordType
+	says  int64
+	check func()
 }
 
 // noEnd is the end of an element that no record closes.
@@ -66,7 +71,7 @@ func (t *tree) beginNS(space, name string, end recordType) {
 	t.fail(t.charge.Text(elementBytes))
 	el := &ooxml.Element{Space: space, Local: name}
 	t.kids = append(t.kids, el)
-	t.open = append(t.open, openElement{el: el, first: len(t.kids), end: end})
+	t.open = append(t.open, openElement{el: el, first: len(t.kids), end: end, says: -1})
 }
 
 // keepAttrs gives the last element open the attributes set on it.
@@ -81,6 +86,9 @@ func (t *tree) keepAttrs() {
 // end closes the last element open.
 func (t *tree) end() {
 	t.keepAttrs()
+	if check := t.open[len(t.open)-1].check; check != nil {
+		check()
+	}
 	top := t.open[len(t.open)-1]
 	if top.last != nil {
 		t.kids = append(t.kids, top.last)
@@ -89,8 +97,16 @@ func (t *tree) end() {
 		top.el.Children = slices.Clone(t.kids[top.first:])
 		t.kids = t.kids[:top.first]
 	}
+	if n := len(top.el.Children); top.says >= 0 && int64(n) != top.says {
+		t.fail(fmt.Errorf("%w: %s has %d of the %d parts its record says", office.ErrMalformed, top.el.Local, n, top.says))
+	}
 	t.open = t.open[:len(t.open)-1]
 }
+
+// count says how many children a record gives the last element open: one that
+// closes with another number of them makes the part malformed, as what was read
+// of it is not what the file holds.
+func (t *tree) count(n uint32) { t.open[len(t.open)-1].says = int64(n) }
 
 // takeLast takes the last child of the element open back from it.
 func (t *tree) takeLast() *ooxml.Element {

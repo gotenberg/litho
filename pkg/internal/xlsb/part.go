@@ -113,6 +113,7 @@ type part struct {
 	sheetState
 	// cacheKinds are those of the pivot cache read.
 	cacheKinds []recordType
+	metadataState
 }
 
 // read reads the part in into the tree of its XML form, as
@@ -213,4 +214,37 @@ func (p *part) holds(f *fields, what string) bool {
 		p.fail(fmt.Errorf("%w: the record of %s is too short for its fields", office.ErrMalformed, what))
 	}
 	return !f.short
+}
+
+// list opens the element name of the root, whose record f begins with how many
+// children it has.
+func (p *part) list(name string, end recordType, f *fields) {
+	p.section(name, end)
+	p.counted(f)
+}
+
+// counted reads how many children the last element open has ([tree.count]).
+func (p *part) counted(f *fields) uint32 {
+	n := f.u32()
+	if p.holds(f, p.open[len(p.open)-1].el.Local) {
+		p.count(n)
+	}
+	return n
+}
+
+// agrees fails the part when what its records say of one thing does not hold
+// together, and reports whether it does: a value read amiss is not printed for
+// the one the file holds.
+func (p *part) agrees(ok bool, what string) bool {
+	if !ok {
+		p.fail(fmt.Errorf("%w: the records do not agree on %s", office.ErrMalformed, what))
+	}
+	return ok
+}
+
+// oneOf returns the name of v in names, and fails the part for a number past
+// them.
+func (p *part) oneOf(names []string, v uint32, what string) string {
+	p.agrees(uint64(v) < uint64(len(names)), what)
+	return named(names, v)
 }
