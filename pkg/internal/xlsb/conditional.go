@@ -619,8 +619,9 @@ func (p *part) color14(f *fields) {
 //
 // The specification says of fReverse that it "specifies whether the icons are
 // shown in reverse order", then gives 0 for the reverse order in the table of
-// its values. Its name and the sentence are followed: the table would have
-// every writer that leaves the bit 0 reverse its icons.
+// its values. Its name and the sentence are followed, as the same bit of an
+// .xls has no such table: it "specifies whether the order of the icons in the
+// set is reversed" ([MS-XLS] 2.5.36 CFMultistate).
 func (p *part) iconSet(ns string, f *fields, end recordType) {
 	const (
 		custom   = 1 << 0
