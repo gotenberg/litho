@@ -106,6 +106,7 @@ func FuzzParseHeaderFooter(f *testing.F) {
 	f.Add(`&12345a&0b&8 9`)
 	f.Add(`&éa&€b&K€0000c`)
 	f.Add(`&L&BA&CB&LC&L&R&P-0&N+1&K12+150x&"Arial,Bold Italic"y&999999z`)
+	f.Add(`&G`)
 	base := sheet.Font{Families: []string{"Calibri"}, Size: 11}
 	f.Fuzz(func(t *testing.T, s string) {
 		valid := utf8.ValidString(s)
@@ -114,6 +115,12 @@ func FuzzParseHeaderFooter(f *testing.F) {
 			for _, sp := range part {
 				if valid && !utf8.ValidString(sp.Text) {
 					t.Fatalf("span %q of valid UTF-8 %q is not", sp.Text, s)
+				}
+				if sp.Picture != nil {
+					if sp.Text != "" || sp.Field != sheet.FieldNone {
+						t.Fatalf("span %+v: a picture beside a text", sp)
+					}
+					continue
 				}
 				if sp.Font == nil || sp.Font.Size <= 0 || len(sp.Font.Families) == 0 {
 					t.Fatalf("span %+v", sp)
