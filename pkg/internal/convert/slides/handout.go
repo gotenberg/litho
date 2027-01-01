@@ -110,7 +110,7 @@ func handoutAreas(w, h float64, m [4]float64, sw, sh float64, per int) (slides, 
 	if !numeric.Positive(partW) || !numeric.Positive(partH) || !numeric.Positive(sw) || !numeric.Positive(sh) {
 		return slides, ruled
 	}
-	k := min(partW/sw, partH/sh)
+	k := fitScale(sw, sh, min(partW/sw, partH/sh))
 	tw, th := float64(sw*k), float64(sh*k)
 	x0 := handoutGap + m[css.Left] + float64((partW-tw)/2)
 	y0 := handoutGap + top + float64((partH-th)/2)
@@ -255,11 +255,11 @@ func (b *builder) handoutPage(n int, group []*Slide, numberOf func(*Slide) int) 
 		r := areas[i]
 		k := r.Width / sw
 		m := typeset.Matrix{A: k, D: k, E: r.X, F: r.Y}
-		content = append(content, &typeset.Group{
-			Transform: m, Opacity: 1,
+		content = append(content, placedBy(&typeset.Group{
+			Opacity: 1,
 			Clip:    &typeset.Path{Ops: typeset.RectOps(typeset.Rect{Width: sw, Height: sh}), Fill: &typeset.Fill{}},
 			Content: frags,
-		})
+		}, m, sw, sh))
 		for _, l := range slideLinks {
 			l.Rect = m.Bounds(l.Rect)
 			links = append(links, l)

@@ -128,7 +128,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	if master {
 		area = b.doc.NotesSlideBox
 	}
-	k := min(area.Width/sw, area.Height/sh)
+	k := fitScale(sw, sh, min(area.Width/sw, area.Height/sh))
 	img := typeset.Rect{X: area.X + float64((area.Width-float64(sw*k))/2), Y: area.Y + float64((area.Height-float64(sh*k))/2), Width: sw * k, Height: sh * k}
 	frame := img
 	if master {
@@ -153,11 +153,11 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 			pg.Links = append(pg.Links, l)
 		}
 	}
-	pg.Content = append(pg.Content, &typeset.Group{
-		Transform: place, Opacity: 1,
+	pg.Content = append(pg.Content, placedBy(&typeset.Group{
+		Opacity: 1,
 		Clip:    &typeset.Path{Ops: typeset.RectOps(typeset.Rect{Width: sw, Height: sh}), Fill: &typeset.Fill{}},
 		Content: content,
-	})
+	}, place, sw, sh))
 	gray := typeset.Color{R: notesFrameGray, G: notesFrameGray, B: notesFrameGray, A: 1}
 	pg.Content = append(pg.Content, &typeset.Path{Ops: typeset.RectOps(frame), Stroke: &typeset.Stroke{Color: gray, Width: notesFrameWidth}})
 	if master {

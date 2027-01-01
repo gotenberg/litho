@@ -332,6 +332,34 @@ func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 	}
 }
 
+// TestConvert_PictureOfALongSlide checks that a slide longer than 14,400 points
+// lies in its frame on a notes page and on a handout page, whole, by the scale
+// the content stream of the page holds.
+func TestConvert_PictureOfALongSlide(t *testing.T) {
+	t.Parallel()
+	for name, opts := range map[string]office.Options{
+		"notes":                 {Notes: models.NotesOnly},
+		"handout, two a page":   {Handouts: 2},
+		"handout, three a page": {Handouts: 3},
+	} {
+		for _, size := range [][2]float64{{17000, 900}, {5669291, 567}, {900, 40_000_000}, {60_873_958, 900}} {
+			s := &Slide{Width: size[0], Height: size[1], Background: Fill{Kind: FillSolid, Color: red}}
+			pg := convert(t, deck(s), opts).Pages[0]
+			i := slices.IndexFunc(pg.Content, func(f typeset.Fragment) bool {
+				p, ok := f.(*typeset.Path)
+				return ok && p.Stroke != nil && p.Fill == nil
+			})
+			if i < 0 {
+				t.Fatalf("%s: no frame", name)
+			}
+			frame, p := bounds(pg.Content[i].(*typeset.Path).Ops), written(pg.Content)
+			if max(frame.Width, frame.Height) < 200 || !rectNear(p, frame, 1e-2) {
+				t.Errorf("%s: a slide of %v paints %+v, want its frame %+v", name, size, p, frame)
+			}
+		}
+	}
+}
+
 // written returns the box of the first path of content, the numbers of each
 // matrix around it those of a content stream, of four decimals.
 func written(content []typeset.Fragment) typeset.Rect {
