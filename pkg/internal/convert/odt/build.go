@@ -114,6 +114,9 @@ type builder struct {
 	// boxed counts the table cells, text boxes and notes being built, in
 	// which a paragraph's frames keep floating.
 	boxed int
+	// columned reports that the content being built stands in the columns of
+	// a page or a section.
+	columned bool
 	// textBoxes counts the text boxes the text being built lies in, and
 	// boxW is the width of the innermost one's content box, 0 when it
 	// states none.
@@ -2168,6 +2171,9 @@ func (b *builder) section(c *odf.Element, ctx blockCtx) []*layout.Node {
 	}
 	defer b.on(st.BackgroundColor)()
 	b.columns(st, props.Child("style:columns"), b.currentAreaWidth()-st.Margin[css.Left].Value-st.Margin[css.Right].Value, false)
+	columned := b.columned
+	b.columned = columned || st.Columns.Count > 1
+	defer func() { b.columned = columned }()
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Sect", ID: c.A(odf.NSText, "name")})
 	collected := b.sectionNotes(c.A(odf.NSText, "style-name"))
 	n.Children = b.wrapLists(b.blocks(c, ctx), 0)

@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/matrix"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // This file lays out the absolutely positioned boxes (CSS 2.1, 9.6, 10.3.7,
@@ -534,9 +535,10 @@ func (e *engine) layoutAbs(b *box) {
 	}
 	if b.st.PageClamp && !b.pageAnchored && !cb.anchored && !cb.page && b.st.Position == css.Absolute {
 		// The box lies on its anchor's page whole: no page cut runs
-		// through it.
+		// through it, and it reaches no other page.
 		e.noPaginate++
-		defer func() { e.noPaginate-- }()
+		e.onePage++
+		defer func() { e.noPaginate, e.onePage = e.noPaginate-1, e.onePage-1 }()
 		defer e.clampToPage(b, e.pageOf(b.sy))
 	}
 	turn, turned := frameTurn(b)
@@ -941,7 +943,9 @@ func (e *engine) pageCB(b *box) absCB {
 // the page box of page p (css.Style.PageClamp): down to its top edge when
 // b starts above it, else up until b's bottom edge meets its bottom edge,
 // the top edge winning; b then paints on page p alone. A box of
-// css.Office.PageCut stays where it is, on page p alone.
+// css.Office.AreaClamp stays inside the page's area the same way, and one of
+// css.Office.PageCut where it is, on page p alone. What of b the page has no
+// room for is reported.
 func (e *engine) clampToPage(b *box, p int) {
 	if e.err != nil {
 		return
@@ -952,9 +956,24 @@ func (e *engine) clampToPage(b *box, p int) {
 	}
 	pb := e.box(p)
 	top := e.pageTop(p) - pb.Margin[css.Top]
-	ny := max(min(b.y, top+pb.Height-b.borderH()), top)
+	bottom := top + pb.Height
+	from, to := top, bottom
+	if b.st.AreaClamp {
+		from, to = e.pageTop(p), e.pageTop(p)+e.areaH(p)
+	}
+	ny := max(min(b.y, to-b.borderH()), from)
 	b.shift(0, ny-b.y)
+	e.reportCut(b, ny, p)
 	b.pageAnchored, b.anchorPage = true, p
+}
+
+// reportCut reports the box b, its top at y, when the bottom edge of page p
+// cuts it.
+func (e *engine) reportCut(b *box, y float64, p int) {
+	pb := e.box(p)
+	if y+b.borderH() > e.pageTop(p)-pb.Margin[css.Top]+pb.Height+eps {
+		e.warnOnce(warn.ContentUnsupported, warn.Omitted, "an object taller than its page is cut at the bottom of the page", y)
+	}
 }
 
 // willHold reports a box whose will-change names a property that would

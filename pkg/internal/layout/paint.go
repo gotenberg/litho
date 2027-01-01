@@ -819,6 +819,12 @@ func (p *painter) floating(f *box) {
 		p.dy += dy
 		defer func() { p.dx -= dx; p.dy -= dy }()
 	}
+	if f.st.PageClamp && !f.pageAnchored && !p.inColumns() {
+		// A float of a table cell keeps its place, which no page is known
+		// for while the cell is laid out.
+		y := f.y + p.dy
+		p.e.reportCut(f, y, p.e.pageOf(y+eps))
+	}
 	p.unit(f, f.float == css.FloatNone || f.mc != nil)
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -1357,5 +1358,188 @@ func TestShapeText_Vertical(t *testing.T) {
 		if x < tt.x[0]-0.01 || x > tt.x[1] || y < tt.y[0]-0.01 || y > tt.y[1] || math.Abs(dir[0].X-tt.dir.X)+math.Abs(dir[0].Y-tt.dir.Y) > 1e-6 {
 			t.Errorf("%s %s: a line from %.1f, %.1f along %v", tt.name, tt.props, x, y, dir[0])
 		}
+	}
+}
+
+// TestPlace_ObjectStaysOnItsPage checks where a shape and a frame anchored to a
+// paragraph print that reach above their page or below it: on the page of the
+// paragraph, moved inside its edges, or inside its margins under
+// style:flow-with-text, but for one in a cell that wraps the text, which starts
+// no higher than its paragraph. One taller than its page is reported.
+func TestPlace_ObjectStaysOnItsPage(t *testing.T) {
+	const red = `<style:graphic-properties style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" draw:stroke="none" draw:fill="solid" draw:fill-color="#ff0000" fo:background-color="#ff0000" fo:border="none" fo:padding="0cm" `
+	auto := `<style:style style:name="over" style:family="graphic">` + red + `style:wrap="run-through"/></style:style>` +
+		`<style:style style:name="wrapped" style:family="graphic">` + red + `style:wrap="parallel"/></style:style>` +
+		`<style:style style:name="alone" style:family="graphic">` + red + `/></style:style>` +
+		`<style:style style:name="flow" style:family="graphic">` + red + `style:wrap="run-through" style:flow-with-text="true"/></style:style>`
+	cm := 72 / 2.54
+	for _, tt := range []struct {
+		style     string
+		y, height float64
+		// in is what the object's paragraph stands in, the page's text when
+		// empty.
+		in string
+		// top is where the object starts on the page, in centimeters.
+		top float64
+	}{
+		{"over", -6, 3, "", 0},
+		{"over", 24, 5, "", 24.7},
+		{"over", 2, 300, "", 0},
+		{"over", 24, 5, "cell", 24.7},
+		{"wrapped", -6, 3, "", 0},
+		{"wrapped", 24, 5, "", 24.7},
+		{"wrapped", 2, 300, "", 0},
+		{"alone", -6, 3, "", 0},
+		{"alone", 24, 5, "", 24.7},
+		{"alone", -6, 3, "cell", 2},
+		{"wrapped", 2, 300, "cell", 4},
+		{"alone", 2, 300, "cell", 4},
+		{"flow", 24, 5, "cell", 24.7},
+		{"flow", -6, 3, "", 2},
+		{"flow", 24, 5, "", 22.7},
+		{"flow", 2, 300, "", 2},
+	} {
+		at := fmt.Sprintf(` draw:style-name="%s" text:anchor-type="paragraph" svg:x="2cm" svg:y="%gcm" svg:width="3cm" svg:height="%gcm"`, tt.style, tt.y, tt.height)
+		for name, object := range map[string]string{
+			"rect":  `<draw:rect` + at + `/>`,
+			"frame": `<draw:frame` + at + `><draw:text-box><text:p/></draw:text-box></draw:frame>`,
+		} {
+			body := `<text:p>` + object + `text</text:p>`
+			if tt.in == "cell" {
+				body = `<table:table><table:table-column/><table:table-row><table:table-cell>` + body + `</table:table-cell></table:table-row></table:table>`
+			}
+			d := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+			if len(d.Pages) != 1 {
+				t.Errorf("%s %+v: %d pages, want 1", name, tt, len(d.Pages))
+				continue
+			}
+			top := math.Inf(1)
+			var walk func([]typeset.Fragment, typeset.Matrix)
+			walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Path:
+						if v.Fill != nil && v.Fill.Color == (typeset.Color{R: 1, A: 1}) {
+							_, y := m.ApplyXY(v.Ops[0].P[0].X, v.Ops[0].P[0].Y)
+							top = min(top, y)
+						}
+					case *typeset.Group:
+						walk(v.Content, v.Transform.OrIdentity().Then(m))
+					}
+				}
+			}
+			walk(d.Pages[0].Content, typeset.Identity)
+			if !near(top, tt.top*cm, 0.1) {
+				t.Errorf("%s %+v: starts %.2f cm down the page", name, tt, top/cm)
+			}
+			if cut := slices.ContainsFunc(d.Warnings, func(w typeset.Warning) bool { return strings.Contains(w.Message, "taller than its page") }); cut != (tt.height > 30) {
+				t.Errorf("%s %+v: reported as cut: %v", name, tt, cut)
+			}
+		}
+	}
+}
+
+// TestPlace_ObjectInColumns checks that an object longer than its page that
+// runs through the text of two columns goes where the columns break it: to
+// the top of the second one, and on in a column after it.
+func TestPlace_ObjectInColumns(t *testing.T) {
+	t.Parallel()
+	pg := convertDoc(t, doc{
+		contentAuto: `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" draw:stroke="none" draw:fill="solid" draw:fill-color="#ff0000" style:wrap="run-through"/></style:style>` +
+			`<style:style style:name="two" style:family="section"><style:section-properties><style:columns fo:column-count="2"/></style:section-properties></style:style>`,
+		body: `<text:section text:style-name="two"><text:p><draw:rect draw:style-name="s" text:anchor-type="paragraph" svg:x="0cm" svg:y="2cm" svg:width="3cm" svg:height="40cm"/>text</text:p></text:section>`,
+	}.pack(t), office.Options{}).Pages[0]
+	starts := map[[2]int]bool{}
+	var walk func([]typeset.Fragment, typeset.Matrix)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if v.Fill != nil && v.Fill.Color == (typeset.Color{R: 1, A: 1}) {
+					x, y := m.ApplyXY(v.Ops[0].P[0].X, v.Ops[0].P[0].Y)
+					starts[[2]int{int(math.Round(x * 2.54 / 72)), int(math.Round(y * 2.54 / 72))}] = true
+				}
+			case *typeset.Group:
+				walk(v.Content, v.Transform.OrIdentity().Then(m))
+			}
+		}
+	}
+	walk(pg.Content, typeset.Identity)
+	if len(starts) != 2 || !starts[[2]int{10, 2}] {
+		t.Errorf("parts of the object start at %v cm, want one at 10, 2 and one for the next column", starts)
+	}
+}
+
+// TestPlace_LineStaysOnItsPage checks that a line anchored to the first
+// paragraph of a page and drawn above it moves down to the page's top edge, in
+// the text and in a header, where no text wraps around it.
+func TestPlace_LineStaysOnItsPage(t *testing.T) {
+	t.Parallel()
+	style := func(wrap string) string {
+		return `<style:style style:name="s" style:family="graphic"><style:graphic-properties style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" draw:stroke="solid" svg:stroke-width="1pt" svg:stroke-color="#ff0000" style:wrap="` + wrap + `"/></style:style>`
+	}
+	const body = `<text:p><draw:line draw:style-name="s" text:anchor-type="paragraph" svg:x1="2cm" svg:y1="-6cm" svg:x2="4cm" svg:y2="-3cm"/>text</text:p>`
+	for name, d := range map[string]doc{
+		"text":   {contentAuto: style("run-through"), body: body},
+		"header": {autoStyles: style("parallel"), masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>` + body + `</style:header></style:master-page>`, body: `<text:p/>`},
+	} {
+		top := math.Inf(1)
+		var walk func([]typeset.Fragment, typeset.Matrix)
+		walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Path:
+					if v.Stroke != nil && v.Stroke.Color == (typeset.Color{R: 1, A: 1}) {
+						_, y := m.ApplyXY(v.Ops[0].P[0].X, v.Ops[0].P[0].Y)
+						top = min(top, y)
+					}
+				case *typeset.Group:
+					walk(v.Content, v.Transform.OrIdentity().Then(m))
+				}
+			}
+		}
+		walk(convertDoc(t, d.pack(t), office.Options{}).Pages[0].Content, typeset.Identity)
+		if top < 0 || top > 2 {
+			t.Errorf("%s: the line starts %.1f points down the page, want it at the top edge", name, top)
+		}
+	}
+}
+
+// TestPlace_CutInHeaderReported checks that an object of a header taller than
+// its page is reported, as one of the text is.
+func TestPlace_CutInHeaderReported(t *testing.T) {
+	t.Parallel()
+	d := convertDoc(t, doc{
+		masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p><draw:rect text:anchor-type="paragraph" svg:width="3cm" svg:height="300cm"/></text:p></style:header></style:master-page>`,
+		body:    `<text:p/>`,
+	}.pack(t), office.Options{})
+	n := 0
+	for _, w := range d.Warnings {
+		if strings.Contains(w.Message, "taller than its page") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("warnings %+v, want the cut reported once", d.Warnings)
+	}
+}
+
+// TestPlace_CutIsReportedOnce checks that objects taller than their pages in
+// the header, the footer and the text of a document are reported once.
+func TestPlace_CutIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	const tall = `<text:p><draw:rect text:anchor-type="paragraph" svg:width="1cm" svg:height="300cm"/>text</text:p>`
+	d := convertDoc(t, doc{
+		masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>` + tall + `</style:header><style:footer>` + tall + `</style:footer></style:master-page>`,
+		body:    tall,
+	}.pack(t), office.Options{})
+	n := 0
+	for _, w := range d.Warnings {
+		if strings.Contains(w.Message, "taller than its page") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("warnings %v, want the cut once", d.Warnings)
 	}
 }

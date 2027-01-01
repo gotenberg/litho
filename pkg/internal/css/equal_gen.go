@@ -2435,6 +2435,9 @@ func equalOffice(a, b *Office) bool {
 	if a.PageCut != b.PageCut {
 		return false
 	}
+	if a.AreaClamp != b.AreaClamp {
+		return false
+	}
 	if uint64(math.Float32bits(a.GridCell)) != uint64(math.Float32bits(b.GridCell)) {
 		return false
 	}
@@ -2573,6 +2576,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mix(h, uint64(x.ChainIndex))
 	h = mixBool(h, x.StrokeBorders)
 	h = mixBool(h, x.PageCut)
+	h = mixBool(h, x.AreaClamp)
 	h = mix(h, uint64(math.Float32bits(x.GridCell)))
 	h = mix(h, math.Float64bits(x.PageTop))
 	h = mixBool(h, x.ExactHeight)

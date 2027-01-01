@@ -1092,6 +1092,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		f.b.furnitureNotLaidOut(err)
 		return nil
 	}
+	f.b.cutInMargins(res.Warnings)
 	f.b.textFits(res.Extents, sized)
 	m := &office.LaidMargins{Links: res.Pages[0].Links}
 	for k, id := range hfPartIDs {
@@ -1124,6 +1125,16 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		f.shared.Keep(key, m)
 	}
 	return m.Content
+}
+
+// cutInMargins reports what the layout of a page's header and footer leaves
+// out. What else it warns of, the body's layout reports of its own text.
+func (b *builder) cutInMargins(ws []typeset.Warning) {
+	for _, w := range ws {
+		if w.Code == warn.ContentUnsupported && w.Effect == warn.Omitted {
+			b.warn("header-footer\x00"+w.Message, w.Code, w.Effect, w.Message)
+		}
+	}
 }
 
 // partNode returns the box of the header or footer hg whose content is

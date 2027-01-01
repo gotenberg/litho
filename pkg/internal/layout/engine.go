@@ -60,6 +60,9 @@ type engine struct {
 	// noPaginate counts the monolithic layouts in progress: inside one,
 	// nothing moves to a next page.
 	noPaginate int
+	// onePage counts the boxes of css.Style.PageClamp being laid out:
+	// inside one, nothing reaches another page.
+	onePage int
 	// floatCut ends the first page of the rows of the breaking float of
 	// css.Office.WordAnchor being laid out ([engine.layoutWordFloat])
 	// above that page's area bottom; its wrapper is nil otherwise.
@@ -446,9 +449,10 @@ func (e *engine) atPageTop(y float64) bool {
 func (e *engine) nextPage(y float64) float64 { return e.pageTop(e.pageOf(y) + 1) }
 
 // reach records that the layout reached flow position y, failing past the
-// page cap and checking the context once per new page.
+// page cap and checking the context once per new page. A box that is moved
+// onto the page of its anchor whole reaches no other.
 func (e *engine) reach(y float64) {
-	if e.err != nil {
+	if e.err != nil || e.onePage > 0 {
 		return
 	}
 	if e.cols != nil {

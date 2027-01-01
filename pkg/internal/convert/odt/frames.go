@@ -358,12 +358,12 @@ func (b *builder) placedLink(link *layout.Node) *layout.Node {
 	ws, kst := baseStyle(), *ks
 	ws.Display, ws.Position, ws.Float, ws.Clear = ks.Display, ks.Position, ks.Float, ks.Clear
 	ws.Left, ws.Top, ws.Right, ws.Bottom, ws.ZIndex, ws.Margin = ks.Left, ks.Top, ks.Right, ks.Bottom, ks.ZIndex, ks.Margin
-	ws.PageAnchor, ws.AnchorPage, ws.PageClamp = ks.PageAnchor, ks.AnchorPage, ks.PageClamp
+	ws.PageAnchor, ws.AnchorPage, ws.PageClamp, ws.AreaClamp = ks.PageAnchor, ks.AnchorPage, ks.PageClamp, ks.AreaClamp
 	ws.FrameWrap, ws.WrapGap, ws.WordAnchor, ws.WrapPolygon = ks.FrameWrap, ks.WrapGap, ks.WordAnchor, ks.WrapPolygon
 	plain := baseStyle()
 	kst.Position, kst.Float, kst.Clear = css.Static, css.FloatNone, plain.Clear
 	kst.Left, kst.Top, kst.Right, kst.Bottom, kst.ZIndex, kst.Margin = plain.Left, plain.Top, plain.Right, plain.Bottom, plain.ZIndex, plain.Margin
-	kst.PageAnchor, kst.AnchorPage, kst.PageClamp = false, 0, false
+	kst.PageAnchor, kst.AnchorPage, kst.PageClamp, kst.AreaClamp = false, 0, false, false
 	kst.FrameWrap, kst.WrapGap, kst.WordAnchor, kst.WrapPolygon = plain.FrameWrap, plain.WrapGap, plain.WordAnchor, nil
 	kst.Display = blockified(kst.Display)
 	k.Style, link.Style = &kst, ws
@@ -602,8 +602,24 @@ func (b *builder) frameRead(c *odf.Element) {
 // being even, so a frame anchored to page n of such a document lands on
 // the n-1th page printed.
 //
+// An object anchored to a paragraph or a character stays on the page of its
+// anchor: moved down to the top edge of the page or up to its bottom edge, the
+// top edge winning for a taller one, which the page cuts, or kept inside the
+// margins the same way under style:flow-with-text (ODF 1.3 Part 3, 20.267). One
+// in a text box or a note keeps the place its offsets give, and one in columns
+// that does not wrap the text goes where the columns break it. One in a table
+// cell that wraps the text keeps its place too, no higher than its paragraph's
+// top, and the page cuts it.
+//
 // # Corpus evidence
 //
+//   - probe, odt: rectangles, custom shapes, frames and lines anchored to a
+//     paragraph or a character of a page 20 cm high with margins of 2 cm, 5 cm
+//     high from 14 cm down, 3 cm high from 6 cm above it and 30 cm high, print
+//     one page each, under every style:wrap: from 15 cm, from 0 cm and from 0
+//     cm to the bottom edge. Under style:flow-with-text true they print from 13
+//     cm, from 2 cm and from 2 cm to the bottom edge. In a cell or a header
+//     they print as in the text without it, whatever their style:wrap.
 //   - libreoffice/odt: layout/stable-at-page-anchored-fly-position.odt
 //     anchors frames to the pages of a document whose first page is a
 //     left one.
@@ -628,7 +644,12 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 	if mode := frameWraps[g.wrap]; b.hf != nil && mode != css.FrameWrapThrough && !b.formerWrap && b.textBoxes == 0 {
 		b.hf.wraps = append(b.hf.wraps, hfWrap{n: n, mode: mode, gap: frameMargins(g.props)})
 	}
-	if page || g.wrap == "run-through" || b.hf != nil && !b.formerWrap {
+	positioned := page || g.wrap == "run-through" || b.hf != nil && !b.formerWrap
+	if !page && b.textBoxes == 0 && (b.boxed == 0 || b.inCell) && (!positioned || !b.columned) {
+		st.PageClamp = true
+		st.AreaClamp = !b.inCell && g.props.Get("style:flow-with-text") == "true"
+	}
+	if positioned {
 		st.Position = css.Absolute
 		// An absolutely positioned box is block-level (CSS 2.1, 9.7): the
 		// engine lays an inline-level one out in the line.
@@ -707,7 +728,11 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 		st.Margin[css.Left] = css.Pts(max(alignX(g, b.contentWidth()), 0))
 	}
 	if g.vpos == "from-top" || g.vpos == "" {
-		st.Margin[css.Top] = css.Pts(margins[css.Top] + max(g.y, 0))
+		y := g.y
+		if !st.PageClamp || b.inCell {
+			y = max(y, 0) // nothing would bring it back onto the page
+		}
+		st.Margin[css.Top] = css.Pts(margins[css.Top] + y)
 	}
 	st.FloatOverflows = overflowsCell(g)
 	if g.wrap != "none" {

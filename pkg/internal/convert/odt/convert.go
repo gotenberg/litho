@@ -638,6 +638,7 @@ func (b *builder) document(body *odf.Element) (*layout.Node, layout.PageBox) {
 				b.columns(st, pl.Page.Child("style:columns"), b.currentAreaWidth(), true)
 			}
 		}
+		b.columned = st.Columns.Count > 1
 		group = &layout.Node{Kind: layout.Element, Style: st}
 		root.Children = append(root.Children, group)
 	}
@@ -828,7 +829,14 @@ func (b *builder) assemble(res *layout.Result, opts office.Options, lang string)
 		doc.Outline = outline(b.headings, res.Anchors, dest)
 	}
 	doc.Warnings = append(doc.Warnings, b.warnings...)
-	doc.Warnings = append(doc.Warnings, res.Warnings...)
+	for _, w := range res.Warnings {
+		// A header or a footer may have said it already.
+		if !slices.ContainsFunc(b.warnings, func(v typeset.Warning) bool {
+			return v.Code == w.Code && v.Effect == w.Effect && v.Message == w.Message
+		}) {
+			doc.Warnings = append(doc.Warnings, w)
+		}
+	}
 	if notes != nil {
 		doc.Warnings = append(doc.Warnings, notes.Warnings()...)
 	}

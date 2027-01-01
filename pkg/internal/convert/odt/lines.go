@@ -91,11 +91,11 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 // the paragraph.
 const lineFloor = 0.1
 
-// lineOf returns the drawing of the line c placed by g. A line anchored
-// to a paragraph and placed from it keeps its box [lineFloor] below the
-// paragraph's top, what it draws above that overflowing the box: Writer
-// wraps the lines before a paragraph around a frame or a shape that
-// reaches above it or touches them, never around a line.
+// lineOf returns the drawing of the line c placed by g. A line anchored to a
+// paragraph, placed from it and wrapped keeps its box [lineFloor] below the
+// paragraph's top, what it draws above that overflowing the box: Writer wraps
+// the lines before a paragraph around a frame or a shape that reaches above
+// it or touches them, never around a line.
 //
 // # Corpus evidence
 //
@@ -108,7 +108,7 @@ const lineFloor = 0.1
 //     line below itself.
 func (b *builder) lineOf(c *odf.Element, g frameGeom) lineDrawing {
 	d := b.lineDrawing(c, g.props)
-	if (g.anchor == "paragraph" || g.anchor == "char") && (g.vrel == "" || g.vrel == "paragraph" || g.vrel == "paragraph-content") && d.box.Y < lineFloor {
+	if b.hf == nil && g.wrap != "run-through" && (g.anchor == "paragraph" || g.anchor == "char") && (g.vrel == "" || g.vrel == "paragraph" || g.vrel == "paragraph-content") && d.box.Y < lineFloor {
 		d.box.Height = math.Max(0, d.box.Y+d.box.Height-lineFloor)
 		d.box.Y = lineFloor
 	}

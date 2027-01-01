@@ -1787,14 +1787,14 @@ type Style struct {
 	// PageClamp keeps a float, or an absolutely positioned box that is not
 	// page-anchored, on the page its anchor falls on, the float's place in
 	// the flow or the box's static position: laid out as any other, it
-	// moves whole onto that page's page box, down to its top edge when it starts above it, else up
+	// moves whole onto that page's page box, or its area under
+	// [Office.AreaClamp], down to its top edge when it starts above it, else up
 	// until its bottom edge meets the page box's, the top edge winning for
 	// a box taller than the page; it paints on that page alone, over the
 	// margins too, and adds no page; the text beside a float wraps around
 	// its part over the page area. Writer keeps an object anchored to a
 	// paragraph or a character inside its page so (ODF 1.3 Part 3, 20.267
-	// style:flow-with-text false, LibreOffice's default for ODF and
-	// WordprocessingML alike). No CSS property sets it.
+	// style:flow-with-text). No CSS property sets it.
 	PageClamp bool
 	// JustifyShrink is the share of its width a word separator of a
 	// justified line may give up, 0 for none: a justified block container
