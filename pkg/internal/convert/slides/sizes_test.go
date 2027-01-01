@@ -2,6 +2,7 @@ package slides
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -287,7 +288,8 @@ func TestConvert_ShapesOfALongSlide(t *testing.T) {
 
 // TestConvert_SlideLongerThanAPaper checks that a slide of its own size past
 // 14,400 points prints on a page of that size, scaled down past the limit of
-// the file's version, with a warning, and on a paper asked for.
+// the file's version, with a warning, and on a paper asked for, and that the
+// scale its content stream holds fills the page and cuts nothing.
 func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -304,6 +306,9 @@ func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 		{name: "past it, upright", w: 900, h: 1 << 21, page: [2]float64{900, 1 << 20}, warn: "a slide of 900 by 2097152 points prints on a page of 1048576 points a side at most, scaled down to fit it"},
 		{name: "PDF 1.4", w: 40000, opts: office.Options{FittedLimit: 32767}, page: [2]float64{32767, 900}, warn: "a slide of 40000 by 900 points prints on a page of 32767 points a side at most, scaled down to fit it"},
 		{name: "on a paper", w: 17000, opts: office.Options{PageWidth: 850, PageHeight: 600}, page: [2]float64{850, 600}},
+		{name: "300 meters on a paper", w: 850394, opts: office.Options{PageWidth: 792, PageHeight: 612}, page: [2]float64{792, 612}},
+		{name: "2 kilometers on a paper", w: 5669291, opts: office.Options{PageWidth: 792, PageHeight: 612}, page: [2]float64{792, 612}},
+		{name: "21 kilometers on a paper", h: 60873958, w: 900, opts: office.Options{PageWidth: 792, PageHeight: 612}, page: [2]float64{792, 612}},
 	} {
 		if tc.h == 0 {
 			tc.h = 900
@@ -315,7 +320,9 @@ func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 			t.Errorf("%s: a page of %v by %v, fitted %v; want %v", tc.name, pg.Width, pg.Height, pg.Fitted, tc.page)
 		}
 		k := min(tc.page[0]/tc.w, tc.page[1]/tc.h)
-		if p, want := slidePicture(t, pg, 0), (typeset.Rect{X: (tc.page[0] - k*tc.w) / 2, Y: (tc.page[1] - k*tc.h) / 2, Width: k * tc.w, Height: k * tc.h}); !rectNear(p, want, 1e-6) {
+		want := typeset.Rect{X: (tc.page[0] - k*tc.w) / 2, Y: (tc.page[1] - k*tc.h) / 2, Width: k * tc.w, Height: k * tc.h}
+		p, short := written(pg.Content), 1e-3*max(want.Width, want.Height)
+		if !rectNear(p, want, short) || p.X < want.X-1e-3 || p.Y < want.Y-1e-3 || p.X+p.Width > want.X+want.Width+1e-3 || p.Y+p.Height > want.Y+want.Height+1e-3 {
 			t.Errorf("%s: the slide paints %+v, want %+v", tc.name, p, want)
 		}
 		switch {
@@ -323,4 +330,22 @@ func TestConvert_SlideLongerThanAPaper(t *testing.T) {
 			t.Errorf("%s: warnings %+v, want %q", tc.name, out.Warnings, tc.warn)
 		}
 	}
+}
+
+// written returns the box of the first path of content, the numbers of each
+// matrix around it those of a content stream, of four decimals.
+func written(content []typeset.Fragment) typeset.Rect {
+	for _, f := range content {
+		switch v := f.(type) {
+		case *typeset.Group:
+			m := v.Transform
+			for _, n := range []*float64{&m.A, &m.B, &m.C, &m.D, &m.E, &m.F} {
+				*n = math.Round(*n*1e4) / 1e4
+			}
+			return m.Bounds(written(v.Content))
+		case *typeset.Path:
+			return bounds(v.Ops)
+		}
+	}
+	return typeset.Rect{}
 }

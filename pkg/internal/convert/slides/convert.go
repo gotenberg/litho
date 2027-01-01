@@ -593,11 +593,48 @@ func (b *builder) grown(w, h float64) (float64, float64) {
 	return max(w, office.MinPageSide), max(h, office.MinPageSide)
 }
 
+// A scale under smallestScale is written as several ([placedBy]), since a
+// content stream keeps four decimals of a number, one in scaleSteps.
+const (
+	smallestScale = 0.1
+	scaleSteps    = 1e4
+)
+
 // fitMatrix returns the transform that places a sheet of size w by h on a
 // page of size pw by ph: scaled down to fit, never up, and centered.
 func fitMatrix(w, h, pw, ph float64) typeset.Matrix {
-	s := min(pw/w, ph/h, 1)
+	s := fitScale(w, h, min(pw/w, ph/h, 1))
 	return typeset.Matrix{A: s, D: s, E: (pw - float64(w*s)) / 2, F: (ph - float64(h*s)) / 2}
+}
+
+// fitScale returns the scale a sheet of size w by h takes where s fits it: s,
+// and for a sheet longer than 14,400 points s rounded down to what a content
+// stream holds as [placedBy] writes it. Rounded to the nearest, such a sheet
+// would pass the edges of what it fits.
+func fitScale(w, h, s float64) float64 {
+	if max(w, h) <= office.MaxPageSide || s >= 1 || s <= 0 {
+		return s
+	}
+	k := 1.0
+	for s*k < smallestScale {
+		k *= 10
+	}
+	return math.Floor(s*k*scaleSteps) / scaleSteps / k
+}
+
+// placedBy returns g, what a sheet of size w by h holds, under m, which scales
+// both axes alike. A sheet longer than 14,400 points takes a group more, of a
+// tenth, for each power of ten its scale lies under [smallestScale], whose own
+// decimals would round it away.
+func placedBy(g *typeset.Group, m typeset.Matrix, w, h float64) *typeset.Group {
+	if max(w, h) > office.MaxPageSide {
+		for ; m.A > 0 && m.A < smallestScale; m.A, m.D = m.A*10, m.D*10 {
+			g.Transform = typeset.Matrix{A: 0.1, D: 0.1}
+			g = &typeset.Group{Opacity: 1, Content: []typeset.Fragment{g}}
+		}
+	}
+	g.Transform = m
+	return g
 }
 
 // slidePage draws the slide s, numbered n, on its page, and returns the page
@@ -627,7 +664,7 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		pg.Content = content
 		pg.Links = links
 	} else {
-		pg.Content = []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: content}}
+		pg.Content = []typeset.Fragment{placedBy(&typeset.Group{Opacity: 1, Content: content}, m, sw, sh)}
 		for _, l := range links {
 			l.Rect = m.Bounds(l.Rect)
 			pg.Links = append(pg.Links, l)
@@ -643,16 +680,17 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 // control prints on the page, under a P element before its Form element.
 // A field of no size is left out; one longer than the 14,400 points of a
 // page's side, the most a field takes, prints as it shows, with a warning.
-// What each control draws is
-// charged to the budget as it is drawn, until the page is handed over; a
-// refusal leaves the rest out and stops the conversion, which reports it.
+// What each control draws is charged to the budget as it is drawn, until the
+// page is handed over; a refusal leaves the rest out and stops the conversion,
+// which reports it.
 func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
 	var out []typeset.Field
+	sw, sh := b.slideSize(s)
 	wrap := func(frags []typeset.Fragment) []typeset.Fragment {
 		if len(frags) == 0 || m == typeset.Identity {
 			return frags
 		}
-		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
+		return []typeset.Fragment{placedBy(&typeset.Group{Opacity: 1, Content: frags}, m, sw, sh)}
 	}
 	charge := func(frags ...[]typeset.Fragment) bool {
 		cost := int64(0)
