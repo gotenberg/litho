@@ -119,7 +119,7 @@ type part struct {
 // read reads the part in into the tree of its XML form, as
 // [ooxml.BinaryReader] says.
 func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
-	recs := &records{ctx: ctx, in: in}
+	recs := &records{in: in}
 	typ, first, err := recs.next()
 	// The group before a pivot table, a pivot cache or a table identifies it to
 	// those who edit it together ([MS-XLSB] 2.4.857 BrtUid).

@@ -1,7 +1,6 @@
 package xlsb
 
 import (
-	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -304,10 +303,6 @@ const (
 	shortCellsEnd recordType = 18
 )
 
-// recordsPerCheck is how many records are read between two checks of the
-// context.
-const recordsPerCheck = 4096
-
 // keptRecord is the largest buffer a record leaves to those after it: past
 // it, the budget is charged for the record alone ([office.TokenReader]).
 const keptRecord = 1 << 20
@@ -316,12 +311,11 @@ const keptRecord = 1 << 20
 // bytes that arrive: its size is untrusted.
 const firstRead = 4096
 
-// records reads the records of a part ([MS-XLSB] 2.1.4).
+// records reads the records of a part ([MS-XLSB] 2.1.4). The package's reader of
+// the part checks the context each time it gives more bytes of it.
 type records struct {
-	ctx context.Context //nolint:containedctx // lives for one reading of the part
 	in  *office.TokenReader
 	buf []byte
-	n   int
 }
 
 // next returns the next record, whose fields are good until the next call. It
@@ -329,11 +323,6 @@ type records struct {
 // a part that ends within a record.
 func (r *records) next() (recordType, *fields, error) {
 	r.in.Mark()
-	if r.n++; r.n%recordsPerCheck == 0 {
-		if err := r.ctx.Err(); err != nil {
-			return 0, nil, err
-		}
-	}
 	first, err := r.in.ReadByte()
 	if err != nil {
 		return 0, nil, err // io.EOF ends the part and must stay unwrapped
