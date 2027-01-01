@@ -30,7 +30,7 @@ func withoutUnbuiltMicrosoftReferences(m *Manifest, root string, fixtures []Fixt
 	if err := json.Unmarshal(data, &man); err != nil {
 		return fixtures, nil
 	}
-	plan, err := planReferences(fixtures)
+	plan, err := planReferences(m, fixtures)
 	if err != nil {
 		return fixtures, nil
 	}

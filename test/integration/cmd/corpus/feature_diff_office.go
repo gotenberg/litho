@@ -113,7 +113,7 @@ func (f *diffFeature) Prepare(_ context.Context, fixtures []Fixture) error {
 		}
 		pins = resolved.Values
 	}
-	plan, err := planReferences(fixtures)
+	plan, err := planReferences(m, fixtures)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func referenceProblems(m *Manifest, root string, fixtures []Fixture, pins map[st
 		return check, fmt.Errorf("decode %s: %w", filepath.Join(refDir, referenceManifestName), err)
 	}
 	hostile := unreferencedFixtures(m)
-	plan, err := planReferences(fixtures)
+	plan, err := planReferences(m, fixtures)
 	if err != nil {
 		return check, err
 	}

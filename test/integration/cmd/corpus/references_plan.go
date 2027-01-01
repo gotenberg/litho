@@ -52,19 +52,19 @@ func (p referencePlan) lithoOnlyNotice(corpus string, fixtures []Fixture) string
 }
 
 // planReferences reads the reference_of and the litho-only options of each
-// fixture's source (see [referencePlan]). It fails when a reference_of names
+// fixture's source in m (see [referencePlan]). It fails when a reference_of names
 // the fixture itself, a fixture the corpus does not list, a fixture that
 // borrows in turn or one that has no reference for setting litho's own
 // options. A source that does not load borrows nothing and sets nothing: the
 // cells that convert it report why.
-func planReferences(fixtures []Fixture) (referencePlan, error) {
+func planReferences(m *Manifest, fixtures []Fixture) (referencePlan, error) {
 	ids := make(map[string]bool, len(fixtures))
 	for _, fx := range fixtures {
 		ids[fx.ID] = true
 	}
 	p := referencePlan{borrowed: map[string]string{}, lithoOnly: map[string][]string{}}
 	for _, fx := range fixtures {
-		ref, err := fixture.LoadReference(fx.PDFPath)
+		ref, err := m.sourceReference(fx.ID, fx.PDFPath)
 		if err != nil {
 			continue
 		}
@@ -93,19 +93,33 @@ func planReferences(fixtures []Fixture) (referencePlan, error) {
 	return p, nil
 }
 
-// sourceReference reads what the source at path says of its reference for
-// the reference builder: borrows when it names reference_of, litho the
-// litho-only keys it sets when it names none, and fonts the fixture font
-// directories its reference is built with, and locale the locale it is
-// built under. A source that does not load
-// reads as none of these, and its build reports why.
-func sourceReference(path string) (borrows bool, litho, fonts []string, locale string) {
-	ref, err := fixture.LoadReference(path)
+// sourceReference reads what the source at path, the fixture id of m, says of
+// its reference: its options.json, or the options the corpus keeps for a
+// document it fetches ([Manifest.ImportedOptions]).
+func (m *Manifest) sourceReference(id, path string) (fixture.Reference, error) {
+	dir := m.ImportedOptions(id)
+	if dir == "" {
+		return fixture.LoadReference(path)
+	}
+	src, err := fixture.LoadImportedOffice(path, dir)
 	if err != nil {
-		return false, nil, nil, ""
+		return fixture.Reference{}, err
+	}
+	return fixture.Reference{Of: src.Options.ReferenceOf}, nil
+}
+
+// newReferenceJob returns the job that builds the reference of the source at
+// path, the fixture id of m, recorded as built from source. It is false for a
+// source that borrows a reference. One that does not load is built as it
+// stands, and its build reports why.
+func (m *Manifest) newReferenceJob(id, path, source string) (referenceJob, bool) {
+	ref, err := m.sourceReference(id, path)
+	if err != nil {
+		ref = fixture.Reference{}
 	}
 	if ref.Of != "" {
-		return true, nil, nil, ""
+		return referenceJob{}, false
 	}
-	return false, ref.LithoOptions, ref.InstalledFonts, ref.Locale
+	from := referenceSource(path)
+	return referenceJob{reportName(id), from, optionsPath(from), source, ref.LithoOptions, ref.InstalledFonts, ref.Locale}, true
 }

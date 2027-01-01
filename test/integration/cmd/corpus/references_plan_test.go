@@ -53,7 +53,7 @@ func TestPlanReferences_ReadsEitherKindOfSource(t *testing.T) {
 		"draft":       {"draft.docx": "PK", "options.json": `{"trackedChanges": "marked", "date": "2026-11-11T00:00:00Z"}`},
 		"accepted":    {"memo.docx": "PK", "options.json": `{"trackedChanges": "accepted"}`},
 	})
-	p, err := planReferences(fixtures)
+	p, err := planReferences(&Manifest{}, fixtures)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestPlanReferences_ReadsEitherKindOfSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := planReferences(planSources(t, tc.sources))
+			_, err := planReferences(&Manifest{}, planSources(t, tc.sources))
 			if !errors.Is(err, errBorrowedReference) || !strings.Contains(err.Error(), tc.reason) {
 				t.Errorf("planReferences error %v, want one naming %q", err, tc.reason)
 			}
@@ -279,6 +279,42 @@ func readReferenceManifest(t *testing.T, m *Manifest) referenceManifest {
 	return man
 }
 
+// Not parallel: it changes the working directory, where the corpus and its
+// testdata are found.
+//
+// TestReferenceJobs_FetchedDocumentBorrows checks that the options a corpus
+// keeps for a document it fetches borrow the reference of another: none is
+// built for it, and the diff cell scores it against the other's.
+func TestReferenceJobs_FetchedDocumentBorrows(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	m := stubCorpus(t, dir, "stub/xlsb", engineMicrosoft, nil)
+	m.Inputs = &InputSpec{List: "documents.json", ListRoot: "sources"}
+	writeFiles(t, m.SourceDir(), map[string]string{
+		"documents.json":                      `[{"id": "sheets/a.xlsb"}, {"id": "sheets/a.xlsx"}]`,
+		"options/sheets__a.xlsb/options.json": `{"reference_of": "sheets/a.xlsx"}`,
+	})
+	writeFiles(t, m.TestdataRoot(), map[string]string{"sources/sheets/a.xlsb": "PK", "sources/sheets/a.xlsx": "PK"})
+	jobs, err := referenceJobs(m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].name != "sheets__a.xlsx" {
+		t.Errorf("jobs %+v, want the one of sheets/a.xlsx", jobs)
+	}
+	fixtures, err := loadInputFixtures(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := planReferences(m, fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"sheets/a.xlsb": "sheets/a.xlsx"}; !maps.Equal(p.borrowed, want) {
+		t.Errorf("borrowed %v, want %v", p.borrowed, want)
+	}
+}
+
 // The sources of each engine's stub corpus: one with a reference, one that
 // borrows it and one that sets litho's own options without a reference.
 var lithoOnlySources = map[string]map[string]map[string]string{
@@ -403,7 +439,7 @@ func lithoOnlyKeys(t *testing.T, m *Manifest) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := planReferences(fixtures)
+	p, err := planReferences(m, fixtures)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,7 +519,7 @@ func TestSourceSums_LeaveTheDerivedAltTextOut(t *testing.T) {
 	if sums["scaledDerived"][0] != sums["scaled"][0] || sums["scaledDerived"][1] == "" {
 		t.Errorf("an options file with another key: %v, %v", sums["scaledDerived"], sums["scaled"])
 	}
-	p, err := planReferences(fx)
+	p, err := planReferences(&Manifest{}, fx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +550,7 @@ func TestSourceSums_LeaveTheCommentsOut(t *testing.T) {
 	if sums["memo-comments"] != sums["memo"] {
 		t.Errorf("comments moved the digests: %v against %v", sums["memo-comments"], sums["memo"])
 	}
-	p, err := planReferences(fx)
+	p, err := planReferences(&Manifest{}, fx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +584,7 @@ func TestSourceSums_LeaveAnOfficeExpectedTextOut(t *testing.T) {
 	if sums["deck-pages"][0] != sums["deck"][0] || sums["deck-pages"][1] == "" {
 		t.Errorf("an options file with a route field: %v against %v", sums["deck-pages"], sums["deck"])
 	}
-	p, err := planReferences(fx)
+	p, err := planReferences(&Manifest{}, fx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -595,7 +631,7 @@ func TestSourceSums_LeaveTheDeadEndOut(t *testing.T) {
 		if sums["otherMarked"][0] != sums["other"][0] || sums["otherMarked"][1] == "" {
 			t.Errorf("%s: an options file with another key: %v against %v", engine, sums["otherMarked"], sums["other"])
 		}
-		p, err := planReferences(fx)
+		p, err := planReferences(&Manifest{}, fx)
 		if err != nil {
 			t.Fatal(err)
 		}

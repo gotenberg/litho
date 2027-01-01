@@ -121,7 +121,7 @@ test/integration/
 │           ├── manifest.json   references: Microsoft's (OOXML) or LibreOffice's (ODF, CSV), built by corpus references into the testdata
 │           ├── documents.json  The documents fetched, by ID
 │           ├── files.sha256    Every fetched file, by LibreOffice core path and SHA-256
-│           ├── options/<id>/   A fetched document's expected text or dead-end mark and the options.json naming it, by ID with / written __
+│           ├── options/<id>/   A fetched document's options.json (expected text, dead end, reference_of) and its text, by ID with / written __
 │           └── FIXTURES.md     How the documents were chosen, the fonts, the expected texts
 ├── fixture/                    Reads an html or Office source and its options.json (Go side)
 ├── testdata/fonts/             The Gotenberg image's fonts, the litho/text builder's, Ahem and the test fonts (gitignored)

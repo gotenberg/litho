@@ -730,12 +730,9 @@ func flatPaperReferenceJobs(m *Manifest, only []string) []referenceJob {
 		if len(only) > 0 && !slices.Contains(only, name) {
 			continue
 		}
-		dir := filepath.Join(flatPapersOut(m), name)
-		borrows, litho, fonts, locale := sourceReference(dir)
-		if borrows {
-			continue
+		if j, ok := m.newReferenceJob(name, filepath.Join(flatPapersOut(m), name), flatPapersDir+"/"+name); ok {
+			jobs = append(jobs, j)
 		}
-		jobs = append(jobs, referenceJob{name, dir, optionsPath(dir), flatPapersDir + "/" + name, litho, fonts, locale})
 	}
 	return jobs
 }

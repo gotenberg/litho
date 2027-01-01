@@ -547,11 +547,12 @@ func TestLoadOffice_ReadsTheExpectedText(t *testing.T) {
 	}
 }
 
-// TestLoadImportedOffice_ReadsTheExpectedTextAlone pins the options a
-// corpus keeps for a fetched document: they name its expected text and
-// nothing else, so the document converts as its reference engine prints
-// it, and the directory holds those two files alone.
-func TestLoadImportedOffice_ReadsTheExpectedTextAlone(t *testing.T) {
+// TestLoadImportedOffice_ReadsNoConversionOption pins the options a corpus
+// keeps for a fetched document: they name its expected text or the fixture
+// whose reference stands for its own and no option of the conversion, so the
+// document converts as its reference engine prints it, and the directory
+// holds those two files alone.
+func TestLoadImportedOffice_ReadsNoConversionOption(t *testing.T) {
 	t.Parallel()
 
 	docs := t.TempDir()
@@ -566,6 +567,14 @@ func TestLoadImportedOffice_ReadsTheExpectedTextAlone(t *testing.T) {
 	}
 	if o.Document != doc || o.Format != FormatPPTX || o.ExpectedText != "Hello!\n" || optionCount(o) != optionCount(&Office{Format: FormatPPTX}) {
 		t.Errorf("document %q, format %s, expected text %q, %d options", o.Document, o.Format, o.ExpectedText, optionCount(o))
+	}
+	twin := t.TempDir()
+	write(t, twin, OptionsFile, `{"reference_of": "sd/tdf2.pptx"}`)
+	if o, err = LoadImportedOffice(doc, twin); err != nil {
+		t.Fatal(err)
+	}
+	if o.Options.ReferenceOf != "sd/tdf2.pptx" || optionCount(o) != optionCount(&Office{Format: FormatPPTX}) {
+		t.Errorf("borrows the reference of %q, %d options", o.Options.ReferenceOf, optionCount(o))
 	}
 	for name, files := range map[string]map[string]string{
 		"route field":  {OptionsFile: `{"expectedText": "t.txt", "landscape": true}`, "t.txt": "x"},

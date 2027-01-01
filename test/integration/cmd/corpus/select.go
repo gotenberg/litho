@@ -13,11 +13,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/gotenberg/litho/test/integration/fixture"
 )
 
 // selector writes the lists of one corpus (documents.json or its own list,
@@ -304,6 +307,64 @@ func withMetafiles(kept []selected, checkout, subdir, format string, exts []stri
 	return append(kept, more...), nil
 }
 
+// withTwins returns kept with the documents the options beside the lists, in
+// dir, name as the ones whose reference stands for a kept document's own
+// (reference_of): the corpus scores the first against the second, so it lists
+// both. find returns the path in the checkout of the document of an ID.
+func withTwins(kept []selected, dir, checkout string, find func(id string) (string, error)) ([]selected, error) {
+	out := slices.Clone(kept)
+	for _, k := range kept {
+		data, err := os.ReadFile(filepath.Join(dir, importedOptionsDir, reportName(k.id), fixture.OptionsFile)) //nolint:gosec // committed corpus options
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		o, err := fixture.ParseOfficeOptions(data)
+		if err != nil {
+			return nil, fmt.Errorf("the options of %s: %w", k.id, err)
+		}
+		of := o.ReferenceOf
+		if of == "" || slices.ContainsFunc(out, func(s selected) bool { return s.id == of }) {
+			continue
+		}
+		p, err := find(of)
+		if err != nil {
+			return nil, fmt.Errorf("the reference of %s: %w", k.id, err)
+		}
+		digest, err := fileDigest(filepath.Join(checkout, filepath.FromSlash(p)))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, selected{id: of, path: p, sha256: digest})
+	}
+	return out, nil
+}
+
+// treeDocument returns how [withTwins] finds a document [selectTree] gives an
+// ID from subdir of the checkout: the one file whose path there makes it.
+func treeDocument(checkout, subdir string) func(id string) (string, error) {
+	root := filepath.Join(checkout, filepath.FromSlash(subdir))
+	return func(id string) (string, error) {
+		var found []string
+		err := walkFiles(root, func(p string) error {
+			rel, err := filepath.Rel(root, p)
+			if rel = filepath.ToSlash(rel); err == nil && plainID(rel) == id {
+				found = append(found, path.Join(subdir, rel))
+			}
+			return err
+		})
+		if err == nil && len(found) != 1 {
+			err = fmt.Errorf("%d documents of %s have the ID %s", len(found), subdir, id)
+		}
+		if err != nil {
+			return "", err
+		}
+		return found[0], nil
+	}
+}
+
 // poiRefused and openXMLSDKRefused are the documents Gotenberg's LibreOffice
 // route refuses ("could not read the document", HTTP 400), which have no
 // reference to score litho against, by path under the test data directory.
@@ -351,6 +412,9 @@ func selectPOI(_ context.Context, checkout, format, dir string, _ map[string]str
 		return err
 	}
 	if kept, err = withMetafiles(kept, checkout, "test-data", format, exts, skip); err != nil {
+		return err
+	}
+	if kept, err = withTwins(kept, dir, checkout, treeDocument(checkout, "test-data")); err != nil {
 		return err
 	}
 	licence, err := licenceFiles(checkout, "legal/LICENSE", "legal/NOTICE")

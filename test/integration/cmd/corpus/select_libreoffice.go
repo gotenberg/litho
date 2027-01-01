@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -161,11 +162,32 @@ func selectLibreOffice(_ context.Context, checkout, format, dir string, _ map[st
 			kept = append(kept, more...)
 		}
 	}
+	kept, err := withTwins(kept, dir, checkout, func(id string) (string, error) { return libreOfficeDocument(checkout, id) })
+	if err != nil {
+		return err
+	}
 	licence, err := licenceFiles(checkout, "COPYING.MPL")
 	if err != nil {
 		return err
 	}
 	return writeLists(dir, kept, licence)
+}
+
+// libreOfficeDocument returns the path in the checkout of the document of a
+// fixture ID: the one of its name in a directory the corpus of its extension
+// reads, whatever that corpus keeps of it.
+func libreOfficeDocument(checkout, id string) (string, error) {
+	sub, name := path.Split(id)
+	for _, d := range libreOfficeDirs[strings.TrimPrefix(path.Ext(name), ".")] {
+		p := path.Join(d.path, name)
+		if libreOfficeShortDir(d.path)+"/" != sub {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(checkout, filepath.FromSlash(p))); err == nil && info.Mode().IsRegular() {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("no directory of the libreoffice corpora holds %s", id)
 }
 
 // selectLibreOfficeDir returns the first limit documents of the core directory

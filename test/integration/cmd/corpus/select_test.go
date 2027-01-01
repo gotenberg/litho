@@ -243,6 +243,51 @@ func TestSelectPOI_KeepsTheBinaryWorkbooksApart(t *testing.T) {
 	}
 }
 
+// TestSelectors_KeepTheDocumentAReferenceIsBorrowedFrom checks that a
+// selection holds, beside a document whose options borrow a reference, the one
+// it is borrowed from, whose name says nothing and which need not qualify, and
+// that it fails for one the checkout lacks.
+func TestSelectors_KeepTheDocumentAReferenceIsBorrowedFrom(t *testing.T) {
+	t.Parallel()
+
+	binary := map[string]string{"xl/workbook.bin": ""}
+	poi := poiCheckout(t, map[string]map[string]string{
+		"spreadsheet/a.xlsb":  binary,
+		"other/twin (1).xlsm": {"xl/workbook.xml": "", "xl/vbaProject.bin": ""},
+		"spreadsheet/a.xlsx":  {"xl/workbook.xml": ""},
+	})
+	core := t.TempDir()
+	writeFiles(t, core, map[string]string{"COPYING.MPL": "", "sc/qa/unit/uicalc/data/b.ods": ""})
+	writeZipAt(t, filepath.Join(core, "sc/qa/unit/data/xlsb/a.xlsb"), binary)
+	writeZipAt(t, filepath.Join(core, "sc/qa/unit/data/xlsb/pivot-table/p.xlsb"), map[string]string{"xl/workbook.bin": "p"})
+	writeZipAt(t, filepath.Join(core, "sc/qa/unit/data/xlsx/a.xlsx"), map[string]string{"xl/workbook.xml": ""})
+	for _, tc := range []struct {
+		name     string
+		sel      selector
+		checkout string
+		id, twin string
+		want     []string
+	}{
+		{"poi", selectPOI, poi, "spreadsheet/a.xlsb", "other/twin_1_.xlsm", []string{"spreadsheet/a.xlsb", "other/twin_1_.xlsm"}},
+		{"libreoffice", selectLibreOffice, core, "sc/a.xlsb", "sc/a.xlsx", []string{"sc/a.xlsb", "pivot-table/p.xlsb", "sc/a.xlsx"}},
+	} {
+		dir := t.TempDir()
+		options := filepath.Join("options", reportName(tc.id), "options.json")
+		writeFiles(t, dir, map[string]string{options: `{"reference_of": "` + tc.twin + `"}`})
+		if err := tc.sel(t.Context(), tc.checkout, "xlsb", dir, nil); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if got := listedIDs(t, dir); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: selected %v, want %v", tc.name, got, tc.want)
+		}
+		writeFiles(t, dir, map[string]string{options: `{"reference_of": "sc/gone.xlsx"}`})
+		if err := tc.sel(t.Context(), tc.checkout, "xlsb", dir, nil); err == nil || !strings.Contains(err.Error(), "sc/gone.xlsx") {
+			t.Errorf("%s: a document no checkout holds: %v", tc.name, err)
+		}
+	}
+}
+
 func TestPackageQualifies(t *testing.T) {
 	t.Parallel()
 

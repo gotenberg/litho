@@ -897,12 +897,9 @@ func referenceJobs(m *Manifest, only []string) ([]referenceJob, error) {
 		if !e.IsDir() || (len(only) > 0 && !slices.Contains(only, name)) {
 			continue
 		}
-		dir := filepath.Join(sources, name)
-		borrows, litho, fonts, locale := sourceReference(dir)
-		if borrows {
-			continue
+		if j, ok := m.newReferenceJob(name, filepath.Join(sources, name), "sources/"+name); ok {
+			jobs = append(jobs, j)
 		}
-		jobs = append(jobs, referenceJob{name, dir, optionsPath(dir), "sources/" + name, litho, fonts, locale})
 	}
 	jobs = append(jobs, flatPaperReferenceJobs(m, only)...)
 	if m.Inputs == nil || m.Inputs.List == "" {
@@ -915,15 +912,16 @@ func referenceJobs(m *Manifest, only []string) ([]referenceJob, error) {
 	}
 	fetched := filepath.Join(m.TestdataRoot(), filepath.FromSlash(m.Inputs.ListRoot))
 	for _, d := range docs {
-		name := strings.ReplaceAll(d.ID, "/", "__")
-		if len(only) > 0 && !slices.Contains(only, name) {
+		if len(only) > 0 && !slices.Contains(only, reportName(d.ID)) {
 			continue
 		}
 		doc := filepath.Join(fetched, filepath.FromSlash(d.ID))
 		if _, err := os.Stat(doc); err != nil {
 			return nil, fmt.Errorf("%s is missing: run make corpus-fetch CORPUS=%s", doc, m.Name)
 		}
-		jobs = append(jobs, referenceJob{name, doc, "", d.ID, nil, nil, ""})
+		if j, ok := m.newReferenceJob(d.ID, doc, d.ID); ok {
+			jobs = append(jobs, j)
+		}
 	}
 	sort.Slice(jobs, func(i, j int) bool { return jobs[i].name < jobs[j].name })
 	return jobs, nil
@@ -994,12 +992,9 @@ func builtReferenceJobs(m *Manifest, only []string) ([]referenceJob, error) {
 		if _, err := fixture.LoadOffice(dir); err != nil {
 			return nil, fmt.Errorf("%w (run make corpus-build CORPUS=%s)", err, m.Name)
 		}
-		borrows, litho, fonts, locale := sourceReference(dir)
-		if borrows {
-			continue
+		if j, ok := m.newReferenceJob(name, dir, path.Join(m.Inputs.Build, name)); ok {
+			jobs = append(jobs, j)
 		}
-		from := referenceSource(dir)
-		jobs = append(jobs, referenceJob{name, from, optionsPath(from), path.Join(m.Inputs.Build, name), litho, fonts, locale})
 	}
 	return jobs, nil
 }

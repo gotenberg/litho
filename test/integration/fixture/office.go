@@ -346,10 +346,10 @@ func LoadOffice(path string) (*Office, error) {
 // LoadImportedOffice reads a document of an imported corpus, one a corpus
 // fetches and never commits, with the options the corpus keeps for it in
 // the directory dir: an options file and the expected text file it names,
-// and nothing else. Such options name the expected text and the dead-end
-// mark alone ([ImportedOptionNames]): the document is converted at the
-// defaults, as its reference engine prints it, so no option may change what
-// litho prints.
+// and nothing else. Such options name the expected text, the dead-end mark
+// and the fixture whose reference stands for the document's alone
+// ([ImportedOptionNames]): the document is converted at the defaults, as its
+// reference engine prints it, so no option may change what litho prints.
 func LoadImportedOffice(path, dir string) (*Office, error) {
 	o, err := LoadOffice(path)
 	if err != nil {
@@ -385,7 +385,7 @@ func LoadImportedOffice(path, dir string) (*Office, error) {
 
 // ImportedOptionNames are the keys the options of an imported document may
 // name ([LoadImportedOffice]).
-var ImportedOptionNames = []string{ExpectedTextName, DeadEndName}
+var ImportedOptionNames = []string{ExpectedTextName, DeadEndName, ReferenceOfName}
 
 // readOfficeOptions reads the Office options file at path.
 func readOfficeOptions(path string) (OfficeOptions, error) {
