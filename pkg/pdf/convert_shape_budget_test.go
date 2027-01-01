@@ -254,3 +254,57 @@ func TestConvert_ShapesLeaveTheBudgetWithTheirPage(t *testing.T) {
 		}
 	}
 }
+
+// backgroundPages returns a flat text document of n pages in each of layouts
+// page styles, painted with the fill fill.
+func backgroundPages(fill [2]string, layouts, n int) string {
+	var auto, master, body strings.Builder
+	for i := range layouts {
+		s := strconv.Itoa(i)
+		auto.WriteString(pageLayout("L"+s, "20cm", "20cm", " "+fill[1]))
+		auto.WriteString(`<style:style style:name="p` + s + `" style:family="paragraph" style:master-page-name="M` + s + `"/>`)
+		master.WriteString(`<style:master-page style:name="M` + s + `" style:page-layout-name="L` + s + `"/>`)
+		body.WriteString(`<text:p text:style-name="p` + s + `"/>` + strings.Repeat(`<text:p text:style-name="br"/>`, n-1))
+	}
+	auto.WriteString(`<style:style style:name="br" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>`)
+	return flatODFWithFonts("text", "", fill[0], auto.String(), master.String(), `<office:text>`+body.String()+`</office:text>`)
+}
+
+// TestConvert_PagesShareTheirBackground paints many pages of a text document
+// with one page background of many rings or lines, under a budget that one for
+// each page would pass: the pages are held together until the last is laid out.
+// Many page styles of a hatch each are held to the budget.
+func TestConvert_PagesShareTheirBackground(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector holds memory of its own beside the heap")
+	}
+	dir := convertFontDir(t)
+	const budget = 16 << 20
+	convert := func(src string) (grown uint64, rep *models.ConvertReport, err error) {
+		grown = heapGrowth(func() {
+			rep, err = FromODT(strings.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: budget})).WriteTo(context.Background(), io.Discard)
+		})
+		return grown, rep, err
+	}
+	for name, fill := range map[string][2]string{"rings": ringFill, "square rings": {manyStops("square", 1000), ringFill[1]}, "hatch lines": hatchFill} {
+		grown, rep, err := convert(backgroundPages(fill, 1, 400))
+		if err != nil || rep.Pages != 400 {
+			t.Errorf("%s: %v, %+v, want 400 pages", name, err, rep)
+		}
+		if bound := uint64(budget); grown > bound {
+			t.Errorf("%s: the heap grew %d MiB, past %d MiB", name, grown>>20, bound>>20)
+		}
+		if name != "hatch lines" {
+			continue
+		}
+		src := backgroundPages(fill, 400, 1)
+		grown, _, err = convert(src)
+		if !errors.Is(err, ErrConvertInputTooLarge) || !strings.Contains(err.Error(), "MaxConvertMemoryBytes") {
+			t.Errorf("%s of many page styles: %v, want ErrConvertInputTooLarge and the limit's name", name, err)
+		}
+		if bound := uint64(2*budget + 3*len(src) + 16<<20); grown > bound {
+			t.Errorf("%s of many page styles: the heap grew %d MiB, past %d MiB", name, grown>>20, bound>>20)
+		}
+		t.Logf("%s: %d MiB", name, grown>>20)
+	}
+}

@@ -759,11 +759,21 @@ func (e *engine) canvasArea(l *css.BackgroundLayer, rb *box, pb PageBox, whole t
 	return r
 }
 
+// pageLayerKey is what the painting of a page's background layer follows: the
+// layer of its style, and where it is positioned and painted.
+type pageLayerKey struct {
+	st          *css.Style
+	layer       int
+	area, whole typeset.Rect
+}
+
 // paintPageLayers paints the background of st over the rectangle whole
 // of the page pg: its colour, then its layers from the bottom one up,
 // each positioned in the area areaOf returns for it. A layer that blends
 // with the layers or the colour beneath it blends inside one isolated
-// group holding the background (CSS Compositing 1, 9.1).
+// group holding the background (CSS Compositing 1, 9.1). The pages that paint a
+// layer at one place share its fragments, which the budget is charged for once:
+// a page is held until the last one is laid out.
 //
 // Chromium's print departs from the clause on the canvas: it prints the
 // root's layers unblended, while its screen blends them. The clause is
@@ -789,7 +799,18 @@ func (e *engine) paintPageLayers(pg *typeset.Page, st *css.Style, whole typeset.
 		if modes != nil {
 			blend = modes[i]
 		}
-		if g := e.pageLayer(&l, areaOf(&l), whole, blend); g != nil {
+		key := pageLayerKey{st: st, layer: i, area: areaOf(&l), whole: whole}
+		g, ok := e.pageLayers[key]
+		if !ok {
+			if g = e.pageLayer(&l, key.area, whole, blend); g != nil {
+				e.charge(typeset.FragmentCost(g), "page backgrounds")
+			}
+			if e.pageLayers == nil {
+				e.pageLayers = map[pageLayerKey]*typeset.Group{}
+			}
+			e.pageLayers[key] = g
+		}
+		if g != nil {
 			out = append(out, g)
 		}
 	}

@@ -264,6 +264,10 @@ type engine struct {
 	// vector picture's box, so that a second paint tags its links in the
 	// same elements ([painter.vectorLinks]); nil for none.
 	vectorLinks map[*box][]*typeset.StructElem
+	// pageLayers holds the background layers painted on the pages, for the
+	// pages that paint the same ([engine.paintPageLayers]); nil before the
+	// first, and a nil group for a layer that paints nothing.
+	pageLayers map[pageLayerKey]*typeset.Group
 }
 
 // charge charges the conversion's budget n bytes for what, failing the
