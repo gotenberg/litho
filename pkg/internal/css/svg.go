@@ -245,7 +245,7 @@ func (r *Resolver) SVGStyles(mem *limits.Budget, opts ComputeOptions, computed *
 		r: r, opts: opts, m: newMatcher(opts.Lang, 0, opts.Mode == Quirks, opts.Shadows), mem: mem, anc: &ancestorFilter{},
 		stamp: make([]int, len(r.rules)), spec: make([]uint32, len(r.rules)), prox: make([]int32, len(r.rules)), svg: true,
 	}
-	cs.m.mem = mem
+	cs.m.mem, cs.m.warns = mem, &cs.warns
 	if computed != nil {
 		// Container queries read the styles of the ancestors.
 		cs.out = computed.styles

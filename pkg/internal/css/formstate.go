@@ -414,12 +414,8 @@ func (m *matcher) suffers(n *html.Node) bool {
 			return true
 		}
 	}
-	if p, ok := attr(n, "pattern"); ok && typeHas(n, 'p') {
-		// The pattern is a JavaScript regular expression; one Go's
-		// syntax does not read constrains nothing.
-		if re, err := regexp.Compile("^(?:" + p + ")$"); err == nil && !re.MatchString(v) {
-			return true
-		}
+	if p, ok := attr(n, "pattern"); ok && typeHas(n, 'p') && !m.matchesPattern(p, v) {
+		return true
 	}
 	if t == "number" {
 		x, _ := strconv.ParseFloat(v, 64)

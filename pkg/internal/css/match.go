@@ -72,6 +72,11 @@ type matcher struct {
 	// beside them; mem charges them, nil for no budget.
 	classSets map[*html.Node]classSet
 	mem       *limits.Budget
+	// patterns keeps the pattern attributes of inputs.
+	patterns patternCache
+	// warns takes what the matching reports, nil for a caller that reads
+	// none.
+	warns *warnings
 }
 
 // classSet is the set of the words of one class attribute, lowercased in

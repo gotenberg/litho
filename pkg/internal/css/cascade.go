@@ -1013,7 +1013,7 @@ func (r *Resolver) Compute(ctx context.Context, root *html.Node, opts ComputeOpt
 		out: map[*html.Node]*Style{}, pseudo: map[pseudoKey]*Style{}, vars: map[*html.Node]map[string][]token{}, anc: &ancestorFilter{},
 		stamp: make([]int, len(r.rules)), spec: make([]uint32, len(r.rules)), prox: make([]int32, len(r.rules)),
 	}
-	cs.m.mem = cs.mem
+	cs.m.mem, cs.m.warns = cs.mem, &cs.warns
 	for _, w := range r.warns {
 		cs.warns.add(w)
 	}
