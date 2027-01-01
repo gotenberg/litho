@@ -426,11 +426,11 @@ func TestFetchedOfficeListsAgree(t *testing.T) {
 		licence []string
 	}{
 		{"poi", "POI_COMMIT", map[string][]string{
-			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx", ".xlsb"}, "pptx": {".pptx", ".potx"},
+			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "pptx": {".pptx", ".potx"},
 			"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"},
 		}, []string{"legal/LICENSE", "legal/NOTICE"}},
 		{"openxmlsdk", "OPENXMLSDK_COMMIT", map[string][]string{
-			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx", ".xlsb"}, "pptx": {".pptx", ".potx"},
+			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "pptx": {".pptx", ".potx"},
 		}, []string{"LICENSE"}},
 		{"govdocs", "GOVDOCS_THREADS", map[string][]string{"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"}}, nil},
 		{"govdocs", "GOVDOCS_RTF_THREADS", map[string][]string{"rtf": {".rtf"}}, nil},

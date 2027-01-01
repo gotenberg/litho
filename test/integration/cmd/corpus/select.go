@@ -257,12 +257,15 @@ func licenceFiles(checkout string, paths ...string) ([]selected, error) {
 }
 
 // officeExtensions are the extensions the poi and openxmlsdk corpora read
-// per format: a template converts as its document does, and a binary workbook
-// as any other.
+// per format: a template converts as its document does.
 var officeExtensions = map[string][]string{
-	"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx", ".xlsb"}, "pptx": {".pptx", ".potx"},
+	"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "xlsb": {".xlsb"}, "pptx": {".pptx", ".potx"},
 	"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"},
 }
+
+// ooxmlFormats are the formats kept as Office Open XML packages, whose
+// documents are also selected for their pictures ([withMetafiles]).
+var ooxmlFormats = []string{"docx", "xlsx", "xlsb", "pptx"}
 
 // officeMaxBytes bounds a test-suite document, as the libreoffice corpora's:
 // 150 KiB keeps a corpus a few tens of megabytes and a run within minutes,
@@ -288,7 +291,7 @@ const (
 // pictures, those kept holds already left out: the lists only grow, and a
 // document selected without them keeps its place.
 func withMetafiles(kept []selected, checkout, subdir, format string, exts []string, skip func(string) bool) ([]selected, error) {
-	if format != "docx" && format != "xlsx" && format != "pptx" {
+	if !slices.Contains(ooxmlFormats, format) {
 		return kept, nil
 	}
 	more, _, qualifying, err := selectTree(checkout, subdir, format, exts, metafileCap, metafileMaxBytes, metafileQualifies, func(rel string) bool {

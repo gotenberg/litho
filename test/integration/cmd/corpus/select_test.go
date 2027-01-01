@@ -156,6 +156,16 @@ func TestBinaryQualifies(t *testing.T) {
 func writeZip(t *testing.T, files map[string]string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "doc.zip")
+	writeZipAt(t, p, files)
+	return p
+}
+
+// writeZipAt writes a package of files to p, its directories made.
+func writeZipAt(t *testing.T, p string, files map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
 	f, err := os.Create(p)
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +186,61 @@ func writeZip(t *testing.T, files map[string]string) string {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return p
+}
+
+// poiCheckout writes a checkout of POI that holds the packages of docs, each
+// by its path under test-data/, and returns it.
+func poiCheckout(t *testing.T, docs map[string]map[string]string) string {
+	t.Helper()
+	checkout := t.TempDir()
+	writeFiles(t, checkout, map[string]string{
+		"test-data/poi-integration-exceptions.csv": "File,Tests,Exceptions\n", "legal/LICENSE": "", "legal/NOTICE": "",
+	})
+	for name, files := range docs {
+		writeZipAt(t, filepath.Join(checkout, "test-data", filepath.FromSlash(name)), files)
+	}
+	return checkout
+}
+
+// listedIDs returns the IDs of the documents.json of dir, in its order.
+func listedIDs(t *testing.T, dir string) []string {
+	t.Helper()
+	docs, err := readDocumentList(filepath.Join(dir, "documents.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
+	}
+	return ids
+}
+
+// TestSelectPOI_KeepsTheBinaryWorkbooksApart checks that a binary workbook is
+// a document of the xlsb corpus alone, for itself or for its pictures, and
+// that the xlsx corpus selects what it does without one beside it.
+func TestSelectPOI_KeepsTheBinaryWorkbooksApart(t *testing.T) {
+	t.Parallel()
+
+	checkout := poiCheckout(t, map[string]map[string]string{
+		"spreadsheet/a.xlsx": {"xl/workbook.xml": "a"},
+		"spreadsheet/a.xlsb": {"xl/workbook.bin": "a"},
+		"spreadsheet/b.xltx": {"xl/workbook.xml": "b"},
+		"spreadsheet/p.xlsx": {"xl/workbook.xml": "p", "xl/media/image1.emf": ""},
+		"spreadsheet/p.xlsb": {"xl/workbook.bin": "p", "xl/media/image1.emf": ""},
+	})
+	for format, want := range map[string][]string{
+		"xlsx": {"spreadsheet/a.xlsx", "spreadsheet/b.xltx", "spreadsheet/p.xlsx"},
+		"xlsb": {"spreadsheet/a.xlsb", "spreadsheet/p.xlsb"},
+	} {
+		dir := t.TempDir()
+		if err := selectPOI(t.Context(), checkout, format, dir, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := listedIDs(t, dir); !slices.Equal(got, want) {
+			t.Errorf("poi/%s holds %v, want %v", format, got, want)
+		}
+	}
 }
 
 func TestPackageQualifies(t *testing.T) {

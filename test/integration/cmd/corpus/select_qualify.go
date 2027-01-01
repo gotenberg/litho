@@ -41,6 +41,7 @@ var (
 		"docx": docxQualifies,
 		"odt":  odtQualifies,
 		"xlsx": xlsxQualifies,
+		"xlsb": xlsxQualifies,
 		"ods":  odsQualifies,
 		"csv":  func(string) bool { return true },
 		"pptx": pptxQualifies,

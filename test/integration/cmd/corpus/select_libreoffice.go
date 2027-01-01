@@ -149,7 +149,7 @@ func selectLibreOffice(_ context.Context, checkout, format, dir string, _ map[st
 		}
 		kept = append(kept, more...)
 	}
-	if format == "docx" || format == "xlsx" || format == "pptx" {
+	if slices.Contains(ooxmlFormats, format) {
 		for _, d := range dirs {
 			more, err := selectLibreOfficeDir(checkout, format, d, metafileQualifies, metafileCap, metafileMaxBytes)
 			if err != nil {
