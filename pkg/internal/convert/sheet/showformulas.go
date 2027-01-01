@@ -248,10 +248,13 @@ func (g *grid) showFormulas() {
 //
 //   - probe, xlsx: showf-basics prints 45000 for a date, 0.25 for 25%,
 //     12345678.9 and 1E+21 whole, TRUE and #N/A, and a 0 under showZeros="0",
-//     at the left of cells aligned right and centred; a wrapped constant on
-//     three lines and a wrapped formula, a shrunk and a turned one on one line,
-//     level, at its size; a turned constant as its sheet without the setting.
-//     Nothing runs over an empty cell beside it.
+//     its numbers and its formulas at the left of cells aligned right and
+//     centred; a wrapped constant on three lines and a wrapped formula, a
+//     shrunk and a turned one on one line, level, at its size; a turned
+//     constant as its sheet without the setting. Nothing runs over an empty
+//     cell beside it.
+//   - litho/xlsx: show_formulas prints a constant text at the right of a cell
+//     aligned right, where it starts at the left here.
 //   - probe, xlsx: showf-formulas prints the text of an array formula and of a
 //     data table in each of their cells, and that of a dynamic array in the
 //     first alone.

@@ -225,6 +225,9 @@ func (r *reader) noteRuns(e *ooxml.Element) []text.Run {
 //     bold run first; a black line 0.14 points wide from the box's top
 //     left corner to an arrowhead 6.6 points long whose tip is the top
 //     right corner of the note's cell. A hidden note prints nothing.
+//   - probe, xlsx: notes-fill prints the box of a shape that names no
+//     fillcolor white, which is yellow here, and that of "infoBackground [80]"
+//     yellow.
 const (
 	noteShadow   = 2.04
 	noteLine     = 0.75
