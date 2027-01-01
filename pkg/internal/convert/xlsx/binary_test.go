@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -79,6 +80,30 @@ func sameBook(t testing.TB, twin *binaryTwin, fonts string, opts ...pdf.Spreadsh
 	return ""
 }
 
+// recalculations are when the formulas of a workbook may be computed again, by
+// what each says.
+var recalculations = []struct {
+	name string
+	when models.Recalculation
+}{{"as needed", models.RecalculateAsNeeded}, {"never", models.RecalculateNever}, {"always", models.RecalculateAlways}}
+
+// sameForms is [sameBook] and [sameDerived] for each of [recalculations].
+func sameForms(t testing.TB, twin *binaryTwin, fonts string) string {
+	t.Helper()
+	diff := ""
+	for _, r := range recalculations {
+		opt := pdf.WithFormulaRecalculation(r.when)
+		d := sameBook(t, twin, fonts, opt)
+		if d == "" {
+			d = sameDerived(t, twin.binary, fonts, opt)
+		}
+		if d != "" {
+			diff += "computed " + r.name + ": " + d + "\n"
+		}
+	}
+	return diff
+}
+
 // samePivots reports how the pivot tables of both forms differ, "" for not at
 // all: the pages show what the file saved of them, and not what they say.
 func samePivots(t testing.TB, twin *binaryTwin) string {
@@ -93,15 +118,15 @@ func samePivots(t testing.TB, twin *binaryTwin) string {
 
 // sameDerived reports how the pages of an .xlsb of files differ from those of
 // the .xlsx that its trees make, "" for not at all.
-func sameDerived(t testing.TB, files map[string][]byte, fonts string) string {
+func sameDerived(t testing.TB, files map[string][]byte, fonts string, opts ...pdf.SpreadsheetOption) string {
 	t.Helper()
 	data := packFiles(t, files)
 	derived, _, err := deriveBook(files, data, false)
 	if err != nil {
 		return "no .xlsx of its trees: " + err.Error()
 	}
-	want, _ := convertBook(t, data, fonts)
-	got, says := convertBook(t, packFiles(t, derived), fonts)
+	want, _ := convertBook(t, data, fonts, opts...)
+	got, says := convertBook(t, packFiles(t, derived), fonts, opts...)
 	if !bytes.Equal(got, want) {
 		return fmt.Sprintf("the .xlsx of its trees makes %d bytes, and the .xlsb others, %d; it says\n%s", len(got), len(want), says)
 	}
@@ -128,14 +153,26 @@ func unpackFiles(name string) (map[string][]byte, error) {
 		}
 		data, err := io.ReadAll(io.LimitReader(rc, longest+1))
 		switch {
+		case err != nil && f.UncompressedSize64 == 0:
+			// A file of nothing, or a folder, that its compression does not end.
+			continue
 		case err != nil:
 			return nil, fmt.Errorf("%s: %w", f.Name, err)
 		case len(data) > longest || bytes.Contains(data, []byte("<!DOCTYPE")):
 			return nil, fmt.Errorf("%s is too long, or has a document type", f.Name)
 		}
-		files[f.Name] = data
+		files[f.Name] = transitional(data)
 	}
 	return files, nil
+}
+
+var strictName = regexp.MustCompile(`http://purl\.oclc\.org/ooxml/([A-Za-z]+)/([A-Za-z]+)`)
+
+// transitional names the namespaces and the relationships of a part of a Strict
+// workbook (ECMA-376 Part 1) as a Transitional one does (Part 4): an .xlsb has
+// no other form.
+func transitional(data []byte) []byte {
+	return strictName.ReplaceAll(data, []byte("http://schemas.openxmlformats.org/$1/2006/$2"))
 }
 
 // readParts returns the files under dir, which are the parts of a package.
@@ -191,16 +228,10 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 					t.Errorf("neither form holds %q (%d)", what, n)
 				}
 			}
-			if diff := sameBook(t, twin, fonts); diff != "" {
+			if diff := sameForms(t, twin, fonts); diff != "" {
 				t.Error(diff)
-			}
-			if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); diff != "" {
-				t.Error("computed again: " + diff)
 			}
 			if diff := samePivots(t, twin); diff != "" {
-				t.Error(diff)
-			}
-			if diff := sameDerived(t, twin.binary, fonts); diff != "" {
 				t.Error(diff)
 			}
 			_, differ, err := sameTexts(twin.binary, twin.xml, packFiles(t, twin.binary))
@@ -304,7 +335,10 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 				ext = ".xlsm"
 			}
 			write(strings.TrimSuffix(name, filepath.Ext(name))+ext, derived)
-			left, diff = dropped, sameDerived(t, files, fonts)
+			left = dropped
+			for _, r := range recalculations {
+				diff += sameDerived(t, files, fonts, pdf.WithFormulaRecalculation(r.when))
+			}
 		} else {
 			twin, err := newBinaryTwin(files)
 			if err != nil {
@@ -313,11 +347,7 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 			}
 			write(name+".pair.xlsx", twin.xml)
 			write(name+".pair.xlsb", twin.binary)
-			left, diff = slices.Sorted(maps.Keys(twin.left)), sameBook(t, twin, fonts)
-			if again := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); again != "" {
-				diff += "computed again: " + again
-			}
-			diff += samePivots(t, twin)
+			left, diff = slices.Sorted(maps.Keys(twin.left)), sameForms(t, twin, fonts)+samePivots(t, twin)
 			equal, differ, err := sameTexts(twin.binary, twin.xml, packFiles(t, twin.binary))
 			if err != nil {
 				t.Logf("%s: no formulas: %v", name, err)
@@ -326,9 +356,6 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 				t.Logf("%s: formula at %s", name, d)
 			}
 			texts, others = texts+equal, others+len(differ)
-			if diff == "" {
-				diff = sameDerived(t, twin.binary, fonts)
-			}
 		}
 		if diff == "" {
 			same++

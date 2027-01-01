@@ -143,9 +143,9 @@ func TestConvert_BinaryCycles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, when := range []models.Recalculation{models.RecalculateAsNeeded, models.RecalculateAlways} {
-				if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(when)); diff != "" {
-					t.Error(diff)
+			for _, r := range recalculations {
+				if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(r.when)); diff != "" {
+					t.Errorf("computed %s: %s", r.name, diff)
 				}
 			}
 			if diff := samePivots(t, twin); diff != "" {

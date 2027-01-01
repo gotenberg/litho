@@ -634,6 +634,10 @@ func (w *binaryTwin) steps(n *xmlNode, name string, def float64, per float64) in
 	return int64(s)
 }
 
+// maxRowHeight is the most points a row is high, which both forms hold
+// ([MS-XLSB] 2.4.772, miyRw).
+const maxRowHeight = 409.5
+
 // workbook writes the workbook part ([MS-XLSB] 2.1.7.61).
 func (w *binaryTwin) workbook(book *xmlNode) []byte {
 	var r recordWriter
@@ -1388,6 +1392,10 @@ func (w *binaryTwin) cells(r *recordWriter, root *xmlNode) {
 		next = at + 1
 		custom, formatted := row.yes("customHeight", false), row.yes("customFormat", false)
 		own := height
+		if row.float("ht", 0) > maxRowHeight {
+			w.leave("a row higher than one may be")
+			row.put("ht", "409.5")
+		}
 		if _, ok := row.get("ht"); ok {
 			if own = w.steps(row, "ht", 0, twips); own == height && !custom {
 				w.leave("a row that names the default height")
