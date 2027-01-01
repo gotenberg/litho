@@ -21,6 +21,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf16"
 
 	"github.com/gotenberg/litho/internal/cfbtest"
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -169,6 +170,35 @@ var everyFormats = []everyFormat{
 		described: func(t *testing.T) []byte { return describedOOXML(t, testXLSX(t), "xl/workbook.xml") },
 		nested: func(t *testing.T, n int) []byte {
 			return sheetXLSX(t, `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>page1</t></is></c></row></sheetData>`+wrapped(n-1, `<extLst>`, `</extLst>`, ""))
+		},
+	},
+	{
+		constructor: "FromXLSX", file: "XLSB",
+		from:    func(r io.Reader, o ...ConvertOption) *Conversion { return fromFormat(formatXLSX, r, o...) },
+		encrypt: encryptOOXML,
+		cells: func(t *testing.T, n int) []byte {
+			var b strings.Builder
+			for i := range n {
+				if i%100 == 0 {
+					b.WriteString(xlsbRow(i / 100))
+				}
+				b.WriteString(xlsbRecord(5, uint32(i%100), uint32(0), 1.0)) // BrtCellReal
+			}
+			return sheetXLSB(t, b.String(), "")
+		},
+		pages: func(t *testing.T, n int) []byte {
+			var rows, breaks strings.Builder
+			for i := range n {
+				rows.WriteString(xlsbRow(i) + xlsbRecord(6, uint32(0), uint32(0), fmt.Sprintf("page%d", i+1))) // BrtCellSt
+				if i > 0 {
+					breaks.WriteString(xlsbRecord(396, uint32(i), uint32(0), uint32(16383), uint32(1), uint32(0))) // BrtBrk
+				}
+			}
+			return sheetXLSB(t, rows.String(), xlsbRecord(392, uint32(n-1), uint32(n-1))+breaks.String()+xlsbRecord(393))
+		},
+		empty: func(t *testing.T) []byte { return sheetXLSB(t, "", "") },
+		described: func(t *testing.T) []byte {
+			return describedOOXML(t, sheetXLSB(t, xlsbRow(0)+xlsbRecord(6, uint32(0), uint32(0), "x"), ""), "xl/workbook.bin")
 		},
 	},
 	{
@@ -464,6 +494,44 @@ func sheetXLSX(t *testing.T, body string) []byte {
 	})
 }
 
+// sheetXLSB returns a binary workbook ([MS-XLSB]) of one sheet, of the records
+// rows and, after them, more.
+func sheetXLSB(t *testing.T, rows, more string) []byte {
+	t.Helper()
+	return zipParts(t, map[string]string{
+		"[Content_Types].xml": `<Types ` + ctNS + `><Default Extension="bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main"/>` + ctXML +
+			`<Override PartName="/xl/worksheets/sheet1.bin" ContentType="application/vnd.ms-excel.worksheet"/></Types>`,
+		"_rels/.rels":                `<Relationships ` + relsNS + `><Relationship Id="rId1" Type="` + relDoc + `" Target="xl/workbook.bin"/></Relationships>`,
+		"xl/workbook.bin":            xlsbRecord(131) + xlsbRecord(143) + xlsbRecord(156, uint32(0), uint32(1), "rId1", "Sales") + xlsbRecord(144) + xlsbRecord(132),
+		"xl/_rels/workbook.bin.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" Type="` + relR + `worksheet" Target="worksheets/sheet1.bin"/></Relationships>`,
+		"xl/worksheets/sheet1.bin":   xlsbRecord(129) + xlsbRecord(145) + rows + xlsbRecord(146) + more + xlsbRecord(130),
+	})
+}
+
+// xlsbRow returns the record of the row i, counted from 0 ([MS-XLSB], BrtRowHdr).
+func xlsbRow(i int) string {
+	return xlsbRecord(0, uint32(i), uint32(0), uint16(300), uint16(0), uint8(0), uint32(0)) //nolint:gosec // a row of a test
+}
+
+// xlsbRecord returns a record of the type typ ([MS-XLSB] 2.1.4), of fields of
+// their own size, a string as an XLWideString.
+func xlsbRecord(typ int, fields ...any) string {
+	var b []byte
+	for _, f := range fields {
+		if s, ok := f.(string); ok {
+			u := utf16.Encode([]rune(s))
+			b = binary.LittleEndian.AppendUint32(b, uint32(len(u))) //nolint:gosec // a text of a test
+			f = u
+		}
+		b, _ = binary.Append(b, binary.LittleEndian, f)
+	}
+	head := []byte{byte(typ)}
+	if typ >= 0x80 {
+		head = []byte{byte(typ) | 0x80, byte(typ >> 7)}
+	}
+	return string(append(binary.AppendUvarint(head, uint64(len(b))), b...))
+}
+
 // presentationODP returns a flat ODP of the draw:page elements pages.
 func presentationODP(pages string) string {
 	return flatODF("presentation", pageLayout("PM1", "28cm", "21cm", ""),
@@ -747,8 +815,8 @@ func TestConvert_SamePasswordOutcomeInEveryFormat(t *testing.T) {
 			}
 		}
 	}
-	if n != 7 {
-		t.Errorf("%d formats take a password, want the seven Office and OpenDocument ones", n)
+	if n != 8 {
+		t.Errorf("%d formats take a password, want the eight Office and OpenDocument ones", n)
 	}
 }
 

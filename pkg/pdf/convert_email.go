@@ -173,7 +173,7 @@ var attachmentKinds = map[string]convertKind{
 	".docx": kindDOCX, ".docm": kindDOCX, ".dotx": kindDOCX, ".dotm": kindDOCX,
 	".rtf": kindRTF,
 	".odt": kindODT, ".ott": kindODT, ".fodt": kindODT,
-	".xlsx": kindXLSX, ".xlsm": kindXLSX, ".xltx": kindXLSX, ".xltm": kindXLSX,
+	".xlsx": kindXLSX, ".xlsm": kindXLSX, ".xltx": kindXLSX, ".xltm": kindXLSX, ".xlsb": kindXLSX,
 	".ods": kindODS, ".ots": kindODS, ".fods": kindODS,
 	".csv": kindCSV, ".tsv": kindCSV,
 	".pptx": kindPPTX, ".pptm": kindPPTX, ".potx": kindPPTX, ".potm": kindPPTX, ".ppsx": kindPPTX, ".ppsm": kindPPTX,

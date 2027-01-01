@@ -613,7 +613,9 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 }
 
 // FromXLSX returns the conversion of src, a SpreadsheetML workbook: an XLSX
-// file (ECMA-376), a macro-enabled XLSM or a template XLTX alike.
+// file (ECMA-376), a macro-enabled XLSM, a template XLTX or a binary XLSB
+// ([MS-XLSB]) alike, told apart by its content. What the options, the limits
+// and the warnings say of XLSX holds for each of them.
 //
 // The workbook is laid out as a spreadsheet application prints it: the
 // sheets [WithSheets], [WithSheetNumbers] or [WithHiddenSheets] select,

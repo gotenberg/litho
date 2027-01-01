@@ -196,14 +196,14 @@ Every picture of a fixture is described (`descr`), so that a fixture fails no PD
 
 ## Not authored
 
-| Feature                                                | Why                                                                                                                              |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| SmartArt in a sheet                                    | Needs the diagram data, layout, style, colors and drawing parts; Excel regenerates the drawing, and no free reference renders it |
-| OLE objects, linked pictures (camera)                  | Need binary compound-file payloads or live links                                                                                 |
-| Slicers and timelines                                  | Slicer caches tie to pivot or table caches through many extension parts; they print as plain drawings                            |
-| Filled map geography                                   | The Bing geography cache is a binary blob Excel downloads; `chartex_region_map` prints the fallback                              |
-| Macro-enabled (`.xlsm`) and binary (`.xlsb`) workbooks | Out of scope                                                                                                                     |
-| Templates (`.xltx`)                                    | `corpus build` zips every tree as `.xlsx`                                                                                        |
+| Feature                                                   | Why                                                                                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| SmartArt in a sheet                                       | Needs the diagram data, layout, style, colors and drawing parts; Excel regenerates the drawing, and no free reference renders it    |
+| OLE objects, linked pictures (camera)                     | Need binary compound-file payloads or live links                                                                                    |
+| Slicers and timelines                                     | Slicer caches tie to pivot or table caches through many extension parts; they print as plain drawings                               |
+| Filled map geography                                      | The Bing geography cache is a binary blob Excel downloads; `chartex_region_map` prints the fallback                                 |
+| Templates (`.xltx`) and macro-enabled workbooks (`.xlsm`) | `corpus build` zips every tree as `.xlsx`                                                                                           |
+| Binary workbooks (`.xlsb`)                                | `TestConvert_BinaryWorkbook` of `pkg/internal/convert/xlsx` writes every tree as one and compares the pages and the reports of both |
 
 ## Dead ends
 

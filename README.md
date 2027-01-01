@@ -67,7 +67,7 @@ violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
 - The output is a tagged PDF. PDF/A and PDF/UA conformance comes from a remediation stage after the conversion.
 - Text is drawn in the fonts installed, or in those of the directories you name. Install the fonts your documents use.
 - No script runs in an HTML document.
-- The legacy `.doc`, `.xls` and `.ppt` formats are not read.
+- Templates and macro-enabled files convert as their documents do, and so does a binary `.xlsb` workbook. No macro runs. The legacy `.doc`, `.xls` and `.ppt` formats are not read.
 
 ## Features
 

@@ -202,17 +202,17 @@ const ReferenceOfName = "reference_of"
 
 // officeFormats maps the extension of an Office document to the format it
 // converts from, as the converter's extensions do: a flat ODT is an
-// OpenDocument text document too, a macro-enabled workbook or a template a
-// SpreadsheetML workbook, a flat ODS or a template an OpenDocument
-// spreadsheet, a macro-enabled presentation, a template or a slide show a
-// PresentationML presentation, a flat ODP or a template an OpenDocument
-// presentation, and a flat ODG or a template an OpenDocument drawing. A Word, Excel or PowerPoint 97 to 2003 file
-// converts from a format litho does not read yet, named by its extension,
-// which [Office.Conversion] refuses with [ErrUnsupportedFormat]: its cell
-// scores a convert error until litho reads it. An image file converts
-// through [pdf.FromImage], which tells its format from its bytes. A book
-// and an email are documents of their own format too, read as an Office
-// source is.
+// OpenDocument text document too, a macro-enabled workbook, a template or a
+// binary workbook a SpreadsheetML workbook, a flat ODS or a template an
+// OpenDocument spreadsheet, a macro-enabled presentation, a template or a slide
+// show a PresentationML presentation, a flat ODP or a template an OpenDocument
+// presentation, and a flat ODG or a template an OpenDocument drawing. A Word,
+// Excel or PowerPoint 97 to 2003 file converts from a format litho does not
+// read yet, named by its extension, which [Office.Conversion] refuses with
+// [ErrUnsupportedFormat]: its cell scores a convert error until litho reads it.
+// An image file converts through [pdf.FromImage], which tells its format from
+// its bytes. A book and an email are documents of their own format too, read as
+// an Office source is.
 var officeFormats = map[string]Format{
 	".docx": FormatDOCX,
 	".dotx": FormatDOCX,
@@ -223,6 +223,7 @@ var officeFormats = map[string]Format{
 	".xlsm": FormatXLSX,
 	".xltx": FormatXLSX,
 	".xltm": FormatXLSX,
+	".xlsb": FormatXLSX,
 	".ods":  FormatODS,
 	".fods": FormatODS,
 	".ots":  FormatODS,
@@ -287,7 +288,7 @@ type Office struct {
 // ErrNoOfficeDocument reports a source directory that does not hold exactly
 // one document of an extension officeFormats lists, or a source file
 // of another type.
-var ErrNoOfficeDocument = errors.New("not one Office document (.docx, .dotx, .odt, .fodt, .xlsx, .xlsm, .xltx, .xltm, .ods, .fods, .ots, .csv, .pptx, .pptm, .potx, .ppsx, .odp, .fodp, .otp, .odg, .fodg, .otg, .doc, .xls, .ppt), image file (.png, .jpg, .gif, .webp, .bmp, .tif, .jp2, .j2k, .ico, .svg, .svgz, .emf, .emz, .wmf, .wmz), book (.epub) or email (.eml, .msg)")
+var ErrNoOfficeDocument = errors.New("not one Office document (.docx, .dotx, .odt, .fodt, .xlsx, .xlsm, .xltx, .xltm, .xlsb, .ods, .fods, .ots, .csv, .pptx, .pptm, .potx, .ppsx, .odp, .fodp, .otp, .odg, .fodg, .otg, .doc, .xls, .ppt), image file (.png, .jpg, .gif, .webp, .bmp, .tif, .jp2, .j2k, .ico, .svg, .svgz, .emf, .emz, .wmf, .wmz), book (.epub) or email (.eml, .msg)")
 
 // LoadOffice reads an Office source: path is a source directory, holding
 // one document, an optional options file, the expected text file it names

@@ -266,6 +266,7 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 	file := func(typ, name string, data []byte) string {
 		return "Content-Type: " + typ + "; name=" + name + "\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n" + base64.StdEncoding.EncodeToString(data)
 	}
+	binary := sheetXLSB(t, xlsbRow(0)+xlsbRecord(6, uint32(0), uint32(0), "binary"), "")
 	odg := []byte(asDrawing(testODP("28cm", "21cm")))
 	otg := packFlatODF(t, asTemplate(odg))
 	src := emailOf("\nMessage",
@@ -273,6 +274,8 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		file("image/x-emf", "untitled", rectangleEMF()),
 		file("application/octet-stream", "drawing.svgz", svgz.Bytes()),
 		file("application/octet-stream", "table.tsv", []byte("a,b;c\td\n1,2;3\t4\n")),
+		file("application/octet-stream", "sheet.XLSB", binary),
+		file("application/vnd.ms-excel.sheet.binary.macroEnabled.12", "untitled", binary),
 		file("application/octet-stream", "plan.fodg", odg),
 		file("application/octet-stream", "plan.odg", packFlatODF(t, odg)),
 		file("application/octet-stream", "plan.otg", otg),
@@ -281,14 +284,19 @@ func TestFromEML_MergesEveryFormat(t *testing.T) {
 		"Content-Type: application/vnd.oasis.opendocument.graphics-template\nContent-Disposition: attachment\nContent-Transfer-Encoding: base64\n\n"+base64.StdEncoding.EncodeToString(otg),
 	)
 	r, rep := openConverted(t, t.Context(), FromEML(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithEmailAttachments(models.EmailAttachmentsMerged)))
-	if rep.Pages != 17 || len(rep.Warnings) != 0 {
-		t.Errorf("report %+v, want 17 pages and no warning", rep)
+	if rep.Pages != 19 || len(rep.Warnings) != 0 {
+		t.Errorf("report %+v, want 19 pages and no warning", rep)
 	}
 	if got := attached(t, r); len(got) != 0 {
 		t.Errorf("attached %q, want none", got)
 	}
 	if text, err := r.ExtractText(t.Context(), 5); err != nil || !strings.Contains(text, "a,b;c") {
 		t.Errorf("the .tsv prints %q, %v, want its fields split at tabs alone", text, err)
+	}
+	for _, page := range []int{6, 7} {
+		if text, err := r.ExtractText(t.Context(), page); err != nil || !strings.Contains(text, "binary") {
+			t.Errorf("page %d of an .xlsb prints %q, %v, want its cell", page, text, err)
+		}
 	}
 }
 

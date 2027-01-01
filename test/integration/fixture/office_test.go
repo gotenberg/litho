@@ -126,7 +126,7 @@ func TestLoadOffice_MapsEveryExtension(t *testing.T) {
 
 	cases := map[string]Format{
 		"a.docx": FormatDOCX, "a.odt": FormatODT, "a.fodt": FormatODT,
-		"a.xlsx": FormatXLSX, "a.XLSM": FormatXLSX, "a.xltx": FormatXLSX, "a.xltm": FormatXLSX,
+		"a.xlsx": FormatXLSX, "a.XLSM": FormatXLSX, "a.xltx": FormatXLSX, "a.xltm": FormatXLSX, "a.xlsb": FormatXLSX,
 		"a.ods": FormatODS, "a.fods": FormatODS, "a.ots": FormatODS, "a.csv": FormatCSV,
 		"a.pptx": FormatPPTX, "a.PPTM": FormatPPTX, "a.potx": FormatPPTX, "a.ppsx": FormatPPTX,
 		"a.odp": FormatODP, "a.fodp": FormatODP, "a.otp": FormatODP,

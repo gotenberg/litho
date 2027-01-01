@@ -13,7 +13,7 @@ var extensions = map[string]string{
 	"application/json": ".json", "application/msword": ".doc", "application/pdf": ".pdf",
 	"application/pgp-encrypted": ".asc", "application/pkcs7-mime": ".p7m", "application/x-pkcs7-mime": ".p7m",
 	"application/rtf": ".rtf", "application/xml": ".xml", "application/zip": ".zip",
-	"application/vnd.ms-excel": ".xls", "application/vnd.ms-powerpoint": ".ppt",
+	"application/vnd.ms-excel": ".xls", "application/vnd.ms-excel.sheet.binary.macroenabled.12": ".xlsb", "application/vnd.ms-powerpoint": ".ppt",
 	"application/vnd.oasis.opendocument.graphics":                               ".odg",
 	"application/vnd.oasis.opendocument.graphics-template":                      ".otg",
 	"application/vnd.oasis.opendocument.presentation":                           ".odp",

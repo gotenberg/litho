@@ -22,6 +22,10 @@ func TestConvert_PackagesInflateWithinTheBudget(t *testing.T) {
 			case name == "word/document.xml", name == "content.xml", strings.HasSuffix(name, "/worksheets/sheet1.xml"), name == "ppt/slides/slide1.xml", name == "c0.xhtml":
 				at := strings.LastIndex(part, "</")
 				return part[:at] + strings.Repeat(" ", size) + part[at:]
+			case strings.HasSuffix(name, "/worksheets/sheet1.bin"):
+				// Records no reader knows, before the last one.
+				at, unknown := len(part)-len(xlsbRecord(130)), xlsbRecord(3000)
+				return part[:at] + strings.Repeat(unknown, size/len(unknown)) + part[at:]
 			}
 			return part
 		}
