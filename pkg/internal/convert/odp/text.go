@@ -272,6 +272,9 @@ func (r *reader) tabStops(ts *odf.Element) []css.TabStop {
 type runState struct {
 	style slides.RunStyle
 	auto  bool
+	// fade is how transparent the text is, 1 for text that does not show:
+	// LibreOffice's loext:opacity, which each color a style sets resets.
+	fade float64
 	// colored marks a colour a paragraph or span style of the run's own
 	// sets, which a link's text keeps ([linkColor]).
 	colored bool
@@ -432,6 +435,12 @@ func (r *reader) applyText(rs *runState, p odf.Props) {
 	if p.Get("style:use-window-font-color") == "true" {
 		rs.auto = true
 	}
+	if p.Get("style:use-window-font-color") == "true" || p.Get("fo:color") != "" {
+		rs.fade = 0
+	}
+	if v, ok := odf.Percent(p.Get("loext:opacity")); ok {
+		rs.fade = max(0, 1-v)
+	}
 	if v := p.Get("fo:letter-spacing"); v == "normal" {
 		rs.style.Spacing = 0
 	} else if l, ok := odf.Length(v); ok {
@@ -526,6 +535,16 @@ func textPosition(v string) (slides.Script, float64, float64) {
 	}
 	return slides.Baseline, rise, scale
 }
+
+// faded reports whether the text shows less than opaque. An automatic color of
+// no opacity at all is how LibreOffice writes the plain automatic color.
+//
+// # Corpus evidence
+//
+//   - probe, odg, odp: text of a loext:opacity of 25% and a color prints faint,
+//     opaque where a nearer style sets a color or the automatic one without an
+//     opacity; that of 0% and the automatic color prints opaque.
+func (rs runState) faded() bool { return rs.fade > 0 && (!rs.auto || rs.fade < 1) }
 
 // final returns the run style rs resolves to against the backdrop bg: the
 // families, the Latin face and the face LibreOffice substitutes for it
@@ -909,7 +928,12 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 	outer := w.cur
 	w.cur = [2]slides.RunStyle{rs.finalScript(tc.bg, odf.Asian), rs.finalScript(tc.bg, odf.Complex)}
 	defer func() { w.cur = outer }()
+	faded := rs.faded() && !r.inFontwork
 	for _, k := range el.Children {
+		if faded && !k.Is(odf.NSText, "span") && !k.Is(odf.NSText, "a") && strings.TrimSpace(k.TextContent()) != "" {
+			r.approximated("text-opacity", "transparent text is drawn opaque")
+			faded = false
+		}
 		if k.IsText() {
 			w.text(k.Text, st, href)
 			continue
@@ -948,7 +972,7 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 		case "a":
 			sub := rs
 			if !sub.colored {
-				sub.style.Color, sub.auto = linkColor, false
+				sub.style.Color, sub.auto, sub.fade = linkColor, false, 0
 			}
 			r.inline(k, tc, sub, r.pkg.LinkTarget(k.A(odf.NSXLink, "href")), w, depth+1)
 		case "s":

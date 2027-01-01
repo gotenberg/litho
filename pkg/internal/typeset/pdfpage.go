@@ -30,6 +30,8 @@ type pdfPage struct {
 	// width and height are the page's size as a viewer shows it, its
 	// rotation applied.
 	width, height float64
+	// links is set for a page that holds link annotations.
+	links bool
 }
 
 // PDFPageImage returns a source that draws page index (from 0) of the PDF
@@ -127,8 +129,31 @@ func pdfPageSource(ctx context.Context, data []byte, index int, mem *limits.Budg
 	return &ImageSource{
 		Width:  int(math.Ceil(w)), // fits int: at most maxPageSide, checked above
 		Height: int(math.Ceil(h)), // fits int: as above
-		page:   &pdfPage{doc: doc, page: pg, content: content, width: w, height: h},
+		page:   &pdfPage{doc: doc, page: pg, content: content, width: w, height: h, links: hasLinks(ctx, doc, pg)},
 	}, nil
+}
+
+// DropsLinks reports whether src draws a page of a PDF file that holds link
+// annotations, which the page drawn leaves behind with its other annotations. A
+// nil src draws no page.
+func (src *ImageSource) DropsLinks() bool {
+	return src != nil && src.page != nil && src.page.links
+}
+
+// hasLinks reports whether the page pg of doc holds a link annotation (ISO
+// 32000-1, 12.5.6.5).
+func hasLinks(ctx context.Context, doc *document.Document, pg *document.Page) bool {
+	annots, err := document.ResolveArray(ctx, doc, pg.Dict["Annots"])
+	if err != nil {
+		return false
+	}
+	for _, a := range annots {
+		annot, err := document.ResolveDict(ctx, doc, a)
+		if err == nil && annot["Subtype"] == ast.PdfName("Link") {
+			return true
+		}
+	}
+	return false
 }
 
 // checkPageResources copies the resources the form of pg copies

@@ -109,10 +109,16 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		}
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls of a master page are not drawn")
 		return nil
-	case el.Is(odf.NSOffice, "forms"), el.Is(odf.NSPresentation, "notes"), el.Is(odf.NSDraw, "page-thumbnail"),
+	case el.Is(odf.NSDraw, "page-thumbnail"):
+		r.warn("page-thumbnail", warn.ContentUnsupported, warn.Omitted, "the box of a page thumbnail is drawn on notes pages and handouts alone")
+		return nil
+	case el.Is(odf.NSOffice, "forms"), el.Is(odf.NSPresentation, "notes"),
 		el.Is(odf.NSOffice, "event-listeners"), el.Name.Space == odf.NSLOExt:
 		return nil
 	case el.Name.Space != odf.NSDraw:
+		if foreign(el) && holdsShape(el) {
+			r.warn("foreign-shapes", warn.ContentUnsupported, warn.Omitted, "the shapes within an element OpenDocument does not define are not drawn")
+		}
 		return nil
 	}
 	if !r.layerPrints(el) {
@@ -282,6 +288,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			s.Line = r.line(ss.graphic)
 			s.Text = r.textBody(k, ss, pc)
 			r.textBodyProps(s.Text, ss.graphic, true)
+			r.textLosses(el, ss, s)
 			r.effects(ss.graphic, s)
 			return s
 		case k.Is(odf.NSDraw, "image"):
@@ -301,6 +308,9 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			}
 			if pdfErr != nil {
 				r.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
+			}
+			if pic.Source.DropsLinks() {
+				r.warn("picture-pdf-links", warn.ContentUnsupported, warn.Omitted, "the links of an embedded PDF page are not written")
 			}
 			s.Kind = slides.KindPicture
 			s.Picture = odf.CropPicture(odf.AdjustPicture(r.ctx, &r.adjusted, pic, ss.graphic), ss.graphic.Get("fo:clip"))
@@ -331,6 +341,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			}
 			return s
 		case k.Is(odf.NSDraw, "object"):
+			r.objectText(k)
 			if pic, alt, ok := r.formula(k); ok {
 				if pic == nil {
 					continue
@@ -348,6 +359,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			}
 			object = true
 		case k.Is(odf.NSDraw, "object-ole"):
+			r.objectText(k)
 			r.warn("ole-object", warn.ContentUnsupported, warn.Approximated, "embedded OLE objects are drawn as their replacement picture")
 			object = true
 		case k.Is(odf.NSTable, "table"):
@@ -502,6 +514,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.Geometry = r.outline(el)
 	case "caption":
 		s.Geometry = odf.CaptionGeometry(r.mem, el, s.Box.Width, s.Box.Height)
+		r.calloutLoss(el, ss, s.Box.Width, s.Box.Height)
 	}
 	if hasParagraphs(el) {
 		r.inFontwork = el.Name.Local == "custom-shape" && isFontwork(el.Child(odf.NSDraw, "enhanced-geometry"))
@@ -510,6 +523,9 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		r.textBodyProps(s.Text, ss.graphic, false)
 		if el.Name.Local == "custom-shape" {
 			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
+		}
+		if s.Text == nil || s.Text.Warp == nil {
+			r.textLosses(el, ss, s)
 		}
 	}
 	r.effects(ss.graphic, s)
@@ -664,6 +680,9 @@ func connectorPreset(typ string) string {
 func (r *reader) enhancedGeometry(eg *odf.Element) *shape.Geometry {
 	if eg == nil {
 		return nil
+	}
+	if eg.A(odf.NSDraw, "extrusion") == "true" {
+		r.approximated("extrusion", "the 3-D extrusion of a shape is not drawn: the shape prints flat")
 	}
 	g := odf.ParseGeometry(r.mem, eg)
 	if g != nil && g.Custom != nil && eg.A(odf.NSDraw, "type") == "non-primitive" {
