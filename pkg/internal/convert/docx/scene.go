@@ -9,7 +9,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -75,8 +74,8 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 	n := d.vectorShape(st, g, ss, w, h)
 	n.Picture.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
 		lit := ss.Lit(func(c typeset.Color) typeset.Color { return sc.Shade(c, r, rot, flipH, flipV) })
-		frontFrags := lit.Paint(limits.BudgetFrom(ctx), g, r)
-		if bands := d.bevel(sc, ss, g, r, rot, flipH, flipV); len(bands) > 0 {
+		frontFrags := lit.Paint(ctx, g, r)
+		if bands := d.bevel(ctx, sc, ss, g, r, rot, flipH, flipV); len(bands) > 0 {
 			// A bevel's bands paint over the fill and under the line, in the
 			// box's coordinates through the inverse of a parallel camera's
 			// map, which the box's transform undoes.
@@ -91,7 +90,7 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 		if !hasSide {
 			return d.onFront(sc, frontFrags, r, rot, flipH, flipV)
 		}
-		sol := walled.Solid(shape.Paths(g, r), r, rot, flipH, flipV, back)
+		sol := walled.Solid(shape.Paths(ctx, g, r), r, rot, flipH, flipV, back)
 		if sc.Perspective() {
 			// The box is not transformed: the walls and the front are drawn
 			// in its coordinates as the camera projects them.
@@ -125,7 +124,7 @@ func bevelled(content, bands []typeset.Fragment, translucent bool) []typeset.Fra
 // and style ss in the scene sc, fitted to r ([shape.Scene.Bevel]), in the
 // colour [ooxml.ShapeStyle.BevelColor] gives; nil without a top bevel or
 // that colour.
-func (d *document) bevel(sc *shape.Scene, ss ooxml.ShapeStyle, g *shape.Geometry, r typeset.Rect, rot float64, flipH, flipV bool) []typeset.Fragment {
+func (d *document) bevel(ctx context.Context, sc *shape.Scene, ss ooxml.ShapeStyle, g *shape.Geometry, r typeset.Rect, rot float64, flipH, flipV bool) []typeset.Fragment {
 	if sc.Top == nil {
 		return nil
 	}
@@ -133,7 +132,7 @@ func (d *document) bevel(sc *shape.Scene, ss ooxml.ShapeStyle, g *shape.Geometry
 	if !ok {
 		return nil
 	}
-	return sc.Bevel(shape.Paths(g, r), r, rot, flipH, flipV, c)
+	return sc.Bevel(shape.Paths(ctx, g, r), r, rot, flipH, flipV, c)
 }
 
 // onFront returns frags, the front of a drawing fitted to r, turned

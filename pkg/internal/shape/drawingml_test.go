@@ -24,7 +24,7 @@ func TestDrawingML_LargeGeometryIsWhole(t *testing.T) {
 			d.Command(CmdLine, "g", "h")
 		}
 	}
-	got := Paths(&Geometry{Custom: d.Custom()}, typeset.Rect{Width: 100, Height: 100})
+	got := Paths(t.Context(), &Geometry{Custom: d.Custom()}, typeset.Rect{Width: 100, Height: 100})
 	if len(got) != paths || len(got[paths-1].Ops) != 71 {
 		t.Fatalf("%d paths, want %d of 71 operations", len(got), paths)
 	}

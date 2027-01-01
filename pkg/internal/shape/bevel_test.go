@@ -69,7 +69,7 @@ func TestScene_BevelLightsAsPowerPointPrints(t *testing.T) {
 		t.Run(tc.preset, func(t *testing.T) {
 			t.Parallel()
 			s := Scene{Camera: "orthographicFront", Top: &Bevel{Preset: tc.preset, Width: 15, Height: 15}}
-			bands := s.Bevel(Paths(nil, box), box, 0, false, false, fill)
+			bands := s.Bevel(Paths(t.Context(), nil, box), box, 0, false, false, fill)
 			cx, cy := box.X+box.Width/2, box.Y+box.Height/2
 			for i, side := range sides {
 				for j, u := range [2]float64{0.3, 0.7} {
@@ -109,8 +109,8 @@ func TestScene_BevelSetsTheWallsBack(t *testing.T) {
 	flat := Scene{Camera: "isometricOffAxis1Right", Depth: 20, Side: typeset.Color{A: 1}}
 	bevelled := flat
 	bevelled.Top = &Bevel{Width: 6, Height: 10}
-	a := solidBox(box, flat.Map(box, 0, false, false), flat.Solid(Paths(nil, box), box, 0, false, false, typeset.Color{A: 1}))
-	b := solidBox(box, flat.Map(box, 0, false, false), bevelled.Solid(Paths(nil, box), box, 0, false, false, typeset.Color{A: 1}))
+	a := solidBox(box, flat.Map(box, 0, false, false), flat.Solid(Paths(t.Context(), nil, box), box, 0, false, false, typeset.Color{A: 1}))
+	b := solidBox(box, flat.Map(box, 0, false, false), bevelled.Solid(Paths(t.Context(), nil, box), box, 0, false, false, typeset.Color{A: 1}))
 	if b[0] >= a[0]-1 {
 		t.Errorf("walls reach x %v with a bevel, %v without: want them set back, further left", b[0], a[0])
 	}
@@ -177,8 +177,8 @@ func TestScene_BevelOverlayKeepsTheRigsRatio(t *testing.T) {
 			}
 		}
 	}
-	walk(s.Bevel(Paths(nil, box), box, 0, false, false, bevelProbe), &lit, typeset.BlendNormal)
-	walk(s.BevelOverlay(Paths(nil, box), box, 0, false, false), &over, typeset.BlendNormal)
+	walk(s.Bevel(Paths(t.Context(), nil, box), box, 0, false, false, bevelProbe), &lit, typeset.BlendNormal)
+	walk(s.BevelOverlay(Paths(t.Context(), nil, box), box, 0, false, false), &over, typeset.BlendNormal)
 	if len(lit) == 0 || len(lit) != len(over) {
 		t.Fatalf("%d bands, %d overlays", len(lit), len(over))
 	}
@@ -224,7 +224,7 @@ func TestScene_BevelRaisesTheLine(t *testing.T) {
 	fill := typeset.Color{R: 0x5B / 255.0, G: 0x9B / 255.0, B: 0xD5 / 255.0, A: 1}
 	line := Rim{Width: 4.5, Color: typeset.Color{R: 0x1F / 255.0, G: 0x38 / 255.0, B: 0x64 / 255.0, A: 1}}
 	s := Scene{Camera: "orthographicFront", Top: &Bevel{Width: 6, Height: 6}}
-	bands, face := s.BevelRim(Paths(nil, box), box, 0, false, false, fill, line)
+	bands, face := s.BevelRim(Paths(t.Context(), nil, box), box, 0, false, false, fill, line)
 	if face != nil {
 		t.Error("a front seen square on hands back a face outline")
 	}
@@ -243,7 +243,7 @@ func TestScene_BevelRaisesTheLine(t *testing.T) {
 	if c, ok := bandAt(bands, typeset.Point{X: 200, Y: 102.6}); !ok || dark(c) {
 		t.Errorf("past the line: %+v %v, want a band lit in the front's colour", c, ok)
 	}
-	none, _ := s.BevelRim(Paths(nil, box), box, 0, false, false, typeset.Color{}, line)
+	none, _ := s.BevelRim(Paths(t.Context(), nil, box), box, 0, false, false, typeset.Color{}, line)
 	if _, ok := bandAt(none, typeset.Point{X: 200, Y: 99}); !ok {
 		t.Error("an unfilled front draws no band on its line")
 	}
@@ -251,7 +251,7 @@ func TestScene_BevelRaisesTheLine(t *testing.T) {
 		t.Error("an unfilled front draws a band past its line")
 	}
 	turned := Scene{Camera: "isometricRightUp", Top: &Bevel{Width: 12, Height: 12}, Depth: 40}
-	if _, face := turned.BevelRim(Paths(nil, box), box, 0, false, false, fill, Rim{}); len(face) == 0 {
+	if _, face := turned.BevelRim(Paths(t.Context(), nil, box), box, 0, false, false, fill, Rim{}); len(face) == 0 {
 		t.Error("a turned camera hands back no face outline")
 	}
 	if !s.Covers(line) || s.Covers(Rim{Width: 8}) {

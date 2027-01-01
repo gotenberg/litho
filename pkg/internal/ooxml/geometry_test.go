@@ -71,7 +71,7 @@ func TestParseGeometry_Custom(t *testing.T) {
 		t.Errorf("path 0: %+v", p)
 	}
 	r := typeset.Rect{X: 0, Y: 0, Width: 200, Height: 100}
-	paths := shape.Paths(g, r)
+	paths := shape.Paths(t.Context(), g, r)
 	if got := paths[0].Ops[1].P[0]; math.Abs(got.X-100) > 1e-9 || math.Abs(got.Y-100) > 1e-9 {
 		t.Errorf("line to %v, want (100, 100)", got)
 	}
@@ -83,7 +83,7 @@ func TestParseGeometry_Custom(t *testing.T) {
 	}
 	// Overriding the adjustment moves x1.
 	g.Adjust = []shape.Adjust{{Name: "adj", Value: 25000}}
-	if got := shape.Paths(g, r)[0].Ops[1].P[0]; math.Abs(got.X-50) > 1e-9 {
+	if got := shape.Paths(t.Context(), g, r)[0].Ops[1].P[0]; math.Abs(got.X-50) > 1e-9 {
 		t.Errorf("adjusted line to %v", got)
 	}
 }

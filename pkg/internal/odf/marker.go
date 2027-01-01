@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"context"
 	"math"
 	"slices"
 
@@ -53,8 +54,8 @@ const lineCut = 1.0 / 15
 // holds the top.
 //
 // It returns nil for a line end p does not name and one that draws nothing.
-// report is told of a named one that draws nothing or in part. mem charges the
-// outline, once for the lines it ends.
+// report is told of a named one that draws nothing or in part. The budget of
+// ctx is charged for the outline, once for the lines it ends.
 //
 // # Corpus evidence
 //
@@ -69,7 +70,7 @@ const lineCut = 1.0 / 15
 //     whose top lies off its axis, of a shape whose front part does not
 //     touch the axis, and of an outline whose notch or hole is a curve that
 //     crosses the axis between its ends.
-func (d *DrawStyles) LineEnd(mem *limits.Budget, p Props, end string, width float64, report func(construct string, code warn.Code, effect warn.Effect, msg string)) *shape.LineEnd {
+func (d *DrawStyles) LineEnd(ctx context.Context, p Props, end string, width float64, report func(construct string, code warn.Code, effect warn.Effect, msg string)) *shape.LineEnd {
 	name := p.Get("draw:marker-" + end)
 	if name == "" {
 		return nil
@@ -77,7 +78,7 @@ func (d *DrawStyles) LineEnd(mem *limits.Budget, p Props, end string, width floa
 	if w, ok := Length(p.Get("draw:marker-" + end + "-width")); ok && numeric.PositiveFinite(w) {
 		width = w
 	}
-	o := d.Markers[name].outline(mem)
+	o := d.Markers[name].outline(ctx)
 	e := o.lineEnd(width, p.Get("draw:marker-"+end+"-center") == "true")
 	if e == nil {
 		report("line-marker", warn.PartMalformed, warn.Omitted, "a line end whose marker the document does not define, or whose outline has no width or no height in whole units, is not drawn")
@@ -89,25 +90,23 @@ func (d *DrawStyles) LineEnd(mem *limits.Budget, p Props, end string, width floa
 	return e
 }
 
-// outline returns what m draws, read once for the lines it ends; nothing for a
-// nil m or one mem refuses. mem charges its commands and, while they are read
-// into operators, those too; the charge of the commands stays for the operators
-// kept.
-func (m *Marker) outline(mem *limits.Budget) *markerOutline {
+// outline returns what m draws, read once for the lines it ends; nothing for
+// a nil m or one the budget of ctx refuses. The budget is charged for its
+// commands and, while they are read into operators, for those too; the charge
+// of the commands stays for the operators kept.
+func (m *Marker) outline(ctx context.Context) *markerOutline {
 	if m == nil {
 		return &markerOutline{}
 	}
 	m.once.Do(func() {
+		mem := limits.BudgetFrom(ctx)
 		cmds, whole := parsePathData(mem, m.D)
 		o, own := &m.drawn, typeset.Rect{Width: 1, Height: 1}
 		o.whole = whole
-		cost := typeset.PathOpsCost(len(cmds))
-		if !mem.Take(1, cost, "the ends of lines") {
-			return
-		}
-		defer mem.Release(cost)
+		var drawn limits.Drawn
+		defer drawn.Release(mem)
 		// A view of the size of its box leaves the path in its own units.
-		for _, p := range shape.Paths(&shape.Geometry{Custom: &shape.Custom{View: &own, Paths: []shape.PathDef{{Fill: shape.FillNone, Stroke: true, Cmds: cmds}}}}, own) {
+		for _, p := range shape.Paths(limits.WithDrawn(ctx, &drawn), &shape.Geometry{Custom: &shape.Custom{View: &own, Paths: []shape.PathDef{{Fill: shape.FillNone, Stroke: true, Cmds: cmds}}}}, own) {
 			o.ops = wholeUnits(p.Ops)
 		}
 		o.box, _ = typeset.OpsBounds(o.ops)

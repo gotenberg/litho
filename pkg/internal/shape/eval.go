@@ -1,12 +1,14 @@
 package shape
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -29,6 +31,8 @@ const (
 // evaluator computes one geometry's guides for one box and maps its
 // coordinates onto the box.
 type evaluator struct {
+	// ctx carries the budget the outlines are charged to.
+	ctx      context.Context
 	def      *Custom
 	vals     []float64
 	state    []uint8
@@ -231,6 +235,8 @@ type pathBuilder struct {
 	ox, oy, sx, sy         float64
 	cx, cy, startX, startY float64
 	open                   bool
+	// charged is how many of ops the budget is charged for.
+	charged int
 }
 
 // path evaluates the commands cmds of pd into box operations.
@@ -247,8 +253,30 @@ func (ev *evaluator) path(pd *PathDef, cmds []Cmd) []typeset.PathOp {
 	}
 	for i := range cmds {
 		pb.cmd(&cmds[i])
+		if len(pb.ops)-pb.charged >= chargedOps && !pb.charge() {
+			return pb.ops // the refusal stops the conversion
+		}
 	}
+	pb.charge()
 	return pb.ops
+}
+
+// chargedOps is how many operations of an outline are made between two charges.
+const chargedOps = 1024
+
+// charge charges the budget for the operations made since the last charge. It
+// is false once the budget refuses. A text warp's outlines are bounded
+// instead ([maxWarpCommands]) and have no context.
+func (pb *pathBuilder) charge() bool {
+	n := len(pb.ops) - pb.charged
+	pb.charged += n
+	return pb.ev.ctx == nil || takeOutline(pb.ev.ctx, n)
+}
+
+// takeOutline charges the budget of ctx for n operations of a drawing's outline
+// ([limits.TakeDrawn]), false once it refuses.
+func takeOutline(ctx context.Context, n int) bool {
+	return limits.TakeDrawn(ctx, int64(n), typeset.PathOpsCost(1), "the outlines of drawings")
 }
 
 // at returns operand i of args, 0 past the end.

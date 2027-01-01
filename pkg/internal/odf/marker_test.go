@@ -20,7 +20,7 @@ func markedLine(t *testing.T, d, props string) (line, end string, warned []warn.
 	if d != "" {
 		ds.Markers["m"] = &Marker{D: d}
 	}
-	e := ds.LineEnd(nil, p, "end", MarkerWidth, func(_ string, _ warn.Code, effect warn.Effect, _ string) { warned = append(warned, effect) })
+	e := ds.LineEnd(t.Context(), p, "end", MarkerWidth, func(_ string, _ warn.Code, effect warn.Effect, _ string) { warned = append(warned, effect) })
 	for i, f := range shape.Stroke(nil, typeset.LineOps(0, 0, 100, 0), shape.Line{Width: 0.1, Color: typeset.Color{A: 1}, Tail: shape.Arrowhead{Outline: e}}) {
 		s := ""
 		for _, op := range f.(*typeset.Path).Ops {
@@ -79,10 +79,10 @@ func TestLineEnd(t *testing.T) {
 func TestLineEnd_Width(t *testing.T) {
 	ds := &DrawStyles{Markers: map[string]*Marker{"m": {D: "M0 20L10 0L20 20z"}}}
 	_, p := measureOf(t, `<draw:measure/>`, `draw:marker-start="m"`)
-	if e := ds.LineEnd(nil, p, "start", WriterMarkerWidth, nil); e.Width != WriterMarkerWidth || e.Length != 10 {
+	if e := ds.LineEnd(t.Context(), p, "start", WriterMarkerWidth, nil); e.Width != WriterMarkerWidth || e.Length != 10 {
 		t.Errorf("width %g, length %g, want 10 and 10", e.Width, e.Length)
 	}
-	if e := ds.LineEnd(nil, p, "end", WriterMarkerWidth, nil); e != nil {
+	if e := ds.LineEnd(t.Context(), p, "end", WriterMarkerWidth, nil); e != nil {
 		t.Errorf("an end no property names draws %+v", e)
 	}
 }
@@ -91,7 +91,7 @@ func TestLineEnd_Width(t *testing.T) {
 // outline.
 func TestMarker_OutlineReadOnce(t *testing.T) {
 	m := &Marker{D: "M0 20L10 0L20 20z"}
-	if a, b := m.outline(nil).lineEnd(10, false), m.outline(nil).lineEnd(20, true); &a.Ops[0] != &b.Ops[0] {
+	if a, b := m.outline(t.Context()).lineEnd(10, false), m.outline(t.Context()).lineEnd(20, true); &a.Ops[0] != &b.Ops[0] {
 		t.Error("the outline was read again")
 	}
 }

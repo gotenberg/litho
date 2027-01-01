@@ -113,7 +113,7 @@ func TestParseGeometry_Enhanced(t *testing.T) {
 			if g.Preset != tt.preset {
 				t.Errorf("preset %q, want %q", g.Preset, tt.preset)
 			}
-			paths := shape.Paths(g, box)
+			paths := shape.Paths(t.Context(), g, box)
 			if len(paths) != len(tt.want) {
 				t.Fatalf("%d paths, want %d", len(paths), len(tt.want))
 			}
@@ -203,11 +203,11 @@ func TestParseGeometry_Problems(t *testing.T) {
 // subpath is stroked, not filled, and a DrawingML one's filled.
 func TestParseGeometry_OpenSubpaths(t *testing.T) {
 	box := typeset.Rect{Width: 10, Height: 10}
-	own := shape.Paths(parseGeometryXML(t, geometryXML(`draw:type="bracket-pair" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 N"`, "")), box)
+	own := shape.Paths(t.Context(), parseGeometryXML(t, geometryXML(`draw:type="bracket-pair" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 N"`, "")), box)
 	if len(own) != 1 || own[0].Fill || !own[0].Stroke {
 		t.Errorf("LibreOffice shape: %+v", own)
 	}
-	dml := shape.Paths(parseGeometryXML(t, geometryXML(`draw:type="ooxml-rect" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 N"`, "")), box)
+	dml := shape.Paths(t.Context(), parseGeometryXML(t, geometryXML(`draw:type="ooxml-rect" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 N"`, "")), box)
 	if len(dml) != 1 || !dml[0].Fill {
 		t.Errorf("DrawingML shape: %+v", dml)
 	}
@@ -235,7 +235,7 @@ func TestParseGeometry_LongFormulas(t *testing.T) {
 		if err := shape.Check(g); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if got := shape.Paths(g, typeset.Rect{Width: 100, Height: 100})[0].Ops[0].P[0].X; math.Abs(got-c.want) > 1e-6 {
+		if got := shape.Paths(t.Context(), g, typeset.Rect{Width: 100, Height: 100})[0].Ops[0].P[0].X; math.Abs(got-c.want) > 1e-6 {
 			t.Errorf("%s = %v, want %v", name, got, c.want)
 		}
 	}

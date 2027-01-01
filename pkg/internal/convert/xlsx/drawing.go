@@ -988,7 +988,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 				if l.style.LargerTiles(box) {
 					late.add(warn.LimitReached, warn.Approximated, shape.LargerTiles)
 				}
-				content = opaque(l.lit(box).Paint(limits.BudgetFrom(ctx), l.geom, box))
+				content = opaque(l.lit(box).Paint(ctx, l.geom, box))
 				// The text sits in the geometry's text rectangle (ECMA-376
 				// Part 1, 20.1.9.22 rect), as LibreOffice lays it out; text
 				// kept upright in a turned shape keeps the outer box, and
@@ -1022,14 +1022,14 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					}
 				}
 			}
-			sol := l.solid(box)
+			sol := l.solid(ctx, box)
 			frags = append(frags, sol.Under...)
 			if m, ok := l.matrix(box); ok && len(content) > 0 {
 				if l.scene != nil {
 					// A bevel's bands paint over the fills and under the lines.
 					fills, lines := splitLines(content)
 					face := onFront(l.scene, fills, box, l.rot, l.flipH, l.flipV, m, &outlines, late)
-					frags = append(frags, shape.OverFace(face, l.bevel(box), l.style.Translucent())...)
+					frags = append(frags, shape.OverFace(face, l.bevel(ctx, box), l.style.Translucent())...)
 					frags = append(frags, onFront(l.scene, lines, box, l.rot, l.flipH, l.flipV, m, &outlines, late)...)
 				} else {
 					frags = append(frags, &typeset.Group{Transform: m, Content: content})

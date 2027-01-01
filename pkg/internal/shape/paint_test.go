@@ -339,7 +339,7 @@ func TestFill_FarFromOrigin(t *testing.T) {
 // the shape's clip.
 func TestFill_RectGradient(t *testing.T) {
 	box := typeset.Rect{X: 10, Y: 20, Width: 100, Height: 50}
-	ops := Paths(nil, box)[0].Ops
+	ops := Paths(t.Context(), nil, box)[0].Ops
 	stops := []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}
 	frags := Fill(ops, box, Paint{Kind: PaintGradient, Stops: stops, Rect: true})
 	g, ok := frags[0].(*typeset.Group)

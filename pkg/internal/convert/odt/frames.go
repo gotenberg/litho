@@ -2413,8 +2413,8 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 		if sw, ok := odf.Length(g.props.Get("svg:stroke-width")); ok && sw > 0 {
 			line.Width = sw
 		}
-		line.Head.Outline = b.draws().LineEnd(limits.BudgetFrom(b.ctx), g.props, "start", odf.WriterMarkerWidth, b.warn)
-		line.Tail.Outline = b.draws().LineEnd(limits.BudgetFrom(b.ctx), g.props, "end", odf.WriterMarkerWidth, b.warn)
+		line.Head.Outline = b.draws().LineEnd(b.ctx, g.props, "start", odf.WriterMarkerWidth, b.warn)
+		line.Tail.Outline = b.draws().LineEnd(b.ctx, g.props, "end", odf.WriterMarkerWidth, b.warn)
 	}
 	w, h := math.Max(g.w, 1), math.Max(g.h, 1)
 	pic := &layout.Picture{Width: w, Height: h}
@@ -2425,7 +2425,7 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 		r.Width = float64(r.Width * math.Max(g.w, 0) / w)
 		r.Height = float64(r.Height * math.Max(g.h, 0) / h)
 		var out, strokes []typeset.Fragment
-		paths := shape.Paths(geom, r)
+		paths := shape.Paths(ctx, geom, r)
 		fill := fill
 		if fill.paint != nil {
 			fill.paint = new(fill.paint.Placed(ctx, typeset.Identity, paths))

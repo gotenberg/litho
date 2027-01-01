@@ -56,7 +56,7 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 	var d lineDrawing
 	if p.Get("draw:stroke") != "none" {
 		mem, ops := limits.BudgetFrom(b.ctx), typeset.LineOps(x1, y1, x2, y2)
-		start, end := b.draws().LineEnd(mem, p, "start", odf.WriterMarkerWidth, b.warn), b.draws().LineEnd(mem, p, "end", odf.WriterMarkerWidth, b.warn)
+		start, end := b.draws().LineEnd(b.ctx, p, "start", odf.WriterMarkerWidth, b.warn), b.draws().LineEnd(b.ctx, p, "end", odf.WriterMarkerWidth, b.warn)
 		line, ends := shape.PlaceEnds(mem, ops, start, end, color)
 		if len(line) > 0 {
 			d.frags = append(d.frags, &typeset.Path{Ops: line, Stroke: &typeset.Stroke{Color: color, Width: width, Cap: typeset.ButtCap, Join: typeset.RoundJoin}})

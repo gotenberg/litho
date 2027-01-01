@@ -31,7 +31,7 @@ func (d *document) effectList(spPr, style *ooxml.Element) *css.OfficeEffects {
 // paints over its fills and under its lines. fills returns the shape's fills
 // in the box, which pic's content opens with, nil for a pic whose whole
 // content the shadow falls in. withEffects returns pic itself when fx is nil.
-func (d *document) withEffects(pic *layout.Picture, fx *css.OfficeEffects, fills func(typeset.Rect) []typeset.Fragment) *layout.Picture {
+func (d *document) withEffects(pic *layout.Picture, fx *css.OfficeEffects, fills func(context.Context, typeset.Rect) []typeset.Fragment) *layout.Picture {
 	if fx == nil || pic == nil {
 		return pic
 	}
@@ -45,7 +45,7 @@ func (d *document) withEffects(pic *layout.Picture, fx *css.OfficeEffects, fills
 		src := &officefx.Source{Paths: silhouette(mem, content, r, pic.Vector == nil), Bounds: r, Content: content}
 		at := firstStroke(content)
 		if src.Fills = src.Paths; fills != nil && fx.InnerShadow != nil {
-			filled := fills(r)
+			filled := fills(ctx, r)
 			// A box drawn thinner than r may have lost some of them.
 			at = min(len(filled), len(content))
 			src.Fills = silhouette(mem, filled, r, false)

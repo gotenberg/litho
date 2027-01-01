@@ -2,6 +2,7 @@ package odf
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"strconv"
 	"strings"
@@ -126,7 +127,8 @@ func ellipse(el *Element) (*shape.Geometry, typeset.Rect) {
 	c := &shape.Custom{View: &typeset.Rect{Width: 1, Height: 1}, Paths: []shape.PathDef{pd}}
 	g := &shape.Geometry{Custom: c}
 	var ops []typeset.PathOp
-	for _, p := range shape.Paths(g, *c.View) {
+	// A handful of curves, which no budget needs to hold.
+	for _, p := range shape.Paths(context.Background(), g, *c.View) {
 		ops = append(ops, p.Ops...)
 	}
 	part, ok := typeset.OpsBounds(ops)

@@ -240,7 +240,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 	mem := limits.BudgetFrom(ctx)
 	var ends [2]*shape.LineEnd
 	for i, end := range [2]string{"start", "end"} {
-		ends[i] = measureMarker(mem, p, ds, app, end)
+		ends[i] = measureMarker(ctx, p, ds, app, end)
 	}
 	m := &Measure{}
 	txt := measureString(mem, el, p, app, measureValue(app, x1, y1, x2, y2))
@@ -470,8 +470,8 @@ func measureStroke(p Props, ds *DrawStyles, kind string) shape.Line {
 const undefinedMarker = "M10 0L20 20H0Z"
 
 // measureMarker returns the line end draw:marker-<end> of p names, its tip
-// on the guide, nil for none. mem charges its outline.
-func measureMarker(mem *limits.Budget, p Props, ds *DrawStyles, app MeasureApp, end string) *shape.LineEnd {
+// on the guide, nil for none. The budget of ctx is charged for its outline.
+func measureMarker(ctx context.Context, p Props, ds *DrawStyles, app MeasureApp, end string) *shape.LineEnd {
 	name := p.Get("draw:marker-" + end)
 	if name == "" {
 		return nil
@@ -484,10 +484,10 @@ func measureMarker(mem *limits.Budget, p Props, ds *DrawStyles, app MeasureApp, 
 	if !ok || !numeric.PositiveFinite(w) {
 		w = float64(200 * app.Unit)
 	}
-	if e := m.outline(mem).lineEnd(w, false); e != nil {
+	if e := m.outline(ctx).lineEnd(w, false); e != nil {
 		return e
 	}
-	return (&Marker{D: undefinedMarker}).outline(mem).lineEnd(w, false)
+	return (&Marker{D: undefinedMarker}).outline(ctx).lineEnd(w, false)
 }
 
 // measureValue returns the length from (x1, y1) to (x2, y2), in points,

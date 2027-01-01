@@ -11,7 +11,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -178,8 +177,8 @@ func (r *reader) line(p odf.Props) slides.Line {
 	default:
 		ln.Join = slides.JoinRound
 	}
-	ln.Head = slides.Arrow{Outline: r.draw.LineEnd(limits.BudgetFrom(r.ctx), p, "start", odf.MarkerWidth, r.warn)}
-	ln.Tail = slides.Arrow{Outline: r.draw.LineEnd(limits.BudgetFrom(r.ctx), p, "end", odf.MarkerWidth, r.warn)}
+	ln.Head = slides.Arrow{Outline: r.draw.LineEnd(r.ctx, p, "start", odf.MarkerWidth, r.warn)}
+	ln.Tail = slides.Arrow{Outline: r.draw.LineEnd(r.ctx, p, "end", odf.MarkerWidth, r.warn)}
 	return ln
 }
 

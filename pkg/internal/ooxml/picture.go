@@ -274,7 +274,7 @@ func Framed(pic *layout.Picture, g *shape.Geometry, ss ShapeStyle, outset float6
 	over.Fill, over.Gradient, over.Blip = nil, nil, nil
 	inner := *pic
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Vector: func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
-		out := under.Paint(limits.BudgetFrom(ctx), g, r)
+		out := under.Paint(ctx, g, r)
 		content := inner.Paint(ctx, r)
 		switch {
 		case len(content) == 0:
@@ -282,7 +282,7 @@ func Framed(pic *layout.Picture, g *shape.Geometry, ss ShapeStyle, outset float6
 			out = append(out, content...)
 		default:
 			var ops []typeset.PathOp
-			for _, p := range shape.Paths(g, r) {
+			for _, p := range shape.Paths(ctx, g, r) {
 				if p.Fill {
 					ops = append(ops, p.Ops...)
 				}
@@ -291,7 +291,7 @@ func Framed(pic *layout.Picture, g *shape.Geometry, ss ShapeStyle, outset float6
 				out = append(out, &typeset.Group{Clip: &typeset.Path{Ops: ops}, Content: content})
 			}
 		}
-		return append(out, over.Paint(limits.BudgetFrom(ctx), g, r.Grow(outset))...)
+		return append(out, over.Paint(ctx, g, r.Grow(outset))...)
 	}}
 }
 

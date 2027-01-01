@@ -101,7 +101,7 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 			continue
 		}
 		box := l.box(rect)
-		src := l.effectSource(limits.BudgetFrom(ctx), box)
+		src := l.effectSource(ctx, box)
 		frags, notes, err := officefx.Under(ctx, src, l.fx, pixels)
 		if l.fx.Preset != nil && err == nil {
 			copies, _ := officefx.PresetUnder(src, l.fx.Preset)
@@ -137,7 +137,7 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 // effectSource returns what the effects of a leaf whose box is box are
 // drawn from ([underEffects]): a picture's box, or a shape's fills and
 // outlines, as its silhouette and its content.
-func (l *leaf) effectSource(mem *limits.Budget, box typeset.Rect) *officefx.Source {
+func (l *leaf) effectSource(ctx context.Context, box typeset.Rect) *officefx.Source {
 	var content []typeset.Fragment
 	var paths []effect.Path
 	if l.pic != nil {
@@ -146,13 +146,13 @@ func (l *leaf) effectSource(mem *limits.Budget, box typeset.Rect) *officefx.Sour
 		}
 		paths = []effect.Path{{Ops: typeset.RectOps(box)}}
 	} else {
-		for _, f := range opaque(l.style.Paint(mem, l.geom, box)) {
+		for _, f := range opaque(l.style.Paint(ctx, l.geom, box)) {
 			p, ok := f.(*typeset.Path)
 			if !ok {
 				continue
 			}
 			content = append(content, p)
-			paths = append(paths, officefx.Outlines(mem, p)...)
+			paths = append(paths, officefx.Outlines(limits.BudgetFrom(ctx), p)...)
 		}
 	}
 	return &officefx.Source{Paths: paths, Bounds: box, Content: content}

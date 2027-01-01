@@ -109,7 +109,7 @@ func TestEllipse(t *testing.T) {
 		if !sameRect(box, tt.box) {
 			t.Errorf("%s from %s to %s: box %+v, want %+v", tt.kind, tt.start, tt.end, box, tt.box)
 		}
-		ps := shape.Paths(Ellipse(el), box)
+		ps := shape.Paths(t.Context(), Ellipse(el), box)
 		if len(ps) != 1 || ps[0].Fill != tt.fill {
 			t.Errorf("%s from %s to %s: paths %+v, want one, filled %v", tt.kind, tt.start, tt.end, ps, tt.fill)
 			continue
@@ -127,7 +127,7 @@ func TestEllipse(t *testing.T) {
 	}
 	for _, kind := range []string{"cut", "arc"} {
 		el := drawn("circle", "kind", kind, "start-angle", "90", "end-angle", "90")
-		if box := ShapeBox(el, whole); len(shape.Paths(Ellipse(el), box)) != 0 || box != (typeset.Rect{X: 30, Y: 30}) {
+		if box := ShapeBox(el, whole); len(shape.Paths(t.Context(), Ellipse(el), box)) != 0 || box != (typeset.Rect{X: 30, Y: 30}) {
 			t.Errorf("%s of no angle: box %+v, want nothing at the center", kind, box)
 		}
 	}

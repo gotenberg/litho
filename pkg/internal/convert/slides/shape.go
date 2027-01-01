@@ -358,7 +358,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		b.warn(warn.ContentUnsupported, warn.Approximated, "the geometry "+quote(s.Geometry.Preset)+" is drawn as its bounding rectangle")
 	}
 	sm := shapeMatrix(s, box)
-	paths := shape.Paths(s.Geometry, box)
+	paths := shape.Paths(b.ctx, s.Geometry, box)
 	sol := b.charged(solid(s, paths, box))
 	bands, faceClip, rim := b.bevel(s, paths, box)
 	front := lit(s, box)

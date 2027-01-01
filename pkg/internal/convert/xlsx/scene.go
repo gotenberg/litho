@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -188,7 +189,7 @@ func splitLines(frags []typeset.Fragment) (fills, lines []typeset.Fragment) {
 // bevel returns the bands of the leaf's top bevel fitted to box
 // ([shape.Scene.Bevel]), in the colour [ooxml.ShapeStyle.BevelColor]
 // gives; nil without a top bevel, a geometry or that colour.
-func (l *leaf) bevel(box typeset.Rect) []typeset.Fragment {
+func (l *leaf) bevel(ctx context.Context, box typeset.Rect) []typeset.Fragment {
 	if l.scene == nil || l.scene.Top == nil || l.geom == nil {
 		return nil
 	}
@@ -196,7 +197,7 @@ func (l *leaf) bevel(box typeset.Rect) []typeset.Fragment {
 	if !ok {
 		return nil
 	}
-	return l.scene.Bevel(shape.Paths(l.geom, box), box, l.rot, l.flipH, l.flipV, c)
+	return l.scene.Bevel(shape.Paths(ctx, l.geom, box), box, l.rot, l.flipH, l.flipV, c)
 }
 
 // lit returns the leaf's style in the colours its 3-D scene's rig lights
@@ -213,14 +214,14 @@ func (l *leaf) lit(box typeset.Rect) ooxml.ShapeStyle {
 // solid returns the walls of the leaf's extrusion fitted to box: a
 // shape's outline or a picture's box, in its scene's Side colour; the
 // zero Solid without a scene, a depth or a side colour.
-func (l *leaf) solid(box typeset.Rect) shape.Solid {
+func (l *leaf) solid(ctx context.Context, box typeset.Rect) shape.Solid {
 	if l.scene == nil || l.scene.Side.A <= 0 {
 		return shape.Solid{}
 	}
 	paths := []shape.Path{{Ops: typeset.RectOps(box), Fill: true}}
 	back := l.scene.Side
 	if l.geom != nil {
-		paths = shape.Paths(l.geom, box)
+		paths = shape.Paths(ctx, l.geom, box)
 		if l.style.Fill != nil {
 			back = typeset.Color{R: l.style.Fill.R, G: l.style.Fill.G, B: l.style.Fill.B, A: l.style.Fill.A}
 		}

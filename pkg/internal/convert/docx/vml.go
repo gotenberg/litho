@@ -499,7 +499,7 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		n.Picture.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
 			moved := r
 			moved.X, moved.Y = r.X+dx, r.Y+dy
-			return append(shadow.Paint(limits.BudgetFrom(ctx), g, moved), drawn(ctx, r)...)
+			return append(shadow.Paint(ctx, g, moved), drawn(ctx, r)...)
 		}
 	}
 	setTransform(n.Style, rot, flipH, flipV)

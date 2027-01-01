@@ -47,7 +47,7 @@ func TestScene_ProjectsAsPowerPointPrints(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			paths := Paths(tc.geom, tc.box)
+			paths := Paths(t.Context(), tc.geom, tc.box)
 			sol := tc.scene.Solid(paths, tc.box, 0, false, false, typeset.Color{A: 1})
 			var front []typeset.Fragment
 			for _, p := range paths {
@@ -176,7 +176,7 @@ func TestScene_ProjectRefusesTheViewpoint(t *testing.T) {
 	if _, err := near.Project(front, box, 0, false, false, nil); !errors.Is(err, ErrNearViewpoint) {
 		t.Errorf("error %v, want ErrNearViewpoint", err)
 	}
-	if sol := near.Solid(Paths(nil, box), box, 0, false, false, typeset.Color{A: 1}); len(sol.Under)+len(sol.Over) != 0 {
+	if sol := near.Solid(Paths(t.Context(), nil, box), box, 0, false, false, typeset.Color{A: 1}); len(sol.Under)+len(sol.Over) != 0 {
 		t.Error("the walls of a shape that reaches its viewpoint are drawn")
 	}
 	var ops []typeset.PathOp

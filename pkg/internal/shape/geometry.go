@@ -1,6 +1,7 @@
 package shape
 
 import (
+	"context"
 	"math"
 	"unsafe"
 
@@ -250,14 +251,18 @@ func definition(g *Geometry) *Custom {
 // lacks are the rectangle r; a custom geometry with no path draws nothing.
 // Arcs are turned into cubic Béziers of at most a quarter turn each.
 //
-// Paths takes no context: its work is linear in g's guides, each evaluated
-// once, its adjustments and its commands, of at most four Béziers each.
-func Paths(g *Geometry, r typeset.Rect) []Path {
+// The budget of ctx is charged for the outlines of a definition as they are
+// made, for as long as what is drawn from them lasts ([limits.TakeDrawn]): a
+// command of a few bytes makes up to four Béziers. One it refuses ends there.
+// The work is linear in g's guides, each evaluated once, its adjustments and
+// its commands.
+func Paths(ctx context.Context, g *Geometry, r typeset.Rect) []Path {
 	def := definition(g)
 	if def == nil {
 		return []Path{{Ops: typeset.RectOps(r), Fill: true, Stroke: true}}
 	}
 	ev := newEvaluator(def, g, r)
+	ev.ctx = ctx
 	out := make([]Path, 0, len(def.Paths))
 	for i := range def.Paths {
 		pd := &def.Paths[i]
@@ -267,7 +272,13 @@ func Paths(g *Geometry, r typeset.Rect) []Path {
 		}
 		p := Path{Ops: ops, Fill: pd.Fill != FillNone, Stroke: pd.Stroke, Mode: pd.Fill}
 		if def.OpenUnfilled && p.Fill {
-			out = append(out, splitOpen(p)...)
+			parts := splitOpen(p)
+			held := -len(ops)
+			for _, part := range parts {
+				held += len(part.Ops)
+			}
+			takeOutline(ctx, max(held, 0)) // the refusal stops the conversion
+			out = append(out, parts...)
 			continue
 		}
 		out = append(out, p)

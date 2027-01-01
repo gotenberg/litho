@@ -109,7 +109,7 @@ func outlinesShape(typ string, n int) string {
 
 // TestConvert_ShapePeakWithinTwiceTheBudget holds a shape of many outlines,
 // each filled with hatch lines or a gradient that fades or is shaded,
-// and a line whose marker has many points to the bound of
+// one of many arcs, and a line whose marker has many points to the bound of
 // [TestConvert_RefusedPeakWithinTwiceTheBudget].
 func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	if raceEnabled {
@@ -119,7 +119,9 @@ func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	const budget = 16 << 20
 	many, stops := outlinesShape("", 2000), manyStops("linear", 1000)
 	marker := `<draw:marker draw:name="m" svg:viewBox="0 0 9 9" svg:d="M0 0v9h1` + strings.Repeat(" 1", 700_000) + `"/>`
+	arcs := strings.Replace(outlinesShape("", 1), "M 0 0 L 100 0 100 100 Z N ", strings.Repeat("T 4 4 4 4 0 360 ", 80_000), 1)
 	for name, tc := range map[string]struct{ styles, props, shape string }{
+		"arcs":           {"", `draw:fill="none"`, arcs},
 		"hatch lines":    {hatchFill[0], hatchFill[1], many},
 		"faded stops":    {stops, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g" draw:opacity-name="o"`, many},
 		"shaded stops":   {stops, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g"`, outlinesShape("quad-bevel", 2000)},
@@ -212,17 +214,18 @@ func TestConvert_PagesShareTheirEllipses(t *testing.T) {
 	}
 }
 
-// TestConvert_ShapesLeaveTheBudgetWithTheirPage checks that the rings and the
-// hatch lines of a page are given back once it is written: pages that hold far
-// more than the budget together, and less each, convert. A text document is
-// laid out whole before its first page is written.
+// TestConvert_ShapesLeaveTheBudgetWithTheirPage checks that the rings, the
+// hatch lines and the outlines of a page are given back once it is written:
+// pages that hold far more than the budget together, and less each, convert,
+// and so does one outline of a sheet that lies on all of them. A text
+// document is laid out whole before its first page is written.
 func TestConvert_ShapesLeaveTheBudgetWithTheirPage(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
-	pages := 240
+	pages, points := 240, 5000
 	if raceEnabled {
 		// Fewer pages show the detector as much.
-		pages = 12
+		pages, points = 12, 250
 	}
 	shape := func(y int) string {
 		return `<draw:rect draw:style-name="s" svg:x="0cm" svg:y="` + strconv.Itoa(y) + `cm" svg:width="17cm" svg:height="17cm"/>`
@@ -230,6 +233,11 @@ func TestConvert_ShapesLeaveTheBudgetWithTheirPage(t *testing.T) {
 	var column strings.Builder
 	for i := range pages {
 		column.WriteString(shape(20 * i))
+	}
+	outline := `<draw:polygon draw:style-name="s" svg:x="0cm" svg:y="0cm" svg:width="17cm" svg:height="500cm" svg:viewBox="0 0 100 4000" draw:points="0,0` + strings.Repeat(" 100,1000 0,4000", points) + `"/>`
+	rep, err := FromODS(strings.NewReader(odfShapes(formatODS, 1, "", `draw:stroke="solid" draw:fill="solid"`, outline)), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 10 << 20})).WriteTo(context.Background(), io.Discard)
+	if err != nil || rep.Pages < 25 {
+		t.Errorf("an outline over every page: %v, %+v, want 25 pages or more", err, rep)
 	}
 	for name, fill := range map[string][2]string{"rings": ringFill, "hatch lines": hatchFill} {
 		for _, f := range []testFormat{formatODG, formatODP, formatODS} {

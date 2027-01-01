@@ -553,7 +553,9 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		if warp := ooxml.ParseTextWarp(bodyPr); warp != nil && content != nil && attrOr(tb, "id") == "" && bodyVert(attrOr(bodyPr, "vert")) == "" {
 			if n := d.warpedBox(s, sp, bodyPr, content, warp, st, ss, w, h, insets, alt, depth); n != nil {
 				d.boxText = boxText
-				n.Picture = d.withEffects(n.Picture, fx, func(r typeset.Rect) []typeset.Fragment { return ss.Fills(ooxml.ParseGeometry(spPr), r) })
+				n.Picture = d.withEffects(n.Picture, fx, func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+					return ss.Fills(ctx, ooxml.ParseGeometry(spPr), r)
+				})
 				return n
 			}
 		}
@@ -609,7 +611,7 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 	sc := d.scene3D(spPr, sp.Child(ooxml.NSWPS, "style"))
 	if sc != nil {
 		n := d.solidShape(st, g, ss, sc, spPr, w, h, rot, fh, fv)
-		if fx != nil && len(ss.Fills(g, typeset.Rect{Width: w, Height: h})) == 0 {
+		if fx != nil && !d.fills(ss, g, typeset.Rect{Width: w, Height: h}) {
 			lines := *fx
 			lines.InnerShadow = nil // it falls in a fill
 			fx = &lines
@@ -619,9 +621,16 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		return describeShape(n, alt)
 	}
 	n := d.vectorShape(st, g, ss, w, h)
-	n.Picture = d.withEffects(n.Picture, fx, func(r typeset.Rect) []typeset.Fragment { return ss.Fills(g, r) })
+	n.Picture = d.withEffects(n.Picture, fx, func(ctx context.Context, r typeset.Rect) []typeset.Fragment { return ss.Fills(ctx, g, r) })
 	setTransform(n.Style, rot, fh, fv)
 	return describeShape(n, alt)
+}
+
+// fills reports whether ss fills any of the geometry g fitted to r.
+func (d *document) fills(ss ooxml.ShapeStyle, g *shape.Geometry, r typeset.Rect) bool {
+	var drawn limits.Drawn
+	defer drawn.Release(d.mem)
+	return len(ss.Fills(limits.WithDrawn(d.ctx, &drawn), g, r)) > 0
 }
 
 // describeShape makes n, a shape that shows no text, the Figure its
@@ -767,7 +776,7 @@ func (d *document) vectorShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeS
 		if h < 0.1 {
 			r.Height = max(h, 0)
 		}
-		return ss.Paint(limits.BudgetFrom(ctx), g, r)
+		return ss.Paint(ctx, g, r)
 	}
 	return &layout.Node{Kind: layout.Replaced, Style: ps, Picture: pic}
 }
@@ -992,7 +1001,7 @@ func (d *document) shapeTextBox(n *layout.Node, g *shape.Geometry, ss ooxml.Shap
 		}
 		bs.StrokeBorders = false
 		pic := d.vectorShape(bs, g, ss, w, h)
-		pic.Picture = d.withEffects(pic.Picture, fx, func(r typeset.Rect) []typeset.Fragment { return ss.Fills(g, r) })
+		pic.Picture = d.withEffects(pic.Picture, fx, func(ctx context.Context, r typeset.Rect) []typeset.Fragment { return ss.Fills(ctx, g, r) })
 		ps := pic.Style
 		ps.Position = css.Absolute
 		ps.Display = css.Block

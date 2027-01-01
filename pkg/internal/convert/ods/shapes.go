@@ -437,8 +437,8 @@ func (r *reader) shapeLine(p odf.Props) *shape.Line {
 	case "square":
 		s.Cap = typeset.SquareCap
 	}
-	s.Head.Outline = r.drawStyles().LineEnd(limits.BudgetFrom(r.ctx), p, "start", odf.MarkerWidth, r.warn)
-	s.Tail.Outline = r.drawStyles().LineEnd(limits.BudgetFrom(r.ctx), p, "end", odf.MarkerWidth, r.warn)
+	s.Head.Outline = r.drawStyles().LineEnd(r.ctx, p, "start", odf.MarkerWidth, r.warn)
+	s.Tail.Outline = r.drawStyles().LineEnd(r.ctx, p, "end", odf.MarkerWidth, r.warn)
 	return s
 }
 
@@ -484,13 +484,13 @@ func lineEnds(el *odf.Element, dx, dy float64) (x1, y1, x2, y2 float64, ok bool)
 //     times as long as it is wide past the end of its line, one centered on
 //     it. On a right-to-left sheet the line lies where it does without its
 //     ends.
-func lineEndsArt(s *shape.Line, paths func() []shape.Path) func(context.Context, typeset.Matrix) (typeset.Rect, bool) {
+func lineEndsArt(s *shape.Line, paths func(context.Context) []shape.Path) func(context.Context, typeset.Matrix) (typeset.Rect, bool) {
 	if s == nil || (s.Head.Outline == nil && s.Tail.Outline == nil) {
 		return nil
 	}
 	return func(ctx context.Context, m typeset.Matrix) (typeset.Rect, bool) {
 		var ops []typeset.PathOp
-		for _, p := range paths() {
+		for _, p := range paths(ctx) {
 			if p.Stroke {
 				ops = append(ops, p.Ops...)
 			}
@@ -512,7 +512,7 @@ func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 	ops := typeset.LineOps(x1, y1, x2, y2)
 	return shapeArt{
 		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, s.Width),
-		ends:   lineEndsArt(s, func() []shape.Path { return []shape.Path{{Ops: ops, Stroke: true}} }),
+		ends:   lineEndsArt(s, func(context.Context) []shape.Path { return []shape.Path{{Ops: ops, Stroke: true}} }),
 		draw: func(ctx context.Context, _ view) []typeset.Fragment {
 			return stroke(limits.BudgetFrom(ctx), ops, s)
 		},
@@ -602,14 +602,14 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 		}
 		m = local.Then(m).Then(page)
 	}
-	pts := outlinePoints(g, m, w, h)
+	pts := outlinePoints(r.ctx, g, m, w, h)
 	pad := 0.0
 	if s != nil {
 		pad = s.Width / 2
 	}
 	local := func(ctx context.Context, box typeset.Rect, _ view) []typeset.Fragment {
 		var out []typeset.Fragment
-		paths := shape.Paths(g, box)
+		paths := shape.Paths(ctx, g, box)
 		var placed shape.Paint
 		if paint != nil {
 			placed = paint.Placed(ctx, m, paths)
@@ -634,7 +634,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	lin.E, lin.F = 0, 0
 	return shapeArt{
 		bounds: bounds(pts, pad),
-		ends:   lineEndsArt(s, func() []shape.Path { return shape.Paths(g, typeset.Rect{Width: w, Height: h}) }),
+		ends:   lineEndsArt(s, func(ctx context.Context) []shape.Path { return shape.Paths(ctx, g, typeset.Rect{Width: w, Height: h}) }),
 		draw: func(ctx context.Context, v view) []typeset.Fragment {
 			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: w, Height: h}, v.in(m))}}
 		},
@@ -659,10 +659,12 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 //     a sheet left to right and right to left with a value in A1: the
 //     right-to-left polyline lies 19 points left of where mirroring its
 //     turned box puts it; the rectangles lie where litho puts them.
-func outlinePoints(g *shape.Geometry, m typeset.Matrix, w, h float64) [][2]float64 {
+func outlinePoints(ctx context.Context, g *shape.Geometry, m typeset.Matrix, w, h float64) [][2]float64 {
 	var pts [][2]float64
 	if g != nil {
-		for _, path := range shape.Paths(g, typeset.Rect{Width: w, Height: h}) {
+		var drawn limits.Drawn
+		defer drawn.Release(limits.BudgetFrom(ctx))
+		for _, path := range shape.Paths(limits.WithDrawn(ctx, &drawn), g, typeset.Rect{Width: w, Height: h}) {
 			for _, op := range path.Ops {
 				for _, p := range op.P[:op.Kind.Points()] {
 					px, py := m.ApplyXY(p.X, p.Y)

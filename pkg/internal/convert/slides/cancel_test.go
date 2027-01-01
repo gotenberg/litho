@@ -13,7 +13,7 @@ import (
 
 // TestSphere_StopsWhenCancelled checks that a sphere drawn under an ended
 // context draws nothing and stops at its first row: it holds no more than
-// its surface, never the picture it would encode from it.
+// its surface and its outline, never the picture it would encode from it.
 //
 // # Corpus evidence
 //
@@ -33,8 +33,9 @@ func TestSphere_StopsWhenCancelled(t *testing.T) {
 		t.Errorf("a cancelled sphere drew %+v, want nothing", got)
 	}
 	surface := int64(effect.PixelSide(box.Width*sphereScale)) * int64(effect.PixelSide(box.Height*sphereScale)) * int64(effect.RGBA)
-	if peak := mem.Peak(); peak > surface {
-		t.Errorf("a cancelled sphere held %d bytes, want at most its surface's %d", peak, surface)
+	outline := typeset.PathOpsCost(6)
+	if peak := mem.Peak(); peak > surface+outline {
+		t.Errorf("a cancelled sphere held %d bytes, want at most its surface's %d and its outline's %d", peak, surface, outline)
 	}
 }
 

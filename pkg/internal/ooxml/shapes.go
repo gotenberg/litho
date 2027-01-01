@@ -680,12 +680,13 @@ func parseBlipFill(bf *Element) *BlipFill {
 // for a lighten or darken path (ECMA-376 Part 1, 20.1.10.37), then each
 // path it strokes drawn with the line, its dash, cap, join and
 // arrowheads (shape.Fill, shape.Stroke). A nil g is the rectangle r. A
-// gradient line too detailed for mem refuses it ([shape.GradientStroke]).
-func (s ShapeStyle) Paint(mem *limits.Budget, g *shape.Geometry, r typeset.Rect) []typeset.Fragment {
+// gradient line too detailed for the budget of ctx refuses it
+// ([shape.GradientStroke]).
+func (s ShapeStyle) Paint(ctx context.Context, g *shape.Geometry, r typeset.Rect) []typeset.Fragment {
 	if s.Fill == nil && s.Gradient == nil && s.Line == nil && s.Blip == nil {
 		return nil
 	}
-	paths := shape.Paths(g, r)
+	mem, paths := limits.BudgetFrom(ctx), shape.Paths(ctx, g, r)
 	var strokes []typeset.Fragment
 	for _, p := range paths {
 		if p.Stroke && s.Line != nil && s.LineWidth > 0 {
@@ -709,11 +710,11 @@ func (s ShapeStyle) Paint(mem *limits.Budget, g *shape.Geometry, r typeset.Rect)
 
 // Fills returns the fragments [ShapeStyle.Paint] draws under the lines of g:
 // its fills, nil for a shape that is a line alone.
-func (s ShapeStyle) Fills(g *shape.Geometry, r typeset.Rect) []typeset.Fragment {
+func (s ShapeStyle) Fills(ctx context.Context, g *shape.Geometry, r typeset.Rect) []typeset.Fragment {
 	if s.Fill == nil && s.Gradient == nil && s.Blip == nil {
 		return nil
 	}
-	return s.fills(shape.Paths(g, r), r)
+	return s.fills(shape.Paths(ctx, g, r), r)
 }
 
 // fills returns the fills of paths, a geometry's fitted to r.

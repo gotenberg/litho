@@ -24,7 +24,7 @@ func FuzzParseGeometry(f *testing.F) {
 		g := ParseGeometry(nil, el)
 		_ = shape.Check(g)
 		r := typeset.Rect{Width: 100, Height: 50}
-		for _, p := range shape.Paths(g, r) {
+		for _, p := range shape.Paths(t.Context(), g, r) {
 			if len(p.Ops) > 0 && p.Ops[0].Kind != typeset.MoveTo {
 				t.Fatal("a path does not start with a move")
 			}

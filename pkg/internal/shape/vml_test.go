@@ -20,7 +20,7 @@ var vmlBox = typeset.Rect{X: 10, Y: 20, Width: 100, Height: 50}
 func vmlPaths(t *testing.T, src VMLSource) ([]Path, []string) {
 	t.Helper()
 	c, problems := VML(nil, src)
-	return Paths(&Geometry{Custom: c}, vmlBox), problems
+	return Paths(t.Context(), &Geometry{Custom: c}, vmlBox), problems
 }
 
 // TestVML_PathGrammar locks the commands of ECMA-376 Part 4, 14.1.2.19
@@ -340,7 +340,7 @@ func FuzzVML(f *testing.F) {
 		c, _ := VML(nil, VMLSource{Path: path, Formulas: []string{eqn, "sum @0 1 0"}, Adjust: []float64{5400}, SizeX: 21600, SizeY: 21600})
 		g := &Geometry{Custom: c}
 		_ = Check(g) // Check's report is not under test: Paths must not fail.
-		Paths(g, vmlBox)
+		Paths(t.Context(), g, vmlBox)
 		TextRect(g, vmlBox)
 	})
 }

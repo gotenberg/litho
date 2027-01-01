@@ -46,7 +46,7 @@ func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 	}
 	w := effect.PixelSide(float64(box.Width * sphereScale))
 	h := effect.PixelSide(float64(box.Height * sphereScale))
-	clip := shape.Paths(&shape.Geometry{Preset: "ellipse"}, box)
+	clip := shape.Paths(b.ctx, &shape.Geometry{Preset: "ellipse"}, box)
 	var ops []typeset.PathOp
 	for _, p := range clip {
 		ops = append(ops, p.Ops...)

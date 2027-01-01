@@ -181,7 +181,7 @@ func TestRead_Outlines(t *testing.T) {
 			if !nearRect(s.Box, tt.box) {
 				t.Errorf("box = %+v, want %+v", s.Box, tt.box)
 			}
-			paths := shape.Paths(s.Geometry, typeset.Rect{Width: 1, Height: 1})
+			paths := shape.Paths(t.Context(), s.Geometry, typeset.Rect{Width: 1, Height: 1})
 			if len(paths) != 1 || paths[0].Fill != tt.fill || !paths[0].Stroke {
 				t.Fatalf("paths = %+v", paths)
 			}
@@ -335,7 +335,7 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 		if s.Geometry == nil || s.Geometry.Custom == nil {
 			t.Fatalf("geometry = %+v", s.Geometry)
 		}
-		paths := shape.Paths(s.Geometry, s.Box)
+		paths := shape.Paths(t.Context(), s.Geometry, s.Box)
 		if len(paths) != 2 || !paths[0].Fill || paths[1].Fill || !paths[1].Stroke {
 			t.Fatalf("paths = %+v", paths)
 		}
@@ -351,7 +351,7 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 	t.Run("caption of a far point", func(t *testing.T) {
 		// 400 meters away, past the lengths [odf.Length] reads.
 		s := firstShape(t, flat{body: page(`<draw:caption svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm" draw:caption-point-x="40000cm" draw:caption-point-y="1cm"/>`)})
-		paths := shape.Paths(s.Geometry, s.Box)
+		paths := shape.Paths(t.Context(), s.Geometry, s.Box)
 		if len(paths) != 2 {
 			t.Fatalf("paths = %+v, want the box and the callout", paths)
 		}
@@ -405,7 +405,7 @@ func TestRead_EllipsePart(t *testing.T) {
 		if !near(s.Box.Width, cm(2)) || !near(s.Box.Height, cm(1)) || !near(x, cm(tt.center.X)) || !near(y, cm(tt.center.Y)) || !near(s.Rotation, tt.rotation) {
 			t.Errorf("%s: %+v turned %g, want 2 by 1 cm about %+v turned %g", tt.name, s.Box, s.Rotation, tt.center, tt.rotation)
 		}
-		if ps := shape.Paths(s.Geometry, s.Box); len(ps) != 1 || ps[0].Fill {
+		if ps := shape.Paths(t.Context(), s.Geometry, s.Box); len(ps) != 1 || ps[0].Fill {
 			t.Errorf("%s: paths %+v, want the arc unfilled", tt.name, ps)
 		}
 	}
@@ -767,7 +767,7 @@ func TestDrawShape_ConnectorText(t *testing.T) {
 				if text != "" && (s.FlipV || s.Rotation != 0) {
 					t.Errorf("%s over %v: flipped %v, turned %v, want its text upright", kind, ends, s.FlipV, s.Rotation)
 				}
-				ops := shape.Paths(s.Geometry, s.Box)[0].Ops
+				ops := shape.Paths(t.Context(), s.Geometry, s.Box)[0].Ops
 				last := ops[len(ops)-1]
 				for i, p := range []typeset.Point{ops[0].P[0], last.P[last.Kind.Points()-1]} {
 					c := typeset.Point{X: s.Box.X + s.Box.Width/2, Y: s.Box.Y + s.Box.Height/2}

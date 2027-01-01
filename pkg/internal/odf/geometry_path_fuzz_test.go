@@ -19,7 +19,7 @@ func FuzzPathData(f *testing.F) {
 			}
 			g := &shape.Geometry{Custom: c}
 			_ = shape.Check(g)
-			for _, p := range shape.Paths(g, r) {
+			for _, p := range shape.Paths(t.Context(), g, r) {
 				if len(p.Ops) > 0 && p.Ops[0].Kind != typeset.MoveTo {
 					t.Fatal("a path does not start with a move")
 				}

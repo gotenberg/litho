@@ -270,7 +270,7 @@ func (b *builder) pictureBevel(s *Shape, box typeset.Rect) []typeset.Fragment {
 	if g == nil {
 		g = &shape.Geometry{Preset: "rect"}
 	}
-	outline := shape.Paths(g, box)
+	outline := shape.Paths(b.ctx, g, box)
 	b.bevelCoarse(s.Scene, outline, box, false)
 	return b.chargedBands(s.Scene.BevelOverlay(outline, box, s.Rotation, s.FlipH, s.FlipV))
 }

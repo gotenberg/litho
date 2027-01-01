@@ -66,7 +66,7 @@ func TestScene_PlacesAsPowerPointPrints(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			paths := Paths(nil, tc.box)
+			paths := Paths(t.Context(), nil, tc.box)
 			sol := tc.scene.Solid(paths, tc.box, 0, false, false, typeset.Color{A: 1})
 			got := solidBox(tc.box, tc.scene.Map(tc.box, 0, false, false), sol)
 			for i := range got {
@@ -183,7 +183,7 @@ func TestScene_LightsAsPowerPointPrints(t *testing.T) {
 func TestScene_SolidHidesAndOrders(t *testing.T) {
 	t.Parallel()
 	box := typeset.Rect{X: 10, Y: 10, Width: 100, Height: 50}
-	paths := Paths(nil, box)
+	paths := Paths(t.Context(), nil, box)
 	side := typeset.Color{R: 1, A: 1}
 	iso := Scene{Camera: "isometricOffAxis1Right", Depth: 20, Side: side}
 	sol := iso.Solid(paths, box, 0, false, false, side)
