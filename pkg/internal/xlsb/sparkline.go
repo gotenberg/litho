@@ -98,7 +98,7 @@ func (p *part) sparklineGroup(f *fields) {
 	p.beginNS(ooxml.NSX14, "sparklineGroup", brtEndSparklineGroup)
 	const widest = 1584 // points
 	empty := uint32(flags >> emptyShift & emptyMask)
-	p.damagedGroup = f.short || uint64(kind) >= uint64(len(sparklineTypes)) || int(empty) >= len(emptyCells) || !(weight >= 0 && weight <= widest) ||
+	p.damagedGroup = f.short || uint64(kind) >= uint64(len(sparklineTypes)) || uint64(empty) >= uint64(len(emptyCells)) || !(weight >= 0 && weight <= widest) ||
 		flags&individualMax != 0 && flags&groupMax != 0 || flags&individualMin != 0 && flags&groupMin != 0 ||
 		slices.ContainsFunc(colors[:], func(c color) bool { return c.kind == colorAuto || c.kind > colorTheme })
 	if p.damagedGroup {

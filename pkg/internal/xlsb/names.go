@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
@@ -274,7 +275,7 @@ func cellName(s string) bool {
 	}
 	number := strings.TrimLeftFunc(upper, func(r rune) bool { return r >= 'A' && r <= 'Z' })
 	letters := upper[:len(upper)-len(number)]
-	row, err := strconv.Atoi(number)
+	row, err := intconv.Atoi(number)
 	last := sheet.ColumnName(sheetColumns - 1)
 	return err == nil && row > 0 && row <= sheetRows && letters != "" && strings.Trim(number, digits) == "" &&
 		(len(letters) < len(last) || len(letters) == len(last) && letters <= last)
