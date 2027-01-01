@@ -1,10 +1,16 @@
 package sheet
 
 import (
+	"context"
+	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // notesSheet returns a sheet of two cells with notes on B1 and A2, printed
@@ -96,5 +102,88 @@ func TestNotes_ExcelKeepsAnAddressWhole(t *testing.T) {
 	addr := find(t, pg, url)
 	if words := find(t, pg, strings.Repeat("words ", 12)); addr.y >= words.y {
 		t.Errorf("the address is not on the line after the words:\n%s", dump(pg))
+	}
+}
+
+// notesTree returns a builder of a sheet of n notes of one word under ctx and
+// the function that makes their tree, in the order of Excel or of Calc.
+func notesTree(ctx context.Context, t *testing.T, excel bool, n int) (*builder, func() (*layout.Node, error)) {
+	t.Helper()
+	sh := notesSheet(NotesAtEnd)
+	sh.Notes = make([]Note, n)
+	for i := range sh.Notes {
+		sh.Notes[i] = Note{Row: i, Text: "note"}
+	}
+	doc := newDoc(sh)
+	doc.ExcelRules = excel
+	b := newBuilder(ctx, doc, pinnedFonts(t), office.Options{})
+	// The plan of a sheet builds the tree of the notes it prints.
+	sh.Page.Notes = NotesNone
+	sp := b.planOf(t, 0, sh)
+	return b, func() (*layout.Node, error) {
+		if excel {
+			return b.excelNotes(sp, sh.Notes)
+		}
+		return b.calcNotes(sh.Notes)
+	}
+}
+
+// TestNotes_TreeHeldWithinTheBudget checks that the tree of many notes holds no
+// more than the budget is charged for it, which is given back to the layout, and
+// that a budget without room for it refuses it before its nodes are built.
+func TestNotes_TreeHeldWithinTheBudget(t *testing.T) {
+	const n = 20_000
+	for name, excel := range map[string]bool{"Excel": true, "Calc": false} {
+		var before, after runtime.MemStats
+		ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{})
+		_, build := notesTree(ctx, t, excel, n)
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		root, err := build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.GC()
+		runtime.ReadMemStats(&after)
+		charged := int64(len(root.Children)) * noteLineCost
+		if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > charged+1<<20 && !raceEnabled { //nolint:gosec // a heap is far below 2^63 bytes
+			t.Errorf("%s: %d notes hold %d bytes, %d charged", name, n, held, charged)
+		}
+		if mem.Held() >= charged {
+			t.Errorf("%s: %d bytes charged once the tree is built, of %d", name, mem.Held(), charged)
+		}
+		runtime.KeepAlive(root)
+		done()
+
+		ctx, _, done = limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 16 << 20})
+		b, build := notesTree(ctx, t, excel, n)
+		runtime.ReadMemStats(&before)
+		_, err = build()
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: %d notes under 16 MiB: %v", name, n, err)
+		}
+		if got := after.TotalAlloc - before.TotalAlloc; got > 4<<20 && !raceEnabled {
+			t.Errorf("%s: %d notes refused after %d bytes", name, n, got)
+		}
+		runtime.KeepAlive(b)
+		done()
+	}
+}
+
+// TestNotes_TreeStopsOnCancel checks that the tree of notes stops with its
+// context, soon after it ends.
+func TestNotes_TreeStopsOnCancel(t *testing.T) {
+	t.Parallel()
+	for name, excel := range map[string]bool{"Excel": true, "Calc": false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		b, build := notesTree(ctx, t, excel, 3*notesPerCheck)
+		built := 0
+		if _, err := b.noteTree(b.doc.Sheets[0].Notes, 1, func(int, Note) []*layout.Node { built++; cancel(); return nil }); !errors.Is(err, context.Canceled) || built > notesPerCheck {
+			t.Errorf("%s: %d notes built after the context ended: %v", name, built, err)
+		}
+		if _, err := build(); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: notes of a cancelled context: %v", name, err)
+		}
 	}
 }

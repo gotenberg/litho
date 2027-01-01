@@ -101,13 +101,17 @@ func (b *builder) notePages(sp *sheetPlan) error {
 	_, margin[css.Bottom] = sp.band(css.Bottom, sp.zoom)
 	notes := slices.Clone(sh.Notes)
 	var tree *layout.Node
+	var err error
 	if b.doc.ExcelRules {
 		// Excel prints the notes row by row.
 		slices.SortStableFunc(notes, func(x, y Note) int { return cmp.Or(cmp.Compare(x.Row, y.Row), cmp.Compare(x.Column, y.Column)) })
-		tree = b.excelNotes(sp, notes)
+		tree, err = b.excelNotes(sp, notes)
 	} else {
 		slices.SortStableFunc(notes, func(x, y Note) int { return cmp.Or(cmp.Compare(x.Column, y.Column), cmp.Compare(x.Row, y.Row)) })
-		tree = b.calcNotes(notes)
+		tree, err = b.calcNotes(notes)
+	}
+	if err != nil {
+		return fmt.Errorf("laying the notes of sheet %s out: %w", quote(sh.Name), err)
 	}
 	res, err := layout.Layout(b.ctx, tree, b.fonts, layout.Options{
 		Page:     layout.PageBox{Width: sp.width, Height: sp.height, Margin: margin},
@@ -143,31 +147,68 @@ func cellName(row, col int) string {
 	return columnName(col) + strconv.Itoa(row+1)
 }
 
+// noteLineCost is what one line of [builder.noteTree] holds: its five nodes
+// of 288 bytes on a 64-bit platform, their lists of children and the name of
+// its cell.
+const noteLineCost = 1664
+
+// notesPerCheck is how many notes [builder.noteTree] builds between two
+// checks of its context.
+const notesPerCheck = 1024
+
+// noteTree returns the tree of notes, n lines each ([noteLine]), which lines
+// returns for the i-th of them. The budget holds its nodes before they are
+// built, and until they are: the layout charges the boxes it makes of them and
+// the styles they share.
+func (b *builder) noteTree(notes []Note, n int, lines func(i int, note Note) []*layout.Node) (*layout.Node, error) {
+	mem, count := limits.BudgetFrom(b.ctx), int64(len(notes))*int64(n)
+	if err := mem.ChargeUnits(count, noteLineCost, "layout nodes"); err != nil {
+		return nil, err
+	}
+	defer mem.Release(count * noteLineCost)
+	root := &layout.Node{Kind: layout.Element, Style: b.style(), Children: make([]*layout.Node, 0, count)}
+	for i, note := range notes {
+		if i%notesPerCheck == 0 && b.ctx.Err() != nil {
+			return nil, b.ctx.Err()
+		}
+		root.Children = append(root.Children, lines(i, note)...)
+	}
+	return root, nil
+}
+
+// noteLine returns a paragraph of the style row holding name in the style
+// label, then value in the style text. The notes share the three, which
+// neither the converter nor the layout writes ([layout.ShareStyles]).
+func noteLine(row, label, text *css.Style, name, value string) *layout.Node {
+	return &layout.Node{Kind: layout.Element, Style: row, Role: "P", Children: []*layout.Node{
+		{Kind: layout.Element, Style: label, Children: []*layout.Node{{Kind: layout.Text, Style: label, Text: name}}},
+		{Kind: layout.Element, Style: text, Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: value}}},
+	}}
+}
+
 // calcNotes returns the notes as Calc prints them: each a line holding the
 // cell's name and a colon, then the note's text from [calcNoteIndent],
 // [calcNoteGap] below the note before.
-func (b *builder) calcNotes(notes []Note) *layout.Node {
+func (b *builder) calcNotes(notes []Note) (*layout.Node, error) {
 	f := resolveFont(b.doc.Default.Font, Font{})
 	h := b.m.lineHeight(f)
-	root := &layout.Node{Kind: layout.Element, Style: b.style()}
-	for i, n := range notes {
-		row := b.noteStyle(f, h)
-		row.Position = css.Relative
-		row.Padding[css.Left] = css.Pts(calcNoteIndent)
-		if i > 0 {
-			row.Margin[css.Top] = css.Pts(calcNoteGap)
+	first := b.noteStyle(f, h)
+	first.Position = css.Relative
+	first.Padding[css.Left] = css.Pts(calcNoteIndent)
+	next := *first
+	next.Margin[css.Top] = css.Pts(calcNoteGap)
+	label := b.noteStyle(f, h)
+	label.Position = css.Absolute
+	label.Left, label.Top = css.Pts(0), css.Pts(0)
+	label.WhiteSpace = css.Pre
+	text := b.noteStyle(f, h)
+	return b.noteTree(notes, 1, func(i int, n Note) []*layout.Node {
+		row := &next
+		if i == 0 {
+			row = first
 		}
-		label := b.noteStyle(f, h)
-		label.Position = css.Absolute
-		label.Left, label.Top = css.Pts(0), css.Pts(0)
-		label.WhiteSpace = css.Pre
-		text := b.noteStyle(f, h)
-		root.Children = append(root.Children, &layout.Node{Kind: layout.Element, Style: row, Role: "P", Children: []*layout.Node{
-			{Kind: layout.Element, Style: label, Children: []*layout.Node{{Kind: layout.Text, Style: label, Text: cellName(n.Row, n.Column) + ":"}}},
-			{Kind: layout.Element, Style: text, Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: n.Text}}},
-		}})
-	}
-	return root
+		return []*layout.Node{noteLine(row, label, text, cellName(n.Row, n.Column)+":", n.Text)}
+	})
 }
 
 // The labels of the notes Excel prints at the end of a sheet, in its
@@ -203,7 +244,7 @@ const (
 //     author's name and line feeds included, a run's colour and weight
 //     left out; a threaded comment prints its note's text, which Excel
 //     writes for older versions to read.
-func (b *builder) excelNotes(sp *sheetPlan, notes []Note) *layout.Node {
+func (b *builder) excelNotes(sp *sheetPlan, notes []Note) (*layout.Node, error) {
 	f := resolveFont(b.doc.Default.Font, Font{})
 	f.excel = true
 	bold := f
@@ -214,31 +255,26 @@ func (b *builder) excelNotes(sp *sheetPlan, notes []Note) *layout.Node {
 	}
 	labelW := max(b.noteWidth(bold, excelNoteLabel), b.noteWidth(bold, excelCellLabel))
 	gap := b.noteWidth(f, "\u00a0")
-	root := &layout.Node{Kind: layout.Element, Style: b.style()}
-	line := func(lbl, value string, last bool) *layout.Node {
-		row := b.noteStyle(f, h)
-		row.Position = css.Relative
-		row.Padding[css.Left] = css.Pts(labelW + gap)
-		if last {
-			row.Margin[css.Bottom] = css.Pts(h)
+	row := b.noteStyle(f, h)
+	row.Position = css.Relative
+	row.Padding[css.Left] = css.Pts(labelW + gap)
+	end := *row
+	end.Margin[css.Bottom] = css.Pts(h)
+	label := b.noteStyle(bold, h)
+	label.Position = css.Absolute
+	label.Left, label.Top = css.Pts(0), css.Pts(0)
+	label.Width = css.Pts(labelW)
+	label.TextAlign = css.AlignRight
+	label.WhiteSpace = css.Pre
+	text := b.noteStyle(f, h)
+	text.KeepInWord = true
+	return b.noteTree(notes, 2, func(i int, n Note) []*layout.Node {
+		last := &end
+		if i == len(notes)-1 {
+			last = row
 		}
-		label := b.noteStyle(bold, h)
-		label.Position = css.Absolute
-		label.Left, label.Top = css.Pts(0), css.Pts(0)
-		label.Width = css.Pts(labelW)
-		label.TextAlign = css.AlignRight
-		label.WhiteSpace = css.Pre
-		text := b.noteStyle(f, h)
-		text.KeepInWord = true
-		return &layout.Node{Kind: layout.Element, Style: row, Role: "P", Children: []*layout.Node{
-			{Kind: layout.Element, Style: label, Children: []*layout.Node{{Kind: layout.Text, Style: label, Text: lbl}}},
-			{Kind: layout.Element, Style: text, Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: value}}},
-		}}
-	}
-	for i, n := range notes {
-		root.Children = append(root.Children, line(excelCellLabel, cellName(n.Row, n.Column), false), line(excelNoteLabel, n.Text, i < len(notes)-1))
-	}
-	return root
+		return []*layout.Node{noteLine(row, label, text, excelCellLabel, cellName(n.Row, n.Column)), noteLine(last, label, text, excelNoteLabel, n.Text)}
+	})
 }
 
 // noteWidth returns the advance of s in the font f.
