@@ -15,8 +15,8 @@ import (
 // its data bar settings in (MS-XLSX, 2.6.30 CT_ConditionalFormattings,
 // 2.6.29 CT_DataBar).
 const (
-	nsX14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
-	nsXM  = "http://schemas.microsoft.com/office/excel/2006/main"
+	nsX14 = ooxml.NSX14
+	nsXM  = ooxml.NSXM
 )
 
 // conditionalFormats reads the sheet's conditional formats (ECMA-376

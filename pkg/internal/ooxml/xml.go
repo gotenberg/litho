@@ -52,6 +52,10 @@ const (
 	// ([MS-XLSX] 2.6.1).
 	NSSpreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 	NSX14ac       = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+	// NSX14 is the namespace of the extensions of Excel 2010, and NSXM that
+	// of the formulas and the ranges they hold ([MS-XLSX] 2.2.2).
+	NSX14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+	NSXM  = "http://schemas.microsoft.com/office/excel/2006/main"
 )
 
 // strictNSPrefix starts every ISO/IEC 29500 Strict namespace; the
