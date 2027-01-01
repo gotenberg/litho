@@ -21,10 +21,9 @@ type Workbook struct {
 	// formats14 are the differential formats of the extension of the styles
 	// part.
 	formats14 []*ooxml.Element
-	// cacheKinds are the types of the records that would hold the values of the
-	// fields of each pivot cache, where its records hold them together, by the
-	// [partKey] of their part.
-	cacheKinds map[string][]recordType
+	// cacheKinds are how the records of each pivot cache hold the values of its
+	// fields, by the [partKey] of their part.
+	cacheKinds map[string][]cacheKind
 	books
 	formula formula
 	// pkg is the package of the parts, and inner says that a formula of one
@@ -111,8 +110,7 @@ type part struct {
 	// key is the name of the part ([partKey]).
 	key string
 	sheetState
-	// cacheKinds are those of the pivot cache read.
-	cacheKinds []recordType
+	pivotState
 	metadataState
 	// tableColumns is how many columns the range of the table has.
 	tableColumns uint32

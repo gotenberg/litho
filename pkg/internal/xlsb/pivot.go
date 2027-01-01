@@ -32,6 +32,49 @@ var pivotSubtotals = [...]string{
 	"varSubtotal", "varPSubtotal",
 }
 
+// pivotState is what the records of a pivot table or of a pivot cache say of
+// those after them. What it keeps of a field is not charged: it is a few bytes,
+// where the element of the field is charged hundreds.
+type pivotState struct {
+	// fields are the fields of the pivot table.
+	fields []pivotFieldState
+	// cacheKinds are how the records hold the values of the fields of the
+	// cache, and itemTypes the flags of the items being read.
+	cacheKinds []cacheKind
+	itemTypes  uint16
+}
+
+// pivotFieldState is the axes a field of a pivot table is on, the subtotals it
+// says it has and those its items are, a bit for each of [pivotItemTypes], and
+// how many items it has.
+type pivotFieldState struct {
+	axes             uint8
+	subtotals, shown uint32
+	items            uint32
+}
+
+// The axes of a field ([MS-XLSB] 2.5.146 SXAxis).
+const (
+	onRows uint8 = 1 << iota
+	onColumns
+	onPages
+	onData
+)
+
+// on fails the part when the field x is not one of the pivot table on the axis
+// axis, as it says itself.
+func (p *part) on(axis uint8, x uint32) bool {
+	return p.agrees(uint64(x) < uint64(len(p.fields)) && p.fields[x].axes&axis != 0, "the axis of a pivot field")
+}
+
+// cacheKind is the type of the record that would hold a value of a field of a
+// pivot cache, where the records of the cache hold all of them together, and
+// how many items the value may be one of.
+type cacheKind struct {
+	typ   recordType
+	items uint32
+}
+
 // off sets the attribute local to false when v is not, and leaves it out when
 // it is: true is the default of each attribute it is used for.
 func (t *tree) off(local string, v bool) {
@@ -72,7 +115,7 @@ func (p *part) pivotTableRecord(typ recordType, f *fields) {
 	case brtBeginSXLocation:
 		p.pivotLocation(f)
 	case brtBeginSXVDs:
-		p.section("pivotFields", brtEndSXVDs)
+		p.list("pivotFields", brtEndSXVDs, f)
 	case brtBeginSXVD:
 		if p.in("pivotFields") {
 			p.pivotField(f)
@@ -80,19 +123,22 @@ func (p *part) pivotTableRecord(typ recordType, f *fields) {
 	case brtBeginSXVIs:
 		if p.in("pivotField") {
 			p.begin("items", brtEndSXVIs)
+			field := len(p.fields) - 1
+			p.fields[field].items = p.counted(f)
+			p.open[len(p.open)-1].check = func() { p.agrees(p.fields[field].whole(), "the subtotals of a pivot field") }
 		}
 	case brtBeginSXVI:
 		if p.in("items") {
 			p.pivotItem(f)
 		}
 	case brtBeginISXVDRws:
-		p.axisFields("rowFields", f)
+		p.axisFields("rowFields", onRows, f)
 	case brtBeginISXVDCols:
-		p.axisFields("colFields", f)
+		p.axisFields("colFields", onColumns, f)
 	case brtBeginSXLIRws:
-		p.section("rowItems", brtEndSXLIRws)
+		p.list("rowItems", brtEndSXLIRws, f)
 	case brtBeginSXLICols:
-		p.section("colItems", brtEndSXLICols)
+		p.list("colItems", brtEndSXLICols, f)
 	case brtBeginSXLI:
 		if p.in("rowItems") || p.in("colItems") {
 			p.pivotLine(f)
@@ -110,13 +156,13 @@ func (p *part) pivotTableRecord(typ recordType, f *fields) {
 			p.end()
 		}
 	case brtBeginSXPIs:
-		p.section("pageFields", brtEndSXPIs)
+		p.list("pageFields", brtEndSXPIs, f)
 	case brtBeginSXPI:
 		if p.in("pageFields") {
 			p.pageField(f)
 		}
 	case brtBeginSXDIs:
-		p.section("dataFields", brtEndSXDIs)
+		p.list("dataFields", brtEndSXDIs, f)
 	case brtBeginSXDI:
 		if p.in("dataFields") {
 			p.dataField(f)
@@ -140,12 +186,14 @@ func (p *part) pivotLocation(f *fields) {
 	if !p.holds(f, "the place of a pivot table") || !p.leafOfRoot() {
 		return
 	}
-	within := func(v, first uint32) uint32 { return max(v, first) - first }
+	if !p.agrees(top <= head && head <= data && left <= column, "the place of a pivot table") {
+		return
+	}
 	p.begin("location", noEnd)
 	p.set("ref", area)
-	p.num("firstHeaderRow", within(head, top))
-	p.num("firstDataRow", within(data, top))
-	p.num("firstDataCol", within(column, left))
+	p.num("firstHeaderRow", head-top)
+	p.num("firstDataRow", data-top)
+	p.num("firstDataCol", column-left)
 	if rows != 0 {
 		p.num("rowPageCount", rows)
 	}
@@ -177,6 +225,7 @@ func (p *part) pivotField(f *fields) {
 	if !p.holds(f, "a field of a pivot table") {
 		return
 	}
+	p.fields = append(p.fields, pivotFieldState{axes: uint8(subtotals), subtotals: subtotals / defaultSubtotal << 1 & subtotalItems}) //nolint:gosec // its first byte
 	p.begin("pivotField", brtEndSXVD)
 	p.off("compact", subtotals&compact != 0)
 	p.off("outline", flags&outline != 0)
@@ -207,21 +256,38 @@ func (p *part) pivotItem(f *fields) {
 	}
 	p.begin("item", noEnd)
 	p.flag("h", flags&hidden != 0)
-	if t := named(pivotItemTypes[:], kind); t != "" {
+	// The last two are of a line alone.
+	if t := p.oneOf(pivotItemTypes[:len(pivotItemTypes)-2], uint32(kind), "the type of a pivot item"); t != "" {
 		p.set("t", t)
+		p.fields[len(p.fields)-1].shown |= 1 << kind
 	} else {
 		p.num("x", item)
 	}
 	p.end()
 }
 
+// The bits of the subtotals of [pivotFieldState], that of the default one and
+// those of all.
+const (
+	defaultItem   = 1 << 1
+	subtotalItems = 1<<13 - 2
+)
+
+// whole reports whether a field that has items has one for each of its
+// subtotals, but for the default one, which the others may replace.
+func (f *pivotFieldState) whole() bool {
+	return f.items == 0 || f.shown == f.subtotals || f.shown != 0 && f.shown == f.subtotals&^defaultItem
+}
+
 // axisFields reads the fields of an axis ([MS-XLSB] 2.4.97 BrtBeginISXVDRws and
 // 2.4.96 BrtBeginISXVDCols), -2 for the place of the data.
-func (p *part) axisFields(name string, f *fields) {
+func (p *part) axisFields(name string, axis uint8, f *fields) {
+	const ofData = -2
 	p.section(name, noEnd)
 	for range f.u32() {
-		x := int32(f.u32()) //nolint:gosec // the bits of a signed field
-		if f.short || p.err != nil {
+		at := f.u32()
+		x := int32(at) //nolint:gosec // the bits of a signed field
+		if f.short || x != ofData && !p.on(axis, at) {
 			break
 		}
 		p.begin("field", noEnd)
@@ -236,11 +302,14 @@ func (p *part) axisFields(name string, f *fields) {
 // BrtBeginSXLI), whose items the next record holds.
 func (p *part) pivotLine(f *fields) {
 	repeated, kind := f.u16(), f.u8()
+	f.skip(1)
+	items := f.u32()
 	if !p.holds(f, "a line of a pivot table") {
 		return
 	}
 	p.begin("i", brtEndSXLI)
-	if t := named(pivotItemTypes[:], kind); t != "" {
+	p.count(items)
+	if t := p.oneOf(pivotItemTypes[:], uint32(kind), "the type of a pivot line"); t != "" {
 		p.set("t", t)
 	}
 	if repeated != 0 {
@@ -253,7 +322,7 @@ func (p *part) pivotLine(f *fields) {
 func (p *part) pageField(f *fields) {
 	const everyItem = 0x001000FE
 	field, item := f.u32(), f.u32()
-	if !p.holds(f, "a page field of a pivot table") {
+	if !p.holds(f, "a page field of a pivot table") || !p.on(onPages, field) || !p.agrees(item == everyItem || item < p.fields[field].items, "the item of a page field") {
 		return
 	}
 	p.begin("pageField", noEnd)
@@ -269,16 +338,18 @@ func (p *part) pageField(f *fields) {
 // reader of a workbook looks for it.
 func (p *part) dataField(f *fields) {
 	const (
-		// The field and the item a display compares with, and the format.
-		beforeName = 4 + 4 + 4
+		// The first and the last display that compares with another field.
+		firstOfField, lastOfField = 1, 4
+		numberFormat              = 4
 	)
-	field, function, display := f.u32(), f.u32(), f.u32()
-	f.skip(beforeName)
+	field, function, display, base := f.u32(), f.u32(), f.u32(), f.u32()
+	f.skip(4 + numberFormat) // the item it compares with
 	name, ok := "", false
 	if f.u8() != 0 {
 		name, ok = f.text()
 	}
-	if !p.holds(f, "a data field of a pivot table") {
+	ofField := display >= firstOfField && display <= lastOfField
+	if !p.holds(f, "a data field of a pivot table") || !p.on(onData, field) || !p.agrees(!ofField || uint64(base) < uint64(len(p.fields)), "the field data is compared with") {
 		return
 	}
 	p.begin("dataField", noEnd)
@@ -286,10 +357,10 @@ func (p *part) dataField(f *fields) {
 		p.set("name", name)
 	}
 	p.num("fld", field)
-	if s := named(dataFunctions[:], function); s != "" {
+	if s := p.oneOf(dataFunctions[:], function, "the function of a data field"); s != "" {
 		p.set("subtotal", s)
 	}
-	if s := named(dataDisplays[:], display); s != "" {
+	if s := p.oneOf(dataDisplays[:], display, "the display of a data field"); s != "" {
 		p.set("showDataAs", s)
 	}
 	p.end()
@@ -309,7 +380,7 @@ func (p *part) pivotStyleInfo(f *fields) {
 	)
 	flags := f.u16()
 	name, styled := f.text()
-	if f.short || !p.leafOfRoot() {
+	if !p.holds(f, "the style of a pivot table") || !p.leafOfRoot() {
 		return
 	}
 	p.begin("pivotTableStyleInfo", noEnd)
@@ -329,16 +400,16 @@ func (p *part) pivotStyleInfo(f *fields) {
 func (p *part) pivotCacheRecord(typ recordType, f *fields) {
 	switch typ {
 	case brtBeginPCDSource: // [MS-XLSB] 2.4.166
-		if source := named(cacheSources[:], f.u32()); p.holds(f, "the source of a pivot cache") {
+		if source := f.u32(); p.holds(f, "the source of a pivot cache") {
 			p.section("cacheSource", brtEndPCDSource)
-			p.set("type", source)
+			p.set("type", p.oneOf(cacheSources[:], source, "the source of a pivot cache"))
 		}
 	case brtBeginPCDSRange:
 		if p.in("cacheSource") {
 			p.pivotRange(f)
 		}
 	case brtBeginPCDFields:
-		p.section("cacheFields", brtEndPCDFields)
+		p.list("cacheFields", brtEndPCDFields, f)
 	case brtBeginPCDField:
 		if p.in("cacheFields") {
 			p.cacheField(f)
@@ -351,6 +422,10 @@ func (p *part) pivotCacheRecord(typ recordType, f *fields) {
 	case brtBeginPCDFGroup: // [MS-XLSB] 2.4.135
 		parent, base := f.u32(), f.u32()
 		if !p.in("cacheField") || !p.holds(f, "the groups of a pivot cache") {
+			return
+		}
+		fields := p.open[len(p.open)-2].says
+		if !p.agrees((parent == nullString || int64(parent) < fields) && (base == nullString || int64(base) < fields), "the groups of a pivot cache") {
 			return
 		}
 		p.begin("fieldGroup", brtEndPCDFGroup)
@@ -368,6 +443,7 @@ func (p *part) pivotCacheRecord(typ recordType, f *fields) {
 	case brtBeginPCDFGDiscrete:
 		if p.in("fieldGroup") {
 			p.begin("discretePr", brtEndPCDFGDiscrete)
+			p.counted(f)
 		}
 	case brtPCDIIndex:
 		if p.in("discretePr") {
@@ -414,7 +490,10 @@ func (p *part) pivotRange(f *fields) {
 			source = builtInPrefix + source
 		}
 	}
-	if !p.holds(f, "the source of a pivot cache") {
+	if !p.holds(f, "the source of a pivot cache") || !p.agrees(flags&builtIn == 0 || flags&isName != 0, "the source of a pivot cache") {
+		return
+	}
+	if _, ok := p.w.pkg.RelationshipByID(p.ctx, p.key, rel); flags&ofBook != 0 && !p.agrees(ok, "the book of a pivot cache") {
 		return
 	}
 	p.begin("worksheetSource", noEnd)
@@ -457,40 +536,43 @@ func (p *part) cacheField(f *fields) {
 	if flags&ofSource == 0 {
 		kind = notOfSource
 	}
-	p.cacheKinds = append(p.cacheKinds, kind)
+	p.cacheKinds = append(p.cacheKinds, cacheKind{typ: kind})
 }
 
 // notOfSource stands among the types of the values of the fields for one the
 // source lacks, as a group or a computed field.
 const notOfSource recordType = 0
 
-// kindBytes is the size of the type of a value.
-const kindBytes = 2
+// The types of the items a field of a pivot cache says it has ([MS-XLSB]
+// 2.4.131 BrtBeginPCDFAtbl).
+const (
+	datesInItems   = 1 << 2
+	textInItems    = 1 << 3
+	blanksInItems  = 1 << 4
+	numbersInItems = 1 << 6 // none of which is a date
+)
 
 // itemsOf reads how the records hold the values of the field open ([MS-XLSB]
 // 2.4.131 BrtBeginPCDFAtbl, 2.4.742 BrtPCRRecord): by the number of an item if
 // it has items.
 func (p *part) itemsOf(f *fields) {
-	const (
-		dates    = 1 << 2
-		hasText  = 1 << 3
-		isNumber = 1 << 6
-	)
 	flags, items := f.u16(), f.u32()
 	if !p.holds(f, "the items of a pivot cache") {
 		return
 	}
+	p.count(items)
+	p.itemTypes = flags
 	kind := brtPCDIString
 	switch {
 	case items > 0:
 		kind = brtPCDIIndex
-	case flags&isNumber != 0:
+	case flags&numbersInItems != 0:
 		kind = brtPCDINumber
-	case flags&dates != 0 && flags&hasText == 0:
+	case flags&datesInItems != 0 && flags&textInItems == 0:
 		kind = brtPCDIDatetime
 	}
-	if last := len(p.cacheKinds) - 1; p.cacheKinds[last] != notOfSource {
-		p.cacheKinds[last] = kind
+	if last := &p.cacheKinds[len(p.cacheKinds)-1]; last.typ != notOfSource {
+		*last = cacheKind{kind, items}
 	}
 }
 
@@ -498,22 +580,22 @@ func (p *part) itemsOf(f *fields) {
 // the part that has them.
 func (p *part) keepCacheKinds(*ooxml.Element) {
 	// The records hold nothing of a field the source lacks.
-	p.cacheKinds = slices.DeleteFunc(p.cacheKinds, func(k recordType) bool { return k == notOfSource })
-	p.fail(p.charge.Text(kindBytes * len(p.cacheKinds)))
+	p.cacheKinds = slices.DeleteFunc(p.cacheKinds, func(k cacheKind) bool { return k.typ == notOfSource })
 	if p.w.cacheKinds == nil {
-		p.w.cacheKinds = map[string][]recordType{}
+		p.w.cacheKinds = map[string][]cacheKind{}
 	}
 	p.w.cacheKinds[partKey(p.w.pkg.RelatedPart(p.ctx, p.key, relPivotRecords))] = p.cacheKinds
 }
 
 // pivotRecords finds how the records of a pivot cache hold their values, which
 // the definition says: it is read before them.
-func (p *part) pivotRecords(*fields) {
+func (p *part) pivotRecords(f *fields) {
 	kinds, ok := p.w.cacheKinds[p.key]
 	if !ok {
 		p.fail(fmt.Errorf("%w: the records of a pivot cache without a definition", office.ErrMalformed))
 	}
 	p.cacheKinds = kinds
+	p.counted(f)
 }
 
 // pivotRecordsRecord reads a record of the records of a pivot cache ([MS-XLSB]
@@ -523,18 +605,36 @@ func (p *part) pivotRecordsRecord(typ recordType, f *fields) {
 	case brtPCRRecord: // [MS-XLSB] 2.4.742
 		p.section("r", noEnd)
 		for _, kind := range p.cacheKinds {
-			if p.cacheItem(kind, f); p.err != nil {
+			if p.recordValue(kind, kind.typ, f); p.err != nil {
 				return
 			}
 		}
+		// The sizes of its values follow from what the fields say of them.
+		p.agrees(len(f.b) == 0, "the values of a pivot cache")
 		p.end()
 	case brtPCRRecordDt:
 		p.section("r", noEnd)
+		p.count(uint32(len(p.cacheKinds))) //nolint:gosec // one for each record of the definition
 	default:
-		if p.in("r") {
+		if !p.in("r") {
+			return
+		}
+		if at := len(p.kids) - p.open[len(p.open)-1].first; at < len(p.cacheKinds) {
+			p.recordValue(p.cacheKinds[at], typ, f)
+		} else {
 			p.cacheItem(typ, f)
 		}
 	}
+}
+
+// recordValue reads the value of a field of kind kind in a record, whose type
+// is typ: the number of an item is one of those the field has.
+func (p *part) recordValue(kind cacheKind, typ recordType, f *fields) {
+	index := fields{b: f.b}
+	if typ == brtPCDIIndex && !p.agrees(index.u32() < kind.items, "the items of a pivot cache") {
+		return
+	}
+	p.cacheItem(typ, f)
 }
 
 // cacheItem reads a value of a pivot cache ([MS-XLSB] 2.4.734 to 2.4.740), or
@@ -545,10 +645,12 @@ func (p *part) cacheItem(typ recordType, f *fields) {
 		typ -= brtPCDIAMissing - brtPCDIMissing
 	}
 	var name, value string
+	allowed := uint16(textInItems)
 	switch typ {
 	case brtPCDIMissing:
-		name = "m"
+		name, allowed = "m", blanksInItems
 	case brtPCDINumber:
+		allowed = numbersInItems | datesInItems
 		v := f.xnum()
 		if name, value = "n", double(v); !finite(v) {
 			name, value = "e", outOfRange
@@ -563,13 +665,13 @@ func (p *part) cacheItem(typ recordType, f *fields) {
 		name = "s"
 		value, _ = f.text()
 	case brtPCDIDatetime:
-		name, value = "d", f.date()
+		name, value, allowed = "d", f.date(), datesInItems
 	case brtPCDIIndex:
 		name, value = "x", integer(f.u32())
 	default:
 		return
 	}
-	if !p.holds(f, "a value of a pivot cache") {
+	if !p.holds(f, "a value of a pivot cache") || p.in("sharedItems") && !p.agrees(p.itemTypes&allowed != 0, "the types of the items of a pivot cache") {
 		return
 	}
 	p.begin(name, noEnd)
@@ -604,14 +706,20 @@ func (p *part) cacheRun(f *fields) {
 		}
 		p.cacheItem(typ, f)
 	}
+	p.agrees(len(f.b) == 0, "the values of a pivot cache")
 }
 
 // date reads a date and its time ([MS-XLSB] 2.5.101 PCDIDateTime). The day 0 of
 // January 1900, where a time without a date stands, is the day before the first
-// serial, as a reader of a workbook counts from December 30, 1899.
+// serial, as a reader of a workbook counts from December 30, 1899. One that is
+// no date reads as a record too short.
 func (f *fields) date() string {
 	year, month := f.u16(), f.u16()
 	day, hour, minute, second := f.u8(), f.u8(), f.u8(), f.u8()
+	const firstYear, lastYear = 1900, 9999
+	if year < firstYear || year > lastYear || month < 1 || month > 12 || day > 31 || hour > 23 || minute > 59 || second > 59 || day == 0 && (year != firstYear || month != 1) {
+		f.take(-1)
+	}
 	if day == 0 {
 		year, month, day = 1899, 12, 30
 	}
