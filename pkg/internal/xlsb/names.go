@@ -6,11 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
@@ -256,7 +254,7 @@ func (p *part) readLink(b *book) {
 
 // sheetName returns the name of a sheet as a formula writes it.
 func (p *part) sheetName(name string) sheetName {
-	s := sheetName{text: name, plain: plainSheet(name)}
+	s := sheetName{text: name, plain: sheet.PlainName(name)}
 	if !s.plain {
 		s.text = strings.ReplaceAll(name, "'", "''")
 		p.fail(p.charge.Text(len(s.text)))
@@ -264,41 +262,6 @@ func (p *part) sheetName(name string) sheetName {
 	p.fail(p.charge.Text(sheetBytes))
 	return s
 }
-
-// plainSheet reports whether a formula names a sheet without quotes, as Excel
-// writes it: a name of letters, digits, underscores and periods that does not
-// begin with a digit or a period, and that is no cell, by either way of
-// naming one, and no boolean (ECMA-376 Part 1, 18.17.2.3).
-func plainSheet(name string) bool {
-	for i, r := range name {
-		if r != '_' && !unicode.IsLetter(r) && (i == 0 || r != '.' && !unicode.IsDigit(r)) {
-			return false
-		}
-	}
-	return name != "" && !cellName(name) && !strings.EqualFold(name, "TRUE") && !strings.EqualFold(name, "FALSE")
-}
-
-// cellName reports whether s reads as a cell, a row or a column of Excel:
-// B7, R1C1, R or C.
-func cellName(s string) bool {
-	upper := strings.ToUpper(s)
-	if rest, ok := strings.CutPrefix(upper, "R"); ok {
-		if rest = strings.TrimLeft(rest, digits); rest == "" || rest[0] == 'C' && strings.Trim(rest[1:], digits) == "" {
-			return true
-		}
-	}
-	if rest, ok := strings.CutPrefix(upper, "C"); ok && strings.Trim(rest, digits) == "" {
-		return true
-	}
-	number := strings.TrimLeftFunc(upper, func(r rune) bool { return r >= 'A' && r <= 'Z' })
-	letters := upper[:len(upper)-len(number)]
-	row, err := intconv.Atoi(number)
-	last := sheet.ColumnName(sheetColumns - 1)
-	return err == nil && row > 0 && row <= sheetRows && letters != "" && strings.Trim(number, digits) == "" &&
-		(len(letters) < len(last) || len(letters) == len(last) && letters <= last)
-}
-
-const digits = "0123456789"
 
 // saySheets writes the sheets of s, before a reference to them. The active one
 // has no name.
