@@ -480,6 +480,10 @@ func (p *part) keepName(n *definedName) {
 // of a sheet (ECMA-376 Part 1, 18.2.5).
 func (p *part) nameFormulas(*ooxml.Element) {
 	for i := range p.w.names {
+		// The bytes of the part are read, and the context with them.
+		if p.fail(p.ctx.Err()); p.err != nil {
+			return
+		}
 		n := &p.w.names[i]
 		if n.el == nil {
 			continue

@@ -3,6 +3,7 @@ package xlsb
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -289,6 +290,34 @@ func TestWorkbook_Names(t *testing.T) {
 		`<definedName name="Later">Last</definedName><definedName name="Last">6</definedName><definedName name="Broken"/></definedNames></workbook>`
 	if got := show(root); !strings.HasSuffix(got, "</sheets>"+want) {
 		t.Errorf("read as\n%s\nwant\n%s", got, want)
+	}
+}
+
+// lastBytes cancels the context of a part as it gives the last of its bytes.
+type lastBytes struct {
+	in     *bytes.Reader
+	cancel context.CancelFunc
+}
+
+func (r lastBytes) Read(b []byte) (int, error) {
+	n, err := r.in.Read(b)
+	if r.in.Len() == 0 {
+		r.cancel()
+	}
+	return n, err //nolint:wrapcheck // a test reader
+}
+
+// TestWorkbook_NamesCanceled checks that the formulas of the names, which come
+// after the last byte of the part, end with the context.
+func TestWorkbook_NamesCanceled(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	part := slicesConcat(record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "Rate", parsedFormula(num(7), nil)), record(brtEndBook))
+	w := testWorkbook()
+	_, err := w.read(ctx, "", office.NewTokenReader(lastBytes{bytes.NewReader(part), cancel}, nil), ooxml.NewTreeCharge(nil, new(int)))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the names of a canceled reading: %v", err)
 	}
 }
 
