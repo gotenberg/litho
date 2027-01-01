@@ -3,11 +3,13 @@ package xlsb
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"math"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -290,6 +292,45 @@ func TestWorkbook_Names(t *testing.T) {
 	}
 }
 
+// TestFormula_LongPart checks that the work of a formula of many names does not
+// grow with the name of the part that holds it.
+func TestFormula_LongPart(t *testing.T) {
+	name := le(uint8(0x23), uint32(1))
+	tokens := slicesConcat(name, bytes.Repeat(slicesConcat(name, toks(0x03)), maxTokens/8))
+	fields := le(uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil))
+	cell := append(header(brtFmlaNum, len(fields)), fields...)
+	part := slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), bytes.Repeat(cell, 20), record(brtEndSheet))
+	took := func(length int) time.Duration {
+		pkg := ooxml.NewPackage(nil)
+		var sheets []byte
+		for i := range uint32(20) {
+			id := fmt.Sprintf("rId%d", i+1)
+			pkg.Relate("", ooxml.Relationship{ID: id, Type: ooxml.RelOfficeDocument, Target: id})
+			sheets = append(sheets, record(brtBundleSh, uint32(0), i+1, id, id)...)
+		}
+		w := NewWorkbook(pkg)
+		name := func(name string, sheet uint32) []byte {
+			return record(brtName, uint32(0), uint8(0), sheet, name, parsedFormula(nil, nil))
+		}
+		if _, err := readPart(context.Background(), w, record(brtBeginBook), record(brtBeginBundleShs), sheets, record(brtEndBundleShs), name("n", math.MaxUint32), name("of a sheet", 0), record(brtEndBook)); err != nil {
+			t.Fatal(err)
+		}
+		least := time.Duration(math.MaxInt64)
+		for range 3 {
+			start := time.Now()
+			if _, err := w.read(context.Background(), strings.Repeat("n", length), office.NewTokenReader(bytes.NewReader(part), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+				t.Fatal(err)
+			}
+			least = min(least, time.Since(start))
+		}
+		return least
+	}
+	const longest, times = 1<<16 - 1, 5
+	if a, b := took(1), took(longest); b > times*a {
+		t.Errorf("%v in a part whose name has a character, %v in one of %d", a, b, longest)
+	}
+}
+
 // TestSheet_Formulas reads the formulas several cells have together.
 func TestSheet_Formulas(t *testing.T) {
 	t.Parallel()
@@ -321,30 +362,100 @@ func TestSheet_Formulas(t *testing.T) {
 
 func slicesOf(all [][]byte, more ...[]byte) [][]byte { return append(all, more...) }
 
+// growthWorkbook returns a workbook whose every name has n characters or more:
+// those of its sheets, of a defined name, of a table and of its columns, and of
+// the sheet and the name of a linked workbook.
+func growthWorkbook(t *testing.T, n int) *Workbook {
+	t.Helper()
+	pkg := ooxml.NewPackage(nil)
+	part := func(name string, records ...[]byte) {
+		pkg.AddPart(name, func() io.Reader { return bytes.NewReader(bytes.Join(records, nil)) })
+	}
+	relate := func(source, id, typ, target string) {
+		pkg.Relate(source, ooxml.Relationship{ID: id, Type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + typ, Target: target})
+	}
+	field := func(typ recordType, fields ...any) []byte {
+		b := le(fields...)
+		return append(header(typ, len(b)), b...)
+	}
+	long := strings.Repeat("n", n)
+	part("xl/workbook.bin", record(brtBeginBook), record(brtBeginBundleShs),
+		field(brtBundleSh, uint32(0), uint32(1), "rId1", long+"1"), field(brtBundleSh, uint32(0), uint32(2), "rId2", long+"2"), record(brtEndBundleShs),
+		record(brtSupSelf), record(brtSupBookSrc, "rId3"), record(brtExternSheet, uint32(3), [9]int32{0, 0, 0, 0, 0, 1, 1, 0, 0}),
+		field(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), long, parsedFormula(nil, nil)), record(brtEndBook))
+	relate("xl/workbook.bin", "rId1", "worksheet", "xl/worksheets/sheet1.bin")
+	relate("xl/workbook.bin", "rId3", "externalLink", "xl/link.bin")
+	part("xl/link.bin", record(brtBeginSupBook, uint16(0), "rId1", uint32(nullString)), field(brtSupTabs, uint32(1), long), field(brtSupNameStart, long), record(brtEndSupBook))
+	relate("xl/worksheets/sheet1.bin", "rId1", "table", "xl/table.bin")
+	part("xl/worksheets/sheet1.bin")
+	column := func(name string) []byte {
+		return field(brtBeginListCol, uint32(1), make([]byte, 20), uint32(nullString), name, uint32(nullString))
+	}
+	part("xl/table.bin", field(brtBeginList, [4]uint32{0, 9, 0, 2}, uint32(0), uint32(1), make([]byte, 40), "T", long, uint32(nullString)),
+		record(brtBeginListCols, uint32(3)), column(long), column(strings.Repeat("#", n)), column(strings.Repeat(" ", n)), record(brtEndListCols), record(brtEndList))
+
+	w := NewWorkbook(pkg)
+	pkg.ReadBinary(w.Reader())
+	if _, err := pkg.ParseXML(context.Background(), "xl/workbook.bin", nil); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
 // TestFormula_Growth checks that the text of a formula is bounded whatever
 // its tokens say again and again, and counted before the ones after it are
-// made.
+// made, and that the work it takes does not grow with the names it says, past
+// what there is room for.
 func TestFormula_Growth(t *testing.T) {
-	long := strings.Repeat("n", 255)
+	const long, longest = sheet.MaxFormulaLen + 1, 4 << 20
+	some, most := growthWorkbook(t, long), growthWorkbook(t, longest)
 	name := le(uint8(0x23), uint32(1))
-	tokens := append([]byte{}, name...)
-	for len(tokens)+len(name)+1 <= maxTokens {
-		tokens = append(append(tokens, name...), 0x03)
+	tokens := append([]byte{}, str("a")...)
+	for len(tokens)+len(str("a"))+1 <= maxTokens {
+		tokens = append(append(tokens, str("a")...), 0x03)
 	}
+	sheets := func(x uint16) []byte { return le(uint8(0x5A), x, uint32(1), uint16(2|rel)) }
+	columns := func(n, first, last uint16) []byte {
+		return le(uint8(0x18), uint8(0x19), uint16(0), n, uint32(1), first, last)
+	}
+	quotes := append([]byte{0x17}, le(uint16(maxTokens/2-2), bytes.Repeat([]byte{'"', 0}, maxTokens/2-2))...)
 	for what, tokens := range map[string][]byte{
-		"names":       tokens,
-		"spaces":      append(bytes.Repeat([]byte{0x19, 0x40, 0, 255}, maxTokens/4-1), num(1)...),
-		"parentheses": append(num(1), bytes.Repeat([]byte{0x15}, maxTokens-3)...),
-		"signs":       append(num(1), bytes.Repeat([]byte{0x13}, maxTokens-3)...),
+		"strings":                 tokens,
+		"spaces":                  append(bytes.Repeat([]byte{0x19, 0x40, 0, 255}, maxTokens/4-1), num(1)...),
+		"parentheses":             append(num(1), bytes.Repeat([]byte{0x15}, maxTokens-3)...),
+		"signs":                   append(num(1), bytes.Repeat([]byte{0x13}, maxTokens-3)...),
+		"a string of quotes":      quotes,
+		"a name":                  name,
+		"a sheet":                 sheets(0),
+		"sheets":                  sheets(1),
+		"a linked sheet":          sheets(2),
+		"a linked name":           le(uint8(0x39), uint16(2), uint32(1)),
+		"a table":                 columns(0, 0, 0),
+		"a column":                columns(1, 0, 0),
+		"an escaped column":       columns(1, 1, 1),
+		"a column of white space": columns(1, 2, 2),
+		"columns":                 columns(2, 1, 2),
 	} {
-		w := testWorkbook()
-		if _, err := readPart(context.Background(), w, record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), long, parsedFormula(nil, nil)), record(brtEndBook)); err != nil {
-			t.Fatal(err)
+		if len(tokens) > maxTokens {
+			t.Fatalf("%s: %d bytes of tokens", what, len(tokens))
 		}
 		fields := le(uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil))
 		cell := append(header(brtFmlaNum, len(fields)), fields...)
 		open, shut := slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)), record(brtEndSheet)
-		root, err := readPart(context.Background(), w, open, cell, shut)
+		took := func(w *Workbook) time.Duration {
+			const cells = 200
+			part := slicesConcat(open, bytes.Repeat(cell, cells), shut)
+			least := time.Duration(math.MaxInt64)
+			for range 3 {
+				start := time.Now()
+				if _, err := readPart(context.Background(), w, part); err != nil {
+					t.Fatal(err)
+				}
+				least = min(least, time.Since(start))
+			}
+			return least
+		}
+		root, err := readPart(context.Background(), most, open, cell, shut)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,10 +463,14 @@ func TestFormula_Growth(t *testing.T) {
 		if n := utf8.RuneCountInString(text); n != sheet.MaxFormulaLen+1 {
 			t.Errorf("%s: a text of %d characters", what, n)
 		}
+		const times = 8
+		if a, b := took(some), took(most); b > times*a {
+			t.Errorf("%s: %v with names of %d characters, %v with %d", what, a, long, b, longest)
+		}
 		ctx, mem := budget(t, 8<<20)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		_, err = w.read(ctx, "", office.NewTokenReader(repeated(open, cell, shut, 1<<20), mem), ooxml.NewTreeCharge(mem, new(int)))
+		_, err = most.read(ctx, "", office.NewTokenReader(repeated(open, cell, shut, 1<<20), mem), ooxml.NewTreeCharge(mem, new(int)))
 		runtime.ReadMemStats(&after)
 		if err == nil || !strings.Contains(err.Error(), "memory") {
 			t.Errorf("%s without end in 8 MiB: %v", what, err)

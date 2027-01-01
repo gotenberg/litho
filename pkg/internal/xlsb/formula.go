@@ -419,14 +419,24 @@ func (x *formula) write() bool {
 
 // say writes s, up to one character past the longest formula.
 func (x *formula) say(s string) {
-	for i := range s {
-		if x.runes > sheet.MaxFormulaLen {
-			s = s[:i]
-			break
-		}
-		x.runes++
-	}
+	s, n := x.room(s)
+	x.runes += n
 	x.out = append(x.out, s...)
+}
+
+// room returns what there is still room for of s, up to one character past the
+// longest formula, and how many characters that is. What is written of a name
+// passes through it before anything else is made of it: a formula of a few
+// bytes names one of millions of characters, and so does each of the others.
+func (x *formula) room(s string) (string, int) {
+	n := 0
+	for i := range s {
+		if x.runes+n > sheet.MaxFormulaLen {
+			return s[:i], n
+		}
+		n++
+	}
+	return s, n
 }
 
 // then leaves the pieces to be written next, the first of them first.

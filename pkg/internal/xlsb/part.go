@@ -109,6 +109,9 @@ type part struct {
 	ctx context.Context //nolint:containedctx // lives for one reading of the part
 	// key is the name of the part ([partKey]).
 	key string
+	// index is what [part.sheetIndex] returns once located.
+	index   int
+	located bool
 	sheetState
 	pivotState
 	metadataState

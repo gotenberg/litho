@@ -147,8 +147,9 @@ type sheetRange struct {
 	// book is the number of the workbook, 0 for this one.
 	book        int
 	first, last sheetName
-	// deleted marks one whose sheet is no more.
-	deleted bool
+	// several marks one of more than its first sheet, and deleted one whose
+	// sheet is no more.
+	several, deleted bool
 }
 
 // sheetsOf returns the sheets the Xti i names, false for one that names none.
@@ -169,7 +170,7 @@ func (p *part) sheetsOf(i uint16) (sheetRange, bool) {
 	if first < 0 || last < first || int64(last) >= int64(len(names)) {
 		return sheetRange{}, false
 	}
-	return sheetRange{book: b.number, first: names[first], last: names[last]}, true
+	return sheetRange{book: b.number, first: names[first], last: names[last], several: first < last}, true
 }
 
 // The numbers of an Xti that are no sheet's ([MS-XLSB] 2.5.173).
@@ -298,7 +299,7 @@ func (x *formula) saySheets(s sheetRange) {
 		x.say("[" + strconv.Itoa(s.book) + "]")
 	}
 	x.say(s.first.text)
-	if s.last != s.first {
+	if s.several {
 		x.say(":")
 		x.say(s.last.text)
 	}
@@ -392,6 +393,10 @@ func partKey(name string) string { return strings.ToLower(strings.TrimPrefix(nam
 // sheetIndex returns the place in the workbook of the sheet p reads,
 // [wholeBook] for a part that is none.
 func (p *part) sheetIndex() int {
+	if p.located {
+		return p.index
+	}
+	p.located, p.index = true, wholeBook
 	w := p.w
 	if w.sheetAt == nil {
 		w.sheetAt = make(map[string]int, len(w.rels))
@@ -402,9 +407,9 @@ func (p *part) sheetIndex() int {
 		}
 	}
 	if i, ok := w.sheetAt[p.key]; ok {
-		return i
+		p.index = i
 	}
-	return wholeBook
+	return p.index
 }
 
 // definedName reads a defined name ([MS-XLSB] 2.4.718 BrtName). The formulas

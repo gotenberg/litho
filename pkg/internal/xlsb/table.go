@@ -11,7 +11,14 @@ import (
 // of its columns.
 type table struct {
 	name    string
-	columns []string
+	columns []tableColumn
+}
+
+// tableColumn is the name of a column of a table, and whether white space
+// begins or ends it.
+type tableColumn struct {
+	name   string
+	spaced bool
 }
 
 // table reads the record that begins a table part ([MS-XLSB] 2.4.100
@@ -139,7 +146,7 @@ func (p *part) addTable(root *ooxml.Element) {
 	t := table{name: name}
 	for _, c := range root.Child(ooxml.NSSpreadsheet, "tableColumns").Kids() {
 		column, _ := c.Attr("name")
-		t.columns = append(t.columns, column)
+		t.columns = append(t.columns, tableColumn{column, strings.TrimSpace(column) != column})
 	}
 	p.w.tables[uint32(id)] = t //nolint:gosec // fits: checked above
 }
@@ -218,14 +225,14 @@ func (x *formula) sayTable(f *fields) bool {
 	x.say(t.name)
 	x.say("[")
 	defer x.say("]")
-	if len(parts)+int(columns) < 2 && (columns == 0 || strings.TrimSpace(t.columns[first]) == t.columns[first]) {
+	if len(parts)+int(columns) < 2 && (columns == 0 || !t.columns[first].spaced) {
 		// One part stands without brackets of its own, and none is the rows
 		// of data.
 		for _, name := range parts {
 			x.say(name)
 		}
 		if columns == 1 {
-			x.sayColumnName(t.columns[first])
+			x.sayColumnName(t.columns[first].name)
 		}
 		return true
 	}
@@ -250,10 +257,10 @@ func (x *formula) sayTable(f *fields) bool {
 		x.say(comma)
 	}
 	x.say("[")
-	x.sayColumnName(t.columns[first])
+	x.sayColumnName(t.columns[first].name)
 	if columns == 2 {
 		x.say("]:[")
-		x.sayColumnName(t.columns[last])
+		x.sayColumnName(t.columns[last].name)
 	}
 	x.say("]")
 	return true
@@ -262,6 +269,7 @@ func (x *formula) sayTable(f *fields) bool {
 // sayColumnName writes the name of a column of a table, an apostrophe before
 // what would end or change it (ECMA-376 Part 1, 18.17.2.4).
 func (x *formula) sayColumnName(name string) {
+	name, _ = x.room(name)
 	x.say(columnEscaper.Replace(name))
 }
 
