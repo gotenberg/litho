@@ -14,8 +14,11 @@ type sheetState struct {
 	// defaultHeight is the height of a row of the sheet in twips, -1 before
 	// the sheet says it.
 	defaultHeight int
-	// row and col are the row open and the column after its last cell, from 0.
+	// row and col are the last row and the column after its last cell, from 0.
 	row, col uint32
+	// rowsEl and rowEl are the element of the rows and that of the last one,
+	// nil before the first.
+	rowsEl, rowEl *ooxml.Element
 	// cellMeta and valueMeta are the metadata of the next cell, 0 for none.
 	cellMeta, valueMeta uint32
 	// formulaEl is the formula of the last cell, formulaAt, nil for none, and
@@ -53,12 +56,12 @@ func (p *part) sheet(typ recordType, f *fields) {
 		p.rowHeader(f)
 		return
 	case typ <= brtFmlaError, typ == brtCellRString:
-		if p.in("row") {
+		if p.inRow() {
 			p.cell(typ, f, f.u32())
 		}
 		return
 	case typ >= shortCells && typ <= shortCellsEnd:
-		if p.in("row") {
+		if p.inRow() {
 			p.cell(typ-shortCells+brtCellBlank, f, p.col)
 		}
 		return
@@ -81,7 +84,8 @@ func (p *part) sheet(typ recordType, f *fields) {
 	case brtBeginUserCsViews:
 		p.customViews = brtEndUserCsViews
 	case brtBeginSheetData:
-		p.section("sheetData", brtEndSheetData)
+		p.endTo(1)
+		p.inRows()
 	case brtBeginMergeCells:
 		p.section("mergeCells", brtEndMergeCells)
 	case brtMergeCell:
@@ -164,6 +168,39 @@ func (p *part) sheetSetup(typ recordType, f *fields) {
 	}
 }
 
+// inRows makes the element of the rows the last one open, and reports whether
+// it is. A sheet has one, wherever its rows stand: a row after a record that
+// began another element is one of them all the same, and so is one no record
+// says the rows begin before. Amid an element that is still to end, a row fails
+// the part, as what comes after it would be lost to that element.
+func (p *part) inRows() bool {
+	switch {
+	case p.in("sheetData"):
+	case !p.agrees(p.leafOfRoot(), "where the rows of a sheet are"):
+		return false
+	case p.rowsEl != nil:
+		p.reopen(p.rowsEl, brtEndSheetData)
+	default:
+		p.begin("sheetData", brtEndSheetData)
+		p.rowsEl = p.open[1].el
+	}
+	return true
+}
+
+// inRow makes the last row the last element open, as [part.inRows] does those
+// it is one of, and reports whether it is. A cell before the first row, which
+// nothing gives a row, fails the part.
+func (p *part) inRow() bool {
+	if p.in("row") {
+		return true
+	}
+	if !p.agrees(p.rowEl != nil, "the row of a cell") || !p.inRows() {
+		return false
+	}
+	p.reopen(p.rowEl, noEnd)
+	return true
+}
+
 // rowHeader opens a row ([MS-XLSB] 2.4.772 BrtRowHdr), which the next one or
 // the end of the cells closes.
 //
@@ -199,11 +236,12 @@ func (p *part) rowHeader(f *fields) {
 	if p.in("row") {
 		p.end()
 	}
-	if !p.in("sheetData") {
+	if !p.inRows() {
 		return
 	}
 	p.row, p.col = row, 0
 	p.begin("row", noEnd)
+	p.rowEl = p.open[len(p.open)-1].el
 	p.set("r", rowNumber(row))
 	if flags&formatted != 0 {
 		p.set("s", p.styleNumber(style))

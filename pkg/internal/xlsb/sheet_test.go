@@ -52,7 +52,41 @@ func TestSheet_Cells(t *testing.T) {
 		cells("metadata", `<c cm="1" vm="2"/><c/>`, record(brtCellMeta, int32(1)), record(brtValueMeta, int32(2)), cell(brtCellBlank, 0, 0), cell(brtCellBlank, 1, 0)),
 		cells("runs", `<c t="inlineStr"><is><r><t>a</t></r><r><t>b</t></r></is></c>`, cell(brtCellRString, 0, 0, uint8(1), "ab", uint32(1), uint16(1), uint16(0))),
 		cells("an unknown error", `<c t="e"><v/></c>`, cell(brtCellError, 0, 0, uint8(99))),
-		{"cells without a row", [][]byte{height, record(brtBeginSheetData), cell(brtCellBlank, 0, 0), record(brtEndSheetData), cell(brtCellBlank, 0, 0), rowOf(1)}, heightXML + `<sheetData/>`},
+	})
+}
+
+// TestSheet_RowsAmidOthers checks that a sheet keeps each of its rows and cells
+// wherever the records around them stand, or is refused.
+func TestSheet_RowsAmidOthers(t *testing.T) {
+	t.Parallel()
+	cell := func(col uint32) []byte { return record(brtCellRk, col, uint32(0), uint32(7<<2|2)) }
+	link := record(brtHLink, make([]byte, 16), "", "A1", "", "")
+	merged := slicesConcat(record(brtBeginMergeCells, uint32(1)), record(brtMergeCell, uint32(0), uint32(0), uint32(0), uint32(1)), record(brtEndMergeCells))
+	begin, end := record(brtBeginSheetData), record(brtEndSheetData)
+	const (
+		links  = `<hyperlinks><hyperlink ref="A1" location="A1"/></hyperlinks>`
+		merges = `<mergeCells><mergeCell ref="A1:B1"/></mergeCells>`
+		c      = `<c><v>7</v></c>`
+		row1   = `<row r="1" ht="15">` + c + `</row>`
+		row2   = `<row r="2" ht="15">` + c + `</row>`
+	)
+	checkParts(t, brtBeginSheet, brtEndSheet, "worksheet", []partCase{
+		{"a link between rows", [][]byte{begin, rowOf(0), cell(0), link, rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>` + links},
+		{"a link before the first", [][]byte{begin, link, rowOf(0), cell(0), rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>` + links},
+		{"merges amid a row", [][]byte{begin, rowOf(0), cell(0), merged, cell(1), rowOf(1), cell(0), end}, `<sheetData><row r="1" ht="15">` + c + c + `</row>` + row2 + `</sheetData>` + merges},
+		{"margins amid a row", [][]byte{begin, rowOf(0), cell(0), record(brtMargins, make([]byte, 48)), cell(1), end}, `<sheetData><row r="1" ht="15">` + c + c + `</row></sheetData>`},
+		{"no beginning", [][]byte{link, rowOf(0), cell(0), rowOf(1), cell(0), end, merged}, links + `<sheetData>` + row1 + row2 + `</sheetData>` + merges},
+		{"after the end", [][]byte{begin, rowOf(0), end, merged, cell(0), rowOf(1), cell(0)}, `<sheetData>` + row1 + row2 + `</sheetData>` + merges},
+		{"begun twice", [][]byte{begin, rowOf(0), cell(0), end, begin, rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>`},
+	})
+	sheet := func(records ...[]byte) []byte {
+		return slicesConcat(record(brtBeginSheet), slicesConcat(records...), record(brtEndSheet))
+	}
+	malformed(t, map[string]malformedPart{
+		"a cell before the first row": {sheet(begin, cell(0), rowOf(0), end), "the row of a cell"},
+		"a cell of no row":            {sheet(cell(0)), "the row of a cell"},
+		"a row amid merges":           {sheet(record(brtBeginMergeCells, uint32(1)), rowOf(0), record(brtEndMergeCells)), "where the rows of a sheet are"},
+		"a cell amid merges":          {sheet(begin, rowOf(0), end, record(brtBeginMergeCells, uint32(1)), cell(0)), "where the rows of a sheet are"},
 	})
 }
 

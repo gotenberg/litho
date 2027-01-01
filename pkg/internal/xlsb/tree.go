@@ -74,6 +74,13 @@ func (t *tree) beginNS(space, name string, end recordType) {
 	t.open = append(t.open, openElement{el: el, first: len(t.kids), end: end, says: -1})
 }
 
+// reopen opens el, a closed child of the last element open, for the children
+// still to come, which the record end closes again.
+func (t *tree) reopen(el *ooxml.Element, end recordType) {
+	t.keepAttrs()
+	t.open = append(t.open, openElement{el: el, first: len(t.kids), end: end, says: -1})
+}
+
 // keepAttrs gives the last element open the attributes set on it.
 func (t *tree) keepAttrs() {
 	if len(t.attrs) > 0 {
@@ -94,7 +101,7 @@ func (t *tree) end() {
 		t.kids = append(t.kids, top.last)
 	}
 	if len(t.kids) > top.first {
-		top.el.Children = slices.Clone(t.kids[top.first:])
+		top.el.Children = append(top.el.Children, t.kids[top.first:]...)
 		t.kids = t.kids[:top.first]
 	}
 	if n := len(top.el.Children); top.says >= 0 && int64(n) != top.says {
