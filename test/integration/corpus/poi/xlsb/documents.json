@@ -1,0 +1,54 @@
+[
+  {
+    "id": "spreadsheet/51519.xlsb",
+    "path": "test-data/spreadsheet/51519.xlsb"
+  },
+  {
+    "id": "spreadsheet/62815.xlsb",
+    "path": "test-data/spreadsheet/62815.xlsb"
+  },
+  {
+    "id": "spreadsheet/Simple.xlsb",
+    "path": "test-data/spreadsheet/Simple.xlsb"
+  },
+  {
+    "id": "spreadsheet/WithTextBox.xlsb",
+    "path": "test-data/spreadsheet/WithTextBox.xlsb"
+  },
+  {
+    "id": "spreadsheet/bug66682.xlsb",
+    "path": "test-data/spreadsheet/bug66682.xlsb"
+  },
+  {
+    "id": "spreadsheet/comments.xlsb",
+    "path": "test-data/spreadsheet/comments.xlsb"
+  },
+  {
+    "id": "spreadsheet/date.xlsb",
+    "path": "test-data/spreadsheet/date.xlsb"
+  },
+  {
+    "id": "spreadsheet/hyperlink.xlsb",
+    "path": "test-data/spreadsheet/hyperlink.xlsb"
+  },
+  {
+    "id": "spreadsheet/sample.xlsb",
+    "path": "test-data/spreadsheet/sample.xlsb"
+  },
+  {
+    "id": "spreadsheet/51519.xlsx",
+    "path": "test-data/spreadsheet/51519.xlsx"
+  },
+  {
+    "id": "spreadsheet/WithTextBox.xlsx",
+    "path": "test-data/spreadsheet/WithTextBox.xlsx"
+  },
+  {
+    "id": "spreadsheet/comments.xlsx",
+    "path": "test-data/spreadsheet/comments.xlsx"
+  },
+  {
+    "id": "spreadsheet/sample.xlsx",
+    "path": "test-data/spreadsheet/sample.xlsx"
+  }
+]

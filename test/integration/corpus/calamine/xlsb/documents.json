@@ -1,0 +1,194 @@
+[
+  {
+    "id": "any_sheets.xlsb",
+    "path": "tests/any_sheets.xlsb"
+  },
+  {
+    "id": "case_insensitive_part_name.xlsb",
+    "path": "tests/case_insensitive_part_name.xlsb"
+  },
+  {
+    "id": "date.xlsb",
+    "path": "tests/date.xlsb"
+  },
+  {
+    "id": "date_1904.xlsb",
+    "path": "tests/date_1904.xlsb"
+  },
+  {
+    "id": "date_rk_int.xlsb",
+    "path": "tests/date_rk_int.xlsb"
+  },
+  {
+    "id": "empty_begin_cell_xfs_record.xlsb",
+    "path": "tests/empty_begin_cell_xfs_record.xlsb"
+  },
+  {
+    "id": "empty_begin_fmts_record.xlsb",
+    "path": "tests/empty_begin_fmts_record.xlsb"
+  },
+  {
+    "id": "empty_begin_sst_record.xlsb",
+    "path": "tests/empty_begin_sst_record.xlsb"
+  },
+  {
+    "id": "empty_extern_sheet_record.xlsb",
+    "path": "tests/empty_extern_sheet_record.xlsb"
+  },
+  {
+    "id": "empty_wb_prop_record.xlsb",
+    "path": "tests/empty_wb_prop_record.xlsb"
+  },
+  {
+    "id": "float_values.xlsb",
+    "path": "tests/float_values.xlsb"
+  },
+  {
+    "id": "font_name_like_record_type.xlsb",
+    "path": "tests/font_name_like_record_type.xlsb"
+  },
+  {
+    "id": "formula_choose.xlsb",
+    "path": "tests/formula_choose.xlsb"
+  },
+  {
+    "id": "formula_error_values.xlsb",
+    "path": "tests/formula_error_values.xlsb"
+  },
+  {
+    "id": "formula_external_sheets.xlsb",
+    "path": "tests/formula_external_sheets.xlsb"
+  },
+  {
+    "id": "formula_external_sheets_addin.xlsb",
+    "path": "tests/formula_external_sheets_addin.xlsb"
+  },
+  {
+    "id": "formula_function_arguments.xlsb",
+    "path": "tests/formula_function_arguments.xlsb"
+  },
+  {
+    "id": "formula_reference_operators.xlsb",
+    "path": "tests/formula_reference_operators.xlsb"
+  },
+  {
+    "id": "formula_references.xlsb",
+    "path": "tests/formula_references.xlsb"
+  },
+  {
+    "id": "formula_sheet_names.xlsb",
+    "path": "tests/formula_sheet_names.xlsb"
+  },
+  {
+    "id": "macro_sheets.xlsb",
+    "path": "tests/macro_sheets.xlsb"
+  },
+  {
+    "id": "merge_cells.xlsb",
+    "path": "tests/merge_cells.xlsb"
+  },
+  {
+    "id": "picture.xlsb",
+    "path": "tests/picture.xlsb"
+  },
+  {
+    "id": "relationships_namespace_prefix.xlsb",
+    "path": "tests/relationships_namespace_prefix.xlsb"
+  },
+  {
+    "id": "shared_formulas.xlsb",
+    "path": "tests/shared_formulas.xlsb"
+  },
+  {
+    "id": "shared_string_index_out_of_range.xlsb",
+    "path": "tests/shared_string_index_out_of_range.xlsb"
+  },
+  {
+    "id": "sheet_names_order.xlsb",
+    "path": "tests/sheet_names_order.xlsb"
+  },
+  {
+    "id": "sheet_relationship_not_found.xlsb",
+    "path": "tests/sheet_relationship_not_found.xlsb"
+  },
+  {
+    "id": "short_bundle_sh_record.xlsb",
+    "path": "tests/short_bundle_sh_record.xlsb"
+  },
+  {
+    "id": "short_cell_record.xlsb",
+    "path": "tests/short_cell_record.xlsb"
+  },
+  {
+    "id": "short_cell_records.xlsb",
+    "path": "tests/short_cell_records.xlsb"
+  },
+  {
+    "id": "short_formula_record.xlsb",
+    "path": "tests/short_formula_record.xlsb"
+  },
+  {
+    "id": "short_ws_dim_record.xlsb",
+    "path": "tests/short_ws_dim_record.xlsb"
+  },
+  {
+    "id": "string_bom.xlsb",
+    "path": "tests/string_bom.xlsb"
+  },
+  {
+    "id": "truncated_name_record.xlsb",
+    "path": "tests/truncated_name_record.xlsb"
+  },
+  {
+    "id": "unknown_record_before_names.xlsb",
+    "path": "tests/unknown_record_before_names.xlsb"
+  },
+  {
+    "id": "unmatched_workbook_record_does_not_lose_sheet.xlsb",
+    "path": "tests/unmatched_workbook_record_does_not_lose_sheet.xlsb"
+  },
+  {
+    "id": "unmatched_workbook_record_does_not_panic.xlsb",
+    "path": "tests/unmatched_workbook_record_does_not_panic.xlsb"
+  },
+  {
+    "id": "zip_local_header_mismatch.xlsb",
+    "path": "tests/zip_local_header_mismatch.xlsb"
+  },
+  {
+    "id": "any_sheets.xlsx",
+    "path": "tests/any_sheets.xlsx"
+  },
+  {
+    "id": "case_insensitive_part_name.xlsx",
+    "path": "tests/case_insensitive_part_name.xlsx"
+  },
+  {
+    "id": "date.xlsx",
+    "path": "tests/date.xlsx"
+  },
+  {
+    "id": "date_1904.xlsx",
+    "path": "tests/date_1904.xlsx"
+  },
+  {
+    "id": "macro_sheets.xlsm",
+    "path": "tests/macro_sheets.xlsm"
+  },
+  {
+    "id": "merge_cells.xlsx",
+    "path": "tests/merge_cells.xlsx"
+  },
+  {
+    "id": "picture.xlsx",
+    "path": "tests/picture.xlsx"
+  },
+  {
+    "id": "shared_formulas.xlsx",
+    "path": "tests/shared_formulas.xlsx"
+  },
+  {
+    "id": "string_bom.xlsx",
+    "path": "tests/string_bom.xlsx"
+  }
+]

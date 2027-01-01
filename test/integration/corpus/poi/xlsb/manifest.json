@@ -1,0 +1,21 @@
+{
+  "name": "poi/xlsb",
+  "source": "poi/xlsb",
+  "pdf_root": "pdfs",
+  "inputs": {
+    "list": "documents.json",
+    "list_root": "sources"
+  },
+  "references": {
+    "dir": "references",
+    "engine": "microsoft",
+    "source_pin": "POI_COMMIT"
+  },
+  "goldens": {
+    "diff": "goldens/diff"
+  },
+  "fetch": {
+    "github": "apache/poi",
+    "pin": "POI_COMMIT"
+  }
+}

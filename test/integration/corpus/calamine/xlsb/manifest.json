@@ -1,0 +1,21 @@
+{
+  "name": "calamine/xlsb",
+  "source": "calamine/xlsb",
+  "pdf_root": "pdfs",
+  "inputs": {
+    "list": "documents.json",
+    "list_root": "sources"
+  },
+  "references": {
+    "dir": "references",
+    "engine": "microsoft",
+    "source_pin": "CALAMINE_COMMIT"
+  },
+  "goldens": {
+    "diff": "goldens/diff"
+  },
+  "fetch": {
+    "github": "tafia/calamine",
+    "pin": "CALAMINE_COMMIT"
+  }
+}

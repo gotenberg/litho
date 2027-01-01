@@ -1,0 +1,46 @@
+[
+  {
+    "id": "sc/cond_format.xlsb",
+    "path": "sc/qa/unit/data/xlsb/cond_format.xlsb"
+  },
+  {
+    "id": "sc/pivottable_error_item_filter.xlsb",
+    "path": "sc/qa/unit/data/xlsb/pivottable_error_item_filter.xlsb"
+  },
+  {
+    "id": "sc/shared_formula.xlsb",
+    "path": "sc/qa/unit/data/xlsb/shared_formula.xlsb"
+  },
+  {
+    "id": "sc/tdf108017_calcProtection.xlsb",
+    "path": "sc/qa/unit/data/xlsb/tdf108017_calcProtection.xlsb"
+  },
+  {
+    "id": "sc/tdf151505.xlsb",
+    "path": "sc/qa/unit/data/xlsb/tdf151505.xlsb"
+  },
+  {
+    "id": "sc/tdf94627.xlsb",
+    "path": "sc/qa/unit/data/xlsb/tdf94627.xlsb"
+  },
+  {
+    "id": "sc/universal-content.xlsb",
+    "path": "sc/qa/unit/data/xlsb/universal-content.xlsb"
+  },
+  {
+    "id": "pivot-table/calcfields.xlsb",
+    "path": "sc/qa/unit/data/xlsb/pivot-table/calcfields.xlsb"
+  },
+  {
+    "id": "uicalc/biff12.clipboard.xlsb",
+    "path": "sc/qa/unit/uicalc/data/biff12.clipboard.xlsb"
+  },
+  {
+    "id": "sc/pivottable_error_item_filter.xlsx",
+    "path": "sc/qa/unit/data/xlsx/pivottable_error_item_filter.xlsx"
+  },
+  {
+    "id": "sc/universal-content.xlsx",
+    "path": "sc/qa/unit/data/xlsx/universal-content.xlsx"
+  }
+]

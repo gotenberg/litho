@@ -167,8 +167,8 @@ var localToolPins = map[string]bool{
 	"WEASYPRINT_FONT_SHA256": true,
 	"GOTENBERG_IMAGE":        true,
 	// The commits `make corpus-fetch` downloads the Office corpora's
-	// documents at: LibreOffice core's, Apache POI's and the Open XML
-	// SDK's, and the Govdocs1 threads govdocs/rtf and the OOXML corpora
+	// documents at: LibreOffice core's, Apache POI's, the Open XML SDK's
+	// and calamine's, and the Govdocs1 threads govdocs/rtf and the OOXML corpora
 	// come from. The other govdocs Office corpora share GOVDOCS_THREADS with
 	// govdocs/pdf.
 	"LIBREOFFICE_CORE_COMMIT": true,
@@ -259,6 +259,7 @@ var sourcePins = map[string][]string{
 	"libreoffice/odt":  nil,
 	"libreoffice/rtf":  nil,
 	"libreoffice/xlsx": nil,
+	"libreoffice/xlsb": nil,
 	"libreoffice/ods":  nil,
 	"libreoffice/csv":  nil,
 	"libreoffice/pptx": nil,
@@ -266,6 +267,7 @@ var sourcePins = map[string][]string{
 	"libreoffice/odg":  nil,
 	"poi/docx":         nil,
 	"poi/xlsx":         nil,
+	"poi/xlsb":         nil,
 	"poi/pptx":         nil,
 	"poi/doc":          nil,
 	"poi/xls":          nil,
@@ -273,6 +275,7 @@ var sourcePins = map[string][]string{
 	"openxmlsdk/docx":  nil,
 	"openxmlsdk/xlsx":  nil,
 	"openxmlsdk/pptx":  nil,
+	"calamine/xlsb":    nil,
 	"govdocs/doc":      nil,
 	"govdocs/rtf":      nil,
 	"govdocs/xls":      nil,

@@ -6,12 +6,13 @@ Apache POI's test documents scored by the `diff` feature (see `FEATURES.md`) aga
 | ---------- | --------- | ---------------------- |
 | `poi/docx` | 141       | `.docx`, `.dotx`       |
 | `poi/xlsx` | 210       | `.xlsx`, `.xltx`       |
+| `poi/xlsb` | 13        | `.xlsb`, `.xlsx` twins |
 | `poi/pptx` | 74        | `.pptx`, `.potx`       |
 | `poi/doc`  | 85        | `.doc`, Word 97+       |
 | `poi/xls`  | 200       | `.xls`, BIFF8          |
 | `poi/ppt`  | 73        | `.ppt`, PowerPoint 97+ |
 
-litho reads none of the binary formats yet: the `doc`, `xls` and `ppt` cells score a convert error on every document until it does. Their references are the target its converters work towards.
+litho reads none of the 97 to 2003 binary formats yet: the `doc`, `xls` and `ppt` cells score a convert error on every document until it does. Their references are the target its converters work towards.
 
 | Path                      | What it holds                                                                                                    |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -34,7 +35,18 @@ The qualifying documents are sorted by ID and the first 200 of each format kept.
 
 The DOCX, XLSX and PPTX documents left out for an EMF, WMF or TIFF picture alone, or for an embedded object its picture stands for, are selected beside them, up to 60 of each format, each of at most 1 MiB: a document that holds an EMF, WMF or TIFF picture (`.emf`, `.wmf`, `.emz`, `.wmz`, `.tif`, `.tiff`) and no macros, ActiveX control, SVM picture, audio or video (`metafileQualifies` in `cmd/corpus/select_qualify.go`). Their embedded objects stay: the picture is most often the preview an application prints in place of one. The documents selected without them keep their place, so a list only grows. That adds 12 documents in docx, 10 in xlsx and 17 in pptx. POI's list of exceptions and the rule on identical bytes apply to them too.
 
+`poi/xlsb` keeps, beside its nine binary workbooks, the four documents their options name (see "Twins of the binary workbooks"), whatever the rules above say of them.
+
 POI is under the Apache License 2.0; its test documents come from its bug reports and are downloaded for testing, never committed.
+
+## Twins of the binary workbooks
+
+Microsoft Graph converts no `.xlsb`. Where POI holds the same workbook saved as `.xlsx`, `xlsb/options/<fixture ID with / written __>/options.json` names it under `reference_of`, and Excel's print of it is the reference of both (`FEATURES.md`, "Twins and litho's own options"). Office wrote both files of each pair.
+
+| Fixtures                                                                      | Reference                                                                                |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `51519`, `WithTextBox`, `comments`, `sample` in `spreadsheet/`                | The `.xlsx` of the same name                                                             |
+| `62815`, `Simple`, `bug66682`, `date`, `hyperlink` in `spreadsheet/`, `.xlsb` | None: POI holds no other file of the workbook, and `diff` leaves it unscored, saying why |
 
 ## Expected text
 

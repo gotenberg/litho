@@ -264,6 +264,8 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 			"sw/qa/core/data/rtf/pass": 11, "sw/qa/writerfilter/filters-test/data/pass": 3,
 		},
 		"xlsx": {"sc/qa/unit/data/xlsx": 220, "chart2/qa/extras/data/xlsx": 60},
+		// The XLSX directory gives the twins alone.
+		"xlsb": {"sc/qa/unit/data/xlsb": 30, "sc/qa/unit/data/xlsb/pivot-table": 10, "sc/qa/unit/uicalc/data": 10, "sc/qa/unit/data/xlsx": 2},
 		"ods":  {"sc/qa/unit/data/ods": 200, "sc/qa/unit/data/fods": 16, "chart2/qa/extras/data/ods": 40},
 		"csv":  {"sc/qa/unit/data/csv": 9},
 		"pptx": {"sd/qa/unit/data/pptx": 200, "oox/qa/unit/data": 61, "chart2/qa/extras/data/pptx": 38, "sd/qa/unit/data": 20},
@@ -275,7 +277,7 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 		},
 	}
 	exts := map[string][]string{
-		"docx": {"docx"}, "rtf": {"rtf"}, "odt": {"odt", "fodt"}, "xlsx": {"xlsx"}, "ods": {"ods", "fods"}, "csv": {"csv"},
+		"docx": {"docx"}, "rtf": {"rtf"}, "odt": {"odt", "fodt"}, "xlsx": {"xlsx"}, "xlsb": {"xlsb", "xlsx"}, "ods": {"ods", "fods"}, "csv": {"csv"},
 		"pptx": {"pptx"}, "odp": {"odp", "fodp"}, "odg": {"odg", "fodg"},
 	}
 	// corePath is the LibreOffice core path of a fixture ID: a Writer test
@@ -288,6 +290,10 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 		switch sub {
 		case "sc":
 			return "sc/qa/unit/data/" + ext + "/" + name
+		case "pivot-table":
+			return "sc/qa/unit/data/" + ext + "/pivot-table/" + name
+		case "uicalc":
+			return "sc/qa/unit/uicalc/data/" + name
 		case "sd":
 			return "sd/qa/unit/data/" + strings.TrimPrefix(ext, "f") + "/" + name
 		case "sd-data":
@@ -364,7 +370,7 @@ func TestOfficeListsAndHashesAgree(t *testing.T) {
 		}
 		for sub, n := range per {
 			limit, ok := dirs[sub]
-			if corpus == "docx" || corpus == "xlsx" || corpus == "pptx" {
+			if slices.Contains(ooxmlFormats, corpus) {
 				limit += metafileCap
 			}
 			if !ok || n > limit {
@@ -410,8 +416,8 @@ func TestCommittedOfficeSourcesLoad(t *testing.T) {
 	}
 }
 
-// TestFetchedOfficeListsAgree pins that the poi, openxmlsdk and govdocs
-// Office corpora list each document once, by a plain ASCII ID of the
+// TestFetchedOfficeListsAgree pins that the poi, openxmlsdk, calamine and
+// govdocs Office corpora list each document once, by a plain ASCII ID of the
 // corpus's format and the path its source's fetch script downloads, that
 // files.sha256 holds exactly those paths and the source's licence files, and
 // that the manifest names the pin the documents come from.
@@ -426,12 +432,13 @@ func TestFetchedOfficeListsAgree(t *testing.T) {
 		licence []string
 	}{
 		{"poi", "POI_COMMIT", map[string][]string{
-			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "pptx": {".pptx", ".potx"},
+			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "xlsb": {".xlsb", ".xlsx"}, "pptx": {".pptx", ".potx"},
 			"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"},
 		}, []string{"legal/LICENSE", "legal/NOTICE"}},
 		{"openxmlsdk", "OPENXMLSDK_COMMIT", map[string][]string{
 			"docx": {".docx", ".dotx"}, "xlsx": {".xlsx", ".xltx"}, "pptx": {".pptx", ".potx"},
 		}, []string{"LICENSE"}},
+		{"calamine", "CALAMINE_COMMIT", map[string][]string{"xlsb": {".xlsb", ".xlsx", ".xlsm"}}, []string{"LICENSE-MIT.md"}},
 		{"govdocs", "GOVDOCS_THREADS", map[string][]string{"doc": {".doc"}, "xls": {".xls"}, "ppt": {".ppt"}}, nil},
 		{"govdocs", "GOVDOCS_RTF_THREADS", map[string][]string{"rtf": {".rtf"}}, nil},
 		{"govdocs", "GOVDOCS_OOXML_THREADS", map[string][]string{"docx": {".docx"}, "xlsx": {".xlsx"}, "pptx": {".pptx"}}, nil},
