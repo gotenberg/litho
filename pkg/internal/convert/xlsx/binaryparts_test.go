@@ -11,7 +11,8 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/xlsx"
 )
 
-// relatedParts writes the parts of records the part owner names.
+// relatedParts writes the parts of records the part owner names, and those that
+// each of them names after it.
 func (w *binaryTwin) relatedParts(owner string) error {
 	rels, err := w.relations(owner)
 	if err != nil {
@@ -24,6 +25,12 @@ func (w *binaryTwin) relatedParts(owner string) error {
 			write = w.comments
 		case "sheetMetadata":
 			write = w.metadata
+		case "pivotTable":
+			write = w.pivotTable
+		case "pivotCacheDefinition":
+			write = w.pivotCache
+		case "pivotCacheRecords":
+			write = w.cacheRecords
 		default:
 			continue
 		}
@@ -46,7 +53,7 @@ func (w *binaryTwin) write(part string, records func(root *xmlNode) []byte) erro
 	}
 	w.names[binaryName(part)] = part
 	w.written = append(w.written, writtenPart{part: part, root: root, recs: records(root)})
-	return nil
+	return w.relatedParts(part)
 }
 
 // comments writes the comments of a sheet ([MS-XLSB] 2.1.7.8).

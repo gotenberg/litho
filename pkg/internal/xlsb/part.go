@@ -21,6 +21,10 @@ type Workbook struct {
 	// formats14 are the differential formats of the extension of the styles
 	// part.
 	formats14 []*ooxml.Element
+	// cacheKinds are the types of the records that would hold the values of the
+	// fields of each pivot cache, where its records hold them together, by the
+	// [partKey] of their part.
+	cacheKinds map[string][]recordType
 	books
 	formula formula
 	// pkg is the package of the parts, and inner says that a formula of one
@@ -70,6 +74,12 @@ func kindOf(typ recordType) (kind, bool) {
 		return kind{root: "comments", end: brtEndComments, record: (*part).comments}, true
 	case brtBeginMetadata:
 		return kind{root: "metadata", end: brtEndMetadata, record: (*part).metadata}, true
+	case brtBeginSXView:
+		return kind{root: "pivotTableDefinition", end: brtEndSXView, begin: (*part).pivotTable, record: (*part).pivotTableRecord}, true
+	case brtBeginPivotCacheDef:
+		return kind{root: "pivotCacheDefinition", end: brtEndPivotCacheDef, record: (*part).pivotCacheRecord, done: (*part).keepCacheKinds}, true
+	case brtBeginPivotCacheRecords:
+		return kind{root: "pivotCacheRecords", end: brtEndPivotCacheRecords, begin: (*part).pivotRecords, record: (*part).pivotRecordsRecord}, true
 	case brtBeginList:
 		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableRecord, named: true}, true
 	case brtBeginSupBook:
@@ -101,6 +111,8 @@ type part struct {
 	// key is the name of the part ([partKey]).
 	key string
 	sheetState
+	// cacheKinds are those of the pivot cache read.
+	cacheKinds []recordType
 }
 
 // read reads the part in into the tree of its XML form, as

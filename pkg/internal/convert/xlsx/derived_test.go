@@ -21,7 +21,9 @@ import (
 // schemaRule is what an element of SpreadsheetML may hold of what the records
 // of an .xlsb say (ECMA-376 Part 1, sml.xsd), and in which order. A child is a
 // name, with "*" for any number of them and "!" for one there must be. An
-// attribute is a name and what it holds, with "!" for one there must be.
+// attribute is a name and what it holds, with "!" for one there must be. "a|b"
+// is a choice. An element whose name stands for several things is named with the
+// element that holds it.
 type schemaRule struct {
 	attrs, kids, text string
 }
@@ -68,7 +70,7 @@ var schemaRules = map[string]schemaRule{
 	"si":  {kids: "t r*"},
 	"is":  {kids: "t r*"},
 	"r":   {kids: "rPr t!"},
-	"t":   {attrs: "ct:string", text: "string"}, // with ct, what a cube function says of its value
+	"t":   textRule,
 	"rPr": {kids: "b i strike u vertAlign sz color rFont scheme"},
 
 	"comments":    {kids: "authors! commentList!"},
@@ -85,6 +87,7 @@ var schemaRules = map[string]schemaRule{
 	"s":               {attrs: "v!:string"},
 	"mdxMetadata":     {kids: "mdx*!"},
 	"mdx":             {attrs: "n!:uint f!:m|v|s|c|r|p|k", kids: "t ms p k"},
+	"mdx/t":           {attrs: "ct:string"},
 	"ms":              {attrs: "ns!:uint"},
 	"p":               {attrs: "n!:uint np!:uint"},
 	"k":               {attrs: "n!:uint np!:uint p!:v|g|s|t|w|m"},
@@ -93,6 +96,44 @@ var schemaRules = map[string]schemaRule{
 	"valueMetadata":   {kids: "bk*!"},
 	"bk":              {kids: "rc*"},
 	"rc":              {attrs: "t!:uint v!:uint"},
+
+	"pivotTableDefinition": {attrs: "name!:string cacheId!:uint dataCaption!:string rowGrandTotals:bool colGrandTotals:bool showDrill:bool", kids: "location! pivotFields rowFields rowItems colFields colItems pageFields dataFields pivotTableStyleInfo"},
+	"location":             {attrs: "ref!:range firstHeaderRow!:uint firstDataRow!:uint firstDataCol!:uint rowPageCount:uint colPageCount:uint"},
+	"pivotFields":          {kids: "pivotField*!"},
+	"pivotField":           {attrs: "compact:bool outline:bool subtotalTop:bool multipleItemSelectionAllowed:bool showAll:bool insertBlankRow:bool sortType:ascending|descending defaultSubtotal:bool sumSubtotal:bool countASubtotal:bool avgSubtotal:bool maxSubtotal:bool minSubtotal:bool productSubtotal:bool countSubtotal:bool stdDevSubtotal:bool stdDevPSubtotal:bool varSubtotal:bool varPSubtotal:bool", kids: "items"},
+	"items":                {kids: "item*!"},
+	"item":                 {attrs: "h:bool x:uint t:" + pivotKinds},
+	"rowFields":            {kids: "field*!"},
+	"colFields":            {kids: "field*!"},
+	"field":                {attrs: "x!:signed"},
+	"rowItems":             {kids: "i*!"},
+	"colItems":             {kids: "i*!"},
+	"rowItems/i":           {attrs: "r:uint t:" + pivotKinds, kids: "x*"},
+	"colItems/i":           {attrs: "r:uint t:" + pivotKinds, kids: "x*"},
+	"x":                    {attrs: "v:uint"},
+	"pageFields":           {kids: "pageField*!"},
+	"pageField":            {attrs: "fld!:uint item:uint"},
+	"dataFields":           {kids: "dataField*!"},
+	"dataField":            {attrs: "name:string fld!:uint subtotal:count|average|max|min|product|countNums|stdDev|stdDevp|var|varp showDataAs:difference|percent|percentDiff|runTotal|percentOfRow|percentOfCol|percentOfTotal|index"},
+	"pivotTableStyleInfo":  {attrs: "name:string showRowHeaders:bool showColHeaders:bool showRowStripes:bool showColStripes:bool showLastColumn:bool"},
+
+	"pivotCacheDefinition": {kids: "cacheSource! cacheFields!"},
+	"cacheSource":          {attrs: "type!:worksheet|external|consolidation|scenario", kids: "worksheetSource"},
+	"worksheetSource":      {attrs: "ref:range name:string sheet:string id:string"},
+	"cacheFields":          {kids: "cacheField*"},
+	"cacheField":           {attrs: "name!:string databaseField:bool formula:string", kids: "sharedItems fieldGroup"},
+	"sharedItems":          {kids: cacheValues},
+	"fieldGroup":           {attrs: "par:uint base:uint", kids: "rangePr discretePr"},
+	"rangePr":              {},
+	"discretePr":           {kids: "x*!"},
+	"pivotCacheRecords":    {kids: "r*"},
+	"pivotCacheRecords/r":  {kids: cacheValues},
+	"m":                    {},
+	"n":                    {attrs: "v!:double"},
+	"e":                    {attrs: "v!:string"},
+	"d":                    {attrs: "v!:dateTime"},
+	"sharedItems/b":        {attrs: "v!:bool"},
+	"r/b":                  {attrs: "v!:bool"},
 
 	"styleSheet":        {kids: "numFmts fonts fills borders cellStyleXfs cellXfs cellStyles dxfs tableStyles colors"},
 	"numFmts":           {kids: "numFmt*"}, // the schema wants one, and Excel opens a workbook without any
@@ -219,7 +260,9 @@ var schemaRules = map[string]schemaRule{
 }
 
 const (
-	ruleAttrs = "type!:expression|cellIs|colorScale|dataBar|iconSet|top10|uniqueValues|duplicateValues|containsText|notContainsText|beginsWith|endsWith|containsBlanks|notContainsBlanks|containsErrors|notContainsErrors|timePeriod|aboveAverage " +
+	pivotKinds  = "default|sum|countA|avg|max|min|product|count|stdDev|stdDevP|var|varP|grand|blank"
+	cacheValues = "m|n|b|e|s|d|x*"
+	ruleAttrs   = "type!:expression|cellIs|colorScale|dataBar|iconSet|top10|uniqueValues|duplicateValues|containsText|notContainsText|beginsWith|endsWith|containsBlanks|notContainsBlanks|containsErrors|notContainsErrors|timePeriod|aboveAverage " +
 		"stopIfTrue:bool aboveAverage:bool percent:bool bottom:bool operator:lessThan|lessThanOrEqual|equal|notEqual|greaterThanOrEqual|greaterThan|between|notBetween|containsText|notContains|beginsWith|endsWith " +
 		"text:string timePeriod:today|yesterday|tomorrow|last7Days|thisMonth|lastMonth|nextMonth|thisWeek|lastWeek|nextWeek rank:uint stdDev:uint equalAverage:bool "
 	barAttrs     = "minLength:percent maxLength:percent showValue:bool"
@@ -247,6 +290,8 @@ var schemaValues = map[string]func(string) bool{
 	},
 	"bool":      func(s string) bool { return s == "1" || s == "0" },
 	"double":    between(-1e308, 1e308),
+	"signed":    regexp.MustCompile(`^-?\d{1,10}$`).MatchString,
+	"dateTime":  regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$`).MatchString,
 	"uint":      regexp.MustCompile(`^\d{1,10}$`).MatchString,
 	"count":     regexp.MustCompile(`^[1-9]\d{0,9}$`).MatchString,
 	"argb":      regexp.MustCompile(`^[0-9A-F]{8}$`).MatchString,
@@ -270,7 +315,10 @@ var schemaValues = map[string]func(string) bool{
 
 // validTree returns what is not valid in the tree of a part where it stands,
 // nil for nothing.
-func validTree(e *ooxml.Element) error {
+func validTree(e *ooxml.Element) error { return validElement("", e) }
+
+// validElement is validTree of an element of the one named holder.
+func validElement(holder string, e *ooxml.Element) error {
 	prefixed := func(e *ooxml.Element) string {
 		prefix, ok := schemaPrefixes[e.Space]
 		if !ok {
@@ -278,7 +326,10 @@ func validTree(e *ooxml.Element) error {
 		}
 		return prefix + e.Local
 	}
-	rule, ok := schemaRules[prefixed(e)]
+	rule, ok := schemaRules[holder+"/"+prefixed(e)]
+	if !ok {
+		rule, ok = schemaRules[prefixed(e)]
+	}
 	if !ok {
 		return fmt.Errorf("no element %s:%s", e.Space, e.Local)
 	}
@@ -324,8 +375,9 @@ func validTree(e *ooxml.Element) error {
 	kids := e.Children
 	for k := range strings.FieldsSeq(rule.kids) {
 		name := strings.TrimRight(k, "*!")
+		choice := strings.Split(name, "|")
 		n := 0
-		for n < len(kids) && prefixed(kids[n]) == name {
+		for n < len(kids) && slices.Contains(choice, prefixed(kids[n])) {
 			n++
 		}
 		if n == 0 && strings.Contains(k, "!") || n > 1 && !strings.Contains(k, "*") {
@@ -337,7 +389,7 @@ func validTree(e *ooxml.Element) error {
 		return fmt.Errorf("%s has %s out of its place", e.Local, kids[0].Local)
 	}
 	for _, k := range e.Children {
-		if err := validTree(k); err != nil {
+		if err := validElement(prefixed(e), k); err != nil {
 			return fmt.Errorf("%s: %w", e.Local, err)
 		}
 	}
@@ -510,11 +562,11 @@ func deriveBook(files map[string][]byte, data []byte, letter bool) (map[string][
 }
 
 // derivedTree returns tree without what names a part that is left out, the
-// pivot caches and the metadata of cells unless they are there, and with the
-// page setup of Letter if it is one to have it.
+// metadata of cells unless it is there, and with the page setup of Letter if it
+// is one to have it.
 func derivedTree(tree *ooxml.Element, contentType string, metadata, letter bool) *ooxml.Element {
 	root := *tree
-	root.Children = slices.DeleteFunc(slices.Clone(tree.Children), func(k *ooxml.Element) bool { return k.Local == "pivotCaches" })
+	root.Children = slices.Clone(tree.Children)
 	if root.Local != "worksheet" && root.Local != "chartsheet" {
 		return &root
 	}

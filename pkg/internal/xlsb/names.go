@@ -381,6 +381,10 @@ func (x *formula) sayExternalName(r uint16, i uint32) bool {
 	return true
 }
 
+// builtInPrefix begins the names of Excel's own in an .xlsx, which Excel writes
+// there alone (ECMA-376 Part 1, 18.2.5).
+const builtInPrefix = "_xlnm."
+
 // partKey is the name of a part, for [books.sheetAt].
 func partKey(name string) string { return strings.ToLower(strings.TrimPrefix(name, "/")) }
 
@@ -421,8 +425,7 @@ func (p *part) definedName(f *fields) {
 		name, tokens = "", nil
 	}
 	if flags&builtIn != 0 && name != "" {
-		// Excel writes the prefix in an .xlsx alone (ECMA-376 Part 1, 18.2.5).
-		name = "_xlnm." + name
+		name = builtInPrefix + name
 	}
 	n := definedName{text: name, sheet: wholeBook}
 	if scope != noScope {

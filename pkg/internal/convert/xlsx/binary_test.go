@@ -79,6 +79,18 @@ func sameBook(t testing.TB, twin *binaryTwin, fonts string, opts ...pdf.Spreadsh
 	return ""
 }
 
+// samePivots reports how the pivot tables of both forms differ, "" for not at
+// all: the pages show what the file saved of them, and not what they say.
+func samePivots(t testing.TB, twin *binaryTwin) string {
+	t.Helper()
+	want, wantRestored, wantErr := xlsx.Pivots(t, packFiles(t, twin.xml))
+	got, restored, err := xlsx.Pivots(t, packFiles(t, twin.binary))
+	if (err == nil) != (wantErr == nil) || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(restored, wantRestored) {
+		return fmt.Sprintf("the pivot tables of the .xlsx are\n%+v %v %v\nand those of the .xlsb\n%+v %v %v", want, wantRestored, wantErr, got, restored, err)
+	}
+	return ""
+}
+
 // sameDerived reports how the pages of an .xlsb of files differ from those of
 // the .xlsx that its trees make, "" for not at all.
 func sameDerived(t testing.TB, files map[string][]byte, fonts string) string {
@@ -149,11 +161,10 @@ func readParts(t testing.TB, dir string) map[string][]byte {
 
 // expectedLeft are what the workbooks of the repository hold that the pairs
 // lack in both forms. An .xlsb has no place for the fractions, for a formula
-// without a result or for a sheet that says nothing of its default height. Its
-// pivot tables are not read.
+// without a result or for a sheet that says nothing of its default height.
 var expectedLeft = []string{
-	"element pivotCaches", "a formula without a result", "a formula of a syntax of its own",
-	"relationship pivotTable", "a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
+	"a formula without a result", "a formula of a syntax of its own",
+	"a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
 	"a fraction of col@width",
 }
 
@@ -185,6 +196,9 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 			}
 			if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); diff != "" {
 				t.Error("computed again: " + diff)
+			}
+			if diff := samePivots(t, twin); diff != "" {
+				t.Error(diff)
 			}
 			if diff := sameDerived(t, twin.binary, fonts); diff != "" {
 				t.Error(diff)
@@ -303,6 +317,7 @@ func TestConvert_BinaryCorpora(t *testing.T) {
 			if again := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(models.RecalculateAlways)); again != "" {
 				diff += "computed again: " + again
 			}
+			diff += samePivots(t, twin)
 			equal, differ, err := sameTexts(twin.binary, twin.xml, packFiles(t, twin.binary))
 			if err != nil {
 				t.Logf("%s: no formulas: %v", name, err)

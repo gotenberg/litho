@@ -248,6 +248,9 @@ type binaryTwin struct {
 	formulas binaryFormulas
 	// formats are the differential formats the rules of 2010 hold.
 	formats []*xmlNode
+	// cache are what the records of the pivot cache written last hold of each
+	// field, one record of all ([recordsOf]).
+	cache []string
 	// written are the parts to save, when all are written.
 	written []writtenPart
 }
@@ -299,7 +302,6 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 			return nil, fmt.Errorf("%s: %w", stylesPart, err)
 		}
 	}
-	w.strip(book, "pivotCaches")
 	if styles != nil {
 		w.fonts = styles.child("fonts").all("font")
 	}
@@ -322,9 +324,6 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		}
 		if sheet.space != nsWorkbook {
 			return nil, fmt.Errorf("%s: a sheet of %s", r.target, sheet.space)
-		}
-		if err := w.stripRelations(r.target, "pivotTable"); err != nil {
-			return nil, err
 		}
 		w.formulas = binaryFormulas{sheet: w.sheetIndex(main, r.target), shared: map[string]*formulaCell{}}
 		recs, err := w.sheet(sheet)
@@ -373,18 +372,6 @@ func ownerCase(files map[string][]byte, name string) string {
 		}
 	}
 	return name
-}
-
-// strip takes the elements names out of root in both forms: the .xlsb of them
-// is not read, or not written here.
-func (w *binaryTwin) strip(root *xmlNode, names ...string) {
-	root.kids = slices.DeleteFunc(root.kids, func(k *xmlNode) bool {
-		if !slices.Contains(names, k.name) {
-			return false
-		}
-		w.leave("element " + k.name)
-		return true
-	})
 }
 
 func (w *binaryTwin) save(part string, root *xmlNode, recs []byte) {
@@ -449,30 +436,6 @@ func (w *binaryTwin) target(part, kind string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no relationship %s", kind)
-}
-
-// stripRelations takes the relationships of kinds out of those of part in
-// both forms.
-func (w *binaryTwin) stripRelations(part string, kinds ...string) error {
-	name := relsName(part)
-	if w.xml[name] == nil {
-		return nil
-	}
-	root, err := parseNode(w.xml[name])
-	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
-	root.kids = slices.DeleteFunc(root.kids, func(k *xmlNode) bool {
-		typ, _ := k.get("Type")
-		if !slices.Contains(kinds, path.Base(typ)) {
-			return false
-		}
-		w.leave("relationship " + path.Base(typ))
-		return true
-	})
-	w.xml[name] = root.bytes()
-	w.binary[name] = w.xml[name]
-	return nil
 }
 
 // rename points the relationships and the content types of the .xlsb at its
@@ -555,6 +518,12 @@ var unwritable = map[string]bool{
 	"worksheet/AlternateContent": true, "worksheet/controls": true, "worksheet/oleObjects": true,
 	"comments/extLst": true, "comment/commentPr": true, "comment@guid": true, "comment@shapeId": true, "text/rPh": true, "text/phoneticPr": true,
 	"metadata/extLst": true, "metadataType@*": true, "bk/extLst": true, "t@c": true, "t@si": true, "t@fi": true, "t@bc": true, "t@fc": true, "ms@c": true,
+	"pivotTableDefinition@*": true, "pivotTableDefinition/formats": true, "pivotTableDefinition/conditionalFormats": true, "pivotTableDefinition/chartFormats": true,
+	"pivotTableDefinition/pivotHierarchies": true, "pivotTableDefinition/filters": true, "pivotTableDefinition/rowHierarchiesUsage": true, "pivotTableDefinition/colHierarchiesUsage": true,
+	"pivotTableDefinition/extLst": true, "pivotField@*": true, "pivotField/autoSortScope": true, "pivotField/extLst": true, "item@*": true, "pageField@*": true, "dataField@*": true, "dataField/extLst": true,
+	"pivotCacheDefinition@*": true, "pivotCacheDefinition/cacheHierarchies": true, "pivotCacheDefinition/kpis": true, "pivotCacheDefinition/tupleCache": true, "pivotCacheDefinition/calculatedItems": true,
+	"pivotCacheDefinition/calculatedMembers": true, "pivotCacheDefinition/dimensions": true, "pivotCacheDefinition/measureGroups": true, "pivotCacheDefinition/maps": true, "pivotCacheDefinition/extLst": true,
+	"cacheSource@connectionId": true, "cacheSource/consolidation": true, "cacheSource/extLst": true, "cacheField@*": true, "cacheField/mpMap": true, "cacheField/extLst": true, "sharedItems@*": true, "rangePr@*": true,
 	// What the other extensions of a sheet and those of the styles hold shows
 	// on no page.
 	"styleSheet/extLst": true,
@@ -706,6 +675,15 @@ func (w *binaryTwin) workbook(book *xmlNode) []byte {
 	if c := book.child("calcPr"); c != nil {
 		flags := bit(c.yes("fullCalcOnLoad", false), 0) | 1<<1 | 1<<3 | 1<<5 | 1<<6 | 1<<8
 		r.rec(157, uint32(c.whole("calcId", 0)), uint32(1), uint32(c.whole("iterateCount", 100)), c.float("iterateDelta", 0.001), uint32(1), uint16(flags))
+	}
+	if caches := book.child("pivotCaches").all("pivotCache"); len(caches) > 0 {
+		r.rec(384)
+		for _, c := range caches {
+			id, _ := c.get("id")
+			r.rec(386, u32(c.whole("cacheId", 0)), id)
+			r.rec(387)
+		}
+		r.rec(385)
 	}
 	r.rec(132)
 	return r.Bytes()

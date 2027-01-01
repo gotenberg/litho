@@ -166,36 +166,61 @@ func TestRead_ShortContent(t *testing.T) {
 	t.Parallel()
 	inRow := [][]byte{record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)}
 	for name, records := range map[string][][]byte{
-		"a sheet":          {record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1"), record(brtEndBundleShs), record(brtEndBook)},
-		"a pivot cache":    {record(brtBeginBook), record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(1)), record(brtEndPivotCacheIDs), record(brtEndBook)},
-		"a string":         {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(2), uint16('a')), record(brtEndSst)},
-		"a string of 2^31": {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(1<<31)), record(brtEndSst)},
-		"runs":             {record(brtBeginSst), record(brtSSTItem, uint8(1), "a", uint32(1<<30)), record(brtEndSst)},
-		"a number format":  {record(brtBeginStyleSheet), record(brtBeginFmts), record(brtFmt, uint16(1)), record(brtEndFmts), record(brtEndStyleSheet)},
-		"a row":            {record(brtBeginSheet), record(brtBeginSheetData), record(brtRowHdr, uint32(0)), record(brtEndSheetData), record(brtEndSheet)},
-		"a cell":           append(inRow, record(brtCellReal, uint32(0), uint32(0), uint32(0)), record(brtEndSheetData), record(brtEndSheet)),
-		"merged cells":     {record(brtBeginSheet), record(brtBeginMergeCells), record(brtMergeCell, uint32(0)), record(brtEndMergeCells), record(brtEndSheet)},
-		"a hyperlink":      {record(brtBeginSheet), record(brtHLink, make([]byte, 16)), record(brtEndSheet)},
-		"a header":         {record(brtBeginSheet), record(brtBeginHeaderFooter, uint16(0)), record(brtEndSheet)},
-		"a drawing":        {record(brtBeginSheet), record(brtDrawing), record(brtEndSheet)},
-		"a table":          {record(brtBeginList, make([]byte, 16)), record(brtEndList)},
-		"a table of it":    {record(brtBeginSheet), record(brtBeginListParts), record(brtListPart, uint32(4)), record(brtEndListParts), record(brtEndSheet)},
-		"a column":         {record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols), record(brtBeginListCol, uint32(1)), record(brtEndListCols), record(brtEndList)},
-		"a link":           {record(brtBeginSupBook, uint16(0)), record(brtEndSupBook)},
-		"linked sheets":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupTabs, uint32(1<<30), "a"), record(brtEndSupBook)},
-		"an author":        {record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, uint32(3), uint16('a')), record(brtEndCommentAuthors), record(brtEndComments)},
-		"a comment":        {record(brtBeginComments), record(brtBeginCommentList), record(brtBeginComment, make([]byte, 16)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
-		"a comment's text": {record(brtBeginComments), record(brtBeginCommentList), commentOf(0, 0, 0), record(brtCommentText, uint8(0), uint32(9)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
-		"metadata":         {record(brtBeginMetadata), record(brtBeginEsmdb, uint32(1)), record(brtEndMetadata)},
-		"its type":         {record(brtBeginMetadata), record(brtBeginEsmdtinfo), record(brtMdtinfo, uint64(0)), record(brtEndMetadata)},
-		"its string":       {record(brtBeginMetadata), record(brtBeginEsstr), record(brtStr), record(brtEndMetadata)},
-		"future metadata":  {record(brtBeginMetadata), record(brtBeginEsfmd, uint32(1)), record(brtEndMetadata)},
-		"a linked name":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
+		"a sheet":           {record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1"), record(brtEndBundleShs), record(brtEndBook)},
+		"a pivot cache":     {record(brtBeginBook), record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(1)), record(brtEndPivotCacheIDs), record(brtEndBook)},
+		"a string":          {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(2), uint16('a')), record(brtEndSst)},
+		"a string of 2^31":  {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(1<<31)), record(brtEndSst)},
+		"runs":              {record(brtBeginSst), record(brtSSTItem, uint8(1), "a", uint32(1<<30)), record(brtEndSst)},
+		"a number format":   {record(brtBeginStyleSheet), record(brtBeginFmts), record(brtFmt, uint16(1)), record(brtEndFmts), record(brtEndStyleSheet)},
+		"a row":             {record(brtBeginSheet), record(brtBeginSheetData), record(brtRowHdr, uint32(0)), record(brtEndSheetData), record(brtEndSheet)},
+		"a cell":            append(inRow, record(brtCellReal, uint32(0), uint32(0), uint32(0)), record(brtEndSheetData), record(brtEndSheet)),
+		"merged cells":      {record(brtBeginSheet), record(brtBeginMergeCells), record(brtMergeCell, uint32(0)), record(brtEndMergeCells), record(brtEndSheet)},
+		"a hyperlink":       {record(brtBeginSheet), record(brtHLink, make([]byte, 16)), record(brtEndSheet)},
+		"a header":          {record(brtBeginSheet), record(brtBeginHeaderFooter, uint16(0)), record(brtEndSheet)},
+		"a drawing":         {record(brtBeginSheet), record(brtDrawing), record(brtEndSheet)},
+		"a table":           {record(brtBeginList, make([]byte, 16)), record(brtEndList)},
+		"a table of it":     {record(brtBeginSheet), record(brtBeginListParts), record(brtListPart, uint32(4)), record(brtEndListParts), record(brtEndSheet)},
+		"a column":          {record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols), record(brtBeginListCol, uint32(1)), record(brtEndListCols), record(brtEndList)},
+		"a link":            {record(brtBeginSupBook, uint16(0)), record(brtEndSupBook)},
+		"linked sheets":     {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupTabs, uint32(1<<30), "a"), record(brtEndSupBook)},
+		"an author":         {record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, uint32(3), uint16('a')), record(brtEndCommentAuthors), record(brtEndComments)},
+		"a comment":         {record(brtBeginComments), record(brtBeginCommentList), record(brtBeginComment, make([]byte, 16)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
+		"a comment's text":  {record(brtBeginComments), record(brtBeginCommentList), commentOf(0, 0, 0), record(brtCommentText, uint8(0), uint32(9)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
+		"metadata":          {record(brtBeginMetadata), record(brtBeginEsmdb, uint32(1)), record(brtEndMetadata)},
+		"its type":          {record(brtBeginMetadata), record(brtBeginEsmdtinfo), record(brtMdtinfo, uint64(0)), record(brtEndMetadata)},
+		"its string":        {record(brtBeginMetadata), record(brtBeginEsstr), record(brtStr), record(brtEndMetadata)},
+		"future metadata":   {record(brtBeginMetadata), record(brtBeginEsfmd, uint32(1)), record(brtEndMetadata)},
+		"a pivot table":     {record(brtBeginSXView, make([]byte, 28)), record(brtEndSXView)},
+		"its place":         {viewOf(0, 0), record(brtBeginSXLocation, make([]byte, 16)), record(brtEndSXView)},
+		"its field":         {viewOf(0, 0), record(brtBeginSXVDs), record(brtBeginSXVD), record(brtEndSXView)},
+		"its item":          {viewOf(0, 0), record(brtBeginSXVDs), record(brtBeginSXVD, make([]byte, 12)), record(brtBeginSXVIs), record(brtBeginSXVI), record(brtEndSXView)},
+		"its axis":          {viewOf(0, 0), record(brtBeginISXVDRws, uint32(1<<31), int32(0)), record(brtEndSXView)},
+		"its line":          {viewOf(0, 0), record(brtBeginSXLIRws), record(brtBeginSXLI), record(brtEndSXView)},
+		"its page field":    {viewOf(0, 0), record(brtBeginSXPIs), record(brtBeginSXPI), record(brtEndSXView)},
+		"its data field":    {viewOf(0, 0), record(brtBeginSXDIs), record(brtBeginSXDI, make([]byte, 12)), record(brtEndSXView)},
+		"a cache's source":  {record(brtBeginPivotCacheDef), record(brtBeginPCDSource), record(brtEndPivotCacheDef)},
+		"its range":         {record(brtBeginPivotCacheDef), record(brtBeginPCDSource, uint32(0)), record(brtBeginPCDSRange, uint16(0), uint8(0), uint32(0)), record(brtEndPivotCacheDef)},
+		"its field's name":  {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), record(brtBeginPCDField, uint16(0)), record(brtEndPivotCacheDef)},
+		"its items":         {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), record(brtBeginPCDField, uint16(0), make([]byte, 18), "a"), record(brtBeginPCDFAtbl), record(brtEndPivotCacheDef)},
+		"its group":         {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), record(brtBeginPCDField, uint16(0), make([]byte, 18), "a"), record(brtBeginPCDFGroup), record(brtEndPivotCacheDef)},
+		"its value":         {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), cacheFieldOf(0, "a", itemsOfField(0, 1, record(brtPCDINumber))), record(brtEndPivotCacheDef)},
+		"its values":        {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), cacheFieldOf(0, "a", itemsOfField(0, 1, record(brtBeginPCDIRun, uint16(1), uint32(math.MaxUint32), 1.0))), record(brtEndPivotCacheDef)},
+		"values of no type": {record(brtBeginPivotCacheDef), record(brtBeginPCDFields), cacheFieldOf(0, "a", itemsOfField(0, 1, record(brtBeginPCDIRun, uint16(3), uint32(0)))), record(brtEndPivotCacheDef)},
+		"a linked name":     {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
 	} {
 		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
 			t.Errorf("%s cut short: %v", name, err)
 		}
 	}
+}
+
+// fuzzCache returns the definition of a pivot cache that holds each of its
+// records, and whose records hold a value of each type.
+func fuzzCache() []byte {
+	return slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDSource, uint32(0)), record(brtBeginPCDSRange, uint8(0), uint8(0), uint8(3), "S", "r", make([]byte, 16)), record(brtEndPCDSource), record(brtBeginPCDFields),
+		cacheFieldOf(ofSource, "a", itemsOfField(0, 1, record(brtPCDIString, "x"), record(brtPCDIAMissing, make([]byte, 6)), record(brtBeginPCDIRun, uint16(1), uint32(1), 1.0))), cacheFieldOf(ofSource, "b", itemsOfField(1<<6, 0)), cacheFieldOf(ofSource, "c", itemsOfField(1<<2, 0)),
+		cacheFieldOf(ofSource, "d", record(brtBeginPCDFGroup, int32(0), int32(0)), record(brtBeginPCDFGRange), record(brtBeginPCDFGDiscrete), record(brtPCDIIndex, uint32(0)), record(brtEndPCDFGDiscrete), record(brtEndPCDFGroup)), cacheFieldOf(1<<8, "e"),
+		record(brtEndPCDFields), record(brtEndPivotCacheDef))
 }
 
 // fuzzParts returns a part of each kind that holds each of its records.
@@ -252,5 +277,10 @@ func fuzzParts() [][]byte {
 			record(brtBeginEsmdx), record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en-US"), record(57), record(brtEndMdx), record(brtBeginMdx, uint32(0), uint32(3)), record(brtBeginMdxSet, make([]byte, 12)), record(brtEndMdx),
 			record(brtBeginMdx, uint32(0), uint32(6)), record(brtBeginMdxMbrProp, make([]byte, 8)), record(brtEndMdx), record(brtBeginMdx, uint32(0), uint32(7)), record(brtBeginMdxKPI, uint32(0), uint32(1), uint32(0)), record(brtEndMdx), record(brtEndEsmdx),
 			record(brtBeginEsfmd, uint32(1), "XLDAPR"), record(brtBeginFmd), record(53), record(brtEndEsfmd), record(brtBeginEsmdb, uint64(0)), record(brtMdb, uint32(1), uint64(1)), record(brtEndEsmdb), record(brtEndMetadata)),
+		join(record(brtACBegin, uint16(1), uint32(0x80001000)), record(3072, make([]byte, 16)), record(brtACEnd), viewOf(0, 0), record(brtBeginSXLocation, make([]byte, 36)), record(brtBeginSXVDs), record(brtBeginSXVD, make([]byte, 20)), record(brtBeginSXVIs), record(brtBeginSXVI, make([]byte, 7)), record(brtEndSXVIs), record(brtEndSXVD), record(brtEndSXVDs),
+			record(brtBeginISXVDRws, uint32(1), int32(-2)), record(brtBeginSXLIRws), record(brtBeginSXLI, make([]byte, 12)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI), record(brtEndSXLIRws), record(brtBeginISXVDCols, uint32(1), int32(0)), record(brtBeginSXLICols), record(brtEndSXLICols),
+			record(brtBeginSXPIs), record(brtBeginSXPI, make([]byte, 13)), record(brtEndSXPIs), record(brtBeginSXDIs), record(brtBeginSXDI, make([]byte, 24), uint8(1), "a"), record(brtEndSXDIs), record(brtTableStyleClient, uint16(0), "s"), record(brtEndSXView)),
+		fuzzCache(),
+		join(record(brtBeginPivotCacheRecords), record(brtPCRRecord, uint32(0), 1.5, dateOf(2024, 1, 2, 3), "a"), record(brtPCRRecordDt), record(brtPCDIMissing), record(brtPCDIBoolean, uint8(1)), record(brtPCDIError, uint8(7)), record(brtPCDIDatetime, dateOf(1900, 1, 0, 3)), record(brtEndPivotCacheRecords)),
 	}
 }

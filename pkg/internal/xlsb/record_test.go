@@ -164,7 +164,12 @@ func TestRead_ManyRecords(t *testing.T) {
 		"comments":             {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
 		"blocks of metadata":   {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdb, uint64(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
 		"cube functions":       {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdx)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
-		"sparklines":           {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
+		"fields of a pivot":    {slicesConcat(viewOf(0, 0), record(brtBeginSXVDs)), slicesConcat(record(brtBeginSXVD, make([]byte, 20)), record(brtEndSXVD)), slicesConcat(record(brtEndSXVDs), record(brtEndSXView))},
+		"lines of a pivot":     {slicesConcat(viewOf(0, 0), record(brtBeginSXLIRws)), slicesConcat(record(brtBeginSXLI, make([]byte, 12)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI)), slicesConcat(record(brtEndSXLIRws), record(brtEndSXView))},
+		"fields of a cache":    {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields)), cacheFieldOf(ofSource, "a"), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef))},
+		"items of a cache": {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields), record(brtBeginPCDField, uint16(ofSource), make([]byte, 18), "a"), record(brtBeginPCDFAtbl, uint16(0), uint32(9))),
+			record(brtBeginPCDIRun, uint16(0x10), uint32(4), uint32(0)), slicesConcat(record(brtEndPCDFAtbl), record(brtEndPCDField), record(brtEndPCDFields), record(brtEndPivotCacheDef))},
+		"sparklines": {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			const n = 100_000
@@ -338,7 +343,7 @@ func TestRead_NestedBegins(t *testing.T) {
 // TestBegins tells the parts this package reads from any other.
 func TestBegins(t *testing.T) {
 	t.Parallel()
-	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet, brtBeginList, brtBeginSupBook, brtACBegin} {
+	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet, brtBeginList, brtBeginSupBook, brtBeginComments, brtBeginMetadata, brtBeginSXView, brtBeginPivotCacheDef, brtBeginPivotCacheRecords, brtACBegin} {
 		if !begins(record(typ)) {
 			t.Errorf("record %d begins no part", typ)
 		}
@@ -368,8 +373,10 @@ func FuzzRead(f *testing.F) {
 		if _, err := pkg.ParseXML(ctx, "xl/workbook.bin", nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readPart(ctx, w, fuzzStyles()); err != nil {
-			t.Fatal(err)
+		for _, before := range [][]byte{fuzzStyles(), fuzzCache()} {
+			if _, err := readPart(ctx, w, before); err != nil {
+				t.Fatal(err)
+			}
 		}
 		root, err := readPart(ctx, w, part)
 		if err != nil {
