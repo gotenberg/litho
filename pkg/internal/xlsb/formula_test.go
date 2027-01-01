@@ -321,6 +321,60 @@ func TestWorkbook_NamesCanceled(t *testing.T) {
 	}
 }
 
+// TestFormula_PartsNamedAgain checks that the work of a formula does not grow
+// with how many sheets and links name the part it reads.
+func TestFormula_PartsNamedAgain(t *testing.T) {
+	const names = 3000
+	relation := func(id, typ, target string) ooxml.Relationship {
+		return ooxml.Relationship{ID: id, Type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + typ, Target: target}
+	}
+	took := func(times int) time.Duration {
+		least := time.Duration(math.MaxInt64)
+		for range 3 {
+			pkg := ooxml.NewPackage(nil)
+			pkg.Relate("xl/workbook.bin", relation("rId1", "worksheet", "xl/sheet1.bin"))
+			pkg.Relate("xl/workbook.bin", relation("rId2", "externalLink", "xl/link.bin"))
+			for range names {
+				pkg.Relate("xl/sheet1.bin", relation("rId", "table", "xl/table.bin"))
+			}
+			link := record(brtBeginSupBook, uint16(0), "rId1", uint32(nullString))
+			link = append(link, bytes.Repeat(slicesConcat(record(brtSupNameStart, "n"), record(587)), names)...)
+			link = append(link, record(brtEndSupBook)...)
+			pkg.AddPart("xl/link.bin", func() io.Reader { return bytes.NewReader(link) })
+			w := NewWorkbook(pkg)
+			pkg.ReadBinary(w.Reader())
+			book := slicesConcat(record(brtBeginBook), record(brtBeginBundleShs), bytes.Repeat(record(brtBundleSh, uint32(0), uint32(1), "rId1", "S"), times), record(brtEndBundleShs))
+			sheet := slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0),
+				record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(le(uint8(0x18), uint8(0x19), uint32(0), uint32(1), uint32(0)), nil)))
+			var xtis []byte
+			for i := range uint32(times) { //nolint:gosec // test data
+				book = append(book, record(brtSupBookSrc, "rId2")...)
+				xtis = append(xtis, le(i, int32(anySheet), int32(anySheet))...)
+				sheet = append(sheet, record(brtFmlaNum, i+1, uint32(0), 1.0, uint16(0), parsedFormula(le(uint8(0x39), uint16(i), uint32(1)), nil))...) //nolint:gosec // test data
+			}
+			fields := le(uint32(times), xtis) //nolint:gosec // test data
+			book = slicesConcat(book, header(brtExternSheet, len(fields)), fields, record(brtEndBook))
+			if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(book), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			root, err := readPart(context.Background(), w, sheet, record(brtEndSheet))
+			if err != nil {
+				t.Fatal(err)
+			}
+			least = min(least, time.Since(start))
+			if got, want := show(root.Children[0].Children[0].Children[times]), fmt.Sprintf("<f>[%d]!n</f>", times); !strings.Contains(got, want) {
+				t.Fatalf("the last link reads as %s, want %s", got, want)
+			}
+		}
+		return least
+	}
+	const times = 20
+	if a, b := took(1), took(names); b > times*a {
+		t.Errorf("%v for a part named once, %v for one named %d times", a, b, names)
+	}
+}
+
 // TestFormula_LongPart checks that the work of a formula of many names does not
 // grow with the name of the part that holds it.
 func TestFormula_LongPart(t *testing.T) {

@@ -29,8 +29,13 @@ type book struct {
 	number int
 	// rel is the relationship of the link's part, whose sheets and names are
 	// read when a formula first needs them.
-	rel    string
-	read   bool
+	rel  string
+	read bool
+	linkNames
+}
+
+// linkNames are the sheets and the defined names of a linked workbook.
+type linkNames struct {
 	sheets []sheetName
 	names  []string
 }
@@ -91,6 +96,9 @@ type books struct {
 	// sheetAt gives the sheet of a part.
 	sheetAt map[string]int
 	linked  []book
+	// linkParts are what the parts of the links read hold, by their
+	// [partKey]: several links may name one part.
+	linkParts map[string]linkNames
 	// ranges are the Xti structures of BrtExternSheet, which a formula names a
 	// sheet by ([MS-XLSB] 2.5.173).
 	ranges []byte
@@ -227,6 +235,11 @@ func (p *part) readLink(b *book) {
 	if !ok {
 		return
 	}
+	key := partKey(rel.Target)
+	if names, ok := p.w.linkParts[key]; ok {
+		b.linkNames = names
+		return
+	}
 	external := p.partTree(rel).Child(ooxml.NSSpreadsheet, "externalBook")
 	for _, s := range external.Child(ooxml.NSSpreadsheet, "sheetNames").Kids() {
 		name, _ := s.Attr("val")
@@ -236,6 +249,10 @@ func (p *part) readLink(b *book) {
 		name, _ := d.Attr("name")
 		b.names = append(b.names, name)
 	}
+	if p.w.linkParts == nil {
+		p.w.linkParts = map[string]linkNames{}
+	}
+	p.w.linkParts[key] = b.linkNames
 }
 
 // sheetName returns the name of a sheet as a formula writes it.
@@ -500,10 +517,17 @@ func (p *part) sheetTables() map[uint32]table {
 		return p.w.tables
 	}
 	p.w.tables = map[uint32]table{}
+	// Each part is read once, however many sheets name it.
 	seen := map[string]bool{}
+	first := func(part string) bool {
+		key := partKey(part)
+		again := seen[key]
+		seen[key] = true
+		return !again
+	}
 	for _, id := range p.w.rels {
 		rel, ok := p.w.pkg.RelationshipByID(p.ctx, p.w.main, id)
-		if !ok || rel.External {
+		if !ok || rel.External || !first(rel.Target) {
 			continue
 		}
 		rels, err := p.w.pkg.Relationships(p.ctx, rel.Target)
@@ -514,8 +538,7 @@ func (p *part) sheetTables() map[uint32]table {
 			continue
 		}
 		for _, r := range rels {
-			if key := partKey(r.Target); r.Type == ooxml.RelTable && !seen[key] {
-				seen[key] = true
+			if r.Type == ooxml.RelTable && first(r.Target) {
 				p.addTable(p.partTree(r))
 			}
 		}
