@@ -29,7 +29,7 @@ func TestEffectBitmaps_DrawnOnce(t *testing.T) {
 		s := &Shape{
 			Box: typeset.Rect{X: 100, Y: 100, Width: 80, Height: 60}, Geometry: &shape.Geometry{Preset: "rect"},
 			Fill:        Fill{Kind: FillSolid, Color: css.Color{B: 1, A: 0.8}},
-			FillOverlay: &FillOverlay{Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{Position: 0, Color: css.Color{R: 1, A: 1}}, {Position: 1, Color: css.Color{G: 1, A: 1}}}}}},
+			FillOverlay: &FillOverlay{Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{G: 1, A: 1}}}}}},
 			Shadow:      &Shadow{Color: css.Color{A: 1}, Opacity: 0.5, OffsetX: 4, Blur: 6},
 			Glow:        &Glow{Color: css.Color{R: 1, A: 1}, Opacity: 0.5, Radius: 5},
 			InnerShadow: &Shadow{Color: css.Color{A: 1}, Opacity: 0.5, OffsetX: 2, Blur: 3},

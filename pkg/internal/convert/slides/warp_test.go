@@ -68,7 +68,7 @@ func TestWarpText_ChargesTheWarpedOutlines(t *testing.T) {
 func TestWarpText_PaintsTheShapesFillAndLine(t *testing.T) {
 	doc := warpDeck(1, &shape.TextWarp{Preset: "textWave1"})
 	body := doc.Slides[0].Shapes[0].Text
-	body.WarpFill = &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{0, css.Color{A: 1}}, {1, css.Color{R: 0.55, G: 0.16, B: 0.12, A: 1}}}}}
+	body.WarpFill = &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: twoStops(css.Color{A: 1}, css.Color{R: 0.55, G: 0.16, B: 0.12, A: 1})}}
 	body.WarpLine = &Line{Width: 2, Color: css.Color{R: 1, A: 1}}
 	out, err := Convert(context.Background(), doc, pinnedFonts(t), office.Options{})
 	if err != nil {

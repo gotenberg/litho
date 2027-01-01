@@ -156,44 +156,44 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Fatalf("stops %+v", g.Stops)
 			}
 			for i, w := range want {
-				if g.Stops[i].Position != w.pos || !sameColor(g.Stops[i].Color, w.c) {
+				if g.Stops[i].Offset != w.pos || !sameColor(css.Color(g.Stops[i].Color), w.c) {
 					t.Errorf("stop %d %+v, want %v at %v", i, g.Stops[i], w.c, w.pos)
 				}
 			}
 		}},
 		{"three last stops at one position blend from the first to the last", `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="50000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="50000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || g.Stops[0].Position != 0.5 || !sameColor(g.Stops[0].Color, rgb(0xFFFFFF)) || g.Stops[1].Position != 1 || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+			if len(g.Stops) != 2 || g.Stops[0].Offset != 0.5 || !sameColor(css.Color(g.Stops[0].Color), rgb(0xFFFFFF)) || g.Stops[1].Offset != 1 || !sameColor(css.Color(g.Stops[1].Color), rgb(0x0070C0)) {
 				t.Errorf("stops %+v", g.Stops)
 			}
 		}},
 		{"a path gradient's stops at one position blend into the later colour there", `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="50000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || !nearly(g.Stops[0].Position, 1.0/3) || !sameColor(g.Stops[0].Color, rgb(0xFF0000)) || g.Stops[1].Position != 0.5 || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+			if len(g.Stops) != 2 || !nearly(g.Stops[0].Offset, 1.0/3) || !sameColor(css.Color(g.Stops[0].Color), rgb(0xFF0000)) || g.Stops[1].Offset != 0.5 || !sameColor(css.Color(g.Stops[1].Color), rgb(0x0070C0)) {
 				t.Errorf("stops %+v, want FF0000 at 1/3 and 0070C0 at 1/2", g.Stops)
 			}
 		}},
 		{"a path gradient's stops at 100% keep the first colour", `<a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0xFF0000)) || !sameColor(g.Stops[1].Color, rgb(0xFF0000)) {
+			if len(g.Stops) != 2 || !sameColor(css.Color(g.Stops[0].Color), rgb(0xFF0000)) || !sameColor(css.Color(g.Stops[1].Color), rgb(0xFF0000)) {
 				t.Errorf("stops %+v, want FF0000 whole", g.Stops)
 			}
 		}},
 		{"a path gradient's stops at 0 keep the last colour", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="0"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0x0070C0)) || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+			if len(g.Stops) != 2 || !sameColor(css.Color(g.Stops[0].Color), rgb(0x0070C0)) || !sameColor(css.Color(g.Stops[1].Color), rgb(0x0070C0)) {
 				t.Errorf("stops %+v, want 0070C0 whole", g.Stops)
 			}
 		}},
 		{"two stops at 0 paint the later colour", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="0"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0x0070C0)) || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+			if len(g.Stops) != 2 || !sameColor(css.Color(g.Stops[0].Color), rgb(0x0070C0)) || !sameColor(css.Color(g.Stops[1].Color), rgb(0x0070C0)) {
 				t.Errorf("stops %+v", g.Stops)
 			}
 		}},
 		{"the later of two last stops at one position moves to the end", `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="50000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if len(g.Stops) != 2 || g.Stops[0].Position != 0.5 || g.Stops[1].Position != 1 || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+			if len(g.Stops) != 2 || g.Stops[0].Offset != 0.5 || g.Stops[1].Offset != 1 || !sameColor(css.Color(g.Stops[1].Color), rgb(0x0070C0)) {
 				t.Errorf("stops %+v", g.Stops)
 			}
 		}},
@@ -204,7 +204,7 @@ func TestShapes_FillsAndLines(t *testing.T) {
 		}},
 		{"gradient", `<a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
-			if s.Fill.Kind != slides.FillGradient || g.Angle != 90 || g.Radial || len(g.Stops) != 2 || len(g.Blend) < 3 || !sameColor(g.Blend[0].Color, rgb(0xFF0000)) || !sameColor(g.Blend[len(g.Blend)-1].Color, rgb(0x0000FF)) {
+			if s.Fill.Kind != slides.FillGradient || g.Angle != 90 || g.Radial || len(g.Stops) != 2 || len(g.Blend) < 3 || !sameColor(css.Color(g.Blend[0].Color), rgb(0xFF0000)) || !sameColor(css.Color(g.Blend[len(g.Blend)-1].Color), rgb(0x0000FF)) {
 				t.Errorf("fill %+v %+v", s.Fill, g)
 			}
 		}},
@@ -753,7 +753,7 @@ func TestShapes_StoplessGradient(t *testing.T) {
 		return `<p:style><a:lnRef idx="0"/><a:fillRef idx="` + idx + `"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"/><a:fontRef idx="minor"/></p:style>`
 	}
 	f := oneSlide(t, sp("G", grad, ref("2"))).Shapes[0].Fill
-	if f.Kind != slides.FillGradient || f.Gradient == nil || len(f.Gradient.Stops) != 2 || f.Gradient.Angle != 45 || !sameColor(f.Gradient.Stops[1].Color, rgb(0x4F81BD)) {
+	if f.Kind != slides.FillGradient || f.Gradient == nil || len(f.Gradient.Stops) != 2 || f.Gradient.Angle != 45 || !sameColor(css.Color(f.Gradient.Stops[1].Color), rgb(0x4F81BD)) {
 		t.Errorf("fill %+v, want the theme's two stops of accent1 at 45 degrees", f)
 	}
 	if f := oneSlide(t, sp("G", grad, ref("1"))).Shapes[0].Fill; f.Kind != slides.FillNone {

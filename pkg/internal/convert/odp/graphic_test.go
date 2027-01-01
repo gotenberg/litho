@@ -46,23 +46,23 @@ func TestRead_Fill(t *testing.T) {
 		// Measured on the pinned LibreOffice: a linear gradient at 90
 		// degrees runs left to right, its border in the start colour.
 		{"linear", `draw:fill="gradient" draw:fill-gradient-name="lin"`, slides.Fill{Kind: slides.FillGradient, Gradient: &slides.Gradient{
-			CenterX: 0.5, CenterY: 0.5, Stops: []slides.Stop{{Position: 0, Color: red}, {Position: 0.4, Color: red}, {Position: 1, Color: blue}},
+			CenterX: 0.5, CenterY: 0.5, Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color(red)}, {Offset: 0.4, Color: typeset.Color(red)}, {Offset: 1, Color: typeset.Color(blue)}},
 		}}},
 		// An axial gradient puts the start colour in the middle and its
 		// border in the end colour at both edges.
 		{"axial", `draw:fill="gradient" draw:fill-gradient-name="ax"`, slides.Fill{Kind: slides.FillGradient, Gradient: &slides.Gradient{
 			Angle: 90, CenterX: 0.5, CenterY: 0.5,
-			Stops: []slides.Stop{{Position: 0, Color: blue}, {Position: 0.25, Color: blue}, {Position: 0.5, Color: red}, {Position: 0.75, Color: blue}, {Position: 1, Color: blue}},
+			Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color(blue)}, {Offset: 0.25, Color: typeset.Color(blue)}, {Offset: 0.5, Color: typeset.Color(red)}, {Offset: 0.75, Color: typeset.Color(blue)}, {Offset: 1, Color: typeset.Color(blue)}},
 		}}},
 		// A radial gradient has the end colour at the centre, its border
 		// in the start colour outside.
 		{"radial", `draw:fill="gradient" draw:fill-gradient-name="rad"`, slides.Fill{Kind: slides.FillGradient, Gradient: &slides.Gradient{
 			Radial: true, Circle: true, Tile: [4]float64{-0.25, 0.25, 0.25, -0.25}, CenterX: 0.5, CenterY: 0.5,
-			Stops: []slides.Stop{{Position: 0, Color: blue}, {Position: 0.5, Color: red}, {Position: 1, Color: red}},
+			Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color(blue)}, {Offset: 0.5, Color: typeset.Color(red)}, {Offset: 1, Color: typeset.Color(red)}},
 		}}},
 		{"intensity", `draw:fill="gradient" draw:fill-gradient-name="int"`, slides.Fill{Kind: slides.FillGradient, Gradient: &slides.Gradient{
 			Angle: 90, CenterX: 0.5, CenterY: 0.5,
-			Stops: []slides.Stop{{Position: 0, Color: css.Color{R: 128.0 / 255, A: 1}}, {Position: 1, Color: blue}},
+			Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 128.0 / 255, A: 1}}, {Offset: 1, Color: typeset.Color(blue)}},
 		}}},
 		{
 			"hatch", `draw:fill="hatch" draw:fill-hatch-name="h" draw:fill-hatch-solid="true" draw:fill-color="#ffffff"`,
@@ -87,8 +87,8 @@ func TestRead_Fill(t *testing.T) {
 			}
 			if tt.want.Gradient != nil {
 				g, w := got.Gradient, tt.want.Gradient
-				if g.Angle != w.Angle || g.Radial != w.Radial || g.Circle != w.Circle || g.Tile != w.Tile || !near(g.CenterX, w.CenterX) || !near(g.CenterY, w.CenterY) || !slices.EqualFunc(g.Stops, w.Stops, func(a, b slides.Stop) bool {
-					return near(a.Position, b.Position) && a.Color == b.Color
+				if g.Angle != w.Angle || g.Radial != w.Radial || g.Circle != w.Circle || g.Tile != w.Tile || !near(g.CenterX, w.CenterX) || !near(g.CenterY, w.CenterY) || !slices.EqualFunc(g.Stops, w.Stops, func(a, b typeset.ColorStop) bool {
+					return near(a.Offset, b.Offset) && a.Color == b.Color
 				}) {
 					t.Errorf("gradient = %+v, want %+v", *g, *w)
 				}
@@ -103,7 +103,7 @@ func TestRead_Fill(t *testing.T) {
 			slides.FillPicture:  `draw:fill="bitmap" draw:fill-image-name="img"`,
 		} {
 			f := firstShape(t, styledRect(grads, props+` draw:opacity-name="fade"`)).Fill
-			if f.Kind != kind || f.Fade == nil || f.Fade.Angle != 90 || !slices.Equal(f.Fade.Stops, []slides.Stop{{Position: 0, Color: css.Color{A: 1}}, {Position: 1, Color: css.Color{A: 0.5}}}) {
+			if f.Kind != kind || f.Fade == nil || f.Fade.Angle != 90 || !slices.Equal(f.Fade.Stops, []typeset.ColorStop{{Offset: 0, Color: typeset.Color{A: 1}}, {Offset: 1, Color: typeset.Color{A: 0.5}}}) {
 				t.Errorf("%s: fill = %+v, want it under the opacity gradient", props, f)
 			}
 		}

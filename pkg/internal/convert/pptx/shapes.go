@@ -483,7 +483,7 @@ func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, style *ooxml.Eleme
 		scene := sc.Scene
 		fill := s.Fill.Color
 		if s.Fill.Kind == slides.FillGradient && s.Fill.Gradient != nil && len(s.Fill.Gradient.Stops) > 0 {
-			fill = s.Fill.Gradient.Stops[0].Color
+			fill = css.Color(s.Fill.Gradient.Stops[0].Color)
 		}
 		ext, hasExt := fc.sc.color(sc.Extrusion, fc.ph)
 		side := ooxml.ExtrusionColor(ext, s.Line.Color, fill, hasExt, s.Line.Width > 0 && s.Line.Color.A > 0)

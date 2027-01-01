@@ -222,16 +222,16 @@ func (r *reader) gradient(fc *fillCtx, k *ooxml.Element) *slides.Gradient {
 			continue
 		}
 		pos, _ := intAttr(gs, "pos")
-		g.Stops = append(g.Stops, slides.Stop{Position: max(0, min(1, float64(pos)/100000)), Color: c})
+		g.Stops = append(g.Stops, typeset.ColorStop{Offset: max(0, min(1, float64(pos)/100000)), Color: typeset.Color(c)})
 	}
 	if len(g.Stops) == 0 {
 		return nil
 	}
-	sort.SliceStable(g.Stops, func(i, j int) bool { return g.Stops[i].Position < g.Stops[j].Position })
+	sort.SliceStable(g.Stops, func(i, j int) bool { return g.Stops[i].Offset < g.Stops[j].Offset })
 	eased := statedTwo(max(len(g.Stops), 2))
 	if len(g.Stops) > typeset.MaxShadingStops {
 		var sampled bool
-		if g.Stops, sampled = fittedStops(g.Stops); sampled {
+		if g.Stops, sampled = typeset.FitStops(g.Stops); sampled {
 			r.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
 		}
 	}
@@ -239,7 +239,7 @@ func (r *reader) gradient(fc *fillCtx, k *ooxml.Element) *slides.Gradient {
 		return nil
 	}
 	if len(g.Stops) == 1 {
-		g.Stops = []slides.Stop{{Position: 0, Color: g.Stops[0].Color}, {Position: 1, Color: g.Stops[0].Color}}
+		g.Stops = []typeset.ColorStop{{Offset: 0, Color: g.Stops[0].Color}, {Offset: 1, Color: g.Stops[0].Color}}
 	}
 	if k.Child(ooxml.NSA, "lin") == nil && k.Child(ooxml.NSA, "path") != nil {
 		g.Stops = pathSharedStops(g.Stops)
@@ -354,29 +354,29 @@ const maxFillInset = 0.99
 //     517CFC both at 0 print 517CFC, both at 100% tx2.
 //   - litho/pptx: background-gradient's red at 0 and 50%, blue at 50% and
 //     100% print red to the middle, then a blend to blue.
-func sharedStops(stops []slides.Stop) []slides.Stop {
+func sharedStops(stops []typeset.ColorStop) []typeset.ColorStop {
 	n := len(stops)
-	out := make([]slides.Stop, 0, n)
+	out := make([]typeset.ColorStop, 0, n)
 	for i := 0; i < n; {
 		j := i
-		for j+1 < n && stops[j+1].Position == stops[i].Position {
+		for j+1 < n && stops[j+1].Offset == stops[i].Offset {
 			j++
 		}
 		keep := i
-		if i == 0 && stops[i].Position == 0 {
+		if i == 0 && stops[i].Offset == 0 {
 			keep = j
 		}
 		out = append(out, stops[keep])
 		if j == n-1 && keep != j {
 			last := stops[j]
-			last.Position = 1
+			last.Offset = 1
 			out = append(out, last)
 		}
 		i = j + 1
 	}
 	if len(out) == 1 {
-		out = append(out, slides.Stop{Position: 1, Color: out[0].Color})
-		out[0].Position = 0
+		out = append(out, typeset.ColorStop{Offset: 1, Color: out[0].Color})
+		out[0].Offset = 0
 	}
 	return out
 }
@@ -402,16 +402,16 @@ func sharedStops(stops []slides.Stop) []slides.Stop {
 //     1/2); both at 0 print 517CFC whole, both at 100% tx2 whole, where
 //     its linear gradients of the same stops print tx2 to the middle and
 //     a blend to 517CFC at the end.
-func pathSharedStops(stops []slides.Stop) []slides.Stop {
+func pathSharedStops(stops []typeset.ColorStop) []typeset.ColorStop {
 	n := len(stops)
-	out := make([]slides.Stop, 0, n+1)
+	out := make([]typeset.ColorStop, 0, n+1)
 	prev := 0.0
 	for i := 0; i < n; {
 		j := i
-		for j+1 < n && stops[j+1].Position == stops[i].Position {
+		for j+1 < n && stops[j+1].Offset == stops[i].Offset {
 			j++
 		}
-		p := stops[i].Position
+		p := stops[i].Offset
 		switch {
 		case j == i:
 			out = append(out, stops[i])
@@ -421,15 +421,15 @@ func pathSharedStops(stops []slides.Stop) []slides.Stop {
 			out = append(out, stops[i])
 		default:
 			a := stops[i]
-			a.Position = prev + float64((p-prev)*2/3)
+			a.Offset = prev + float64((p-prev)*2/3)
 			out = append(out, a, stops[j])
 		}
 		prev = p
 		i = j + 1
 	}
 	if len(out) == 1 {
-		out = append(out, slides.Stop{Position: 1, Color: out[0].Color})
-		out[0].Position = 0
+		out = append(out, typeset.ColorStop{Offset: 1, Color: out[0].Color})
+		out[0].Offset = 0
 	}
 	return out
 }
@@ -450,31 +450,17 @@ func statedTwo(n int) bool {
 
 // officeRamp returns stops that paint a gradient as PowerPoint blends
 // its stops ([ooxml.Ramp]).
-func officeRamp(stops []slides.Stop) []slides.Stop {
+func officeRamp(stops []typeset.ColorStop) []typeset.ColorStop {
 	in := make([]ooxml.RampStop, len(stops))
 	for i, st := range stops {
-		in[i] = ooxml.RampStop{Pos: st.Position, Color: st.Color}
+		in[i] = ooxml.RampStop{Pos: st.Offset, Color: css.Color(st.Color)}
 	}
 	out := ooxml.Ramp(in)
-	res := make([]slides.Stop, len(out))
+	res := make([]typeset.ColorStop, len(out))
 	for i, st := range out {
-		res[i] = slides.Stop{Position: st.Pos, Color: st.Color}
+		res[i] = typeset.ColorStop{Offset: st.Pos, Color: typeset.Color(st.Color)}
 	}
 	return res
-}
-
-// fittedStops is [typeset.FitStops] for the stops of a slide's gradient.
-func fittedStops(stops []slides.Stop) ([]slides.Stop, bool) {
-	in := make([]typeset.ColorStop, len(stops))
-	for i, s := range stops {
-		in[i] = typeset.ColorStop{Offset: s.Position, Color: typeset.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: s.Color.A}}
-	}
-	in, sampled := typeset.FitStops(in)
-	out := make([]slides.Stop, 0, len(in))
-	for _, s := range in {
-		out = append(out, slides.Stop{Position: s.Offset, Color: css.Color{R: s.Color.R, G: s.Color.G, B: s.Color.B, A: s.Color.A}})
-	}
-	return out, sampled
 }
 
 // firstColor returns the colour a fill paints most of: a solid fill's, a
@@ -484,7 +470,7 @@ func firstColor(f slides.Fill) (css.Color, bool) {
 	case slides.FillSolid, slides.FillPattern:
 		return f.Color, true
 	case slides.FillGradient:
-		return f.Gradient.Stops[0].Color, true
+		return css.Color(f.Gradient.Stops[0].Color), true
 	case slides.FillNone, slides.FillPicture:
 	}
 	return css.Color{}, false

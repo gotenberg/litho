@@ -138,13 +138,13 @@ func litFill(f Fill, shade func(css.Color) css.Color) Fill {
 
 // litStops returns stops with each color passed through shade, nil for
 // none.
-func litStops(stops []Stop, shade func(css.Color) css.Color) []Stop {
+func litStops(stops []typeset.ColorStop, shade func(css.Color) css.Color) []typeset.ColorStop {
 	if stops == nil {
 		return nil
 	}
-	out := make([]Stop, len(stops))
+	out := make([]typeset.ColorStop, len(stops))
 	for i, st := range stops {
-		st.Color = shade(st.Color)
+		st.Color = typeset.Color(shade(css.Color(st.Color)))
 		out[i] = st
 	}
 	return out
@@ -160,7 +160,7 @@ func solid(s *Shape, paths []shape.Path, box typeset.Rect) shape.Solid {
 	}
 	back := s.Fill.Color
 	if s.Fill.Kind == FillGradient && s.Fill.Gradient != nil && len(s.Fill.Gradient.Stops) > 0 {
-		back = s.Fill.Gradient.Stops[0].Color
+		back = css.Color(s.Fill.Gradient.Stops[0].Color)
 	}
 	return s.Scene.Solid(paths, box, s.Rotation, s.FlipH, s.FlipV, typeset.Color(back))
 }

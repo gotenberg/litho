@@ -129,9 +129,9 @@ func (r *reader) gradient(p shape.Paint, near string) *slides.Gradient {
 	if !r.model.Take(len(p.Stops), slides.StopSize, "gradient stops") {
 		return out
 	}
-	out.Stops = make([]slides.Stop, len(p.Stops))
+	out.Stops = make([]typeset.ColorStop, len(p.Stops))
 	for i, st := range p.Stops {
-		out.Stops[i] = slides.Stop{Position: st.Offset, Color: css.Color(st.Color)}
+		out.Stops[i] = st
 	}
 	return out
 }

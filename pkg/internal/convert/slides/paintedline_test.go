@@ -14,7 +14,7 @@ import (
 func TestStroke_PaintedLineOfSeveralParts(t *testing.T) {
 	t.Parallel()
 	red := css.Color{R: 1, A: 1}
-	gradient := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{Color: red}, {Position: 1, Color: css.Color{B: 1, A: 1}}}}}
+	gradient := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []typeset.ColorStop{{Color: typeset.Color(red)}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}}}
 	for name, tc := range map[string]struct {
 		line  Line
 		ops   []typeset.PathOp
@@ -44,7 +44,7 @@ func TestStroke_PaintedLineOfSeveralParts(t *testing.T) {
 // alone.
 func TestStroke_PaintedLineOfALongSlide(t *testing.T) {
 	t.Parallel()
-	gradient := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{Color: css.Color{R: 1, A: 1}}, {Position: 1, Color: css.Color{B: 1, A: 1}}}}}
+	gradient := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []typeset.ColorStop{{Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}}}
 	const long = 2 * maxCoordinate
 	for width, painted := range map[float64]bool{long: true, 720: false} {
 		sh := &Shape{Kind: KindGroup, Box: typeset.Rect{Y: 10, Width: long, Height: 10}, Kids: []*Shape{{Box: typeset.Rect{Y: 10, Width: long, Height: 10}, Line: Line{Width: 4, Color: css.Color{R: 1, A: 1}, Paint: gradient}}}}

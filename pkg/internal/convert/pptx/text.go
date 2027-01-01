@@ -1294,7 +1294,7 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 				stops = g.Stops
 			}
 			for _, st := range stops {
-				p.Gradient = append(p.Gradient, css.OfficeStop{Pos: st.Position, Color: st.Color})
+				p.Gradient = append(p.Gradient, css.OfficeStop{Pos: st.Offset, Color: css.Color(st.Color)})
 			}
 			set = true
 		case slides.FillPicture:
@@ -1354,7 +1354,7 @@ func (r *reader) groupColor(sc scope) css.Color {
 	case g.Kind == slides.FillSolid, g.Kind == slides.FillPattern:
 		return g.Color
 	case g.Kind == slides.FillGradient && len(g.Gradient.Stops) > 0:
-		return g.Gradient.Stops[0].Color
+		return css.Color(g.Gradient.Stops[0].Color)
 	}
 	return col
 }

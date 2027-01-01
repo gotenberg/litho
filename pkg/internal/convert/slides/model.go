@@ -546,14 +546,13 @@ const (
 // Gradient is a gradient fill (ECMA-376 Part 1, 20.1.8.33 gradFill; ODF
 // 1.3 Part 3, 16.40.1 draw:gradient).
 type Gradient struct {
-	// Stops are the colour stops by rising Position, at least two, as the
-	// document gives them.
-	Stops []Stop
+	// Stops are the color stops by rising Offset, from 0 to 1, at least two,
+	// as the document gives them. Gradients share them: don't change them.
+	Stops []typeset.ColorStop
 	// Blend, when not nil, holds the stops that paint the gradient: Stops
-	// blended as the document's application blends them, by rising
-	// Position. A table's background and a fill's first colour read
-	// Stops.
-	Blend []Stop
+	// blended as the document's application blends them, by rising Offset. A
+	// table's background and a fill's first color read Stops.
+	Blend []typeset.ColorStop
 	// Angle is the direction of a linear gradient in degrees, clockwise,
 	// 0 pointing right (20.1.8.41 lin ang); Radial makes it a radial
 	// gradient instead, Angle ignored.
@@ -585,13 +584,6 @@ type Gradient struct {
 	Rings *shape.Rings
 	// Page is that of [shape.Paint].
 	Page shape.PageFit
-}
-
-// Stop is one colour stop of a gradient.
-type Stop struct {
-	// Position is the stop's place in [0, 1].
-	Position float64
-	Color    css.Color
 }
 
 // Line is how an outline is stroked (ECMA-376 Part 1, 20.1.2.2.24 ln; ODF

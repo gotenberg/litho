@@ -368,7 +368,7 @@ func TestShape_ContentEffects(t *testing.T) {
 	})
 	t.Run("gradient fill overlay", func(t *testing.T) {
 		white := Fill{Kind: FillSolid, Color: css.Color{R: 1, G: 1, B: 1, A: 1}}
-		over := Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{Position: 0, Color: css.Color{R: 1, A: 1}}, {Position: 1, Color: css.Color{B: 1, A: 1}}}}}
+		over := Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}}}
 		ps, warns := effectPage(t, EffectsPowerPoint, &Shape{Box: box, Geometry: rect, Fill: white, FillOverlay: &FillOverlay{Fill: over, Mode: css.OfficeMultiply}})
 		if len(ps) != 1 || ps[0].img == nil {
 			t.Fatalf("%d fragments, want the shape's bitmap alone", len(ps))

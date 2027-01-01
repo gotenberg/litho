@@ -17,7 +17,7 @@ const (
 	ParagraphSize = int64(unsafe.Sizeof(Paragraph{}))
 	RunSize       = int64(unsafe.Sizeof(Run{}))
 	CellSize      = int64(unsafe.Sizeof(TableCell{}))
-	StopSize      = int64(unsafe.Sizeof(Stop{}))
+	StopSize      = int64(unsafe.Sizeof(typeset.ColorStop{}))
 	TabStopSize   = int64(unsafe.Sizeof(css.TabStop{}))
 	CommentSize   = int64(unsafe.Sizeof(Comment{}) + unsafe.Sizeof(typeset.Comment{}))
 	FieldSize     = int64(unsafe.Sizeof(FormField{}))

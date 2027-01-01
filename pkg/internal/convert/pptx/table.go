@@ -215,9 +215,9 @@ func overBackground(cell, bg slides.Fill) slides.Fill {
 		if len(stops) == 0 {
 			return cell
 		}
-		col = stops[0].Color
+		col = css.Color(stops[0].Color)
 		if len(stops) > 2 {
-			col = stops[1].Color
+			col = css.Color(stops[1].Color)
 		}
 	case slides.FillPattern:
 		col = bg.Background

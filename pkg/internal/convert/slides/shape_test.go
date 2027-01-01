@@ -89,6 +89,11 @@ func TestShape_Geometry(t *testing.T) {
 	}
 }
 
+// twoStops returns the stops of a gradient from the color from to the color to.
+func twoStops(from, to css.Color) []typeset.ColorStop {
+	return []typeset.ColorStop{{Offset: 0, Color: typeset.Color(from)}, {Offset: 1, Color: typeset.Color(to)}}
+}
+
 // TestShape_TextTurns checks that text turns with its shape, a vertical
 // flip turning it half a turn and a horizontal one leaving it (p3.pptx).
 func TestShape_TextTurns(t *testing.T) {
@@ -121,52 +126,52 @@ func TestShape_Fills(t *testing.T) {
 	box := typeset.Rect{X: 0, Y: 0, Width: 200, Height: 100}
 	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	ops := typeset.RectOps(box)
-	lin := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{0.2, red}, {1, css.Color{B: 1, A: 1}}}}}, box, ops, shape.FillNorm)
+	lin := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []typeset.ColorStop{{Offset: 0.2, Color: typeset.Color(red)}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}}}, box, ops, shape.FillNorm)
 	sh := lin[0].(*typeset.Path).Fill.Shading
 	if sh.Kind != typeset.Axial || !near(sh.From.X, 0, 1e-9) || !near(sh.To.X, 200, 1e-9) || len(sh.Stops) != 3 || sh.Stops[0].Offset != 0 {
 		t.Errorf("linear shading %+v", sh)
 	}
-	down := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 90, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	down := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 90, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := down[0].(*typeset.Path).Fill.Shading; !near(sh.From.Y, 0, 1e-9) || !near(sh.To.Y, 100, 1e-9) {
 		t.Errorf("downward shading %+v", sh)
 	}
-	up := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Upright: 90, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	up := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Upright: 90, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := up[0].(*typeset.Path).Fill.Shading; !near(sh.From.Y, 100, 1e-9) || !near(sh.To.Y, 0, 1e-9) {
 		t.Errorf("shading %+v of a shape turned by 90 degrees, want it upwards, to the right on the page", sh)
 	}
-	scaled := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 45, Scaled: true, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	scaled := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 45, Scaled: true, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := scaled[0].(*typeset.Path).Fill.Shading; !near(sh.To.Y-sh.From.Y, 2*(sh.To.X-sh.From.X), 1e-9) {
 		t.Errorf("shading %+v scaled to its box, want it at right angles to the diagonal", sh)
 	}
-	rad := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, CenterX: 0.5, CenterY: 0.5, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	rad := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, CenterX: 0.5, CenterY: 0.5, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	// The engine draws a radial gradient as the unit circle mapped onto
 	// the ellipse through the box's corners, centred on the box.
 	if sh := rad[0].(*typeset.Path).Fill.Shading; sh.Kind != typeset.Radial || !near(sh.Transform.E, 100, 1e-9) || !near(sh.Transform.F, 50, 1e-9) ||
 		!near(sh.Transform.A, 200/math.Sqrt2, 1e-9) || !near(sh.Transform.D, 100/math.Sqrt2, 1e-9) {
 		t.Errorf("radial shading %+v", sh)
 	}
-	off := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, CenterX: 0.25, CenterY: 1, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	off := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, CenterX: 0.25, CenterY: 1, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := off[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 50, 1e-9) || !near(sh.Transform.F, 100, 1e-9) || !near(sh.Transform.A, 200/math.Sqrt2, 1e-9) {
 		t.Errorf("off-centre radial shading %+v", sh)
 	}
 	// PowerPoint prints a circle path gradient as the circle through the
 	// corners of its tile rectangle, centred on it, whatever its centre.
-	circ := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, CenterX: 1, CenterY: 1, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	circ := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, CenterX: 1, CenterY: 1, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := circ[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 100, 1e-9) || !near(sh.Transform.F, 50, 1e-9) ||
 		!near(sh.Transform.A, math.Hypot(200, 100)/2, 1e-9) || !near(sh.Transform.D, sh.Transform.A, 1e-9) {
 		t.Errorf("circle shading %+v", sh)
 	}
-	tiled := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, Tile: [4]float64{-1, -1, 0, 0}, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	tiled := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, Tile: [4]float64{-1, -1, 0, 0}, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if sh := tiled[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 0, 1e-9) || !near(sh.Transform.F, 0, 1e-9) || !near(sh.Transform.A, math.Hypot(400, 200)/2, 1e-9) {
 		t.Errorf("tiled circle shading %+v", sh)
 	}
 	// A rect path gradient is shaded triangles meeting at its centre: four,
 	// or two at a corner.
-	corner := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Rect: true, CenterX: 1, CenterY: 0, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	corner := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Rect: true, CenterX: 1, CenterY: 0, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if g, ok := corner[0].(*typeset.Group); !ok || len(g.Content) != 2 || g.Content[0].(*typeset.Path).Fill.Shading.From != (typeset.Point{X: 200}) {
 		t.Errorf("rect gradient from a corner %+v", corner)
 	}
-	rect := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Rect: true, CenterX: 0.5, CenterY: 0.5, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	rect := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Rect: true, CenterX: 0.5, CenterY: 0.5, Stops: twoStops(red, red)}}, box, ops, shape.FillNorm)
 	if g, ok := rect[0].(*typeset.Group); !ok || len(g.Content) != 4 {
 		t.Errorf("rect gradient %+v", rect)
 	} else if sh := g.Content[0].(*typeset.Path).Fill.Shading; sh.Kind != typeset.Axial || !near(sh.From.X, 100, 1e-9) || !near(sh.From.Y, 50, 1e-9) {
@@ -174,7 +179,7 @@ func TestShape_Fills(t *testing.T) {
 	}
 	// A path that darkens the fill darkens each stop, and not the gradient the
 	// next path takes.
-	two := &Gradient{Stops: []Stop{{0, red}, {1, css.Color{G: 1, A: 1}}}}
+	two := &Gradient{Stops: twoStops(red, css.Color{G: 1, A: 1})}
 	for _, mode := range []shape.FillMode{shape.FillDarken, shape.FillNorm} {
 		sh := b.fill(&Fill{Kind: FillGradient, Gradient: two}, box, ops, mode)[0].(*typeset.Path).Fill.Shading
 		for i, st := range two.Stops {
@@ -254,7 +259,7 @@ func TestShape_TurnedGradient(t *testing.T) {
 	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
 	for _, turn := range []float64{40, 0} {
 		s := &Shape{Kind: KindGeometry, Rotation: turn, Box: typeset.Rect{Width: 100, Height: 60}, Geometry: &shape.Geometry{Preset: "rect"},
-			Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 90, Page: shape.PageFitShape, Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}}
+			Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Angle: 90, Page: shape.PageFitShape, Stops: twoStops(red, css.Color{B: 1, A: 1})}}}
 		var drawn []placedPath
 		paths(b.shape(s, typeset.Identity, nil), typeset.Identity, &drawn)
 		if len(drawn) != 1 || drawn[0].p.Fill == nil || drawn[0].p.Fill.Shading == nil {
@@ -282,7 +287,7 @@ func manyOutlines(n int) *Shape {
 		{Kind: shape.CmdClose},
 	}}
 	return &Shape{Kind: KindGeometry, Box: typeset.Rect{Width: 100, Height: 60}, Geometry: &shape.Geometry{Custom: &shape.Custom{Paths: slices.Repeat([]shape.PathDef{one}, n)}},
-		Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Page: shape.PageFitShape, Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}}
+		Fill: Fill{Kind: FillGradient, Gradient: &Gradient{Page: shape.PageFitShape, Stops: twoStops(red, css.Color{B: 1, A: 1})}}}
 }
 
 // TestShape_ManyOutlines checks that the work of a gradient over a shape of
@@ -409,7 +414,7 @@ func TestShape_Arrowheads(t *testing.T) {
 // nonzero rule, and its arrowhead with the same gradient.
 func TestShape_PaintedLine(t *testing.T) {
 	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
-	g := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}
+	g := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: twoStops(red, css.Color{B: 1, A: 1})}}
 	out := b.stroke(&Line{Width: 4, Color: red, Paint: g}, typeset.RectOps(typeset.Rect{X: 10, Y: 10, Width: 100, Height: 50}))
 	if len(out) != 1 {
 		t.Fatalf("fragments %+v", out)
