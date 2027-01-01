@@ -120,8 +120,8 @@ func formulaPackage(t testing.TB) (*ooxml.Package, *Workbook) {
 	column := func(id uint32, caption string) []byte {
 		return record(brtBeginListCol, id, make([]byte, 20), uint32(nullString), caption, uint32(nullString))
 	}
-	part("xl/table.bin", record(brtBeginList, uint32(0), uint32(9), uint32(1), uint32(3), uint32(0), uint32(7), uint32(1), uint32(1), uint32(0), make([]byte, 28), "T", "Sales", uint32(nullString)),
-		record(brtBeginListCols, uint32(3)), column(1, "Year"), column(2, "Net [%] #1's"), column(3, "Sum"), column(4, "Total "), record(brtEndListCols), record(brtEndList))
+	part("xl/table.bin", record(brtBeginList, uint32(0), uint32(9), uint32(1), uint32(4), uint32(0), uint32(7), uint32(1), uint32(1), uint32(0), make([]byte, 28), "T", "Sales", uint32(nullString)),
+		record(brtBeginListCols, uint32(4)), column(1, "Year"), column(2, "Net [%] #1's"), column(3, "Sum"), column(4, "Total "), record(brtEndListCols), record(brtEndList))
 
 	w := NewWorkbook(pkg)
 	pkg.ReadBinary(w.Reader())

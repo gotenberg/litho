@@ -1,6 +1,7 @@
 package xlsx_test
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -45,8 +46,8 @@ func (w *binaryTwin) pivotTable(root *xmlNode) []byte {
 	}
 	if fields := root.child("pivotFields").all("pivotField"); len(fields) > 0 {
 		r.rec(287, count(fields))
-		for _, f := range fields {
-			w.pivotField(&r, f)
+		for i, f := range fields {
+			w.pivotField(&r, f, axesOf(root, i))
 		}
 		r.rec(288)
 	}
@@ -116,9 +117,22 @@ func (w *binaryTwin) pivotTable(root *xmlNode) []byte {
 	return r.Bytes()
 }
 
-// pivotField writes a field of a pivot table with its items.
-func (w *binaryTwin) pivotField(r *recordWriter, f *xmlNode) {
-	subtotals := bit(f.yes("defaultSubtotal", true), 8) | bit(f.yes("compact", true), 28)
+// axesOf returns the axes the field i of the pivot table root is on, a bit for
+// each of its rows, its columns, its pages and its data ([MS-XLSB] 2.5.146
+// SXAxis).
+func axesOf(root *xmlNode, i int) uint32 {
+	var axes uint32
+	for at, axis := range []struct{ list, field, number string }{{"rowFields", "field", "x"}, {"colFields", "field", "x"}, {"pageFields", "pageField", "fld"}, {"dataFields", "dataField", "fld"}} {
+		if slices.ContainsFunc(root.child(axis.list).all(axis.field), func(n *xmlNode) bool { return n.whole(axis.number, 0) == int64(i) }) {
+			axes |= 1 << at
+		}
+	}
+	return axes
+}
+
+// pivotField writes a field of a pivot table, which is on axes, with its items.
+func (w *binaryTwin) pivotField(r *recordWriter, f *xmlNode, axes uint32) {
+	subtotals := axes | bit(f.yes("defaultSubtotal", true), 8) | bit(f.yes("compact", true), 28)
 	for i, name := range fieldSubtotals {
 		subtotals |= bit(f.yes(name, false), 9+i)
 	}
@@ -368,8 +382,8 @@ func TestConvert_BinaryPivots(t *testing.T) {
 			`<r><d v="2024-01-02T00:00:00"/><s v="Apples"/><n v="10.5"/></r><r><d v="2024-03-04T12:30:00"/><s v="Pears"/><n v="40"/></r><r><d v="1899-12-30T06:00:00"/><m/><n v="1"/></r>`,
 		},
 		"values of each type": {
-			`<sharedItems containsBlank="1" containsMixedTypes="1" count="7"><s v="East"/><m/><n v="12.5"/><b v="1"/><e v="#N/A"/><d v="2024-01-02T00:00:00"/><s v="gone" u="1"/></sharedItems>`,
-			`<sharedItems count="6"><n v="1"/><n v="2"/><n v="3"/><n v="4"/><n v="5"/><s v="Pears"/></sharedItems>`,
+			`<sharedItems containsBlank="1" containsMixedTypes="1" containsDate="1" count="7"><s v="East"/><m/><n v="12.5"/><b v="1"/><e v="#N/A"/><d v="2024-01-02T00:00:00"/><s v="gone" u="1"/></sharedItems>`,
+			`<sharedItems containsMixedTypes="1" containsNumber="1" count="6"><n v="1"/><n v="2"/><n v="3"/><n v="4"/><n v="5"/><s v="Pears"/></sharedItems>`,
 			`<sharedItems containsBlank="1" containsString="0" containsNumber="1" minValue="1" maxValue="40"/>`,
 			`<r><x v="0"/><x v="1"/><n v="1"/></r><r><x v="1"/><x v="5"/><m/></r><r><x v="2"/><x v="0"/><n v="3"/></r><r><x v="3"/><x v="2"/><n v="4"/></r><r><x v="4"/><x v="3"/><n v="5"/></r><r><x v="5"/><x v="4"/><n v="6"/></r>`,
 		},
@@ -380,6 +394,8 @@ func TestConvert_BinaryPivots(t *testing.T) {
 			const fieldEnd, root = `</cacheField>`, ` xmlns="` + nsWorkbook + `"`
 			files[definition] = []byte(`<pivotCacheDefinition` + root + ` xmlns:r="` + relOffice[:len(relOffice)-1] + `"><cacheSource type="worksheet"><worksheetSource ref="A1:C9" sheet="Gone" r:id="rId9"/></cacheSource>` +
 				`<cacheFields><cacheField name="Region">` + tc.region + fieldEnd + `<cacheField name="Product">` + tc.product + fieldEnd + `<cacheField name="Sales">` + tc.sales + fieldEnd + `</cacheFields></pivotCacheDefinition>`)
+			const rels = "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels"
+			files[rels] = bytes.Replace(files[rels], []byte("</Relationships>"), []byte(`<Relationship Id="rId9" Type="`+relOffice+`externalLinkPath" Target="book.xlsx" TargetMode="External"/></Relationships>`), 1)
 			files[records] = []byte(`<pivotCacheRecords` + root + `>` + tc.records + `</pivotCacheRecords>`)
 			files[table] = []byte(`<pivotTableDefinition` + root + ` name="P" cacheId="1" dataCaption="Values"><location ref="A3:D8" firstHeaderRow="1" firstDataRow="2" firstDataCol="1"/>` +
 				`<pivotFields><pivotField axis="axisRow" outline="0" showAll="0" sortType="descending"/><pivotField axis="axisCol" compact="0" showAll="0"/><pivotField dataField="1" showAll="0"/></pivotFields>` +

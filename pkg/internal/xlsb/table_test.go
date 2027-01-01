@@ -70,3 +70,8 @@ func TestSheet_FiltersAndTables(t *testing.T) {
 		{"a table outside their list", [][]byte{record(brtListPart, "rId1")}, ""},
 	})
 }
+
+// tableOf begins a table of two rows, without a header, and of columns columns.
+func tableOf(columns uint32) []byte {
+	return record(brtBeginList, [4]uint32{0, 1, 1, columns}, uint32(0), uint32(7), make([]byte, 40), "T", "T")
+}

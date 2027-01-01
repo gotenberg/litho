@@ -118,6 +118,12 @@ func TestRecords_LongRecordCharged(t *testing.T) {
 	}
 }
 
+// many stands for how many records a part has, in those that say it before.
+const many = uint32(0xC0C0C0C0)
+
+// saying returns records that say n for [many].
+func saying(n uint32, records []byte) []byte { return bytes.ReplaceAll(records, le(many), le(n)) }
+
 // TestRead_ManyRecords checks the tree many small records make against what
 // it is charged: an element costs more than the bytes of its record, so what
 // it takes must be counted, and before the elements after it are made.
@@ -149,11 +155,11 @@ func TestRead_ManyRecords(t *testing.T) {
 		"links":                {record(brtBeginBook), record(brtSupBookSrc, "r"), record(brtEndBook)},
 		"sheets":               {slicesConcat(record(brtBeginBook), record(brtBeginBundleShs)), record(brtBundleSh, uint32(0), uint32(1), "r", "a b"), slicesConcat(record(brtEndBundleShs), record(brtEndBook))},
 		"linked names":         {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook)},
-		"columns":              {slicesConcat(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
+		"columns":              {slicesConcat(tableOf(many), record(brtBeginListCols, many)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList))},
 		"filters":              {sheet, filterOf([4]uint32{}), sheetEnd},
 		"filtered columns":     {slicesConcat(sheet, record(brtBeginAFilter, make([]byte, 16))), slicesConcat(record(brtBeginFilterColumn, make([]byte, 6)), record(brtEndFilterColumn)), slicesConcat(record(brtEndAFilter), sheetEnd)},
 		"tables":               {slicesConcat(sheet, record(brtBeginListParts)), record(brtListPart, "r"), slicesConcat(record(brtEndListParts), sheetEnd)},
-		"styles of a table":    {record(brtBeginList, make([]byte, 64), "T", "T"), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)},
+		"styles of a table":    {tableOf(1), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)},
 		"conditional formats":  {sheet, slicesConcat(formatOf([4]uint32{}), record(brtEndConditionalFormatting)), sheetEnd},
 		"rules":                {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 30, 0, 1, 0, 1<<1), noText), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
 		"rules of a long text": {slicesConcat(sheet, formatOf([4]uint32{})), slicesConcat(record(brtBeginCFRule, ruleHead(2, 1, 0, 1, 0, 0, 1), noText, parsedFormula(toks(spaces, num(1)), nil)), record(brtEndCFRule)), slicesConcat(record(brtEndConditionalFormatting), sheetEnd)},
@@ -162,14 +168,14 @@ func TestRead_ManyRecords(t *testing.T) {
 		"formats of a rule":    {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
 		"authors":              {slicesConcat(record(brtBeginComments), record(brtBeginCommentAuthors)), record(brtCommentAuthor, ""), slicesConcat(record(brtEndCommentAuthors), record(brtEndComments))},
 		"comments":             {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
-		"blocks of metadata":   {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdb, uint64(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
-		"cube functions":       {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdx)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
-		"fields of a pivot":    {slicesConcat(viewOf(0, 0), record(brtBeginSXVDs)), slicesConcat(record(brtBeginSXVD, make([]byte, 20)), record(brtEndSXVD)), slicesConcat(record(brtEndSXVDs), record(brtEndSXView))},
-		"lines of a pivot":     {slicesConcat(viewOf(0, 0), record(brtBeginSXLIRws)), slicesConcat(record(brtBeginSXLI, make([]byte, 12)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI)), slicesConcat(record(brtEndSXLIRws), record(brtEndSXView))},
-		"fields of a cache":    {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields)), cacheFieldOf(ofSource, "a"), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef))},
-		"items of a cache": {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields), record(brtBeginPCDField, uint16(ofSource), make([]byte, 18), "a"), record(brtBeginPCDFAtbl, uint16(0), uint32(9))),
-			record(brtBeginPCDIRun, uint16(0x10), uint32(4), uint32(0)), slicesConcat(record(brtEndPCDFAtbl), record(brtEndPCDField), record(brtEndPCDFields), record(brtEndPivotCacheDef))},
-		"sparklines": {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
+		"blocks of metadata":   {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdtinfo, uint32(1)), record(brtMdtinfo, uint64(0), "a"), record(brtEndEsmdtinfo), record(brtBeginEsfmd, uint32(1), "a"), record(brtBeginFmd), record(brtEndEsfmd), record(brtBeginEsmdb, many, uint32(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
+		"cube functions":       {slicesConcat(record(brtBeginMetadata), record(brtBeginEsstr, uint32(1)), record(brtStr, "a"), record(brtEndEsstr), record(brtBeginEsmdx, many)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
+		"fields of a pivot":    {slicesConcat(viewOf(0, 0), record(brtBeginSXVDs, many)), slicesConcat(record(brtBeginSXVD, make([]byte, 20)), record(brtEndSXVD)), slicesConcat(record(brtEndSXVDs), record(brtEndSXView))},
+		"lines of a pivot":     {slicesConcat(viewOf(0, 0), record(brtBeginSXLIRws, many)), slicesConcat(record(brtBeginSXLI, uint32(0), uint32(2), uint32(0)), record(brtBeginISXVIs, uint32(0), uint32(1)), record(brtEndSXLI)), slicesConcat(record(brtEndSXLIRws), record(brtEndSXView))},
+		"fields of a cache":    {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, many)), cacheFieldOf(ofSource, "a"), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef))},
+		"items of a cache": {slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, uint32(1)), record(brtBeginPCDField, uint16(ofSource), make([]byte, 18), "a"), record(brtBeginPCDFAtbl, uint16(1<<3), many)),
+			record(brtBeginPCDIRun, uint16(0x10), uint32(1), uint8(0)), slicesConcat(record(brtEndPCDFAtbl), record(brtEndPCDField), record(brtEndPCDFields), record(brtEndPivotCacheDef))},
+		"sparklines": {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup, uint32(0), uint16(0), bytes.Repeat([]byte{3, 0, 0, 0, 0, 0, 0, 0}, 8), make([]byte, 28)), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), ref(1, 1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			const n = 100_000
@@ -178,7 +184,7 @@ func TestRead_ManyRecords(t *testing.T) {
 			runtime.GC()
 			runtime.ReadMemStats(&before)
 			w := testWorkbook()
-			root, err := w.read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
+			root, err := w.read(ctx, "", office.NewTokenReader(repeated(saying(n, tc.begin), tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +199,7 @@ func TestRead_ManyRecords(t *testing.T) {
 				t.Errorf("a tree of %d bytes is charged %d", live, charged)
 			}
 			ctx, mem = budget(t, 8<<20)
-			_, err = testWorkbook().read(ctx, "", office.NewTokenReader(repeated(tc.begin, tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
+			_, err = testWorkbook().read(ctx, "", office.NewTokenReader(repeated(saying(1<<30, tc.begin), tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
 			if !errors.Is(err, limits.ErrMemoryBudget) {
 				t.Errorf("records without end in 8 MiB: %v", err)
 			}
@@ -234,7 +240,7 @@ func TestRead_ManyNames(t *testing.T) {
 		return repeated(record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart, "n"), record(brtEndSupBook), n)
 	})
 	tables, ofTable := naming("table", toks(0x18, 0x19, le(uint16(0), uint16(0), uint32(0), uint16(0), uint16(0))), func() io.Reader {
-		return repeated(slicesConcat(record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols)), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList)), n)
+		return repeated(slicesConcat(tableOf(n), record(brtBeginListCols, uint32(n))), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), slicesConcat(record(brtEndListCols), record(brtEndList)), n)
 	})
 	for name, tc := range map[string]struct {
 		w  *Workbook
@@ -351,6 +357,23 @@ func TestBegins(t *testing.T) {
 	for _, head := range []string{"", "%", "&\x00", "<", "<?", "<w", "\xEF\xBB", "\xFE\xFF", "\xFF\xFE", "\x00<", "<\x00", "\x83", "\x84\x01", "PK", "\xD0\xCF", "\x89P", "\xFF\xD8"} {
 		if begins([]byte(head)) {
 			t.Errorf("%q begins a part", head)
+		}
+	}
+}
+
+// TestRead_FuzzParts checks that the parts [FuzzRead] damages are whole, so
+// that it reaches what reads each of their records.
+func TestRead_FuzzParts(t *testing.T) {
+	t.Parallel()
+	w := testWorkbook()
+	for i, part := range append([][]byte{fuzzCache()}, fuzzParts()...) {
+		root, err := readPart(context.Background(), w, part)
+		if err != nil {
+			t.Errorf("part %d: %v", i, err)
+			continue
+		}
+		if s := show(root); strings.Contains(s, `"expression"`) || strings.Contains(s, "<xm:f/>") {
+			t.Errorf("part %d holds what is not read: %s", i, s)
 		}
 	}
 }
