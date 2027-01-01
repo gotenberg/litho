@@ -1,11 +1,13 @@
 package shape
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -93,8 +95,8 @@ type Paint struct {
 	// outline filled.
 	place typeset.Matrix
 	span  *typeset.Rect
-	// ctx carries the budget the rings of the paint are charged to, nil for
-	// none.
+	// ctx carries the budget the rings of the paint and its recolored stops
+	// are charged to, nil for none.
 	ctx context.Context //nolint:containedctx // A paint is placed for one drawing, which its context lasts for.
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
@@ -128,8 +130,9 @@ const (
 // Placed returns p for a shape of the outlines paths painted under the
 // transform place, up to a move, which the [Paint.Page] of p and of its fade
 // need: without it they are taken as painted upright. The rings of the gradient
-// are charged to the budget of ctx ([limits.TakeDrawn]), whose refusal leaves
-// them out and stops the conversion.
+// and the stops made for a fade or a shade of it are charged to the budget of
+// ctx ([limits.TakeDrawn]), whose refusal leaves them out and stops the
+// conversion.
 func (p Paint) Placed(ctx context.Context, place typeset.Matrix, paths []Path) Paint {
 	if p.Fade != nil {
 		p.Fade = new(p.Fade.Placed(ctx, place, paths))
@@ -223,7 +226,7 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		if p.Page != PageFitNone {
 			return p.onPage(ops)
 		}
-		stops := normalStops(p.Stops)
+		stops, _ := NormalStops(p.Stops)
 		if !slices.ContainsFunc(stops, func(s typeset.ColorStop) bool { return s.Color.A > 0 }) {
 			return nil
 		}
@@ -280,12 +283,7 @@ func Faded(ops []typeset.PathOp, box typeset.Rect, fade Paint, content []typeset
 			fade.span = &b
 		}
 	}
-	gray := make([]typeset.ColorStop, len(fade.Stops))
-	for i, st := range fade.Stops {
-		v := st.Color.A
-		gray[i] = typeset.ColorStop{Offset: st.Offset, Color: typeset.Color{R: v, G: v, B: v, A: 1}}
-	}
-	fade.Stops = gray
+	fade = fade.recolored(func(c typeset.Color) typeset.Color { return typeset.Color{R: c.A, G: c.A, B: c.A, A: 1} })
 	return []typeset.Fragment{&typeset.Group{
 		Opacity: 1,
 		Transparency: &typeset.TransparencyGroup{Mask: &typeset.SoftMask{
@@ -336,15 +334,19 @@ func hasArea(ops []typeset.PathOp) bool {
 	return area > 1e-9
 }
 
-// normalStops returns the stops sorted by position, clamped to [0, 1],
-// with a stop at each end, as a shading needs; nil for none.
+// NormalStops returns the stops in sorted by position, clamped to [0, 1],
+// with a stop at each end, as a shading needs; nil for none. More than
+// [typeset.MaxShadingStops] are fitted ([typeset.FitStops]): sampled then says
+// whether they show other colors. Stops that need none of this are returned as
+// they are, for every outline filled with one list to share it: don't change
+// them.
 //
-// More than [typeset.MaxShadingStops] are fitted ([typeset.FitStops]) without
-// a warning, for a reader holds a gradient to that many and warns of the ones
-// past them: here they are at most two more, the ends just added.
-func normalStops(in []typeset.ColorStop) []typeset.ColorStop {
-	if len(in) == 0 {
-		return nil
+// [Fill] and [GradientStroke] say nothing of stops sampled here: a reader holds
+// a gradient to that many and warns of the ones past them, and what is left is
+// at most the two ends just added.
+func NormalStops(in []typeset.ColorStop) (stops []typeset.ColorStop, sampled bool) {
+	if normal(in) {
+		return in, false
 	}
 	s := make([]typeset.ColorStop, 0, len(in)+2)
 	for _, st := range in {
@@ -355,25 +357,47 @@ func normalStops(in []typeset.ColorStop) []typeset.ColorStop {
 		s = append(s, st)
 	}
 	if len(s) == 0 {
-		return nil
+		return nil, false
 	}
-	slices.SortStableFunc(s, func(a, b typeset.ColorStop) int {
-		switch {
-		case a.Offset < b.Offset:
-			return -1
-		case a.Offset > b.Offset:
-			return 1
-		}
-		return 0
-	})
+	slices.SortStableFunc(s, func(a, b typeset.ColorStop) int { return cmp.Compare(a.Offset, b.Offset) })
 	if s[0].Offset > 0 {
 		s = append([]typeset.ColorStop{{Offset: 0, Color: s[0].Color}}, s...)
 	}
 	if last := s[len(s)-1]; last.Offset < 1 || len(s) == 1 {
 		s = append(s, typeset.ColorStop{Offset: 1, Color: last.Color})
 	}
-	s, _ = typeset.FitStops(s)
-	return s
+	return typeset.FitStops(s)
+}
+
+// normal reports whether a shading takes stops as they are ([NormalStops]).
+func normal(stops []typeset.ColorStop) bool {
+	n := len(stops)
+	if n < 2 || n > typeset.MaxShadingStops || stops[0].Offset != 0 || stops[n-1].Offset != 1 {
+		return false
+	}
+	for i, s := range stops[1:] {
+		if !(stops[i].Offset <= s.Offset) {
+			return false
+		}
+	}
+	return true
+}
+
+// recolored returns p with each color of its stops passed through f, in a list
+// of its own, which is charged to the budget the paint is drawn under
+// ([Paint.Placed]). One the budget refuses leaves p without stops and stops the
+// conversion.
+func (p Paint) recolored(f func(typeset.Color) typeset.Color) Paint {
+	in := p.Stops
+	p.Stops = nil
+	if p.ctx != nil && !limits.TakeDrawn(p.ctx, 1, typeset.StopsCost(len(in)), "gradient stops") {
+		return p
+	}
+	p.Stops = make([]typeset.ColorStop, len(in))
+	for i, s := range in {
+		p.Stops[i] = typeset.ColorStop{Offset: s.Offset, Color: f(s.Color)}
+	}
+	return p
 }
 
 // minGradientHalf is half the shortest gradient drawn, in points: a gradient
@@ -808,12 +832,10 @@ func (p Paint) Shaded(m FillMode) Paint {
 		return p
 	}
 	p.Color, p.Background = Shade(p.Color, m), Shade(p.Background, m)
-	stops := make([]typeset.ColorStop, len(p.Stops))
-	for i, s := range p.Stops {
-		stops[i] = typeset.ColorStop{Offset: s.Offset, Color: Shade(s.Color, m)}
+	if len(p.Stops) == 0 {
+		return p
 	}
-	p.Stops = stops
-	return p
+	return p.recolored(func(c typeset.Color) typeset.Color { return Shade(c, m) })
 }
 
 // Shade returns the color c as a path's fill mode m paints it: as many tenths

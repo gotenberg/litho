@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -152,7 +151,7 @@ func (b *builder) fillPicture(u string) *layout.Picture {
 		if err != nil || g == nil || pic == nil {
 			return nil
 		}
-		fade := b.gradient(g.Fade(typeset.Color{A: 1}))
+		fade := b.gradient(g.Fade(limits.BudgetFrom(b.ctx), typeset.Color{A: 1}))
 		return overBox(func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
 			return shape.Faded(typeset.RectOps(r), r, fade.Placed(ctx, typeset.Identity, nil), pic.Vector(ctx, r))
 		})
@@ -171,7 +170,7 @@ func (b *builder) fillPicture(u string) *layout.Picture {
 		if g == nil {
 			return nil
 		}
-		paint = b.gradient(g.Paint(alpha))
+		paint = b.gradient(g.Paint(limits.BudgetFrom(b.ctx), alpha))
 	case "color":
 		c, ok := odf.ParseColor(value)
 		if !ok {
@@ -246,15 +245,14 @@ func (b *builder) draws() *odf.DrawStyles {
 }
 
 // gradient returns p, the paint of a gradient ([odf.Gradient.Paint],
-// [odf.Gradient.Fade]), with the warning near for one drawn as another kind.
-// Every area of the style holds its own copy, which is charged: a refusal stops
-// the conversion, which reports it.
-func (b *builder) gradient(p shape.Paint, near string) shape.Paint {
+// [odf.Gradient.Fade]), with the warning near for one drawn as another kind and
+// another for one of sampled stops.
+func (b *builder) gradient(p shape.Paint, near string, sampled bool) shape.Paint {
 	if near != "" {
 		b.warn(near, warn.ContentUnsupported, warn.Approximated, near)
 	}
-	if !limits.BudgetFrom(b.ctx).Take(int64(len(p.Stops)), int64(unsafe.Sizeof(typeset.ColorStop{})), "gradient stops") {
-		p.Stops = nil
+	if sampled {
+		b.warn("gradient-stops", warn.LimitReached, warn.Approximated, typeset.SampledStops)
 	}
 	return p
 }

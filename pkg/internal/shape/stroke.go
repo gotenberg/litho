@@ -462,7 +462,7 @@ const strokeTolerance = 1e-4
 func GradientStroke(mem *limits.Budget, ops []typeset.PathOp, l Line, p Paint, box typeset.Rect) []typeset.Fragment {
 	fill := typeset.Fill{Color: p.Color}
 	if p.Kind == PaintGradient {
-		stops := normalStops(p.Stops)
+		stops, _ := NormalStops(p.Stops)
 		if len(stops) == 0 {
 			return nil
 		}

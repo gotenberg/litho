@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -46,6 +48,57 @@ var (
 	hatchFill = [2]string{`<draw:hatch draw:name="h" draw:style="triple" draw:distance="0.1cm"/>`, `draw:stroke="none" draw:fill="hatch" draw:fill-hatch-name="h"`}
 )
 
+// manyStops returns a gradient g of the draw:style style and of n stops of
+// random colors, and a linear opacity gradient o of as many opacities.
+func manyStops(style string, n int) string {
+	r := rand.New(rand.NewPCG(1, 2))
+	var g, o strings.Builder
+	for i := range n {
+		at := float64(i) / float64(n-1)
+		fmt.Fprintf(&g, `<loext:gradient-stop svg:offset="%.5f" loext:color-value="#%06x"/>`, at, r.IntN(1<<24))
+		fmt.Fprintf(&o, `<loext:opacity-stop svg:offset="%.5f" svg:stop-opacity="%.3f"/>`, at, r.Float64())
+	}
+	const ns = ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0">`
+	return `<draw:gradient draw:name="g" draw:style="` + style + `"` + ns + g.String() + `</draw:gradient><draw:opacity draw:name="o" draw:style="linear"` + ns + o.String() + `</draw:opacity>`
+}
+
+// TestConvert_ShapesShareTheStopsOfAGradient fills many shapes, and the many
+// outlines of one, with a gradient of more stops than a shading holds, under a
+// budget that a list of them for each would pass.
+func TestConvert_ShapesShareTheStopsOfAGradient(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector holds memory of its own beside the heap")
+	}
+	dir := convertFontDir(t)
+	const n, budget = 1200, 64 << 20
+	styles := manyStops("linear", 4000)
+	for name, shape := range map[string]string{
+		"shapes":   strings.Repeat(`<draw:rect draw:style-name="s" text:anchor-type="paragraph" svg:x="1cm" svg:y="1cm" svg:width="5cm" svg:height="5cm"/>`, n),
+		"outlines": outlinesShape("", n),
+	} {
+		for _, f := range shapeFormats {
+			src := odfShapes(f, 1, styles, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g"`, shape)
+			var rep *models.ConvertReport
+			var err error
+			grown := heapGrowth(func() {
+				rep, err = fromFormat(f, strings.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: budget})).WriteTo(context.Background(), io.Discard)
+			})
+			if err != nil {
+				t.Errorf("%s in %s: %v", name, f, err)
+				continue
+			}
+			t.Logf("%s in %s: the heap grew %d MiB", name, f, grown>>20)
+			// A list for each of the n would alone hold 47 MiB.
+			if bound := uint64(45 << 20); grown > bound {
+				t.Errorf("%s in %s: the heap grew %d MiB, past %d MiB", name, f, grown>>20, bound>>20)
+			}
+			if !slices.ContainsFunc(rep.Warnings, func(w models.ConvertWarning) bool { return w.Message == typeset.SampledStops }) {
+				t.Errorf("%s in %s: warnings %v, want the one of a gradient of sampled stops", name, f, rep.Warnings)
+			}
+		}
+	}
+}
+
 // outlinesShape returns a custom shape of n outlines, each filled on its own,
 // of the draw:type typ: LibreOffice paints most outlines of a quad-bevel
 // lighter.
@@ -55,18 +108,21 @@ func outlinesShape(typ string, n int) string {
 }
 
 // TestConvert_ShapePeakWithinTwiceTheBudget holds a shape of many outlines,
-// each filled with rings or hatch lines, and a line whose marker has many
-// points to the bound of [TestConvert_RefusedPeakWithinTwiceTheBudget].
+// each filled with hatch lines or a gradient that fades or is shaded,
+// and a line whose marker has many points to the bound of
+// [TestConvert_RefusedPeakWithinTwiceTheBudget].
 func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector holds memory of its own beside the heap")
 	}
 	dir := convertFontDir(t)
 	const budget = 16 << 20
-	many := outlinesShape("", 2000)
+	many, stops := outlinesShape("", 2000), manyStops("linear", 1000)
 	marker := `<draw:marker draw:name="m" svg:viewBox="0 0 9 9" svg:d="M0 0v9h1` + strings.Repeat(" 1", 700_000) + `"/>`
 	for name, tc := range map[string]struct{ styles, props, shape string }{
 		"hatch lines":    {hatchFill[0], hatchFill[1], many},
+		"faded stops":    {stops, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g" draw:opacity-name="o"`, many},
+		"shaded stops":   {stops, `draw:stroke="none" draw:fill="gradient" draw:fill-gradient-name="g"`, outlinesShape("quad-bevel", 2000)},
 		"marker outline": {marker, `draw:marker-end="m"`, `<draw:line draw:style-name="s" text:anchor-type="as-char" svg:x1="0cm" svg:y1="0cm" svg:x2="17cm" svg:y2="0cm"/>`},
 	} {
 		for _, f := range shapeFormats {
@@ -85,17 +141,23 @@ func TestConvert_ShapePeakWithinTwiceTheBudget(t *testing.T) {
 	}
 }
 
-// TestConvert_OutlinesShareTheirEllipses checks that the outlines of a shape
-// with an ellipsoid gradient share its rings, in memory and in the file.
-func TestConvert_OutlinesShareTheirEllipses(t *testing.T) {
+// TestConvert_OutlinesShareTheirRings checks that the outlines of a shape with
+// a square or an ellipsoid gradient share its rings, in memory and in the file.
+func TestConvert_OutlinesShareTheirRings(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
-	for _, f := range shapeFormats {
-		src := odfShapes(f, 1, ringFill[0], ringFill[1], outlinesShape("", 2000))
-		var out bytes.Buffer
-		_, err := fromFormat(f, strings.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 16 << 20})).WriteTo(context.Background(), &out)
-		if err != nil || out.Len() > 1<<20 {
-			t.Errorf("%s: %d bytes, %v, want under a megabyte", f, out.Len(), err)
+	outlines := 2000
+	if raceEnabled {
+		outlines = 100
+	}
+	for _, styles := range []string{ringFill[0], manyStops("square", 1000)} {
+		for _, f := range shapeFormats {
+			src := odfShapes(f, 1, styles, ringFill[1], outlinesShape("", outlines))
+			var out bytes.Buffer
+			_, err := fromFormat(f, strings.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 16 << 20})).WriteTo(context.Background(), &out)
+			if err != nil || out.Len() > 1<<20 {
+				t.Errorf("%s: %d bytes, %v, want under a megabyte", f, out.Len(), err)
+			}
 		}
 	}
 }

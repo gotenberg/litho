@@ -63,7 +63,7 @@ func (b *builder) gradientPaint(g *Gradient) shape.Paint {
 		stops = g.Blend
 	}
 	var sampled bool
-	if p.Stops, sampled = typeset.FitStops(stops); sampled {
+	if p.Stops, sampled = shape.NormalStops(stops); sampled {
 		b.warn(warn.LimitReached, warn.Approximated, typeset.SampledStops)
 	}
 	p = p.Placed(b.ctx, b.fillPlace.OrIdentity(), b.fillPaths)

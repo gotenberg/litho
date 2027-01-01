@@ -77,6 +77,8 @@ type Gradient struct {
 	// more than two colours by svg:offset, nil when the gradient has
 	// fewer than two; they replace Start and End when set.
 	Stops []GradientStop
+
+	paints gradientPaints
 }
 
 // GradientStop is one loext:gradient-stop of a multi-colour gradient.

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
@@ -312,6 +311,7 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 	if !ok {
 		kind = "solid"
 	}
+	mem := limits.BudgetFrom(r.ctx)
 	alpha, fade := r.drawStyles().Opacity(p)
 	solid := func() *shape.Paint {
 		c, ok := odf.ParseColor(p.Get("draw:fill-color"))
@@ -321,7 +321,7 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 		col := typeset.Color(c.CSS())
 		col.A = alpha
 		if fade != nil {
-			return r.gradientPaint(fade.Fade(col))
+			return r.gradientPaint(fade.Fade(mem, col))
 		}
 		return &shape.Paint{Kind: shape.PaintSolid, Color: col}
 	}
@@ -333,9 +333,9 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 		if g == nil {
 			return solid()
 		}
-		pt := r.gradientPaint(g.Paint(alpha))
-		if pt != nil && fade != nil {
-			pt.Fade = r.gradientPaint(fade.Fade(typeset.Color{A: 1}))
+		pt := r.gradientPaint(g.Paint(mem, alpha))
+		if fade != nil {
+			pt.Fade = r.gradientPaint(fade.Fade(mem, typeset.Color{A: 1}))
 		}
 		return pt
 	case "hatch":
@@ -352,15 +352,14 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 }
 
 // gradientPaint returns p, the paint of a gradient ([odf.Gradient.Paint],
-// [odf.Gradient.Fade]), with the warning near for one drawn as another kind.
-// Every shape of the style holds its own copy: nil for one the memory budget
-// refuses, which stops the conversion.
-func (r *reader) gradientPaint(p shape.Paint, near string) *shape.Paint {
+// [odf.Gradient.Fade]), with the warning near for one drawn as another kind and
+// another for one of sampled stops.
+func (r *reader) gradientPaint(p shape.Paint, near string, sampled bool) *shape.Paint {
 	if near != "" {
 		r.warn(near, warn.ContentUnsupported, warn.Approximated, near)
 	}
-	if !limits.BudgetFrom(r.ctx).Take(int64(len(p.Stops)), int64(unsafe.Sizeof(typeset.ColorStop{})), "gradient stops") {
-		return nil
+	if sampled {
+		r.warn("gradient-stops", warn.LimitReached, warn.Approximated, typeset.SampledStops)
 	}
 	return &p
 }
@@ -387,9 +386,7 @@ func (r *reader) shapeHatch(p odf.Props) hatchArt {
 	alpha, graded := r.drawStyles().Opacity(p)
 	var fade *shape.Paint
 	if graded != nil {
-		if fade = r.gradientPaint(graded.Fade(typeset.Color{A: 1})); fade == nil {
-			return nil
-		}
+		fade = r.gradientPaint(graded.Fade(limits.BudgetFrom(r.ctx), typeset.Color{A: 1}))
 	}
 	lines := r.drawStyles().Hatch(p.Get("draw:fill-hatch-name")).Lines(1, alpha)
 	return func(ctx context.Context, ops []typeset.PathOp, box typeset.Rect, onPage typeset.Matrix) []typeset.Fragment {

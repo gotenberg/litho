@@ -2369,14 +2369,14 @@ func (b *builder) geometryFill(p odf.Props) shapeFill {
 	alpha, fade := b.fillAlpha(p)
 	out := shapeFill{alpha: alpha}
 	if fade != nil {
-		out.fade = new(b.gradient(fade.Fade(typeset.Color{A: 1})))
+		out.fade = new(b.gradient(fade.Fade(limits.BudgetFrom(b.ctx), typeset.Color{A: 1})))
 	}
 	switch p.Get("draw:fill") {
 	case "none":
 		return out
 	case "gradient":
 		if g := b.draws().Gradients[p.Get("draw:fill-gradient-name")]; g != nil {
-			out.paint = new(b.gradient(g.Paint(alpha)))
+			out.paint = new(b.gradient(g.Paint(limits.BudgetFrom(b.ctx), alpha)))
 			out.paint.Fade = out.fade
 			return out
 		}
@@ -2391,7 +2391,7 @@ func (b *builder) geometryFill(p odf.Props) shapeFill {
 		col = typeset.Color(c.CSS())
 	}
 	if fade != nil {
-		out.paint = new(b.gradient(fade.Fade(col)))
+		out.paint = new(b.gradient(fade.Fade(limits.BudgetFrom(b.ctx), col)))
 		return out
 	}
 	col.A = alpha

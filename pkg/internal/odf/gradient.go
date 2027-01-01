@@ -3,7 +3,9 @@ package odf
 import (
 	"math"
 	"slices"
+	"sync"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -27,31 +29,30 @@ import (
 // A gradient of any other style is drawn as a linear one: near then says so,
 // the message of a warning, and is empty otherwise.
 //
+// The paints of one alpha share their stops, which are as a shading takes them
+// ([shape.NormalStops]), at most [typeset.MaxShadingStops], and which mem
+// charges once: don't change them. A paint mem refuses has none. sampled is
+// true for a gradient of more stops than those that show it, of which
+// [typeset.SampledStops] warns.
+//
 // # Corpus evidence
 //
 //   - probe, odt, ods, odp: LibreOffice prints the same circles in the 7 by
 //     3.5 cm shape of a radial gradient in the three formats, and ellipses
 //     in the one of an ellipsoid gradient.
-func (g *Gradient) Paint(alpha float64) (p shape.Paint, near string) {
-	in := g.Stops
-	if in == nil {
-		in = []GradientStop{{Offset: 0, Color: g.Start}, {Offset: 1, Color: g.End}}
-	}
-	stops := make([]typeset.ColorStop, len(in))
-	for i, s := range in {
-		stops[i] = typeset.ColorStop{Offset: s.Offset, Color: typeset.Color(s.Color.CSS())}
-		stops[i].Color.A = alpha
-	}
-	p, near = g.lay(stops)
-	p.Page = shape.PageFitShape
-	return p, near
+func (g *Gradient) Paint(mem *limits.Budget, alpha float64) (p shape.Paint, near string, sampled bool) {
+	return g.paint(mem, typeset.Color{A: alpha}, func(c typeset.Color) typeset.Color {
+		c.A = alpha
+		return c
+	})
 }
 
 // Fade returns the paint that fills a box with the color c as opaque at each
 // point as the opacity gradient g says, laid as [Gradient.Paint] lays a
-// gradient's colors, and its warning. The border of a radial one counts twice,
-// from the edge and then, of what is left, from the center, which stays as
-// opaque as the end so far.
+// gradient's colors, with what [Gradient.Paint] says of it. The paints of one
+// color share their stops as those of one alpha do. The border of a radial
+// one counts twice, from the edge and then, of what is left, from the center,
+// which stays as opaque as the end so far.
 //
 // # Corpus evidence
 //
@@ -62,24 +63,79 @@ func (g *Gradient) Paint(alpha float64) (p shape.Paint, near string) {
 //     border once.
 //   - libreoffice/odg: MCGR_OldToNew_opacity.odg prints that disc in the middle
 //     of its circle.
-func (g *Gradient) Fade(c typeset.Color) (p shape.Paint, near string) {
-	stops := make([]typeset.ColorStop, len(g.Fades))
-	for i, s := range g.Fades {
-		stops[i] = typeset.ColorStop{Offset: s.Offset, Color: c}
-		stops[i].Color.A *= s.Opacity
-		if g.Style == "radial" {
-			stops[i].Offset *= 1 - g.Border
-		}
+func (g *Gradient) Fade(mem *limits.Budget, c typeset.Color) (p shape.Paint, near string, sampled bool) {
+	return g.paint(mem, c, func(stop typeset.Color) typeset.Color {
+		return typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A * stop.A}
+	})
+}
+
+// gradientPaints are the paints of a gradient made so far ([Gradient.paint]).
+type gradientPaints struct {
+	mu sync.Mutex
+	// plain is the paint of the document's stops, and near and sampled what is
+	// said of it.
+	plain   shape.Paint
+	near    string
+	sampled bool
+	// stops are those of plain, colored, by what colors them.
+	stops map[typeset.Color][]typeset.ColorStop
+}
+
+// paint returns the paint of g with each color of its stops passed through
+// colored, which key names: made once, and charged to mem once.
+func (g *Gradient) paint(mem *limits.Budget, key typeset.Color, colored func(typeset.Color) typeset.Color) (p shape.Paint, near string, sampled bool) {
+	m := &g.paints
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stops == nil {
+		m.plain, m.near = g.lay(g.plainStops())
+		m.plain.Stops, m.sampled = shape.NormalStops(m.plain.Stops)
+		m.stops = map[typeset.Color][]typeset.ColorStop{}
 	}
-	p, near = g.lay(stops)
-	p.Page = shape.PageFitOutline
-	return p, near
+	p = m.plain
+	stops, made := m.stops[key]
+	if !made && mem.Take(1, typeset.StopsCost(len(p.Stops)), "gradient stops") {
+		stops = make([]typeset.ColorStop, len(p.Stops))
+		for i, s := range p.Stops {
+			stops[i] = typeset.ColorStop{Offset: s.Offset, Color: colored(s.Color)}
+		}
+		m.stops[key] = stops
+	}
+	p.Stops = stops
+	return p, m.near, m.sampled
+}
+
+// plainStops returns the stops of g from its start to its end: its colors,
+// opaque, or the opacities of an opacity gradient in black.
+func (g *Gradient) plainStops() []typeset.ColorStop {
+	if g.Fades != nil {
+		out := make([]typeset.ColorStop, len(g.Fades))
+		for i, s := range g.Fades {
+			out[i] = typeset.ColorStop{Offset: s.Offset, Color: typeset.Color{A: s.Opacity}}
+			if g.Style == "radial" {
+				out[i].Offset *= 1 - g.Border
+			}
+		}
+		return out
+	}
+	in := g.Stops
+	if in == nil {
+		in = []GradientStop{{Offset: 0, Color: g.Start}, {Offset: 1, Color: g.End}}
+	}
+	out := make([]typeset.ColorStop, len(in))
+	for i, s := range in {
+		out[i] = typeset.ColorStop{Offset: s.Offset, Color: typeset.Color(s.Color.CSS())}
+	}
+	return out
 }
 
 // lay returns the paint of the stops of g, at least one, by their offsets
 // from its start to its end, over the box it fills ([Gradient.Paint]).
 func (g *Gradient) lay(stops []typeset.ColorStop) (p shape.Paint, near string) {
-	p.Kind = shape.PaintGradient
+	p.Kind, p.Page = shape.PaintGradient, shape.PageFitShape
+	if g.Fades != nil {
+		p.Page = shape.PageFitOutline
+	}
 	b := g.Border
 	add := func(at float64, s typeset.ColorStop) {
 		p.Stops = append(p.Stops, typeset.ColorStop{Offset: at, Color: s.Color})

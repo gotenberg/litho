@@ -126,6 +126,9 @@ func leafHeld(f Fragment) int64 {
 	return 0
 }
 
+// StopsCost returns what a list of n gradient stops holds on the heap.
+func StopsCost(n int) int64 { return int64(n) * stopCost }
+
 // PathOpsCost returns what n construction operators hold on the heap.
 func PathOpsCost(n int) int64 { return int64(n) * pathOpCost }
 
@@ -136,7 +139,7 @@ func pathHeld(p *Path) int64 {
 	}
 	n := pathCost + int64(len(p.Ops))*pathOpCost
 	if p.Fill != nil && p.Fill.Shading != nil {
-		n += shadingCost + int64(len(p.Fill.Shading.Stops))*stopCost
+		n += shadingCost + StopsCost(len(p.Fill.Shading.Stops))
 	}
 	if p.Fill != nil && p.Fill.Tiling != nil {
 		n += tilingCost

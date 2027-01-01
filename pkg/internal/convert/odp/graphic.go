@@ -38,7 +38,7 @@ func (r *reader) fill(p odf.Props, def string) slides.Fill {
 	alpha, fade := r.draw.Opacity(p)
 	f := r.fillAt(p, kind, alpha)
 	if fade != nil && f.Kind != slides.FillNone {
-		f.Fade = r.gradient(fade.Fade(typeset.Color{A: 1}))
+		f.Fade = r.gradient(fade.Fade(r.mem, typeset.Color{A: 1}))
 	}
 	return f
 }
@@ -63,7 +63,7 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 		if g == nil {
 			return slides.Fill{Kind: slides.FillSolid, Color: color("draw:fill-color", odf.ShapeFill)}
 		}
-		return slides.Fill{Kind: slides.FillGradient, Gradient: r.gradient(g.Paint(alpha))}
+		return slides.Fill{Kind: slides.FillGradient, Gradient: r.gradient(g.Paint(r.mem, alpha))}
 	case "bitmap":
 		img := r.draw.FillImages[p.Get("draw:fill-image-name")]
 		if img == nil {
@@ -118,22 +118,16 @@ func (r *reader) fillAt(p odf.Props, kind string, alpha float64) slides.Fill {
 }
 
 // gradient returns the model's gradient of the paint p ([odf.Gradient.Paint],
-// [odf.Gradient.Fade]), with the warning near for one drawn as another kind.
-func (r *reader) gradient(p shape.Paint, near string) *slides.Gradient {
+// [odf.Gradient.Fade]), whose stops it shares, with the warning near for one
+// drawn as another kind and another for one of sampled stops.
+func (r *reader) gradient(p shape.Paint, near string, sampled bool) *slides.Gradient {
 	if near != "" {
 		r.warn(near, warn.ContentUnsupported, warn.Approximated, near)
 	}
-	out := &slides.Gradient{Angle: p.Angle, Radial: p.Radial, Circle: p.Circle, Tile: p.Tile, Rings: p.Rings, Page: p.Page, CenterX: 0.5, CenterY: 0.5}
-	// Every shape of the style holds its own copy. A refusal stops the
-	// conversion, which reports it.
-	if !r.model.Take(len(p.Stops), slides.StopSize, "gradient stops") {
-		return out
+	if sampled {
+		r.warn("gradient-stops", warn.LimitReached, warn.Approximated, typeset.SampledStops)
 	}
-	out.Stops = make([]typeset.ColorStop, len(p.Stops))
-	for i, st := range p.Stops {
-		out.Stops[i] = st
-	}
-	return out
+	return &slides.Gradient{Angle: p.Angle, Radial: p.Radial, Circle: p.Circle, Tile: p.Tile, Rings: p.Rings, Page: p.Page, Stops: p.Stops, CenterX: 0.5, CenterY: 0.5}
 }
 
 // line reads the stroke of graphic properties p (ODF 1.3, Part 3, 20.167
