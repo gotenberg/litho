@@ -23,7 +23,9 @@ func shownBook() *Document {
 		{Name: "MyOther", Sheet: -1, Formula: "#NAME?"}, {Name: "MyLambda", Sheet: -1, Formula: "_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2)"},
 	}
 	doc.Tables = []Table{{Name: "Sales", Area: Range{FirstRow: 9, LastRow: 12, LastColumn: 2}, Header: true, Columns: []string{"Item", "Qty", "Unit Price"}}}
-	doc.BuiltInFunction = func(name string) bool { return !strings.HasPrefix(name, "MY") }
+	doc.BuiltInFunction = func(name string) (builtIn, toolPak bool) {
+		return !strings.HasPrefix(name, "MY"), name == "EOMONTH"
+	}
 	doc.Books = []string{"other book.xlsx", "", "plain.xlsx", "it's.xlsx"}
 	return doc
 }
@@ -60,15 +62,16 @@ func TestFormulaWriter_Shown(t *testing.T) {
 		{"a range an aggregate reads", `SUM(A1:A3,Items)+COUNTIF(A1:A3,Items)`, `SUM(A1:A3,Items)+COUNTIF(A1:A3,@Items)`},
 		{"a range an aggregate reads computed", `SUM(A1:A3*2)+SUMPRODUCT(A1:A3*B1:B3)`, `SUM(@A1:A3*2)+SUMPRODUCT(A1:A3*B1:B3)`},
 		{"a range for one value", `LEN(A1:A3)+VLOOKUP(A:A,B:C,2,0)`, `LEN(@A1:A3)+VLOOKUP(@A:A,B:C,2,0)`},
-		{"a range IF gives", `IF(A1:A3>1,B1:B3,0)+SUM(IF(A1>1,B1:B3))`, `IF(@A1:A3>1,@B1:B3,0)+SUM(IF(A1>1,B1:B3))`},
-		{"a range of a function not known", `UNHEARD(A1:A3,B1:B3*2)+_xlfn.LAMBDA(A1:A3)`, `UNHEARD(A1:A3,B1:B3*2)+LAMBDA(A1:A3)`},
-		{"a reference a function gives", `INDEX(A1:A3,2)+SUM(INDEX(A1:A3,0))+ROUND(OFFSET(A1,1,0),2)`, `@INDEX(A1:A3,2)+SUM(INDEX(A1:A3,0))+ROUND(@OFFSET(A1,1,0),2)`},
-		{"a reference a function gives, computed with", `SUM(INDEX(A1:A3,2) * 2)`, `SUM(@INDEX(A1:A3,2) * 2)`},
-		{"a range two references make", `SUM(A1:INDEX(A1:A3,2))+INDEX(A1:A3,1):A3`, `SUM(A1:INDEX(A1:A3,2))+INDEX(A1:A3,1):A3`},
-		{"the cells two ranges share", `A1:A3 A2:B2`, `A1:A3 A2:B2`},
+		{"a range IF gives", `IF(A1:A3>1,B1:B3,0)+SUM(IF(A1>1,B1:B3))`, `@IF(@A1:A3>1,B1:B3,0)+SUM(IF(A1>1,B1:B3))`},
+		{"a range of a function not known", `UNHEARD(A1:A3,B1:B3*2)+_xlfn.LAMBDA(A1:A3)`, `UNHEARD(@A1:A3,@B1:B3*2)+LAMBDA(A1:A3)`},
+		{"a reference a function gives", `INDEX(A1:A3,2)+SUM(INDEX(A1:A3,0))+ROUND(OFFSET(A1,1,0),2)`, `INDEX(A1:A3,2)+SUM(INDEX(A1:A3,0))+ROUND(OFFSET(A1,1,0),2)`},
+		{"a reference a function gives, computed with", `SUM(INDEX(A1:A3,0) * 2)`, `SUM(@INDEX(A1:A3,0) * 2)`},
+		{"a range two references make", `SUM(A1:INDEX(A1:A3,2))+INDEX(A1:A3,1):A3`, `SUM(A1:INDEX(A1:A3,2))+@INDEX(A1:A3,1):A3`},
+		{"a row of a range a function gives", `OFFSET(A1:B3,1,0,1)`, `@OFFSET(A1:B3,1,0,1)`},
+		{"the cells two ranges share", `A1:A3 A2:B2`, `@A1:A3 A2:B2`},
 
 		{"functions of the user", `MyUDF(A1:A3)+1+SUM(MyUDF(A1),MyUDF(A1)*2)`, `@MyUDF(A1:A3)+1+SUM(MyUDF(A1),@MyUDF(A1)*2)`},
-		{"a function of the user in one of Excel", `LEN(myudf(A1))+[3]!MyUDF(A1)+MyUDF(A1):A3`, `LEN(@myudf(A1))+@plain.xlsx!MyUDF(A1)+MyUDF(A1):A3`},
+		{"a function of the user in one of Excel", `LEN(myudf(A1))+[3]!MyUDF(A1)+MyUDF(A1):A3`, `LEN(@myudf(A1))+@plain.xlsx!MyUDF(A1)+@MyUDF(A1):A3`},
 		{"what is no function of the user", `_xlfn.MYNEW(A1)+_xlpm.MyVariable(A1)+MyLambda(A1)+MyOther(A1)`, `MYNEW(A1)+MyVariable(A1)+MyLambda(A1)+@MyOther(A1)`},
 
 		{"a whole table", `VLOOKUP(A1,Sales[],3,FALSE)+Sales[]`, `VLOOKUP(A1,Sales,3,FALSE)+@Sales`},
@@ -103,6 +106,51 @@ func TestFormulaWriter_Shown(t *testing.T) {
 	}
 	if got, _ := w.shown(`Rate*2`, 1, false); got != `@Rate*2` {
 		t.Errorf("a name of the sheet of the formula shows as %s", got)
+	}
+}
+
+// TestFormulaWriter_OneValue checks where an "@" stands, each rule by formulas
+// whose print by Excel for the web is known ([formulaWriter.shown]).
+func TestFormulaWriter_OneValue(t *testing.T) {
+	t.Parallel()
+	doc := shownBook()
+	doc.Names = append(doc.Names, DefinedName{Name: "Fixed", Sheet: -1, Formula: "5"}, DefinedName{Name: "Calc", Sheet: -1, Formula: "S!$D$1*2"}, DefinedName{Name: "Nested", Sheet: -1, Formula: "Items"})
+	w := &formulaWriter{e: newFormulaEval(t.Context(), doc), builtIn: doc.BuiltInFunction, books: doc.Books}
+	for _, tc := range []struct {
+		name string
+		want []string
+	}{
+		{"a range of one cell", []string{`@D1:D1*2`, `D1*2`}},
+		{"a range a call starts or ends", []string{`@INDEX(D1:D3,1):D3`, `@D1:OFFSET(D1,1,0)`, `SUM(D1:INDEX(D1:D3,2))`}},
+		{"an intersection", []string{`@D1:D3 D2:E2`, `SUM(D1:D3 D2:E2)`}},
+		{"a union", []string{`(D1,E1)`, `(D1:D3,E1:E3)`, `SUM((D1:D3,E1:E3))`}},
+		{"parentheses", []string{`(@D1:D3)*2`, `1+(@D1:D3)`, `SUM((@D1:D3)*2)`, `(@D1:D3+1)*2`, `SUM((@D1:D3+1)*2)`}},
+		{"an array constant", []string{`ABS(@{1,2,3})`, `COUNTIF(D1:D3,@{1,2})`, `SUM(COUNTIF(D1:D3,{1,2}))`, `SUM(COUNTIF(D1:D3,@D1:D3))`}},
+		{"a name", []string{`@Calc+1`, `@Nested`, `@Missing+1`, `Fixed+1`, `Rate+1`, `IF(TRUE,1,2)`}},
+		{"a call that gives an array", []string{`@INDIRECT("D1")+1`, `ABS(@INDIRECT("D1"))`, `SUM(INDIRECT("D1"))`, `@MMULT(D1:D3*2,D1)`, `@CELL("row",D1:D3)`}},
+		{"a function that gives an argument back", []string{`@IF(D1>1,IF(D1>2,D1:D3,1),1)`, `ABS(@IF(D1>1,(D1:D3),1))`, `IF(D1>1,@D1:D3*2,1)`, `@CHOOSE(@D1:D3,D1:D3,1)`, `IFERROR(@D1:D3,0)`, `@IFERROR(1,D1:D3)`, `SUM(IF(@D1:D3>1,D1:D3,1))`}},
+		{"the place of a range", []string{`@ROW(D1:D3)+1`, `SUM(@ROW(D1:D3))`, `SUMPRODUCT(ROW(D1:D3))`, `ROW(INDEX(D1:D3,1))`, `ROW(D1)`}},
+		{"a call of INDEX", []string{`INDEX(D1:E3,1,1)+1`, `@INDEX(D1:E3,0,1)`, `@INDEX(D1:E3,,1)`, `@INDEX(D1:E3,1,)`, `@INDEX(D1:D3,D1)`, `INDEX(D1:E3,MATCH(2,D1:D3,0),2)`, `@INDEX({1,2,3},2)`, `@INDEX(D1:D3*2,1)`, `INDEX(OFFSET(D1,0,0,3,1),1)`}},
+		{"a call of OFFSET", []string{`OFFSET(D1,D1,0)+1`, `@OFFSET(D1:D3,1,0)`, `OFFSET(D1:D3,1,0,1,1)`, `@OFFSET(D1,1,0,2,1)`, `@OFFSET(D1,1,0,,2)`, `@OFFSET(D1,1,0,D1)`}},
+		{"an argument of one value", []string{`VLOOKUP(1,D1:E3,@D1:D3,FALSE)`, `NPV(@D1:D3,D1:D3)`, `HYPERLINK(@D1:D3)`, `@TRANSPOSE(@D1:D3)`}},
+		{"a function of the Analysis ToolPak", []string{`EOMONTH(D1:D3,1)`}},
+		{"an argument computed of a range", []string{`NPV(0.1,@D1:D3*2)`, `MATCH(1,@D1:D3*1,0)`, `LOOKUP(2,1/(D1:D3>1),E1:E3)`, `IRR(D1:D3*2)`, `SUMPRODUCT(SUM(D1:D3*2))`, `SUMPRODUCT(IF(@D1:D3>1,1,2))`}},
+	} {
+		for _, want := range tc.want {
+			if got, _ := w.shown(strings.ReplaceAll(want, "@", ""), 0, false); got != want {
+				t.Errorf("%s: %s, want %s", tc.name, got, want)
+			}
+		}
+	}
+	for file, want := range map[string]string{
+		`_xlfn.XLOOKUP(1,D1:D3,E1:E3)`: `XLOOKUP(1,D1:D3,E1:E3)`, `_xlfn.XLOOKUP(1,1,D1:D3)`: `@XLOOKUP(1,1,D1:D3)`, `_xlfn.IFS(D1:D3>1,1)`: `@IFS(@D1:D3>1,1)`,
+	} {
+		if got, _ := w.shown(file, 0, false); got != want {
+			t.Errorf("%s: %s, want %s", file, got, want)
+		}
+	}
+	if got, _ := w.shown(`SUM(IF(D1:D3>1,ROW(D1:D3)))`, 0, true); got != `SUM(IF(D1:D3>1,ROW(D1:D3)))` {
+		t.Errorf("a formula entered as an array shows as %s", got)
 	}
 }
 

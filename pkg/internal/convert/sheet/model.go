@@ -99,8 +99,9 @@ type Document struct {
 	Books []string
 	// BuiltInFunction, when not nil, reports whether the application has a
 	// function of a name, in capitals, among those a file writes without a
-	// mark: a sheet that shows its formulas tells by it those of the user.
-	BuiltInFunction func(name string) bool
+	// mark, and whether it came with the Analysis ToolPak: a sheet that shows
+	// its formulas tells by it those of the user and where an "@" stands.
+	BuiltInFunction func(name string) (builtIn, toolPak bool)
 	// LinkFormulas are the formulas that call HYPERLINK, whose cells the
 	// builder links to the places they compute ([builder.applyLinks]).
 	LinkFormulas []LinkFormula

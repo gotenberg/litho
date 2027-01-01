@@ -228,7 +228,7 @@ type formulaWriter struct {
 	// e knows the functions, the names and the tables of the book, and builtIn
 	// the functions Excel itself has ([Document.BuiltInFunction]).
 	e       *formulaEval
-	builtIn func(name string) bool
+	builtIn func(name string) (builtIn, toolPak bool)
 	// books are the names of the workbooks the formulas number from 1, "" for
 	// one without.
 	books []string
@@ -245,9 +245,8 @@ type formulaWriter struct {
 	out []byte
 	// open are the parentheses not closed yet, after the formula itself.
 	open []openCall
-	// operated reports that an operator stands before what comes next, and
-	// joined that a ":" or an intersection does, which makes one range of both.
-	operated, joined bool
+	// array reports a formula entered as an array, which has no "@".
+	array bool
 	// unnamed reports a formula that reads a workbook without a name.
 	unnamed bool
 }
@@ -257,14 +256,27 @@ type formulaWriter struct {
 type openCall struct {
 	fn  string
 	arg int
-	// one reports that what stands here alone is to be one value, and whole
-	// that every cell of a range counts here, whatever is computed of it.
-	one, whole bool
-	// at is where the "@" of a call that may give several cells goes in the
-	// text, past its first byte, 0 for another call, and wanted that it is to
-	// stand there unless a ":" follows the call.
-	at     int
-	wanted bool
+	// takes is what stands here, and ranged that a call around it takes a range
+	// or an array.
+	takes  taken
+	ranged bool
+	// at is where the "@" of the operand read last goes in the text, past its
+	// first byte, 0 for one that takes none, and several that the operand may
+	// give several values. last is that operand when it is a number, the name of
+	// its function when it is a call, and its first byte when it is an array,
+	// "" for another.
+	at      int
+	several bool
+	last    string
+	// operated reports that an operator stood before it here, joined that a ":"
+	// or an intersection did, which makes one range of both, and listed that a
+	// "," did in a parenthesis of no call, which lists areas.
+	operated, joined, listed bool
+	// ranges reports a call each argument of which takes a range. gives reports
+	// one that may give several values for what it is or for an argument it
+	// gives back, and single what the arguments of INDEX, OFFSET and XLOOKUP
+	// say of that ([formulaWriter.severalValues]).
+	ranges, gives, single bool
 	// end is what the closing parenthesis is written as.
 	end string
 }
@@ -279,31 +291,37 @@ const noIntersection = 0
 // ([shownWord]), "_xlfn.SINGLE(A1:A3)" is "@A1:A3" and "_xlfn.ANCHORARRAY(A1)"
 // is "A1#", "[1]" names its workbook, and "[[#This Row],[Qty]]" is "[@Qty]".
 //
-// An "@" stands before what may be several cells where the formula reads one of
-// them, by the row or the column of its own cell: a range, a name that is one
-// or that is another workbook's, and a call of INDEX, of OFFSET or of a
-// function of the user ([formulaWriter.givesCells]). Where that is so is what
-// the computation of formulas knows of each function ([formulaEval.takesOne],
-// [formulaEval.takesComputed]); an argument it does not know gets no "@", and
-// neither does a formula entered as an array.
+// An "@" stands before what may give several values where one is taken, by the
+// row or the column of the cell of the formula: a range, even of one cell,
+// before the first operand of an intersection, an array constant, a name of
+// anything but one cell or a constant, and a call that may
+// ([formulaWriter.severalValues]). One is taken by an operator and by every
+// argument that is no range nor array ([formulaWriter.argument]). What is
+// computed of a range is marked in an argument that takes a range too, as in
+// SUM(@A1:A3*2), not in one that takes an array, as in SUMPRODUCT(A1:A3*2), nor
+// in a formula entered as one. An array constant is marked where no call around
+// it takes a range or an array.
 //
 // # Corpus evidence
 //
 //   - probe, xlsx: showf-formulas prints =@A1:A3, =LET(x,5,x+1), =SUM(Items)
 //     and the array formula =SUM(A1:A3*B1:B3), and showf-external "@" before
-//     the name Rate of another workbook. The "@" in an argument, and those
-//     before INDEX, OFFSET, a function of the user and a name of the book,
-//     follow Microsoft's support page on the implicit intersection operator and
-//     were not printed.
+//     the name Rate of another workbook.
+//   - probe, xlsx: showf-at, showf-fn-ref, showf-fn-1, showf-fn-2, showf-fn-3,
+//     showf-fn-new and showf-fn-4a print 1343 formulas, which give a range to
+//     each argument of some 350 functions, with the "@" this writes. INDEX of a
+//     number alone, which has none there, has one here.
 func (w *formulaWriter) shown(f string, sheet int, array bool) (string, bool) {
-	w.sheet = sheet
-	w.out, w.open = w.out[:0], append(w.open[:0], openCall{one: !array, whole: array})
-	w.operated, w.joined, w.unnamed = false, false, false
+	w.sheet, w.array, w.unnamed = sheet, array, false
+	w.out, w.open = w.out[:0], append(w.open[:0], openCall{takes: valueTaken})
 	for at := 0; at < len(f) && !w.unnamed; {
 		at = w.next(f, at)
 	}
 	if w.unnamed {
 		return "", false
+	}
+	for i := range w.open {
+		w.settle(i, false)
 	}
 	if bytes.ContainsAny(w.out, unshown) {
 		w.out = slices.DeleteFunc(w.out, func(c byte) bool { return strings.IndexByte(unshown, c) >= 0 })
@@ -330,94 +348,141 @@ func (w *formulaWriter) next(f string, at int) int {
 		}
 	case sheetToken, wordToken, bracketToken:
 		return w.named(f, at)
-	case stringToken, arrayToken, errorToken:
+	case arrayToken:
+		w.operand(f, end, f[at:end], !w.open[len(w.open)-1].ranged)
+		w.open[len(w.open)-1].last = "{"
+		return end
+	case stringToken, errorToken:
 	}
-	return w.operand(f, end, f[at:end], false)
+	w.operand(f, end, f[at:end], false)
+	if kind == numberToken {
+		w.open[len(w.open)-1].last = f[at:end]
+	}
+	return end
 }
 
 // symbol writes the character of f from at to end.
 func (w *formulaWriter) symbol(f string, at, end int) {
 	s := f[at:end]
-	top := &w.open[len(w.open)-1]
+	i := len(w.open) - 1
+	top := &w.open[i]
 	switch s {
 	case "(":
 		w.out = append(w.out, '(')
-		w.push(openCall{one: top.one || w.operated && !top.whole, whole: top.whole, end: ")"})
+		w.open = append(w.open, openCall{takes: top.takes, ranged: top.ranged, end: ")"})
 		return
 	case ")":
-		if len(w.open) == 1 {
+		if i == 0 {
 			break
 		}
 		w.out = append(w.out, top.end...)
-		if top.at > 0 && !strings.HasPrefix(f[end:], ":") && (top.wanted || operated(f[end:])) {
-			w.out[top.at-1] = '@'
-		}
-		w.open = w.open[:len(w.open)-1]
-		w.operated, w.joined = false, false
+		w.close()
 		return
 	case ",":
-		if top.arg++; top.fn != "" {
+		if top.fn == "" {
+			top.joined, top.listed = false, true
+		} else {
+			w.settle(i, false)
+			top.arg++
 			w.enter(top)
 		}
-		w.operated = false
+		top.operated = false
+	case ":":
+		top.several, top.joined = true, true
 	case " ", "\t", "\r", "\n":
-		w.out = append(w.out, s...)
-		return
 	default:
-		w.operated = operates(s[0])
+		if operates(s[0]) {
+			w.settle(i, true)
+			top.operated = true
+		}
 	}
-	w.joined = s == ":"
 	w.out = append(w.out, s...)
 }
 
 // operates reports an operator that computes one value from others.
 func operates(c byte) bool { return strings.IndexByte("+-*/^&=<>%", c) >= 0 }
 
-// operated reports whether such an operator comes next in f.
-func operated(f string) bool {
-	for i := range len(f) {
-		if strings.IndexByte(" \t\r\n", f[i]) < 0 {
-			return operates(f[i])
+// settle writes the "@" of the operand read last in the parenthesis of index i,
+// if it takes one, now that what follows it is read: an operator when operated
+// is set.
+func (w *formulaWriter) settle(i int, operated bool) {
+	c := &w.open[i]
+	operated = operated || c.operated
+	at, several, last := c.at, c.several, c.last
+	c.at, c.several, c.joined, c.last = 0, false, false, ""
+	switch {
+	case c.fn == "INDEX" && c.arg == 0:
+		// A reference, not what is computed of one.
+		c.single = at > 0 && !operated && (last == "" || last == "IF" || referenceFunctions[last])
+	case c.fn == "INDEX":
+		c.single = c.single && !operated && (last == "MATCH" || last != "" && isDigit(rune(last[0])) && strings.Trim(last, "0.") != "")
+	case c.fn == "OFFSET" && c.arg == 0, c.fn == "XLOOKUP" && c.arg == 1:
+		c.single = !several
+	case c.fn == "OFFSET" && c.arg > 2:
+		c.single = !operated && last == "1" && (c.arg == 3 || c.single)
+	}
+	switch {
+	case at == 0 || !several || w.array:
+	case operated && c.takes != arrayTaken || c.takes == valueTaken:
+		w.out[at-1] = '@'
+	case c.takes == valueGiven:
+		c.gives = true
+	case c.takes == placeGiven:
+		if call := w.open[i-1].at; call > 0 {
+			w.out[call-1] = '@'
 		}
 	}
-	return false
 }
 
-// push opens the parenthesis c.
-func (w *formulaWriter) push(c openCall) {
-	w.open = append(w.open, c)
-	w.operated, w.joined = false, false
+// close closes the last open parenthesis: what it gives is an operand of the
+// one around it.
+func (w *formulaWriter) close() {
+	i := len(w.open) - 1
+	c, outer := &w.open[i], &w.open[i-1]
+	several := c.several && !c.listed
+	switch {
+	case c.fn != "":
+		w.settle(i, false)
+		several, c.last = w.severalValues(c), c.fn
+	case c.operated:
+		w.settle(i, false)
+		several, c.last = false, "("
+	case !outer.joined:
+		// The "@" goes before what the parenthesis holds.
+		outer.at = c.at
+	}
+	outer.several, outer.last = outer.several || several, c.last
+	outer.joined = false
+	w.open = w.open[:i]
 }
 
 // enter sets what the argument the call c, the last open, has come to takes.
 func (w *formulaWriter) enter(c *openCall) {
 	outer := &w.open[len(w.open)-2]
-	c.whole = outer.whole || !w.known(c.fn) || w.e.takesComputed(c.fn, c.arg)
-	c.one = !c.whole && w.e.takesOne(c.fn, c.arg)
-	if (c.fn == "IF" || c.fn == "CHOOSE") && c.arg > 0 {
-		// They give what the argument is.
-		c.one = outer.one && !c.whole
+	c.takes = w.argument(c)
+	c.ranged = outer.ranged || c.takes == rangeTaken || c.takes == arrayTaken
+	if outer.takes == arrayTaken && (c.fn != "IF" || c.arg > 0) {
+		c.takes = arrayTaken
 	}
 }
 
-// known reports a function the computation of formulas tells the arguments of
-// that are one value from those that are ranges.
-func (w *formulaWriter) known(fn string) bool {
-	_, conditional := conditionalFunctions[fn]
-	return conditional || aggregateNames[fn] != "" || textAggregates[fn] != "" || lookupFunctions[fn] || referenceFunctions[fn] || pairFunctions[fn] ||
-		fn == "AND" || fn == "OR" || fn == "XOR" || w.e.takesOne(fn, 0) || w.e.takesOne(fn, 1)
+// start leaves the place of an "@" before an operand of c, unless a ":" or an
+// intersection joins it to the one before.
+func (w *formulaWriter) start(c *openCall, several bool) {
+	if !c.joined {
+		w.out = append(w.out, noIntersection)
+		c.at, c.several = len(w.out), several
+	}
+	c.last = ""
 }
 
-// operand writes the text of what ends at end in f, with the "@" of several
-// cells where one value goes, and returns end.
+// operand writes the text of what ends at end in f, which may give several
+// values or not, and returns end.
 func (w *formulaWriter) operand(f string, end int, text string, several bool) int {
 	top := &w.open[len(w.open)-1]
-	joins := intersects(f[end:])
-	if several && !top.whole && !w.joined && !joins && (top.one || w.operated || operated(f[end:])) {
-		w.out = append(w.out, '@')
-	}
+	w.start(top, several)
 	w.out = append(w.out, text...)
-	w.operated, w.joined = false, joins
+	top.joined = intersects(f[end:])
 	return end
 }
 
@@ -597,14 +662,14 @@ func (w *formulaWriter) qualifier(f string, at int) (qualifier, int) {
 
 // shownWord returns word without the prefixes that mark a later function of
 // Excel and a variable of LET or LAMBDA, whether it had that of a function and
-// whether that of a variable.
+// whether that of a variable or of a function given as an argument.
 func shownWord(word string) (shown string, later, variable bool) {
 	for again := true; again; {
 		again = false
 		for _, p := range []string{"_xlfn.", "_xlws.", "_xlpm.", "_xleta.", "_xlnm."} {
 			if len(word) > len(p) && strings.EqualFold(word[:len(p)], p) {
 				word, again = word[len(p):], true
-				later, variable = later || p == "_xlfn.", variable || p == "_xlpm."
+				later, variable = later || p == "_xlfn.", variable || p == "_xlpm." || p == "_xleta."
 			}
 		}
 	}
@@ -620,36 +685,26 @@ func (w *formulaWriter) call(text, word string, later, variable bool) {
 	switch {
 	case later && fn == "SINGLE":
 		w.out = append(w.out, '@')
-		w.push(openCall{whole: true})
+		w.open = append(w.open, openCall{fn: fn, takes: arrayTaken})
 		return
 	case later && fn == "ANCHORARRAY":
-		w.push(openCall{whole: true, end: "#"})
+		w.open = append(w.open, openCall{fn: fn, takes: arrayTaken, end: "#"})
 		return
 	}
-	c := openCall{fn: fn, end: ")"}
-	if !top.whole && !w.joined && w.givesCells(fn, word, later || variable) {
-		w.out = append(w.out, noIntersection)
-		c.at, c.wanted = len(w.out), top.one || w.operated
-	}
+	w.start(top, false)
 	w.out = append(append(w.out, text...), '(')
-	w.push(c)
+	c := openCall{fn: fn, end: ")", gives: givesSeveral[fn]}
+	if !later && !variable && w.builtIn != nil {
+		var known bool
+		if known, c.ranges = w.builtIn(fn); !known {
+			// A name whose formula is an error is what the file keeps for a
+			// function it does not hold.
+			f, named := w.e.definedName(w.sheet, word)
+			c.ranges, c.gives = true, !named || strings.HasPrefix(f, "#")
+		}
+	}
+	w.open = append(w.open, c)
 	w.enter(&w.open[len(w.open)-1])
-}
-
-// givesCells reports whether the function fn, which the formula calls by word,
-// may give several cells: INDEX, OFFSET and those of the user, which are no
-// function of Excel and no formula with a name. marked reports one that the
-// file marks as newer than its format or as a variable. A name whose formula is
-// an error is what the file keeps for a function it does not hold.
-func (w *formulaWriter) givesCells(fn, word string, marked bool) bool {
-	if fn == "INDEX" || fn == "OFFSET" {
-		return true
-	}
-	if marked || w.builtIn == nil || w.builtIn(fn) {
-		return false
-	}
-	f, named := w.e.definedName(w.sheet, word)
-	return !named || strings.HasPrefix(f, "#")
 }
 
 // sheetIndex is [formulaEval.sheetIndex] for a book whose formulas may name as
@@ -694,10 +749,13 @@ func foldedName(name string) string {
 	}, name)
 }
 
-// severalCells reports a name of the sheet, that of the formula for "", that
-// stands for several cells: a table, or a defined name whose formula is a range
-// or a call of INDEX or OFFSET.
+// severalCells reports a name of the sheet, that of the formula for "", that may
+// stand for several values: a table, and any name but one whose formula is a
+// cell or a constant.
 func (w *formulaWriter) severalCells(sheet, word string) bool {
+	if strings.EqualFold(word, "TRUE") || strings.EqualFold(word, "FALSE") {
+		return false
+	}
 	k := nameKey{w.sheet, strings.ToLower(word)}
 	if sheet != "" {
 		k.sheet = w.sheetIndex(sheet)
@@ -705,18 +763,11 @@ func (w *formulaWriter) severalCells(sheet, word string) bool {
 	if several, ok := w.several[k]; ok {
 		return several
 	}
-	f, ok := w.e.definedName(k.sheet, word)
-	several := !ok && w.e.table(word) != nil
+	several := true
 	// A longer formula than Excel holds is neither, and each sheet without such
 	// a name of its own would read that of the book again.
-	if ok && len(f) <= MaxFormulaLen*utf8.UTFMax {
-		f = strings.TrimPrefix(strings.TrimSpace(f), "=")
-		if fn, _, ok := strings.Cut(f, "("); ok && strings.HasSuffix(f, ")") {
-			fn = w.e.calledFunction(fn)
-			several = fn == "INDEX" || fn == "OFFSET"
-		} else if ref, end, ok := readReference(f, strings.LastIndexByte(f, '!')+1); ok {
-			several = ref.area && end == len(f)
-		}
+	if f, ok := w.e.definedName(k.sheet, word); ok && len(f) <= MaxFormulaLen*utf8.UTFMax {
+		several = !oneCell(strings.TrimPrefix(strings.TrimSpace(f), "="))
 	}
 	if w.e.mem.Take(1, sharedValueCost+int64(len(word)), "names") {
 		if w.several == nil {
@@ -725,6 +776,25 @@ func (w *formulaWriter) severalCells(sheet, word string) bool {
 		w.several[k] = several
 	}
 	return several
+}
+
+// oneCell reports whether the formula f is a cell or a constant.
+func oneCell(f string) bool {
+	if f == "" || strings.EqualFold(f, "TRUE") || strings.EqualFold(f, "FALSE") {
+		return true
+	}
+	if f[0] != '"' {
+		f = f[strings.LastIndexByte(f, '!')+1:]
+		if ref, end, ok := readReference(f, 0); ok {
+			return !ref.area && end == len(f)
+		}
+		f = strings.TrimPrefix(f, "-")
+	}
+	if f == "" {
+		return false
+	}
+	kind, end := nextToken(f, 0)
+	return end == len(f) && (kind == stringToken || kind == numberToken || kind == errorToken)
 }
 
 // shownBrackets returns the brackets s of a structured reference as Excel shows

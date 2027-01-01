@@ -50,12 +50,16 @@ func TestFunctions(t *testing.T) {
 	}
 }
 
-// TestHasFunction checks which names are those of Excel's own functions.
+// TestHasFunction checks which names are those of Excel's own functions, and of
+// the Analysis ToolPak.
 func TestHasFunction(t *testing.T) {
 	t.Parallel()
-	for name, want := range map[string]bool{"SUM": true, "CONVERT": true, "EDATE": true, "WORKDAY.INTL": true, "NETWORKDAYS.INTL": true, "ISO.CEILING": true, "MYUDF": false, "XLOOKUP": false, "sum": false} {
-		if got := HasFunction(name); got != want {
-			t.Errorf("%s is a function of Excel: %v, want %v", name, got, want)
+	for name, want := range map[string][2]bool{
+		"SUM": {true, false}, "CONVERT": {true, true}, "HEX2BIN": {true, true}, "EDATE": {true, true}, "WORKDAY.INTL": {true, true}, "NETWORKDAYS.INTL": {true, true},
+		"ISO.CEILING": {true, false}, "CUBERANKEDMEMBER": {true, false}, "IFERROR": {true, false}, "MYUDF": {}, "XLOOKUP": {}, "sum": {},
+	} {
+		if has, toolPak := HasFunction(name); has != want[0] || toolPak != want[1] {
+			t.Errorf("%s is a function of Excel: %v, and of the Analysis ToolPak: %v, want %v", name, has, toolPak, want)
 		}
 	}
 }

@@ -23,10 +23,15 @@ func functionAt(n uint16) (function, bool) {
 	return functions[n], true
 }
 
+// firstToolPak and lastToolPak are the numbers of the functions that came with
+// the Analysis ToolPak, and of three of cubes among them.
+const firstToolPak, lastToolPak = 0x0180, 0x01DF
+
 // HasFunction reports whether Excel has a function of this name, in capitals,
 // that its files write without the mark of a newer one: those with a number,
 // and three of Excel 2010. Any other name without a mark is a function of the
-// user.
+// user. toolPak reports one that came with the Analysis ToolPak, or that is of
+// its family.
 //
 // # Corpus evidence
 //
@@ -35,19 +40,23 @@ func functionAt(n uint16) (function, bool) {
 //     without "_xlfn.". Of the functions that 793 workbooks call without a
 //     mark, every other that has no number is one of the user or of another
 //     application.
-func HasFunction(name string) bool {
+func HasFunction(name string) (has, toolPak bool) {
 	switch name {
-	case "ISO.CEILING", "NETWORKDAYS.INTL", "WORKDAY.INTL":
-		return true
+	case "NETWORKDAYS.INTL", "WORKDAY.INTL":
+		return true, true
+	case "ISO.CEILING":
+		return true, false
 	}
-	return functionNames()[name]
+	toolPak, has = functionNames()[name]
+	return has, toolPak
 }
 
-// functionNames returns the names of the functions.
+// functionNames returns the names of the functions, by whether each came with
+// the Analysis ToolPak.
 var functionNames = sync.OnceValue(func() map[string]bool {
 	names := make(map[string]bool, len(functions))
-	for _, f := range functions {
-		names[f.name] = true
+	for n, f := range functions {
+		names[f.name] = n >= firstToolPak && n <= lastToolPak
 	}
 	return names
 })
