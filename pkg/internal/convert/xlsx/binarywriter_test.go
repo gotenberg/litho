@@ -333,9 +333,12 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		}
 		w.written = append(w.written, writtenPart{part: r.target, root: sheet, recs: recs})
 		w.names[binaryName(r.target)] = r.target
-		if err := w.sheetParts(r.target); err != nil {
+		if err := w.relatedParts(r.target); err != nil {
 			return nil, err
 		}
+	}
+	if err := w.relatedParts(main); err != nil {
+		return nil, err
 	}
 	var recs []byte
 	if strs != nil {
@@ -551,6 +554,7 @@ var unwritable = map[string]bool{
 	// drawing of its comments, which is of XML in both forms.
 	"worksheet/AlternateContent": true, "worksheet/controls": true, "worksheet/oleObjects": true,
 	"comments/extLst": true, "comment/commentPr": true, "comment@guid": true, "comment@shapeId": true, "text/rPh": true, "text/phoneticPr": true,
+	"metadata/extLst": true, "metadataType@*": true, "bk/extLst": true, "t@c": true, "t@si": true, "t@fi": true, "t@bc": true, "t@fc": true, "ms@c": true,
 	// What the other extensions of a sheet and those of the styles hold shows
 	// on no page.
 	"styleSheet/extLst": true,

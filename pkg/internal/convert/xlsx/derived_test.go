@@ -68,7 +68,7 @@ var schemaRules = map[string]schemaRule{
 	"si":  {kids: "t r*"},
 	"is":  {kids: "t r*"},
 	"r":   {kids: "rPr t!"},
-	"t":   textRule,
+	"t":   {attrs: "ct:string", text: "string"}, // with ct, what a cube function says of its value
 	"rPr": {kids: "b i strike u vertAlign sz color rFont scheme"},
 
 	"comments":    {kids: "authors! commentList!"},
@@ -77,6 +77,22 @@ var schemaRules = map[string]schemaRule{
 	"commentList": {kids: "comment*"},
 	"comment":     {attrs: "ref!:cell authorId!:uint", kids: "text!"},
 	"text":        {kids: "t r*"},
+
+	"metadata":        {kids: "metadataTypes metadataStrings mdxMetadata futureMetadata* cellMetadata valueMetadata"},
+	"metadataTypes":   {kids: "metadataType*!"},
+	"metadataType":    {attrs: "name!:string minSupportedVersion!:uint"},
+	"metadataStrings": {kids: "s*!"},
+	"s":               {attrs: "v!:string"},
+	"mdxMetadata":     {kids: "mdx*!"},
+	"mdx":             {attrs: "n!:uint f!:m|v|s|c|r|p|k", kids: "t ms p k"},
+	"ms":              {attrs: "ns!:uint"},
+	"p":               {attrs: "n!:uint np!:uint"},
+	"k":               {attrs: "n!:uint np!:uint p!:v|g|s|t|w|m"},
+	"futureMetadata":  {attrs: "name!:string", kids: "bk*!"},
+	"cellMetadata":    {kids: "bk*!"},
+	"valueMetadata":   {kids: "bk*!"},
+	"bk":              {kids: "rc*"},
+	"rc":              {attrs: "t!:uint v!:uint"},
 
 	"styleSheet":        {kids: "numFmts fonts fills borders cellStyleXfs cellXfs cellStyles dxfs tableStyles colors"},
 	"numFmts":           {kids: "numFmt*"}, // the schema wants one, and Excel opens a workbook without any
@@ -438,6 +454,7 @@ func deriveBook(files map[string][]byte, data []byte, letter bool) (map[string][
 			}
 			kind, part := path.Base(typ), find(resolvePart(owner, target))
 			tree := trees[part]
+			metadata = metadata || kind == "sheetMetadata" && (tree != nil || !strings.HasSuffix(part, ".bin"))
 			switch {
 			case tree != nil:
 				k.put("Target", "/"+xmlName(part))
@@ -457,8 +474,6 @@ func deriveBook(files map[string][]byte, data []byte, letter bool) (map[string][
 			case strings.HasSuffix(part, ".bin"):
 				dropped[part] = true
 				return true
-			case kind == "sheetMetadata":
-				metadata = true
 			}
 			return false
 		})

@@ -63,6 +63,29 @@ const (
 	brtEndComment          recordType = 636
 	brtCommentText         recordType = 637
 
+	brtMdb             recordType = 51
+	brtBeginFmd        recordType = 52
+	brtBeginMdx        recordType = 54
+	brtEndMdx          recordType = 55
+	brtBeginMdxTuple   recordType = 56
+	brtStr             recordType = 59
+	brtBeginMetadata   recordType = 332
+	brtEndMetadata     recordType = 333
+	brtBeginEsmdtinfo  recordType = 334
+	brtMdtinfo         recordType = 335
+	brtEndEsmdtinfo    recordType = 336
+	brtBeginEsmdb      recordType = 337
+	brtEndEsmdb        recordType = 338
+	brtBeginEsfmd      recordType = 339
+	brtEndEsfmd        recordType = 340
+	brtBeginEsmdx      recordType = 372
+	brtEndEsmdx        recordType = 373
+	brtBeginMdxSet     recordType = 374
+	brtBeginMdxMbrProp recordType = 376
+	brtBeginMdxKPI     recordType = 378
+	brtBeginEsstr      recordType = 380
+	brtEndEsstr        recordType = 381
+
 	brtSSTItem  recordType = 19
 	brtBeginSst recordType = 159
 	brtEndSst   recordType = 160

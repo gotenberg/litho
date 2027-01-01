@@ -162,6 +162,8 @@ func TestRead_ManyRecords(t *testing.T) {
 		"formats of a rule":    {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
 		"authors":              {slicesConcat(record(brtBeginComments), record(brtBeginCommentAuthors)), record(brtCommentAuthor, ""), slicesConcat(record(brtEndCommentAuthors), record(brtEndComments))},
 		"comments":             {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
+		"blocks of metadata":   {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdb, uint64(0))), record(brtMdb, uint32(1), uint64(1)), slicesConcat(record(brtEndEsmdb), record(brtEndMetadata))},
+		"cube functions":       {slicesConcat(record(brtBeginMetadata), record(brtBeginEsmdx)), slicesConcat(record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en"), record(brtEndMdx)), slicesConcat(record(brtEndEsmdx), record(brtEndMetadata))},
 		"sparklines":           {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
 	} {
 		t.Run(name, func(t *testing.T) {

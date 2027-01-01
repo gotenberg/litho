@@ -186,6 +186,10 @@ func TestRead_ShortContent(t *testing.T) {
 		"an author":        {record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, uint32(3), uint16('a')), record(brtEndCommentAuthors), record(brtEndComments)},
 		"a comment":        {record(brtBeginComments), record(brtBeginCommentList), record(brtBeginComment, make([]byte, 16)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
 		"a comment's text": {record(brtBeginComments), record(brtBeginCommentList), commentOf(0, 0, 0), record(brtCommentText, uint8(0), uint32(9)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
+		"metadata":         {record(brtBeginMetadata), record(brtBeginEsmdb, uint32(1)), record(brtEndMetadata)},
+		"its type":         {record(brtBeginMetadata), record(brtBeginEsmdtinfo), record(brtMdtinfo, uint64(0)), record(brtEndMetadata)},
+		"its string":       {record(brtBeginMetadata), record(brtBeginEsstr), record(brtStr), record(brtEndMetadata)},
+		"future metadata":  {record(brtBeginMetadata), record(brtBeginEsfmd, uint32(1)), record(brtEndMetadata)},
 		"a linked name":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
 	} {
 		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
@@ -244,5 +248,9 @@ func fuzzParts() [][]byte {
 		join(record(brtBeginSupBook, uint16(0), "rId1", ""), record(brtSupTabs, uint32(2), "a", "b"), record(brtSupNameStart, "n"), record(brtEndSupBook)),
 		join(record(brtBeginList, make([]byte, 64), "T", "T"), filterOf([4]uint32{}, 0), record(brtBeginListCols), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), record(brtEndListCols), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)),
 		join(record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, "a"), record(brtEndCommentAuthors), record(brtBeginCommentList), commentOf(0, 1, 1), record(brtCommentText, uint8(1), "ab", uint32(1), uint16(1), uint16(1)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)),
+		join(record(brtBeginMetadata), record(brtBeginEsmdtinfo), record(brtMdtinfo, uint64(0), "XLMDX"), record(brtEndEsmdtinfo), record(brtBeginEsstr), record(brtStr, "a"), record(brtEndEsstr),
+			record(brtBeginEsmdx), record(brtBeginMdx, uint32(0), uint32(2)), record(brtBeginMdxTuple, make([]byte, 12), uint16(3), "en-US"), record(57), record(brtEndMdx), record(brtBeginMdx, uint32(0), uint32(3)), record(brtBeginMdxSet, make([]byte, 12)), record(brtEndMdx),
+			record(brtBeginMdx, uint32(0), uint32(6)), record(brtBeginMdxMbrProp, make([]byte, 8)), record(brtEndMdx), record(brtBeginMdx, uint32(0), uint32(7)), record(brtBeginMdxKPI, uint32(0), uint32(1), uint32(0)), record(brtEndMdx), record(brtEndEsmdx),
+			record(brtBeginEsfmd, uint32(1), "XLDAPR"), record(brtBeginFmd), record(53), record(brtEndEsfmd), record(brtBeginEsmdb, uint64(0)), record(brtMdb, uint32(1), uint64(1)), record(brtEndEsmdb), record(brtEndMetadata)),
 	}
 }
