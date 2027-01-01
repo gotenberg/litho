@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -173,6 +175,9 @@ func runRun(ctx context.Context, args []string) int {
 	default:
 		board.PrintText(os.Stdout)
 	}
+	if reportUnscored(os.Stderr, board, opts.corpora) {
+		return 1
+	}
 	return 0
 }
 
@@ -225,6 +230,38 @@ func buildScoreboard(ctx context.Context, opts runOptions) (*Scoreboard, bool) {
 	}
 	board.Elapsed = time.Since(start).Round(time.Millisecond).String()
 	return board, true
+}
+
+// reportUnscored writes one line to w for each of the --corpus patterns whose
+// corpora scored no document, and reports whether there was one. Such a run
+// compares nothing, for want of goldens or of the feature, and must not pass
+// for one that found no fault. A pattern needs one scored corpus, not all: the
+// corpora of a glob or a source do not all have every feature, so those that
+// scored nothing are only named.
+func reportUnscored(w io.Writer, board *Scoreboard, patterns []string) bool {
+	found := false
+	for _, p := range patterns {
+		scored := false
+		var empty []string
+		for _, c := range board.Corpora {
+			if !corpusMatches(p, c.Name) {
+				continue
+			}
+			if slices.ContainsFunc(c.Features, func(fr *FeatureReport) bool { return fr.Denominator() > 0 }) {
+				scored = true
+			} else {
+				empty = append(empty, c.Name)
+			}
+		}
+		switch {
+		case !scored:
+			fmt.Fprintf(w, "%s: asked for and nothing scored (is it prepared, and does it have the feature?)\n", p)
+			found = true
+		case len(empty) > 0:
+			fmt.Fprintf(w, "%s: nothing scored in %s\n", p, strings.Join(empty, ", "))
+		}
+	}
+	return found
 }
 
 // resolveCorpora returns the names of the corpora the filter selects (see

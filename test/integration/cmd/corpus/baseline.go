@@ -297,6 +297,14 @@ func runBaseline(ctx context.Context, args []string) int {
 		return 1
 	}
 
+	if reportUnscored(os.Stderr, board, opts.corpora) {
+		for _, line := range loadErrors(board) {
+			fmt.Fprintf(os.Stderr, "NOT SCORED: %s\n", line)
+		}
+		fmt.Fprintf(os.Stderr, "%s is unchanged\n", *output)
+		return 1
+	}
+
 	// A run narrowed to some corpora or features overlays its cells onto
 	// the baseline: it scored nothing else, so it replaces nothing else.
 	bl := baselineFromScoreboard(board)
@@ -380,8 +388,12 @@ func runCheck(ctx context.Context, args []string) int {
 		fmt.Fprintf(w, "REGRESSION: %s\n", line)
 	}
 
+	unscored := reportUnscored(os.Stderr, board, opts.corpora)
 	if len(regressions) > 0 {
 		fmt.Fprintf(os.Stderr, "%d regression(s) vs %s\n", len(regressions), *baselinePath)
+		return 1
+	}
+	if unscored {
 		return 1
 	}
 	fmt.Fprintf(os.Stderr, "no regressions vs %s (improvements=%d, missing=%d)\n",
