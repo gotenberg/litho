@@ -113,8 +113,8 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 		{"a rule cut short", record(brtBeginCFRule, uint32(1)), ""},
 		{
 			"a color scale",
-			slicesConcat(record(brtBeginCFRule, ruleHead(3, 2, 5, 1, 0, 0), noText), record(brtBeginColorScale), value(2, 9, 1, 0), value(4, 50, 1, 0), value(7, 0, 1, 7, parsedFormula(ref(4, 1), nil)), value(7, 0, 1, 1, parsedFormula([]byte{1}, nil)),
-				record(brtColor, red), record(brtColor, []byte{3 << 1, 4, 0, 0, 0, 0, 0, 0}), record(brtEndColorScale), endRule),
+			slicesConcat(record(brtBeginCFRule, ruleHead(3, 2, 5, 1, 0, 0), noText), record(brtBeginColorScale), value(2, 9, 1, 0), value(4, 50, 0, 0), value(7, 0, 1, 7, parsedFormula(ref(4, 1), nil)), value(7, 0, 1, 1, parsedFormula([]byte{1}, nil)),
+				record(brtColor, red), record(brtColor, uint16(0)), record(brtColor, []byte{3 << 1, 4, 0, 0, 0, 0, 0, 0}), record(brtEndColorScale), endRule),
 			`<cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><cfvo type="formula" val="$B$5"/><cfvo type="num"/><color rgb="FFFF0000"/><color theme="4"/></colorScale></cfRule>`,
 		},
 		{
@@ -146,6 +146,7 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 		partCase{"no range", [][]byte{formatOf(), rule(ruleHead(2, 9, 0, 1, 0, 0), noText), end}, ""},
 		partCase{"a null range", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(math.MaxUint32)), end}, ""},
 		partCase{"more ranges than the record holds", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(1<<31-1), make([]byte, 40)), end}, ""},
+		partCase{"a scale in no rule", [][]byte{formatOf([4]uint32{}), record(brtBeginColorScale), record(brtColor, red), record(brtEndColorScale), end}, `<conditionalFormatting sqref="A1"/>`},
 		partCase{"a rule in no format", [][]byte{rule(ruleHead(2, 9, 0, 1, 0, 0), noText), record(brtColor, red), value(2, 0, 1, 0)}, ""},
 	)
 	checkParts(t, brtBeginSheet, brtEndSheet, "worksheet", cases)
@@ -208,6 +209,11 @@ func TestSheet_ConditionalFormats14(t *testing.T) {
 			`<x14:cfRule type="dataBar" id="{00112233-4455-6677-8899-AABBCCDDEEFF}"><x14:dataBar minLength="10" maxLength="90" showValue="0" axisPosition="none" border="1"><x14:borderColor indexed="1"/><x14:negativeFillColor indexed="2"/></x14:dataBar></x14:cfRule>`,
 		},
 		{
+			"a data bar with a border below zero alone",
+			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 1, 0, 0), false, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(1), uint8(0), uint8(2), uint16(0b1010)), color(1), color(2), record(brtCFIcon, blank, uint32(0), uint32(0)), record(brtEndDatabar14), endRule),
+			`<x14:cfRule type="dataBar" priority="1"><x14:dataBar minLength="10" maxLength="90" axisPosition="none" negativeBarColorSameAsPositive="1" negativeBarBorderColorSameAsPositive="0"><x14:fillColor indexed="1"/></x14:dataBar></x14:cfRule>`,
+		},
+		{
 			"chosen icons",
 			slicesConcat(rule(blank, ruleHead(6, 4, noFormat, 1, 0, 0), false, noText), record(brtBeginIconSet14, blank, uint32(17), uint16(1)), value(blank, 4, 0, 1, 0), value(blank, 4, 50, 0, 0),
 				record(brtCFIcon, blank, uint32(19), uint32(4)), record(brtCFIcon, blank, int32(-1), int32(-1)), record(brtCFIcon, blank, uint32(20), uint32(0)), record(brtEndIconSet14), endRule),
@@ -222,6 +228,7 @@ func TestSheet_ConditionalFormats14(t *testing.T) {
 	}
 	cases = append(cases,
 		partCase{"a format of two lists of ranges", [][]byte{extensionOf(record(brtBeginConditionalFormattings), record(brtBeginConditionalFormatting14, le(uint32(2), uint32(2), uint32(2), rangesOf([4]uint32{})), make([]byte, 40)))}, uri[:len(uri)-1] + `/></ext></extLst>`},
+		partCase{"a format in no group", [][]byte{extensionOf(record(brtBeginConditionalFormatting14, ofFormat(rangesOf([4]uint32{})), uint32(1), uint32(0)))}, ""},
 		partCase{"its records outside an extension", [][]byte{record(brtBeginConditionalFormattings), record(brtBeginSparklineGroups)}, ""},
 		partCase{"those of Excel 2007 in an extension", [][]byte{extensionOf(formatOf([4]uint32{}))}, ""},
 		partCase{"an extension in a section", [][]byte{record(brtBeginMergeCells), extensionOf(record(brtBeginConditionalFormattings), record(brtEndConditionalFormattings)), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells)}, `<mergeCells><mergeCell ref="A1"/></mergeCells>`},

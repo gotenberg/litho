@@ -579,13 +579,9 @@ func (p *part) ruleExtension(f *fields) {
 
 // ranges reads an UncheckedSqRfX ([MS-XLSB] 2.5.156) as the ranges of an .xlsx
 // (ECMA-376 Part 1, 18.18.76 ST_Sqref), "" for none, and the first cell of the
-// first one.
+// first one. The count of none is 0 or one no record has room for.
 func (f *fields) ranges() (string, cellPlace) {
-	const none = math.MaxUint32
 	n := f.u32()
-	if n == none || n == 0 || f.short {
-		return "", cellPlace{}
-	}
 	first := fields{b: f.b}
 	at := cellPlace{row: first.u32()}
 	first.skip(4)
