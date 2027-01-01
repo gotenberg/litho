@@ -66,6 +66,8 @@ func kindOf(typ recordType) (kind, bool) {
 		return kind{root: "styleSheet", end: brtEndStyleSheet, record: (*part).styles, extension: (*part).stylesExtension, done: (*part).shareFonts}, true
 	case brtBeginSheet:
 		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet, extension: (*part).sheetExtension}, true
+	case brtBeginComments:
+		return kind{root: "comments", end: brtEndComments, record: (*part).comments}, true
 	case brtBeginList:
 		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableRecord, named: true}, true
 	case brtBeginSupBook:

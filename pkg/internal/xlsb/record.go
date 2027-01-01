@@ -52,6 +52,17 @@ const (
 	brtBeginListCol     recordType = 347
 	brtTableStyleClient recordType = 513
 
+	brtBeginComments       recordType = 628
+	brtEndComments         recordType = 629
+	brtBeginCommentAuthors recordType = 630
+	brtEndCommentAuthors   recordType = 631
+	brtCommentAuthor       recordType = 632
+	brtBeginCommentList    recordType = 633
+	brtEndCommentList      recordType = 634
+	brtBeginComment        recordType = 635
+	brtEndComment          recordType = 636
+	brtCommentText         recordType = 637
+
 	brtSSTItem  recordType = 19
 	brtBeginSst recordType = 159
 	brtEndSst   recordType = 160

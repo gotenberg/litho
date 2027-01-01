@@ -71,6 +71,13 @@ var schemaRules = map[string]schemaRule{
 	"t":   textRule,
 	"rPr": {kids: "b i strike u vertAlign sz color rFont scheme"},
 
+	"comments":    {kids: "authors! commentList!"},
+	"authors":     {kids: "author*"},
+	"author":      textRule,
+	"commentList": {kids: "comment*"},
+	"comment":     {attrs: "ref!:cell authorId!:uint", kids: "text!"},
+	"text":        {kids: "t r*"},
+
 	"styleSheet":        {kids: "numFmts fonts fills borders cellStyleXfs cellXfs cellStyles dxfs tableStyles colors"},
 	"numFmts":           {kids: "numFmt*"}, // the schema wants one, and Excel opens a workbook without any
 	"numFmt":            {attrs: "numFmtId!:uint formatCode!:string"},

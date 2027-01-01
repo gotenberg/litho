@@ -248,6 +248,15 @@ type binaryTwin struct {
 	formulas binaryFormulas
 	// formats are the differential formats the rules of 2010 hold.
 	formats []*xmlNode
+	// written are the parts to save, when all are written.
+	written []writtenPart
+}
+
+// writtenPart is a part in both forms.
+type writtenPart struct {
+	part string
+	root *xmlNode
+	recs []byte
 }
 
 func (w *binaryTwin) leave(what string) { w.left[what]++ }
@@ -302,12 +311,6 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 	if err != nil {
 		return nil, err
 	}
-	type writtenSheet struct {
-		part string
-		root *xmlNode
-		recs []byte
-	}
-	var sheets []writtenSheet
 	for _, r := range rels {
 		kind := strings.TrimPrefix(r.typ, relOffice)
 		if kind != "worksheet" && kind != "chartsheet" && kind != "dialogsheet" || files[r.target] == nil || w.names[binaryName(r.target)] != "" {
@@ -320,8 +323,7 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		if sheet.space != nsWorkbook {
 			return nil, fmt.Errorf("%s: a sheet of %s", r.target, sheet.space)
 		}
-		w.strip(sheet, "AlternateContent", "controls", "oleObjects")
-		if err := w.stripRelations(r.target, "comments", "pivotTable", "ctrlProp", "slicer", "timeline"); err != nil {
+		if err := w.stripRelations(r.target, "pivotTable"); err != nil {
 			return nil, err
 		}
 		w.formulas = binaryFormulas{sheet: w.sheetIndex(main, r.target), shared: map[string]*formulaCell{}}
@@ -329,8 +331,11 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", r.target, err)
 		}
-		sheets = append(sheets, writtenSheet{part: r.target, root: sheet, recs: recs})
+		w.written = append(w.written, writtenPart{part: r.target, root: sheet, recs: recs})
 		w.names[binaryName(r.target)] = r.target
+		if err := w.sheetParts(r.target); err != nil {
+			return nil, err
+		}
 	}
 	var recs []byte
 	if strs != nil {
@@ -343,8 +348,8 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 	if strs != nil {
 		w.save(strsPart, strs, recs)
 	}
-	for _, s := range sheets {
-		w.save(s.part, s.root, s.recs)
+	for _, p := range w.written {
+		w.save(p.part, p.root, p.recs)
 	}
 	// Written last, for its formulas name what the workbook lists.
 	w.save(main, book, w.workbook(book))
@@ -542,6 +547,10 @@ var unwritable = map[string]bool{
 	"printOptions@gridLinesSet": true, "pageSetup@horizontalDpi": true, "pageSetup@verticalDpi": true, "pageSetup@copies": true,
 	"pageSetup@id": true, "hyperlink@display": true, "hyperlink@tooltip": true, "xf@xfId": true, "border@outline": true,
 	"tableStyle@count": true,
+	// What the sheet says of its controls and of its objects is read in the
+	// drawing of its comments, which is of XML in both forms.
+	"worksheet/AlternateContent": true, "worksheet/controls": true, "worksheet/oleObjects": true,
+	"comments/extLst": true, "comment/commentPr": true, "comment@guid": true, "comment@shapeId": true, "text/rPh": true, "text/phoneticPr": true,
 	// What the other extensions of a sheet and those of the styles hold shows
 	// on no page.
 	"styleSheet/extLst": true,

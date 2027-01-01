@@ -183,6 +183,9 @@ func TestRead_ShortContent(t *testing.T) {
 		"a column":         {record(brtBeginList, make([]byte, 64), "T", "T"), record(brtBeginListCols), record(brtBeginListCol, uint32(1)), record(brtEndListCols), record(brtEndList)},
 		"a link":           {record(brtBeginSupBook, uint16(0)), record(brtEndSupBook)},
 		"linked sheets":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupTabs, uint32(1<<30), "a"), record(brtEndSupBook)},
+		"an author":        {record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, uint32(3), uint16('a')), record(brtEndCommentAuthors), record(brtEndComments)},
+		"a comment":        {record(brtBeginComments), record(brtBeginCommentList), record(brtBeginComment, make([]byte, 16)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
+		"a comment's text": {record(brtBeginComments), record(brtBeginCommentList), commentOf(0, 0, 0), record(brtCommentText, uint8(0), uint32(9)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)},
 		"a linked name":    {record(brtBeginSupBook, uint16(0), "r", ""), record(brtSupNameStart), record(brtEndSupBook)},
 	} {
 		if _, err := readPart(context.Background(), testWorkbook(), records...); !errors.Is(err, office.ErrMalformed) {
@@ -240,5 +243,6 @@ func fuzzParts() [][]byte {
 			record(brtName, uint32(1<<5), uint8(0), uint32(0), "Print_Area", parsedFormula(toks(0x3A, make([]byte, 8)), nil)), record(brtName, uint32(1<<17), uint8(0), uint32(math.MaxUint32), "f", parsedFormula([]byte{0x1C, 0x1D}, nil)), record(brtEndBook)),
 		join(record(brtBeginSupBook, uint16(0), "rId1", ""), record(brtSupTabs, uint32(2), "a", "b"), record(brtSupNameStart, "n"), record(brtEndSupBook)),
 		join(record(brtBeginList, make([]byte, 64), "T", "T"), filterOf([4]uint32{}, 0), record(brtBeginListCols), record(brtBeginListCol, make([]byte, 24), uint32(0), "c"), record(brtEndListCols), record(brtTableStyleClient, uint16(15), "s"), record(brtEndList)),
+		join(record(brtBeginComments), record(brtBeginCommentAuthors), record(brtCommentAuthor, "a"), record(brtEndCommentAuthors), record(brtBeginCommentList), commentOf(0, 1, 1), record(brtCommentText, uint8(1), "ab", uint32(1), uint16(1), uint16(1)), record(brtEndComment), record(brtEndCommentList), record(brtEndComments)),
 	}
 }

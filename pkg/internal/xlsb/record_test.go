@@ -160,6 +160,8 @@ func TestRead_ManyRecords(t *testing.T) {
 		"thresholds":           {slicesConcat(sheet, formatOf([4]uint32{}), record(brtBeginCFRule, ruleHead(3, 2, 0, 1, 0, 0), noText), record(brtBeginColorScale)), record(brtCFVO, uint32(1), 1.0, uint32(0), uint32(0), uint32(0)), slicesConcat(record(brtEndColorScale), record(brtEndCFRule), record(brtEndConditionalFormatting), sheetEnd)},
 		"extensions":           {sheet, extensionOf(record(brtBeginConditionalFormattings)), sheetEnd},
 		"formats of a rule":    {record(brtBeginStyleSheet), extensionOf(record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(0))), record(brtEndStyleSheet)},
+		"authors":              {slicesConcat(record(brtBeginComments), record(brtBeginCommentAuthors)), record(brtCommentAuthor, ""), slicesConcat(record(brtEndCommentAuthors), record(brtEndComments))},
+		"comments":             {slicesConcat(record(brtBeginComments), record(brtBeginCommentList)), slicesConcat(commentOf(0, 0, 0), record(brtCommentText, uint8(0), "a"), record(brtEndComment)), slicesConcat(record(brtEndCommentList), record(brtEndComments))},
 		"sparklines":           {slicesConcat(sheet, record(brtFRTBegin, uint32(0)), record(brtBeginSparklineGroups), record(brtBeginSparklineGroup), record(brtBeginSparklines)), record(brtSparkline, ofFormat(rangesOf([4]uint32{}), num(1))), slicesConcat(record(brtEndSparklines), record(brtEndSparklineGroup), record(brtEndSparklineGroups), record(brtFRTEnd), sheetEnd)},
 	} {
 		t.Run(name, func(t *testing.T) {
