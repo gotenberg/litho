@@ -256,6 +256,11 @@ func TestSelectors_KeepTheDocumentAReferenceIsBorrowedFrom(t *testing.T) {
 		"other/twin (1).xlsm": {"xl/workbook.xml": "", "xl/vbaProject.bin": ""},
 		"spreadsheet/a.xlsx":  {"xl/workbook.xml": ""},
 	})
+	calamine := t.TempDir()
+	writeFiles(t, calamine, map[string]string{"LICENSE-MIT.md": ""})
+	writeZipAt(t, filepath.Join(calamine, "tests/a.xlsb"), binary)
+	writeZipAt(t, filepath.Join(calamine, "tests/m.xlsb"), map[string]string{"xl/workbook.bin": "", "xl/vbaProject.bin": ""})
+	writeZipAt(t, filepath.Join(calamine, "tests/a.xlsm"), map[string]string{"xl/workbook.xml": ""})
 	core := t.TempDir()
 	writeFiles(t, core, map[string]string{"COPYING.MPL": "", "sc/qa/unit/uicalc/data/b.ods": ""})
 	writeZipAt(t, filepath.Join(core, "sc/qa/unit/data/xlsb/a.xlsb"), binary)
@@ -269,6 +274,7 @@ func TestSelectors_KeepTheDocumentAReferenceIsBorrowedFrom(t *testing.T) {
 		want     []string
 	}{
 		{"poi", selectPOI, poi, "spreadsheet/a.xlsb", "other/twin_1_.xlsm", []string{"spreadsheet/a.xlsb", "other/twin_1_.xlsm"}},
+		{"calamine", selectCalamine, calamine, "a.xlsb", "a.xlsm", []string{"a.xlsb", "a.xlsm"}},
 		{"libreoffice", selectLibreOffice, core, "sc/a.xlsb", "sc/a.xlsx", []string{"sc/a.xlsb", "pivot-table/p.xlsb", "sc/a.xlsx"}},
 	} {
 		dir := t.TempDir()

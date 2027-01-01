@@ -34,6 +34,7 @@ var selectors = map[string]selector{
 	"libreoffice": selectLibreOffice,
 	"poi":         selectPOI,
 	"openxmlsdk":  selectOpenXMLSDK,
+	"calamine":    selectCalamine,
 	"govdocs":     selectGovdocs,
 	"wpt":         selectWPT,
 	"resvg":       selectResvg,
@@ -276,10 +277,11 @@ var ooxmlFormats = []string{"docx", "xlsx", "xlsb", "pptx"}
 // embedded fonts.
 const officeMaxBytes = 150 << 10
 
-// poiCap and openXMLSDKCap bound the documents of each format.
+// poiCap, openXMLSDKCap and calamineCap bound the documents of each format.
 const (
 	poiCap        = 200
 	openXMLSDKCap = 250
+	calamineCap   = 100
 )
 
 // metafileCap bounds the documents each selection adds for their EMF, WMF or
@@ -448,6 +450,28 @@ func selectOpenXMLSDK(_ context.Context, checkout, format, dir string, _ map[str
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "openxmlsdk/%s: %d of at most %d (%d candidates, %d qualifying)\n", format, len(kept), openXMLSDKCap, candidates, qualifying)
+	return writeLists(dir, kept, licence)
+}
+
+// selectCalamine selects from tests/ of a calamine checkout the binary
+// workbooks, the workbooks its tests craft a record of among them: too short,
+// missing or unknown.
+func selectCalamine(_ context.Context, checkout, format, dir string, _ map[string]string) error {
+	if format != "xlsb" {
+		return fmt.Errorf("no calamine corpus of format %q", format)
+	}
+	kept, candidates, qualifying, err := selectTree(checkout, "tests", format, officeExtensions[format], calamineCap, officeMaxBytes, officeQualifiesBy[format], func(string) bool { return false })
+	if err != nil {
+		return err
+	}
+	if kept, err = withTwins(kept, dir, checkout, treeDocument(checkout, "tests")); err != nil {
+		return err
+	}
+	licence, err := licenceFiles(checkout, "LICENSE-MIT.md")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "calamine/%s: %d of at most %d (%d candidates, %d qualifying)\n", format, len(kept), calamineCap, candidates, qualifying)
 	return writeLists(dir, kept, licence)
 }
 

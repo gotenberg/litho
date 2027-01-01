@@ -174,6 +174,7 @@ var localToolPins = map[string]bool{
 	"LIBREOFFICE_CORE_COMMIT": true,
 	"POI_COMMIT":              true,
 	"OPENXMLSDK_COMMIT":       true,
+	"CALAMINE_COMMIT":         true,
 	"GOVDOCS_RTF_THREADS":     true,
 	"GOVDOCS_OOXML_THREADS":   true,
 }
