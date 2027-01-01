@@ -743,7 +743,8 @@ func shownBrackets(s string) (string, bool) {
 	part = strings.TrimPrefix(part, "[")
 	column, more := strings.CutPrefix(rest, ",")
 	column = strings.TrimSuffix(strings.TrimLeft(column, " "), "]")
-	single := listed && more && strings.HasPrefix(column, "[") && bracketEnd(column, 0) == len(column)
+	// Brackets that nothing closes end with the text too.
+	single := listed && more && strings.HasPrefix(column, "[") && strings.HasSuffix(column, "]") && bracketEnd(column, 0) == len(column)
 	switch strings.ToLower(part) {
 	case "#headers", "#totals":
 		return s, single

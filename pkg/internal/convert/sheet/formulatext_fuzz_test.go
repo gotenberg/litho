@@ -11,6 +11,7 @@ func FuzzFormulaWriter(f *testing.F) {
 	for _, s := range []string{
 		`SUM(A1:A3*2)+_xlfn.SINGLE(A1:A3)`, `'[1]Two words'!A1+[1]!Rate+[0]!x`, `Sales[[#This Row],[a'] b]]`, `INDEX(A:A,2):B3 C3`,
 		`{1,"}"`, `'a''b`, `[[`, `#REF!#x`, `_xlfn.ANCHORARRAY(`, `1E+`, `$`, `A1:`, `((`, `))`, `,`, "a\x00b", `"`, "\"a\nb\"", `Sales[]`, `Sales[[#Headers],[Qty]]:[@Qty]`, `MyUDF(A1)`,
+		`Sales[`, `[[#This Row],[`, `[[#This Row],[a'`, `Sales[[#This Row],[a']`, `Sales[[#This Row],`, `Sales[[#Totals],[`, `Sales[@[`, `Sales[[Qty]:[`, `[1`, `[1]!`, `'[1`, `'[1]'`, `['`, `'`, `''!`,
 	} {
 		f.Add(s, 1, 1)
 	}

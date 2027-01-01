@@ -678,13 +678,15 @@ func TestFormulaEval_ReadsTheColumnsOfARange(t *testing.T) {
 
 func FuzzFormula(f *testing.F) {
 	for _, s := range []string{"A1+2*3", "of:=SUM([.A1:.B3];1)", `"a"&"b"=TRUE`, "'S'!$A$1:B2", "-(1+2)%^2", "#N/A", "MAX(T!A1,[$T.A1])", `B1&B1&B1&"x"`,
-		"OFFSET(A1,0,0,Last,)", `INDIRECT("A1:B"&Last)`, "A1:INDEX($A:$C,MATCH(3,A1:A3,-1),2)", "S!$1:$3,(Last,Self)", "CHOOSE(2,A1,T!A1:B2):C5"} {
+		"OFFSET(A1,0,0,Last,)", `INDIRECT("A1:B"&Last)`, "A1:INDEX($A:$C,MATCH(3,A1:A3,-1),2)", "S!$1:$3,(Last,Self)", "CHOOSE(2,A1,T!A1:B2):C5",
+		"Sales[", "Sales[@", "Sales[@[", "Sales[[#This Row],[", "Sales[[Qty]:[", "Sales[[#", "Sales[Qty'", "[.", "[.A1:", "['a", "'", "'[1"} {
 		f.Add(s)
 	}
-	doc := formulaDoc()
+	doc, tables := formulaDoc(), shownBook()
 	f.Fuzz(func(t *testing.T, s string) {
 		e := newFormulaEval(t.Context(), doc)
 		e.evalAt(s, 0, 5, 1, 0, 0)
+		newFormulaEval(t.Context(), tables).evalAt(s, 0, 11, 1, 0, 0)
 		whole := formulaDoc(s, "A6&B6")
 		whole.ExcelRules, whole.Recalculated = true, true
 		e = newFormulaEval(t.Context(), whole)

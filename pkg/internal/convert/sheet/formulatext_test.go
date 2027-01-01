@@ -42,6 +42,8 @@ func TestFormulaWriter_Shown(t *testing.T) {
 		{"line ends within a text", "\"a\nb\"&\"\r\n\"&A1", `"ab"&""&A1`},
 		{"nothing closed", `SUM((A1,"a`, `SUM((A1,"a`},
 		{"too much closed", `A1))+'a`, `A1))+'a`},
+		{"brackets nothing closes", `Sales[[#This Row],[`, `@Sales[@[]`},
+		{"brackets a name leaves open", `Sales[[#This Row],[Q'`, `@Sales[@[Q']`},
 
 		{"later functions", `_xlfn.XLOOKUP(2,A1:A3,_xlfn._xlws.SORT(B1:B3))`, `XLOOKUP(2,A1:A3,SORT(B1:B3))`},
 		{"variables", `_xlfn.LET(_xlpm.x,5,_xlpm.x+1)+_xlfn.LAMBDA(_xlpm.Items,_xlpm.Items*2)(3)`, `LET(x,5,x+1)+LAMBDA(Items,Items*2)(3)`},
