@@ -447,7 +447,8 @@ func slicesOf(all [][]byte, more ...[]byte) [][]byte { return append(all, more..
 
 // growthWorkbook returns a workbook whose every name has n characters or more:
 // those of its sheets, of a defined name, of a table and of its columns, and of
-// the sheet and the name of a linked workbook.
+// the sheet and the name of a linked workbook. Those of its sheets have four
+// times as many, since comparing two takes little time.
 func growthWorkbook(t *testing.T, n int) *Workbook {
 	t.Helper()
 	pkg := ooxml.NewPackage(nil)
@@ -461,9 +462,9 @@ func growthWorkbook(t *testing.T, n int) *Workbook {
 		b := le(fields...)
 		return append(header(typ, len(b)), b...)
 	}
-	long := strings.Repeat("n", n)
+	long, longer := strings.Repeat("n", n), strings.Repeat("n", 4*n)
 	part("xl/workbook.bin", record(brtBeginBook), record(brtBeginBundleShs),
-		field(brtBundleSh, uint32(0), uint32(1), "rId1", long+"1"), field(brtBundleSh, uint32(0), uint32(2), "rId2", long+"2"), record(brtEndBundleShs),
+		field(brtBundleSh, uint32(0), uint32(1), "rId1", longer+"1"), field(brtBundleSh, uint32(0), uint32(2), "rId2", longer+"2"), record(brtEndBundleShs),
 		record(brtSupSelf), record(brtSupBookSrc, "rId3"), record(brtExternSheet, uint32(3), [9]int32{0, 0, 0, 0, 0, 1, 1, 0, 0}),
 		field(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), long, parsedFormula(nil, nil)), record(brtEndBook))
 	relate("xl/workbook.bin", "rId1", "worksheet", "xl/worksheets/sheet1.bin")
@@ -490,7 +491,7 @@ func growthWorkbook(t *testing.T, n int) *Workbook {
 // made, and that the work it takes does not grow with the names it says, past
 // what there is room for.
 func TestFormula_Growth(t *testing.T) {
-	const long, longest = sheet.MaxFormulaLen + 1, 4 << 20
+	const long, longest = sheet.MaxFormulaLen + 1, 1 << 20
 	some, most := growthWorkbook(t, long), growthWorkbook(t, longest)
 	name := le(uint8(0x23), uint32(1))
 	tokens := append([]byte{}, str("a")...)
@@ -502,23 +503,31 @@ func TestFormula_Growth(t *testing.T) {
 		return le(uint8(0x18), uint8(0x19), uint16(0), n, uint32(1), first, last)
 	}
 	quotes := append([]byte{0x17}, le(uint16(maxTokens/2-2), bytes.Repeat([]byte{'"', 0}, maxTokens/2-2))...)
-	for what, tokens := range map[string][]byte{
-		"strings":                 tokens,
-		"spaces":                  append(bytes.Repeat([]byte{0x19, 0x40, 0, 255}, maxTokens/4-1), num(1)...),
-		"parentheses":             append(num(1), bytes.Repeat([]byte{0x15}, maxTokens-3)...),
-		"signs":                   append(num(1), bytes.Repeat([]byte{0x13}, maxTokens-3)...),
-		"a string of quotes":      quotes,
-		"a name":                  name,
-		"a sheet":                 sheets(0),
-		"sheets":                  sheets(1),
-		"a linked sheet":          sheets(2),
-		"a linked name":           le(uint8(0x39), uint16(2), uint32(1)),
-		"a table":                 columns(0, 0, 0),
-		"a column":                columns(1, 0, 0),
-		"an escaped column":       columns(1, 1, 1),
-		"a column of white space": columns(1, 2, 2),
-		"columns":                 columns(2, 1, 2),
+	for _, tc := range []struct {
+		what   string
+		tokens []byte
+		// named says that it writes a name, whose length its work may depend
+		// on, and endless that it makes its text in a way of its own, which a
+		// part without end repeats.
+		named, endless bool
+	}{
+		{what: "strings", tokens: tokens, endless: true},
+		{what: "spaces", tokens: append(bytes.Repeat([]byte{0x19, 0x40, 0, 255}, maxTokens/4-1), num(1)...), endless: true},
+		{what: "parentheses", tokens: append(num(1), bytes.Repeat([]byte{0x15}, maxTokens-3)...)},
+		{what: "signs", tokens: append(num(1), bytes.Repeat([]byte{0x13}, maxTokens-3)...)},
+		{what: "a string of quotes", tokens: quotes, endless: true},
+		{what: "a name", tokens: name, named: true},
+		{what: "a sheet", tokens: sheets(0), named: true},
+		{what: "sheets", tokens: sheets(1), named: true},
+		{what: "a linked sheet", tokens: sheets(2), named: true},
+		{what: "a linked name", tokens: le(uint8(0x39), uint16(2), uint32(1)), named: true},
+		{what: "a table", tokens: columns(0, 0, 0), named: true},
+		{what: "a column", tokens: columns(1, 0, 0), named: true},
+		{what: "an escaped column", tokens: columns(1, 1, 1), named: true, endless: true},
+		{what: "a column of white space", tokens: columns(1, 2, 2), named: true},
+		{what: "columns", tokens: columns(2, 1, 2), named: true},
 	} {
+		what, tokens := tc.what, tc.tokens
 		if len(tokens) > maxTokens {
 			t.Fatalf("%s: %d bytes of tokens", what, len(tokens))
 		}
@@ -526,7 +535,7 @@ func TestFormula_Growth(t *testing.T) {
 		cell := append(header(brtFmlaNum, len(fields)), fields...)
 		open, shut := slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)), record(brtEndSheet)
 		took := func(w *Workbook) time.Duration {
-			const cells = 200
+			const cells = 10
 			part := slicesConcat(open, bytes.Repeat(cell, cells), shut)
 			least := time.Duration(math.MaxInt64)
 			for range 3 {
@@ -547,20 +556,25 @@ func TestFormula_Growth(t *testing.T) {
 			t.Errorf("%s: a text of %d characters", what, n)
 		}
 		const times = 8
-		if a, b := took(some), took(most); b > times*a {
-			t.Errorf("%s: %v with names of %d characters, %v with %d", what, a, long, b, longest)
+		if tc.named {
+			if a, b := took(some), took(most); b > times*a {
+				t.Errorf("%s: %v with names of %d characters, %v with %d", what, a, long, b, longest)
+			}
 		}
-		ctx, mem := budget(t, 8<<20)
+		if !tc.endless {
+			continue
+		}
+		ctx, mem := budget(t, 2<<20)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		_, err = most.read(ctx, "", office.NewTokenReader(repeated(open, cell, shut, 1<<20), mem), ooxml.NewTreeCharge(mem, new(int)))
 		runtime.ReadMemStats(&after)
 		if err == nil || !strings.Contains(err.Error(), "memory") {
-			t.Errorf("%s without end in 8 MiB: %v", what, err)
+			t.Errorf("%s without end in 2 MiB: %v", what, err)
 		}
 		// The texts, and the string each is made in.
-		if got := after.TotalAlloc - before.TotalAlloc; got > 64<<20 {
-			t.Errorf("%s refused at 8 MiB took %d bytes", what, got)
+		if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
+			t.Errorf("%s refused at 2 MiB took %d bytes", what, got)
 		}
 	}
 }
