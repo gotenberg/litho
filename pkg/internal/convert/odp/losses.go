@@ -121,8 +121,8 @@ func (r *reader) objectText(el *odf.Element) {
 //     auto. That of a straight-line one runs along a side, and that of one of
 //     another type, or of none, bends between the side and the caption point.
 func (r *reader) calloutLoss(el *odf.Element, ss *shapeStyle, w, h float64) {
-	px, okX := odf.Length(el.A(odf.NSDraw, "caption-point-x"))
-	py, okY := odf.Length(el.A(odf.NSDraw, "caption-point-y"))
+	px, okX := odf.FarLength(el.A(odf.NSDraw, "caption-point-x"))
+	py, okY := odf.FarLength(el.A(odf.NSDraw, "caption-point-y"))
 	if !okX || !okY || w <= 0 || h <= 0 {
 		return
 	}

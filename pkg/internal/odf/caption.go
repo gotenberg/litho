@@ -13,12 +13,12 @@ import (
 // 10.3.11): its rectangle, filled and stroked, and its callout line,
 // stroked, from the middle of the rectangle's side nearest the caption
 // point to that point, draw:caption-point-x and -y (19.120, 19.121),
-// which are relative to the shape's corner. The line is straight, a
-// caption's simplest kind; nil without a caption point or for a box of
-// no size, w by h points.
-func CaptionGeometry(mem *limits.Budget, el *Element, w, h float64) *shape.Geometry {
-	px, okX := Length(el.A(NSDraw, "caption-point-x"))
-	py, okY := Length(el.A(NSDraw, "caption-point-y"))
+// which are relative to the shape's corner and read by length, [Length] or
+// [FarLength]. The line is straight, a caption's simplest kind; nil without a
+// caption point or for a box of no size, w by h points.
+func CaptionGeometry(mem *limits.Budget, el *Element, w, h float64, length func(string) (float64, bool)) *shape.Geometry {
+	px, okX := length(el.A(NSDraw, "caption-point-x"))
+	py, okY := length(el.A(NSDraw, "caption-point-y"))
 	if !okX || !okY || w <= 0 || h <= 0 {
 		return nil
 	}

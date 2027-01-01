@@ -343,6 +343,17 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 			t.Errorf("callout end = %+v", p)
 		}
 	})
+	t.Run("caption of a far point", func(t *testing.T) {
+		// 400 meters away, past the lengths [odf.Length] reads.
+		s := firstShape(t, flat{body: page(`<draw:caption svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="2cm" draw:caption-point-x="40000cm" draw:caption-point-y="1cm"/>`)})
+		paths := shape.Paths(s.Geometry, s.Box)
+		if len(paths) != 2 {
+			t.Fatalf("paths = %+v, want the box and the callout", paths)
+		}
+		if p := paths[1].Ops[len(paths[1].Ops)-1].P[0]; math.Abs(p.X-cm(40001)) > 1 || !near(p.Y, cm(2)) {
+			t.Errorf("callout end = %+v, want 40,001 cm across and 2 cm down", p)
+		}
+	})
 	t.Run("measure", func(t *testing.T) {
 		// Impress's dimension line: 0.8 cm above its points, its guides
 		// 2 mm past it ([odf.ImpressMeasure]); the box grows by half the

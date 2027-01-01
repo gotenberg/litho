@@ -513,7 +513,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	case "polygon", "path", "regular-polygon":
 		s.Geometry = r.outline(el)
 	case "caption":
-		s.Geometry = odf.CaptionGeometry(r.mem, el, s.Box.Width, s.Box.Height)
+		s.Geometry = odf.CaptionGeometry(r.mem, el, s.Box.Width, s.Box.Height, odf.FarLength)
 		r.calloutLoss(el, ss, s.Box.Width, s.Box.Height)
 	}
 	if hasParagraphs(el) {

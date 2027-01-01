@@ -554,7 +554,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 		}
 	case "caption":
 		// A callout: its box and the line to its caption point.
-		g = odf.CaptionGeometry(limits.BudgetFrom(r.ctx), el, w, h)
+		g = odf.CaptionGeometry(limits.BudgetFrom(r.ctx), el, w, h, odf.Length)
 	case "ellipse", "circle":
 		if k := el.A(odf.NSDraw, "kind"); k != "" && k != "full" {
 			r.warn("approximated", warn.ContentUnsupported, warn.Approximated, "ellipse sections, cuts and arcs are drawn as whole ellipses")

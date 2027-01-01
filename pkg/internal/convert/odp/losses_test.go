@@ -102,6 +102,7 @@ func TestRead_Losses(t *testing.T) {
 		{"callout below, to the nearest", `draw:caption-type="angled-line" draw:caption-escape-direction="auto"`, "", "", caption("2", "9"), ""},
 		{"callout along a side", `draw:caption-type="straight-line"`, "", "", caption("-2", "2.5"), callout},
 		{"bent callout", "", "", "", caption("-2", "1"), callout},
+		{"bent callout to a far point", "", "", "", caption("40000", "9"), callout},
 		{"level callout", "", "", "", caption("-2", "2.5"), ""},
 		{"extrusion", "", "", "", custom(`draw:extrusion="true"`, ""), flatly},
 		{"no extrusion", "", "", "", custom(`draw:extrusion="false"`, ""), ""},
