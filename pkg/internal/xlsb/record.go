@@ -126,6 +126,8 @@ const (
 	brtBeginColBrk       recordType = 394
 	brtEndColBrk         recordType = 395
 	brtBrk               recordType = 396
+	brtBeginUserShViews  recordType = 422
+	brtEndUserShViews    recordType = 425
 	brtArrFmla           recordType = 426
 	brtShrFmla           recordType = 427
 	brtTable             recordType = 428
@@ -141,6 +143,8 @@ const (
 	brtBkHim             recordType = 562
 	brtCsProp            recordType = 651
 	brtCsPageSetup       recordType = 652
+	brtBeginUserCsViews  recordType = 653
+	brtEndUserCsViews    recordType = 654
 )
 
 // The records of the conditional formats of a sheet, and of its extensions.

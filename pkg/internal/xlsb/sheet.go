@@ -36,6 +36,9 @@ type sheetState struct {
 	formatAt   cellPlace
 	barExtends bool
 	barColors  []string
+	// customViews is the record that ends the custom views being read, 0
+	// outside them: their records are those of the sheet.
+	customViews recordType
 }
 
 // sheet reads a record of a worksheet, a chart sheet, a dialog sheet or a
@@ -43,6 +46,11 @@ type sheetState struct {
 // begin and end alike.
 func (p *part) sheet(typ recordType, f *fields) {
 	switch {
+	case p.customViews != 0:
+		if typ == p.customViews {
+			p.customViews = 0
+		}
+		return
 	case typ == brtRowHdr:
 		p.rowHeader(f)
 		return
@@ -70,6 +78,10 @@ func (p *part) sheet(typ recordType, f *fields) {
 		p.sharedFormula(f)
 	case brtTable:
 		p.dataTable(f)
+	case brtBeginUserShViews:
+		p.customViews = brtEndUserShViews
+	case brtBeginUserCsViews:
+		p.customViews = brtEndUserCsViews
 	case brtBeginSheetData:
 		p.section("sheetData", brtEndSheetData)
 	case brtBeginMergeCells:

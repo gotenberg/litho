@@ -1198,6 +1198,7 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		r.rec(134)
 		w.cells(&r, root)
 	}
+	w.customViews(&r, root, chart)
 	if m := root.child("mergeCells"); m != nil {
 		r.rec(177, uint32(len(m.all("mergeCell")))) //nolint:gosec // test data
 		for _, c := range m.all("mergeCell") {
@@ -1223,6 +1224,22 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		display, _ := l.get("display")
 		r.rec(494, area, id, units(place), units(tip), units(display))
 	}
+	w.page(&r, root, chart)
+	for _, d := range []struct {
+		name string
+		typ  int
+	}{{"drawing", 550}, {"legacyDrawing", 551}, {"legacyDrawingHF", 552}, {"picture", 562}} {
+		if k := root.child(d.name); k != nil {
+			r.rec(d.typ, k.orNull("id"))
+		}
+	}
+	w.extensions(&r, root)
+	r.rec(130)
+	return r.Bytes(), nil
+}
+
+// page writes what a sheet, or a custom view of it, says of its pages.
+func (w *binaryTwin) page(r *recordWriter, root *xmlNode, chart bool) {
 	if !chart {
 		p := root.child("printOptions")
 		r.rec(477, uint16(bit(p.yes("horizontalCentered", false), 0)|bit(p.yes("verticalCentered", false), 1)|bit(p.yes("headings", false), 2)|bit(p.yes("gridLines", false), 3)|1<<4))
@@ -1239,7 +1256,7 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		r.rec(476, v)
 	}
 	if p := root.child("pageSetup"); p != nil {
-		w.pageSetup(&r, p, chart)
+		w.pageSetup(r, p, chart)
 	}
 	if h := root.child("headerFooter"); h != nil {
 		flags := bit(h.yes("differentOddEven", false), 0) | bit(h.yes("differentFirst", false), 1) | bit(h.yes("scaleWithDoc", true), 2) | bit(h.yes("alignWithMargins", true), 3)
@@ -1268,17 +1285,37 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		}
 		r.rec(b.end)
 	}
-	for _, d := range []struct {
-		name string
-		typ  int
-	}{{"drawing", 550}, {"legacyDrawing", 551}, {"legacyDrawingHF", 552}, {"picture", 562}} {
-		if k := root.child(d.name); k != nil {
-			r.rec(d.typ, k.orNull("id"))
-		}
+}
+
+// customViews writes the custom views of a sheet, each with a page, a filter
+// and breaks of its own, which no page shows.
+func (w *binaryTwin) customViews(r *recordWriter, root *xmlNode, chart bool) {
+	views := root.child("customSheetViews").all("customSheetView")
+	if len(views) == 0 {
+		return
 	}
-	w.extensions(&r, root)
-	r.rec(130)
-	return r.Bytes(), nil
+	if chart {
+		r.rec(653)
+	} else {
+		r.rec(422)
+	}
+	for _, v := range views {
+		id, _ := v.get("guid")
+		if chart {
+			r.rec(655, guid(id), uint32(1), uint32(100), uint32(0))
+			w.page(r, v, true)
+			r.rec(656)
+			continue
+		}
+		r.rec(423, guid(id), uint32(1), uint32(v.whole("scale", 100)), uint32(64), uint32(0b111100), [4]uint32{}) //nolint:gosec // test data
+		w.page(r, v, false)
+		r.rec(424)
+	}
+	if chart {
+		r.rec(654)
+	} else {
+		r.rec(425)
+	}
 }
 
 func (w *binaryTwin) pageSetup(r *recordWriter, p *xmlNode, chart bool) {

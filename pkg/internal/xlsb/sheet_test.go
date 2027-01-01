@@ -135,6 +135,14 @@ func TestSheet_Setup(t *testing.T) {
 			[][]byte{record(brtDrawing, "rId1"), record(brtLegacyDrawing, "rId2"), record(brtLegacyDrawingHF, "rId3"), record(brtBkHim, "rId4")},
 			`<drawing id="rId1"/><legacyDrawing id="rId2"/><legacyDrawingHF id="rId3"/><picture id="rId4"/>`,
 		},
+		{
+			"custom views, whose pages are not those of the sheet",
+			[][]byte{
+				record(brtBeginUserShViews), record(423, make([]byte, 48)), record(brtBeginRwBrk, uint32(1), uint32(1)), record(brtBrk, make([]byte, 20)), record(brtEndRwBrk), record(brtMargins, make([]byte, 48)),
+				setup(9, 50, 1, 1, 1, 1<<1), record(424), record(brtEndUserShViews), record(brtMargins, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+			},
+			`<pageMargins left="1" right="1" top="1" bottom="1" header="1" footer="1"/>`,
+		},
 		{"short properties", [][]byte{record(brtWsFmtInfo), record(brtMargins, 1.0), record(brtPageSetup), record(brtColInfo)}, `<sheetFormatPr/><pageMargins/><pageSetup/>`},
 	})
 	checkParts(t, brtBeginSheet, brtEndSheet, "chartsheet", []partCase{
@@ -142,6 +150,11 @@ func TestSheet_Setup(t *testing.T) {
 			"chart sheet",
 			[][]byte{record(brtCsProp, uint16(0), make([]byte, 8), ""), record(brtBeginCsViews), record(141, make([]byte, 10)), record(142), record(140), chartSetup(-3, 1|1<<2|1<<4|1<<5), record(brtDrawing, "rId1")},
 			`<sheetViews><sheetView workbookViewId="0"/></sheetViews><pageSetup paperSize="9" orientation="landscape" blackAndWhite="1" draft="1" firstPageNumber="4294967293" useFirstPageNumber="1"/><drawing id="rId1"/>`,
+		},
+		{
+			"custom views of a chart sheet",
+			[][]byte{record(brtBeginUserCsViews), record(655, make([]byte, 28)), chartSetup(1, 1), record(656), record(brtEndUserCsViews), chartSetup(1, 1<<3)},
+			`<pageSetup paperSize="9"/>`,
 		},
 		{"chart sheet without orientation", [][]byte{chartSetup(1, 1<<3)}, `<pageSetup paperSize="9"/>`},
 	})
@@ -200,7 +213,7 @@ func fuzzParts() [][]byte {
 			record(brtBeginDXFs), record(brtDXF, uint16(0), uint16(0), uint16(3), prop(propGradient, make([]byte, 44)), prop(propStop, uint16(0), 0.5, color), prop(propTop, color, uint16(1))), record(brtEndDXFs),
 			record(brtBeginTableStyles), record(brtBeginTableStyle, uint16(2), uint32(1), "T"), record(brtTableStyleElement, uint32(1), uint32(1), uint32(0)), record(brtEndTableStyle), record(brtEndTableStyles),
 			record(brtFRTBegin, uint32(0)), record(brtDXF14, uint32(0), uint16(0), uint16(0), uint16(1), prop(propTextColor, color)), record(brtFRTEnd), record(brtEndStyleSheet)),
-		join(record(brtBeginSheet), record(brtWsProp, make([]byte, 23)), height, record(brtBeginColInfos), record(brtColInfo, make([]byte, 18)), record(brtBeginSheetData), rowOf(0),
+		join(record(brtBeginSheet), record(brtWsProp, make([]byte, 23)), height, record(brtBeginUserShViews), record(brtMargins, make([]byte, 48)), record(brtEndUserShViews), record(brtBeginColInfos), record(brtColInfo, make([]byte, 18)), record(brtBeginSheetData), rowOf(0),
 			record(brtCellMeta, int32(1)), record(brtCellRk, uint32(3), uint32(1), uint32(1)), record(shortCells), record(brtCellRString, uint32(9), uint32(0), uint8(1), "ab", uint32(1), uint16(1), uint16(1)),
 			record(brtFmlaNum, uint32(10), uint32(0), 1.5, make([]byte, 10)), record(brtEndSheetData), record(brtBeginMergeCells), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells),
 			record(brtHLink, make([]byte, 16), "rId1", "x", "", ""), record(brtMargins, make([]byte, 48)), record(brtPageSetup, make([]byte, 32), uint16(0xFFFF)), record(brtBeginHeaderFooter, uint16(3), "a", "b", "c", "d", "e", "f"),
