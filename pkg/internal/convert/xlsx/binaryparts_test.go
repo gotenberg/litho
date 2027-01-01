@@ -205,3 +205,25 @@ func TestConvert_BinaryServerFormats(t *testing.T) {
 		t.Error("the currency of the metadata is not that of the cells")
 	}
 }
+
+// TestConvert_BinaryOtherSheets reports the sheets that are no worksheets, of
+// a dialog and of macros, as their .xlsx does.
+func TestConvert_BinaryOtherSheets(t *testing.T) {
+	t.Parallel()
+	fonts := xlsx.FontDir(t)
+	for _, kind := range []string{relOffice + "dialogsheet", "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet", "http://schemas.microsoft.com/office/2006/relationships/xlIntlMacrosheet"} {
+		files := readParts(t, "../../../../test/integration/corpus/litho/xlsx/parts/many_sheets")
+		const rels = "xl/_rels/workbook.xml.rels"
+		files[rels] = bytes.Replace(files[rels], []byte(relOffice+"worksheet"), []byte(kind), 1)
+		twin, err := newBinaryTwin(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := sameBook(t, twin, fonts); diff != "" {
+			t.Errorf("%s: %s", kind, diff)
+		}
+		if _, says := convertBook(t, packFiles(t, twin.binary), fonts); !strings.Contains(says, "is not a worksheet: it prints empty") {
+			t.Errorf("%s: says %q", kind, says)
+		}
+	}
+}
