@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -135,7 +136,11 @@ func (w *sheetReader) shownNotes(id string) {
 	for i, n := range w.sh.Notes {
 		at[[2]int{n.Row, n.Column}] = i
 	}
+	types := map[string]*ooxml.Element{}
 	for _, sp := range root.Kids() {
+		if sp.Is(ooxml.NSV, "shapetype") {
+			types[attr(sp, "id")] = sp
+		}
 		cd := sp.Child(nsExcelVML, "ClientData")
 		if cd == nil || attr(cd, "ObjectType") != "Note" || cd.Child(nsExcelVML, "Visible") == nil {
 			continue
@@ -151,7 +156,7 @@ func (w *sheetReader) shownNotes(id string) {
 		}
 		w.sh.Notes[i].Shown = true
 		if w.sh.Page.Notes == sheet.NotesAsDisplayed {
-			w.noteBox(sp, cd, w.sh.Notes[i])
+			w.noteBox(sp, types[strings.TrimPrefix(attr(sp, "type"), "#")], cd, w.sh.Notes[i])
 		}
 	}
 }
@@ -226,8 +231,7 @@ func (r *reader) noteRuns(e *ooxml.Element) []text.Run {
 //     left corner to an arrowhead 6.6 points long whose tip is the top
 //     right corner of the note's cell. A hidden note prints nothing.
 //   - probe, xlsx: notes-fill prints the box of a shape that names no
-//     fillcolor white, which is yellow here, and that of "infoBackground [80]"
-//     yellow.
+//     fillcolor white, and that of "infoBackground [80]" yellow.
 const (
 	noteShadow   = 2.04
 	noteLine     = 0.75
@@ -242,19 +246,24 @@ const (
 
 // noteBox adds the shape of the note n, shown, to the sheet's drawings, as
 // Excel prints a note as displayed: its box at the shape's x:Anchor
-// (ECMA-376 Part 4, 14.4.2.2) filled with its fillcolor, the yellow
-// of a tooltip without one that reads, a shadow when its v:shadow is on, its
-// text, and the arrow from the box to its cell, drawn first.
-func (w *sheetReader) noteBox(sp, cd *ooxml.Element, n sheet.Note) {
+// (ECMA-376 Part 4, 14.4.2.2) filled as the shape and its type typ, nil for
+// none, say ([ooxml.VMLShapeStyle]), the color of a tooltip read as its yellow,
+// a shadow when its v:shadow is on, its text, and the arrow from the box to its
+// cell, drawn first.
+func (w *sheetReader) noteBox(sp, typ, cd *ooxml.Element, n sheet.Note) {
 	r := w.r
 	from, to, ok := clientAnchor(clientText(cd, "Anchor"))
 	if !ok {
 		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the box of a note of sheet %q is left out: its anchor does not parse", warn.Shown(w.sh.Name)))
 		return
 	}
-	fill := ooxml.RGB(0xFFFFE1)
-	if c, ok := ooxml.VMLColor(attr(sp, "fillcolor")); ok {
-		fill = c
+	var fill *typeset.Fill
+	if c := ooxml.VMLShapeStyle(r.dashes, sp, typ).Fill; c != nil {
+		name := cmp.Or(attr(sp, "fillcolor"), attr(typ, "fillcolor"))
+		if yellow, ok := r.styles.indexed(indexNoteBack); ok && strings.HasPrefix(name, "infoBackground") {
+			c = &yellow
+		}
+		fill = &typeset.Fill{Color: typeset.Color(*c)}
 	}
 	shadow := false
 	if s := sp.Child(ooxml.NSV, "shadow"); s != nil {
@@ -294,7 +303,7 @@ func (w *sheetReader) noteBox(sp, cd *ooxml.Element, n sheet.Note) {
 		if shadow {
 			out = append(out, filled(typeset.RectOps(typeset.Rect{X: b.X + noteShadow, Y: b.Y + noteShadow, Width: b.Width, Height: b.Height}), ctrlBlack))
 		}
-		out = append(out, &typeset.Path{Ops: typeset.RectOps(b), Fill: &typeset.Fill{Color: typeset.Color(fill)}, Stroke: &typeset.Stroke{Color: ctrlBlack, Width: noteLine}})
+		out = append(out, &typeset.Path{Ops: typeset.RectOps(b), Fill: fill, Stroke: &typeset.Stroke{Color: ctrlBlack, Width: noteLine}})
 		return append(out, noteLines(ctx, fonts, runs, b)...)
 	}}
 	w.sh.Drawings = append(w.sh.Drawings, arrow, box)

@@ -3,6 +3,7 @@ package xlsx
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,33 +113,46 @@ func TestNotes_AsThePageSetupAsks(t *testing.T) {
 	}
 }
 
-// TestNotes_BoxFill fills the box of a note shown with the color its shape
-// names, and with the yellow of a tooltip, as Excel creates one, when it names
-// none or one that is no color of its own: a system color or an unknown name.
+// TestNotes_BoxFill fills the box of a note shown as its shape says, or the
+// type of the shape for what it leaves out: white without a color that reads, as
+// any shape, and yellow with that of a tooltip.
 func TestNotes_BoxFill(t *testing.T) {
 	t.Parallel()
-	const shape = ` fillcolor="#ffffe1"`
-	tooltip := typeset.RGB(0xFFFFE1)
-	for fill, want := range map[string]typeset.Color{
-		shape:                              tooltip,
-		"":                                 tooltip,
-		` fillcolor="infoBackground [80]"`: tooltip,
-		` fillcolor="nothing"`:             tooltip,
-		` fillcolor="red"`:                 typeset.RGB(0xFF0000),
+	white, tooltip, red := typeset.RGB(0xFFFFFF), typeset.RGB(0xFFFFE1), typeset.RGB(0xFF0000)
+	for _, tc := range []struct {
+		name, attrs, fill, typ string
+		want                   []typeset.Color
+	}{
+		{name: "a color", attrs: ` fillcolor="#ffffe1"`, want: []typeset.Color{tooltip}},
+		{name: "a name", attrs: ` fillcolor="red"`, want: []typeset.Color{red}},
+		{name: "none", want: []typeset.Color{white}},
+		{name: "a second color alone", fill: `<v:fill color2="#ff0000"/>`, want: []typeset.Color{white}},
+		{name: "the color of the fill", fill: `<v:fill color="#ff0000"/>`, want: []typeset.Color{red}},
+		{name: "the color of a tooltip", attrs: ` fillcolor="infoBackground [80]"`, fill: `<v:fill color2="infoBackground [80]"/>`, want: []typeset.Color{tooltip}},
+		{name: "the color of a window", attrs: ` fillcolor="window [65]"`, want: []typeset.Color{white}},
+		{name: "an unknown name", attrs: ` fillcolor="nothing"`, want: []typeset.Color{white}},
+		{name: "the color of the type", attrs: ` type="#t"`, typ: ` fillcolor="red"`, want: []typeset.Color{red}},
+		{name: "a tooltip's of the type", attrs: ` type="#t"`, typ: ` fillcolor="infoBackground"`, want: []typeset.Color{tooltip}},
+		{name: "no fill", attrs: ` fillcolor="red" filled="f"`},
 	} {
 		files := noteFiles("asDisplayed")
 		const part = "xl/drawings/vmlDrawing1.vml"
-		files[part] = strings.ReplaceAll(files[part], shape, fill)
+		drawing := strings.ReplaceAll(files[part], ` fillcolor="#ffffe1">`, tc.attrs+`>`+tc.fill)
+		files[part] = strings.Replace(drawing, `<v:shape `, `<v:shapetype id="t"`+tc.typ+`/><v:shape `, 1)
 		doc, _ := readBytes(t, zipFiles(t, files))
 		box := doc.Sheets[0].Drawings[1].Picture.Vector(t.Context(), typeset.Rect{Width: 140, Height: 50})
 		var got []typeset.Color
+		outlined := false
 		for _, f := range box {
-			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil && p.Fill != nil {
-				got = append(got, p.Fill.Color)
+			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil {
+				outlined = true
+				if p.Fill != nil {
+					got = append(got, p.Fill.Color)
+				}
 			}
 		}
-		if len(got) != 1 || got[0] != want {
-			t.Errorf("%q fills %v, want %v", fill, got, want)
+		if !outlined || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: outlined %v, filled %v, want %v", tc.name, outlined, got, tc.want)
 		}
 	}
 }
