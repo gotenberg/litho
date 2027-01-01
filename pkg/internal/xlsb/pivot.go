@@ -403,7 +403,8 @@ func (p *part) pivotRange(f *fields) {
 	if flags&ofBook != 0 {
 		rel, _ = f.text()
 	}
-	where, source := "ref", ""
+	where := "ref"
+	var source string
 	if flags&isName == 0 {
 		source = f.area()
 	} else {
@@ -543,7 +544,7 @@ func (p *part) cacheItem(typ recordType, f *fields) {
 	if typ >= brtPCDIAMissing && typ <= brtPCDIADatetime {
 		typ -= brtPCDIAMissing - brtPCDIMissing
 	}
-	name, value := "", ""
+	var name, value string
 	switch typ {
 	case brtPCDIMissing:
 		name = "m"
