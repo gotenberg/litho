@@ -1011,7 +1011,7 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	out := &laidBody{res: res}
 	labels := bulletRecodings(res.Structure, b.recode)
 	if len(res.Pages) > 0 {
-		out.frags = unclipped(res.Pages[0].Content, max(w, 1), res.Pages[0].Height)
+		out.frags = unclipped(res.Pages[0].Content, max(w, 1), res.Pages[0].Height, body.Columns > 1)
 		out.links = res.Pages[0].Links
 		if len(labels) > 0 {
 			out.frags = b.recodeLabels(out.frags, labels)
@@ -1035,24 +1035,29 @@ func (l *laidBody) drop() {
 }
 
 // unclipped returns frags, the content of a text body w wide laid out on one
-// page h tall, with the clip of the page area the layout cuts each run of the
-// flow at opened above and below: a text body is no page, and what its
-// lines draw past their tops, a bullet larger than its text or glyphs
-// taller than a line that spacing narrows, prints, as PowerPoint prints
-// it. The clip keeps the body's sides, which may lie farther apart than those
-// of the page. The groups are copied, frags left unchanged.
+// page h tall, without the clip of the page area the layout cuts each run of
+// the flow at: a text body is no page, and what its lines draw past their
+// tops, a bullet larger than its text or glyphs taller than a line that
+// spacing narrows, prints, as PowerPoint prints it. So does what they draw
+// past its sides, a word or a letter wider than the body. A body of several
+// columns keeps its sides, which may lie farther apart than those of the
+// page: the layout puts the columns its text overflows into past them. The
+// groups are copied, frags left unchanged.
 //
 // # Corpus evidence
 //
 //   - libreoffice/pptx: sd/tdf126234.pptx's bullet of 400% of 18 points
 //     prints whole above its line's top.
-func unclipped(frags []typeset.Fragment, w, h float64) []typeset.Fragment {
+func unclipped(frags []typeset.Fragment, w, h float64, columns bool) []typeset.Fragment {
 	out := make([]typeset.Fragment, len(frags))
-	open := &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: 0, Y: -office.MaxPageSide, Width: w, Height: 2*office.MaxPageSide + h}), Fill: &typeset.Fill{}}
+	var sides *typeset.Path
+	if columns {
+		sides = &typeset.Path{Ops: typeset.RectOps(typeset.Rect{X: 0, Y: -office.MaxPageSide, Width: w, Height: 2*office.MaxPageSide + h}), Fill: &typeset.Fill{}}
+	}
 	for i, f := range frags {
 		if g, ok := f.(*typeset.Group); ok && g.Clip != nil {
 			c := *g
-			c.Clip = open
+			c.Clip = sides
 			f = &c
 		}
 		out[i] = f

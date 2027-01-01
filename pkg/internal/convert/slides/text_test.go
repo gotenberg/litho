@@ -238,6 +238,43 @@ func clipSpan(frags []typeset.Fragment, m typeset.Matrix, x0, x1 float64) (lo, h
 	return lo, hi
 }
 
+// TestText_WiderThanItsBody checks that words and letters wider than the
+// rectangle, the upright line or the table cell that holds them are drawn
+// whole under PowerPoint's and Impress's rules, and that a body of two
+// columns still hides the columns its text overflows into.
+func TestText_WiderThanItsBody(t *testing.T) {
+	st := arial(20)
+	table := &Shape{Kind: KindTable, Box: typeset.Rect{X: 100, Y: 100, Width: 8, Height: 200}, Table: &Table{
+		ColumnWidths: []float64{8},
+		Rows:         []TableRow{{Height: 200, Cells: []TableCell{{Text: &TextBody{Paragraphs: []Paragraph{para("Wide words", st)}, Wrap: true}}}}},
+	}}
+	columns := box(100, 100, 200, 30, para("One", st), para("Two", st), para("Three", st), para("Four", st), para("Five", st))
+	columns.Text.Columns = 2
+	for name, tc := range map[string]struct {
+		sh  *Shape
+		cut bool
+	}{
+		"rectangle":    {sh: box(100, 100, 8, 200, para("Wide words", st))},
+		"upright line": {sh: box(100, 100, 0, 200, para("Wide words", st))},
+		"table cell":   {sh: table},
+		"two columns":  {sh: columns, cut: true},
+	} {
+		for _, fallback := range []text.Fallback{text.FallbackFontconfig, text.FallbackLibreOffice} {
+			d := deck(&Slide{Shapes: []*Shape{tc.sh}})
+			d.Fallback = fallback
+			pg := convert(t, d, office.Options{}).Pages[0]
+			lo, hi := clipSpan(pg.Content, typeset.Identity, math.Inf(-1), math.Inf(1))
+			rs, past := runs(pg), false
+			for _, r := range rs {
+				past = past || r.x < lo-0.01 || r.x+widthOf(t, strings.TrimSpace(r.text), st) > hi+0.01
+			}
+			if len(rs) == 0 || past != tc.cut {
+				t.Errorf("%s, fallback %v: text cut: %v, want %v; %d runs clipped from %.2f to %.2f", name, fallback, past, tc.cut, len(rs), lo, hi)
+			}
+		}
+	}
+}
+
 // TestText_Clip checks that a clipped body leaves out the lines whose
 // baseline falls outside its rectangle, as Impress prints
 // sd/style-overflow-behavior-clip.fodp, and cuts the rest at it.

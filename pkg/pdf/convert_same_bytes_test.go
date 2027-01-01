@@ -40,14 +40,14 @@ var sameBytesCases = []struct {
 	{formatDOCX, "docx/parts/shapes-effects-3d", "d86ead496b575c728f016e6f49aee41666b764b7c9fcb25a1f8de9a9bac88dfd"},
 	{formatXLSX, "xlsx/parts/real_dashboard", "81a4009198faf612ad86c47760bff828428dcfcc764a552cf5074fe1d0ef346f"},
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "a1c44bfa13fdfdf77d71f70888948bf97b54f0375829cc300ce2de87760dc851"},
-	{formatPPTX, "pptx/parts/chart-pie", "37664e6cba90b8ddc839881a810f88d04b16a3bdc36d48d0126d3d179a65e313"},
-	{formatPPTX, "pptx/parts/chart-3d", "7a35bacdcf3f087cca0b9e03957defc26636279f205fded1cd59aa1649a39506"},
-	{formatPPTX, "pptx/parts/fill-gradient", "82ff9dc1e0736be57304982792a21387016462885cfe18eeed06368ebf740cc5"},
-	{formatPPTX, "pptx/parts/effects-glow-softedge-reflection", "d256cab3071d922dbd588af8dfea8c9f4e86cbfa40773d0fd3aaf92423639e7c"},
+	{formatPPTX, "pptx/parts/chart-pie", "13b17ebf2178ce54766cddaf9ea3ae460c5ac27c7e91bf84e3141e75ffda0f43"},
+	{formatPPTX, "pptx/parts/chart-3d", "8aec1e9d3337b8ee8a97c55ebaf9023eee1dd27cdcca1b8fe2c2dd59a161d961"},
+	{formatPPTX, "pptx/parts/fill-gradient", "d12e145f1c0ad8326939f98225f396ee26e9de1dacfce012717ded250e1b61ef"},
+	{formatPPTX, "pptx/parts/effects-glow-softedge-reflection", "932fd16da167a1660ffce1319ac0e976b231ce9449f55ef1b0e305d9fc800aa3"},
 	{formatODT, "odt/sources/mixed-sections", "28db8020ea2011618a206b393fb75c240de5cbdb17967a4f59e12bde36f6208d"},
 	{formatODS, "ods/sources/mixed-sheets", "891100c6e3a38d9bbe7b34595ce75bfb9e651666e82ea0d52f90cbcbdb966351"},
-	{formatODP, "odp/sources/wide-deck", "f5a779c605a3091113d0a6d388f7878d49f31461c2df171c241ca7a9f8b3a6a0"},
-	{formatODG, "odg/sources/paper-drawing", "c872f6d3a2b9f87c188df0ccc6a301a4e46b44cf96493d174fdd1ecd79fcca41"},
+	{formatODP, "odp/sources/wide-deck", "7d9f5f71383b60563c20f7f05bbfa902ec679b25c331762ce013fa5874920f53"},
+	{formatODG, "odg/sources/paper-drawing", "94f20e1e638a3106ae835f8a5106c1d6ad5e2cc64089c22353041f77ec9e914b"},
 }
 
 // sameBytesText is the source of the plain text case.
