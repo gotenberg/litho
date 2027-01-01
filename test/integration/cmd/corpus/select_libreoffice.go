@@ -40,6 +40,7 @@ var libreOfficeDirs = map[string][]loDir{
 		{"sw/qa/writerfilter/filters-test/data/pass", 3, nil},
 	},
 	"xlsx": {{"sc/qa/unit/data/xlsx", 220, nil}, {"chart2/qa/extras/data/xlsx", 60, nil}},
+	"xlsb": {{"sc/qa/unit/data/xlsb", 30, nil}, {"sc/qa/unit/data/xlsb/pivot-table", 10, nil}, {"sc/qa/unit/uicalc/data", 10, nil}},
 	"ods":  {{"sc/qa/unit/data/ods", 200, nil}, {"sc/qa/unit/data/fods", 16, nil}, {"chart2/qa/extras/data/ods", 40, nil}},
 	"csv":  {{"sc/qa/unit/data/csv", 9, nil}},
 	"pptx": {{"sd/qa/unit/data/pptx", 200, nil}, {"oox/qa/unit/data", 61, nil}, {"chart2/qa/extras/data/pptx", 38, nil}, {"sd/qa/unit/data", 20, nil}},
@@ -68,7 +69,7 @@ var libreOfficeDirs = map[string][]loDir{
 
 // libreOfficeExtensions are the extensions each corpus reads.
 var libreOfficeExtensions = map[string][]string{
-	"docx": {".docx"}, "odt": {".odt", ".fodt"}, "xlsx": {".xlsx"}, "ods": {".ods", ".fods"},
+	"docx": {".docx"}, "odt": {".odt", ".fodt"}, "xlsx": {".xlsx"}, "xlsb": {".xlsb"}, "ods": {".ods", ".fods"},
 	"csv": {".csv"}, "rtf": {".rtf"}, "pptx": {".pptx"}, "odp": {".odp", ".fodp"},
 	"odg": {".odg", ".fodg", ".otg"},
 }
@@ -77,9 +78,11 @@ var libreOfficeExtensions = map[string][]string{
 // beside another of their module, whose IDs take the module's name alone, so
 // an ID never names two files.
 var libreOfficeDirNames = map[string]string{
-	"sd/qa/unit/data":                "sd-data",
-	"sd/qa/unit/tiledrendering/data": "sd-tiledrendering",
-	"svx/doc":                        "svx-doc",
+	"sc/qa/unit/data/xlsb/pivot-table": "pivot-table",
+	"sc/qa/unit/uicalc/data":           "uicalc",
+	"sd/qa/unit/data":                  "sd-data",
+	"sd/qa/unit/tiledrendering/data":   "sd-tiledrendering",
+	"svx/doc":                          "svx-doc",
 }
 
 // libreOfficeLeftOut are the documents the route refuses or whose reference
