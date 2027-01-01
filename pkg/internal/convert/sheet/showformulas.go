@@ -31,7 +31,7 @@ type ShownCell struct {
 // The [ShownCell.Formula] of a cell that shows none.
 const (
 	// ShowsNothing is that of a cell a dynamic array fills, whose formula shows
-	// in the first of them alone.
+	// in the first of them alone, and of one a protected sheet hides.
 	ShowsNothing = -1
 	// ShowsValue is that of a cell which shows its value.
 	ShowsValue = -2
@@ -237,7 +237,7 @@ func (g *grid) showFormulas() {
 }
 
 // typed returns u as a sheet that shows its formulas prints it, nil for a cell
-// that shows nothing: its formula, or its constant as it was typed, a number in
+// that shows no text: its formula, or its constant as it was typed, a number in
 // full whatever its format, the zero a view hides included. A number takes the
 // decimal sign of the conversion's locale, and the text of a formula keeps the
 // "." and the "," the file writes it with. Its font and its fill stay. Every
@@ -255,6 +255,12 @@ func (g *grid) showFormulas() {
 //   - probe, xlsx: showf-formulas prints the text of an array formula and of a
 //     data table in each of their cells, and that of a dynamic array in the
 //     first alone.
+//   - probe, xlsx: showf-hidden and showf-hidden2 print no text in the cells of
+//     a hidden format of their protected sheets, formulas and constants, locked
+//     or not, and keep their fill, their borders, the color, the bar and the
+//     icon of a rule, the height of their rows and their place in the printed
+//     range. Excel for the web prints the text of merged ones, which stays
+//     hidden here.
 func (b *pageBuilder) typed(u *unit) *unit {
 	if u.cell == nil {
 		return nil

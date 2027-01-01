@@ -62,7 +62,7 @@ func (w *sheetReader) recalculated(f *ooxml.Element, row, col int) string {
 // data table, or a formula of a binary workbook that has no text. A cell that
 // shares the formula of another comes without one only when no result is wanted
 // of the workbook. shown says that the cell has a result. A cell that shows its
-// formula in place of it is not counted ([sheetReader.showFormula]).
+// formula or nothing in place of it is not counted ([sheetReader.showFormula]).
 func (r *reader) keepFormula(f *ooxml.Element, shown bool) {
 	if !shown && r.recalculation == models.RecalculateAsNeeded && !formulaFits(f.Text) {
 		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", sheet.MaxFormulaLen))

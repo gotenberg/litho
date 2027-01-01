@@ -500,7 +500,7 @@ func (p *part) sheetView(f *fields) {
 // before this one, which says the same (2.4.795 BrtSheetProtectionIso). No
 // reader of a workbook asks what stays allowed and what lifts it.
 //
-// A sheet hides the formulas of its cells by it, and a damaged part must not
+// A sheet hides what its cells were typed as by it, and a damaged part must not
 // show them: the record counts amid a section too, whose end its element then
 // waits for, and one too short to say protects the sheet.
 func (p *part) protection(f *fields) {

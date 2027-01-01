@@ -95,8 +95,8 @@ type xf struct {
 	// indent is the alignment's indent level, resolved to points with the
 	// Normal font once it is known.
 	indent int
-	// hidden keeps the formula of a cell of a protected sheet from showing
-	// (18.8.33 protection hidden).
+	// hidden keeps what a cell of a protected sheet was typed as from showing
+	// ([sheetReader.showFormula]; 18.8.33 protection hidden).
 	hidden bool
 }
 

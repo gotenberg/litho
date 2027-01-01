@@ -195,7 +195,7 @@ func TestConvert_ShowFormulas(t *testing.T) {
 		},
 		{
 			name: "a cell listed twice, its first record hidden", view: showsFormulas, after: `<sheetProtection sheet="1"/>`,
-			rows: `<row r="1"><c r="A1" s="4"><f>1+77</f><v>78</v></c><c r="A1"><f>1+88</f><v>89</v></c></row>`, want: []string{"78"}, warning: listedTwice,
+			rows: `<row r="1"><c r="A1" s="4"><f>1+77</f><v>78</v></c><c r="A1"><f>1+88</f><v>89</v></c></row>`, want: nil, warning: listedTwice,
 		},
 		{
 			name: "a cell listed twice, a value and a formula", view: showsFormulas,
@@ -220,16 +220,24 @@ func TestConvert_ShowFormulas(t *testing.T) {
 				`<row r="3"><c r="A3" s="3" t="b"><v>0</v></c></row><row r="4"><c r="A4" s="3" t="e"><v>#DIV/0!</v></c></row>`, want: []string{"123456789.123", "123456789.123", "FALSE", "#DIV/0!"},
 		},
 		{
-			name: "formulas a protected sheet hides", view: showsFormulas, after: `<sheetProtection sheet="1" objects="1"/>`,
-			rows: `<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1" s="4"><f>1/8</f><v>0.125</v></c><c r="C1" s="4"><v>9</v></c></row>`, want: []string{"=1+1", "0.125", "9"},
+			name: "cells a protected sheet hides", view: showsFormulas, after: `<sheetProtection sheet="1" objects="1"/><mergeCells><mergeCell ref="A4:B4"/></mergeCells>`,
+			rows: `<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1" s="4"><f>1/8</f><v>0.125</v></c><c r="C1" s="4"><v>9</v></c><c r="D1" s="4" t="inlineStr"><is><t>text</t></is></c><c r="E1" s="4" t="b"><v>1</v></c></row>` +
+				`<row r="2"><c r="A2" s="4"><f t="shared" ref="A2:B2" si="0">A1</f><v>2</v></c><c r="B2"><f t="shared" si="0"/><v>0</v></c></row>` +
+				`<row r="3"><c r="A3" s="4"><f t="array" ref="A3:B3">A1:B1</f><v>2</v></c><c r="B3"><v>0</v></c></row>` +
+				`<row r="4"><c r="A4" s="4" t="inlineStr"><is><t>merged</t></is></c><c r="B4" s="4"/></row>`,
+			want: []string{"=1+1", "=B1", "=A1:B1"},
 		},
 		{
-			name: "a hidden formula without a result", view: showsFormulas, after: `<sheetProtection sheet="1"/>`,
-			rows: `<row r="1"><c r="A1"><v>1</v></c><c r="B1" s="4"><f>UNHEARD()</f></c></row>`, want: []string{"1"}, warning: "1 formulas are not computed and print nothing",
+			name: "hidden cells whose formula would not show", view: showsFormulas, after: `<sheetProtection sheet="1"/>`,
+			rows: `<row r="1"><c r="A1"><v>1</v></c><c r="B1" s="4"><f>UNHEARD()</f></c><c r="C1" s="4"><f/><v>3</v></c><c r="D1" s="4"><f>[7]Data!A1</f><v>3</v></c><c r="E1" s="4"><f>[7]Data!A1</f></c></row>`, want: []string{"1"},
 		},
 		{
-			name: "formulas of a hidden format", view: showsFormulas, after: `<sheetProtection objects="1"/>`,
-			rows: `<row r="1"><c r="A1" s="4"><f>1+1</f><v>2</v></c></row>`, want: []string{"=1+1"},
+			name: "cells of a hidden format", view: showsFormulas, after: `<sheetProtection objects="1"/>`,
+			rows: `<row r="1"><c r="A1" s="4"><f>1+1</f><v>2</v></c><c r="B1" s="4"><v>9</v></c></row>`, want: []string{"=1+1", "9"},
+		},
+		{
+			name: "cells of a hidden format on a protected sheet of values", view: showsValues, after: `<sheetProtection sheet="1"/>`,
+			rows: `<row r="1"><c r="A1" s="4"><f>1+1</f><v>2</v></c><c r="B1" s="4"><v>9</v></c></row>`, want: []string{"2", "9"},
 		},
 		{
 			name: "merged cells", view: showsFormulas, after: `<mergeCells><mergeCell ref="A1:B2"/></mergeCells>`,

@@ -21,7 +21,7 @@ type shownFormulas struct {
 	// the file lists one out of order ([sheetReader.listed]).
 	places map[[2]int]bool
 	// protected reports a sheet whose protection is on, on which a cell of a
-	// hidden format keeps its formula to itself ([xf.hidden]).
+	// hidden format shows nothing ([xf.hidden]).
 	protected bool
 }
 
@@ -89,11 +89,11 @@ func (w *sheetReader) place(row, col int) {
 
 // showFormula lists what the cell at row, of the element c and the formula f or
 // nil, shows in place of its value (sheet.Sheet.Shown), and reports whether
-// that is a formula: its own, or the one whose results fill it. A formula
-// without a text shows its result, and so does one of a hidden format on a
-// protected sheet (ECMA-376 Part 1, 18.8.33 protection hidden). days is what
-// the number of the cell holds past the one the file stores
-// ([sheetReader.dateShift]).
+// there is such a thing: its own formula, the one whose results fill it, or
+// nothing for a cell of a hidden format on a protected sheet (ECMA-376 Part 1,
+// 18.8.33 protection hidden), be it a formula or a constant. A formula without
+// a text shows its result. days is what the number of the cell holds past the
+// one the file stores ([sheetReader.dateShift]).
 func (w *sheetReader) showFormula(c, f *ooxml.Element, row int, cell *sheet.Cell, days float64) bool {
 	s, mem, col := w.shows, limits.BudgetFrom(w.r.ctx), cell.Column
 	var shown sheet.ShownCell
@@ -107,13 +107,12 @@ func (w *sheetReader) showFormula(c, f *ooxml.Element, row int, cell *sheet.Cell
 	if f != nil {
 		shown, ok = w.formulaOf(f, row, col, cell.Spills)
 	}
+	holds := cell.Value.Kind != sheet.Empty || cell.EmptyText
 	switch {
-	case ok && s.protected && w.r.hidesFormula(c):
-		if ok = false; f != nil && cell.Formula == "" {
-			w.r.keepFormula(f, cell.Value.Kind != sheet.Empty || cell.EmptyText)
-		}
+	case s.protected && (ok || f != nil || holds) && w.r.hidesCell(c):
+		shown, ok = shownAt(sheet.ShowsNothing, row, col, row, col), true
 	case !ok && f != nil:
-		if w.sh.TextlessFormulas++; cell.Value.Kind == sheet.Empty && !cell.EmptyText {
+		if w.sh.TextlessFormulas++; !holds {
 			w.sh.EmptyFormulas++
 		}
 	}
@@ -203,8 +202,9 @@ func tableFormula(f *ooxml.Element) string {
 	return "TABLE(," + first + ")"
 }
 
-// hidesFormula reports whether the format of the cell c hides its formula.
-func (r *reader) hidesFormula(c *ooxml.Element) bool {
+// hidesCell reports whether the format of the cell c hides what it was typed
+// as.
+func (r *reader) hidesCell(c *ooxml.Element) bool {
 	formats := r.styles.cellXfs
 	i := intAttr(c, "s", 0)
 	if i < 0 || i >= len(formats) {

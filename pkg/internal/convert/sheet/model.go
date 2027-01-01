@@ -173,11 +173,12 @@ type Sheet struct {
 	HideZeros bool
 	// ShowFormulas prints the formulas of the sheet in place of their results
 	// (ECMA-376 Part 1, 18.3.1.87 sheetView showFormulas; [grid.showFormulas]).
-	// Shown lists the cells that then print another text than their value, by
-	// rising row and column, and Formulas the texts. TextlessFormulas counts
-	// the formulas the file holds no text for, whose cells print their values,
-	// EmptyFormulas those of them whose cells hold none, and MissingCells the
-	// cells array formulas and data tables fill that the file does not hold.
+	// Shown lists the cells that then print another text than their value, or
+	// none, by rising row and column, and Formulas the texts. TextlessFormulas
+	// counts the formulas the file holds no text for, whose cells print their
+	// values, EmptyFormulas those of them whose cells hold none, and
+	// MissingCells the cells array formulas and data tables fill that the file
+	// does not hold.
 	ShowFormulas     bool
 	Shown            []ShownCell
 	Formulas         []ShownFormula
