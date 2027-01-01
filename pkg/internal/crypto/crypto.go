@@ -968,12 +968,11 @@ func wholeBlocks(stored []byte, n int) []byte {
 //
 // Leniency: ISO 32000-1, 7.6.1 enciphers every stream unless /EncryptMetadata
 // is false (Table 20), and a producer may leave the packet in the clear without
-// saying so. Data that ends in the padding 7.6.2 requires of a ciphertext is
-// one. Other data is in the clear when it opens as text, as an XMP packet does
-// in every encoding it may use (ISO 16684-1, 7.3), or as zlib data, a packet
-// under FlateDecode. A ciphertext opens with 16 random bytes, which do not read
-// as text, and a filtered one whose padding breaks 7.6.2 reads as zlib data
-// once in 8192.
+// saying so. Data is in the clear when it opens as the packet does and would
+// not once deciphered: as text, in every encoding an XMP packet may use (ISO
+// 16684-1, 7.3), or as zlib data under a filter. A ciphertext opens with 16
+// random bytes, which do not read as text but read as a zlib header once in a
+// thousand, and what it deciphers to then tells it.
 //
 // # Corpus evidence
 //
@@ -982,11 +981,26 @@ func wholeBlocks(stored []byte, n int) []byte {
 //     decrypts regardless, reports a malformed XMP packet.
 //   - All corpora: 1 file stores its packet so.
 func inTheClear(key, data []byte, filtered bool) bool {
-	if len(data)%aes.BlockSize == 0 && endsInPadding(key, data) {
+	if !opensPacket(data, filtered) {
 		return false
 	}
+	block, err := aes.NewCipher(key)
+	if err != nil || len(data) < 2*aes.BlockSize || len(data)%aes.BlockSize != 0 {
+		return true
+	}
+	// The first block of the data, which the initialization vector goes before
+	// (ISO 32000-1, 7.6.2).
+	var first [aes.BlockSize]byte
+	block.Decrypt(first[:], data[aes.BlockSize:])
+	subtle.XORBytes(first[:], first[:], data)
+	return !opensPacket(first[:], filtered)
+}
+
+// opensPacket reports whether data opens as an XMP packet, or as zlib data when
+// it is filtered.
+func opensPacket(data []byte, filtered bool) bool {
 	head := data[:min(len(data), aes.BlockSize)]
-	if filtered && len(head) > 1 && head[0] == 0x78 && (int(head[0])<<8|int(head[1]))%31 == 0 { // RFC 1950, 2.2
+	if filtered && len(head) > 1 && head[0]&0x0F == 8 && head[0]>>4 <= 7 && (int(head[0])<<8|int(head[1]))%31 == 0 { // RFC 1950, 2.2
 		return true
 	}
 	for _, mark := range []string{"\xEF\xBB\xBF", "\xFE\xFF", "\xFF\xFE"} {
@@ -999,21 +1013,4 @@ func inTheClear(key, data []byte, filtered bool) bool {
 		return r > '~' || r < ' ' && r != '\t' && r != '\n' && r != '\r'
 	}) < 0
 	return text && len(bytes.TrimSpace(head)) > 0
-}
-
-// endsInPadding reports whether data, whole blocks, is an initialization
-// vector and a ciphertext whose last block deciphers under key to one that
-// ends in PKCS#7 padding.
-func endsInPadding(key, data []byte) bool {
-	block, err := aes.NewCipher(key)
-	if err != nil || len(data) < 2*aes.BlockSize {
-		return false
-	}
-	last := len(data) - aes.BlockSize
-	var plain [aes.BlockSize]byte
-	block.Decrypt(plain[:], data[last:])
-	subtle.XORBytes(plain[:], plain[:], data[last-aes.BlockSize:last])
-	pad := int(plain[aes.BlockSize-1])
-	return pad > 0 && pad <= aes.BlockSize &&
-		bytes.Count(plain[aes.BlockSize-pad:], plain[aes.BlockSize-1:]) == pad
 }

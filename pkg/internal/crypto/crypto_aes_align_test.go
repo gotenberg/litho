@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"compress/zlib"
 	"crypto/aes"
+	"crypto/cipher"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -276,6 +278,51 @@ func TestStreamDecryptMetadata(t *testing.T) {
 		for _, stored := range []string{"", "\n", strings.Repeat("\x00", aes.BlockSize)} {
 			if got, err := h.StreamDecryptFunc(7, 0, plain)([]byte(stored), len(stored)); err != nil || len(got) != 0 {
 				t.Errorf("%s, %q: read %q, %v, want no data", name, stored, got, err)
+			}
+		}
+	}
+}
+
+// TestInTheClear_WhatADecipheringMakesOfIt pins that a packet in the clear is
+// told from a ciphertext by how each opens, not by how its last block
+// deciphers, which ends as a padding does for one packet in 256; and that a
+// ciphertext is one whatever its initialization vector reads as.
+func TestInTheClear_WhatADecipheringMakesOfIt(t *testing.T) {
+	t.Parallel()
+
+	key := []byte("0123456789abcdef0123456789abcdef")
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		head     string
+		filtered bool
+	}{
+		"text":                   {"<?xpacket begin=", false},
+		"zlib":                   {"\x78\x9C<?xpacket begi", true},
+		"zlib of a small window": {"\x48\x89<?xpacket begi", true},
+	} {
+		padded := 0
+		for i := range 2000 {
+			data := []byte(tc.head + fmt.Sprintf("%016d%016d", 0, i))
+			var last [aes.BlockSize]byte
+			block.Decrypt(last[:], data[2*aes.BlockSize:])
+			if last[aes.BlockSize-1]^data[2*aes.BlockSize-1] == 1 {
+				padded++
+			}
+			if !inTheClear(key, data, tc.filtered) {
+				t.Errorf("%s: %q is taken for a ciphertext", name, data)
+			}
+		}
+		if padded == 0 {
+			t.Errorf("%s: no packet deciphers to an end that reads as a padding", name)
+		}
+		for _, iv := range []string{"1234567890123456", "\x78\x9C34567890123456", "\x48\x8934567890123456"} {
+			data := []byte(iv + tc.head)
+			cipher.NewCBCEncrypter(block, data[:aes.BlockSize]).CryptBlocks(data[aes.BlockSize:], data[aes.BlockSize:])
+			if inTheClear(key, data, tc.filtered) {
+				t.Errorf("%s: a ciphertext whose initialization vector is %q is taken for a packet in the clear", name, iv)
 			}
 		}
 	}
