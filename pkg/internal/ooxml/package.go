@@ -107,8 +107,9 @@ type BinaryReader struct {
 	Begins func(head []byte) bool
 	// Read reads such a part, of that name, into the element tree of its XML
 	// form, counting the tree in charge. It fails with office.ErrMalformed
-	// for records that do not hold together.
-	Read func(ctx context.Context, name string, in *office.TokenReader, charge *TreeCharge) (*Element, error)
+	// for records that do not hold together. With first set it reads to the
+	// first element in the root, and returns that one ([Package.FirstChild]).
+	Read func(ctx context.Context, name string, in *office.TokenReader, charge *TreeCharge, first bool) (*Element, error)
 }
 
 // BinaryHead is how many bytes tell a binary part from XML: the longest type

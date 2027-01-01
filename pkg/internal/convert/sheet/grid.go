@@ -91,6 +91,8 @@ type grid struct {
 	// zoom is, under Excel's rules, the print scale the rows and columns
 	// are printed at, 0 for 100% ([excelZoomed]).
 	zoom float64
+	// formulas is set once the sheet shows its formulas ([grid.showFormulas]).
+	formulas bool
 	// colCap is the widest a column prints, 0 for no bound
 	// ([sheetPlan.columnCap]).
 	colCap float64
@@ -432,6 +434,9 @@ func (g *grid) layoutColWidth(c int) float64 {
 	w := g.defW
 	if col != nil && col.Width > 0 {
 		w = min(col.Width, maxSide)
+	}
+	if g.formulas {
+		w = min(2*w, maxSide)
 	}
 	if g.colCap > 0 {
 		w = min(w, g.colCap)

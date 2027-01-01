@@ -2307,13 +2307,13 @@ func textOfValue(v Value) string {
 //     without a result, A1 holding 2, prints -190.00%.
 const percentFormat = "0.00%"
 
-// applyFormulas returns doc with the cells whose formula Calc computes as
-// it loads the file holding the results computed here: the cells the
-// evaluator does not compute keep their stored value, with a warning
-// naming the functions it left out. A result in a General cell takes the
-// format a percent literal or its first reference gives it. doc is not
-// changed. ctx's error, checked every [formulaStepsPerCheck] formula
-// cells and range steps, stops it.
+// applyFormulas returns doc with the cells whose formula Calc computes as it
+// loads the file holding the results computed here: the cells the evaluator
+// does not compute keep their stored value, with a warning naming the functions
+// it left out, unless they show their formula. A result in a General cell takes
+// the format a percent literal or its first reference gives it. doc is not
+// changed. ctx's error, checked every [formulaStepsPerCheck] formula cells and
+// range steps, stops it.
 //
 // # Corpus evidence
 //
@@ -2359,8 +2359,10 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 					return nil, e.err
 				}
 				if !ok {
-					if left++; c.NoResult {
-						missing++
+					if !sh.showsFormulaAt(row.Index, c.Column) {
+						if left++; c.NoResult {
+							missing++
+						}
 					}
 					if !e.whole {
 						continue

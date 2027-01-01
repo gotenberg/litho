@@ -108,7 +108,7 @@ func TestRecords_LongRecordCharged(t *testing.T) {
 	src := io.MultiReader(bytes.NewReader(record(brtBeginSheet)), bytes.NewReader(header(brtCellSt, size)), &repeater{b: make([]byte, 4096), n: size / 4096})
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, err := testWorkbook().read(ctx, "", office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)))
+	_, err := testWorkbook().read(ctx, "", office.NewTokenReader(src, mem), ooxml.NewTreeCharge(mem, new(int)), false)
 	runtime.ReadMemStats(&after)
 	if !errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("a record of 64 MiB in 32: %v", err)
@@ -202,7 +202,7 @@ func TestRead_ManyRecords(t *testing.T) {
 			runtime.GC()
 			runtime.ReadMemStats(&before)
 			w := testWorkbook()
-			root, err := w.read(ctx, "", office.NewTokenReader(repeated(saying(n, tc.begin), tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)))
+			root, err := w.read(ctx, "", office.NewTokenReader(repeated(saying(n, tc.begin), tc.rec, tc.end, n), mem), ooxml.NewTreeCharge(mem, new(int)), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -217,7 +217,7 @@ func TestRead_ManyRecords(t *testing.T) {
 				t.Errorf("a tree of %d bytes is charged %d", live, charged)
 			}
 			ctx, mem = budget(t, 8<<20)
-			_, err = testWorkbook().read(ctx, "", office.NewTokenReader(repeated(saying(1<<30, tc.begin), tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)))
+			_, err = testWorkbook().read(ctx, "", office.NewTokenReader(repeated(saying(1<<30, tc.begin), tc.rec, tc.end, 1<<30), mem), ooxml.NewTreeCharge(mem, new(int)), false)
 			if !errors.Is(err, limits.ErrMemoryBudget) {
 				t.Errorf("records without end in 8 MiB: %v", err)
 			}
@@ -261,7 +261,7 @@ func TestRead_ManyNames(t *testing.T) {
 		ctx, mem := budget(t, room)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		_, err := tc.w.read(ctx, "", office.NewTokenReader(tc.in, mem), ooxml.NewTreeCharge(mem, new(int)))
+		_, err := tc.w.read(ctx, "", office.NewTokenReader(tc.in, mem), ooxml.NewTreeCharge(mem, new(int)), false)
 		runtime.ReadMemStats(&after)
 		if !errors.Is(err, limits.ErrMemoryBudget) {
 			t.Errorf("%s in 8 MiB: %v", name, err)
@@ -295,7 +295,7 @@ func naming(t *testing.T, typ string, tokens []byte, part func() io.Reader) (*Wo
 	w := NewWorkbook(pkg)
 	pkg.ReadBinary(w.Reader())
 	if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(slicesConcat(record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "s", "S"), record(brtEndBundleShs),
-		record(brtSupBookSrc, "r"), record(brtExternSheet, uint32(1), uint32(0), int32(-2), int32(-2)), record(brtEndBook))), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+		record(brtSupBookSrc, "r"), record(brtExternSheet, uint32(1), uint32(0), int32(-2), int32(-2)), record(brtEndBook))), nil), ooxml.NewTreeCharge(nil, new(int)), false); err != nil {
 		t.Fatal(err)
 	}
 	cell := record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil))
@@ -419,7 +419,7 @@ func TestRead_NestedBegins(t *testing.T) {
 	t.Parallel()
 	for _, typ := range []recordType{brtBeginSheetData, brtBeginMergeCells, brtFRTBegin, brtACBegin, brtBeginSheet} {
 		src := repeated(record(brtBeginSheet), record(typ), record(brtEndSheet), 100_000)
-		_, err := testWorkbook().read(context.Background(), "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)))
+		_, err := testWorkbook().read(context.Background(), "", office.NewTokenReader(src, nil), ooxml.NewTreeCharge(nil, new(int)), false)
 		if err != nil && !errors.Is(err, office.ErrMalformed) {
 			t.Errorf("record %d again and again: %v", typ, err)
 		}
@@ -502,4 +502,17 @@ func count(e *ooxml.Element) int {
 		n += count(k)
 	}
 	return n
+}
+
+// TestLink_First checks that the workbook a link leads to is read without what
+// comes after it, here a part that is cut there.
+func TestLink_First(t *testing.T) {
+	t.Parallel()
+	begin := record(brtBeginSupBook, uint16(0), "rId1", "")
+	for _, first := range []bool{true, false} {
+		el, err := testWorkbook().read(t.Context(), "", office.NewTokenReader(bytes.NewReader(begin), nil), ooxml.NewTreeCharge(nil, new(int)), first)
+		if first && (err != nil || show(el) != `<externalBook id="rId1"/>`) || !first && !errors.Is(err, office.ErrMalformed) {
+			t.Errorf("first %v: %s, %v", first, show(el), err)
+		}
+	}
 }

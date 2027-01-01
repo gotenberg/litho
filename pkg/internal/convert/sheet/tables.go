@@ -34,7 +34,7 @@ func (p *fparser) tableAround() *Table {
 		if !p.e.live() {
 			return nil
 		}
-		if t := &p.e.doc.Tables[i]; t.Sheet == p.sheet && inRange(t.Area, [2]int{p.row, p.col}) {
+		if t := &p.e.doc.Tables[i]; t.holds(p.sheet, [2]int{p.row, p.col}) {
 			return t
 		}
 	}

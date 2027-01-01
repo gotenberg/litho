@@ -248,6 +248,8 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	r.shareFormulas(doc)
 	r.resolveOperands(doc)
 	r.readResults(doc)
+	r.linkedBooks(main, root)
+	doc.BuiltInFunction = xlsb.HasFunction
 	r.resolvePivots(doc)
 	if r.err != nil {
 		return nil, nil, r.err

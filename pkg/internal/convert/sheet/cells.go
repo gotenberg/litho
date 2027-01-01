@@ -534,9 +534,9 @@ func stylePadding(st, def *Style) [4]float64 {
 }
 
 // emptyAt reports a cell text may overflow into: no content, not part of
-// a merge.
+// a merge, on a sheet whose texts do ([grid.showFormulas]).
 func (b *pageBuilder) emptyAt(r, c int) bool {
-	if c < 0 || c >= b.g.colEnd {
+	if b.g.formulas || c < 0 || c >= b.g.colEnd {
 		return false
 	}
 	if _, ok := b.g.covers.covering(r, c); ok {
@@ -553,6 +553,11 @@ func (b *pageBuilder) emptyAt(r, c int) bool {
 // when the unit shows nothing, and when its text is set as a plain cell
 // ([pageBuilder.plainCell]), kept in b.direct.
 func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, float64) {
+	if b.g.formulas {
+		if u = b.typed(u); u == nil {
+			return nil, 0, 0
+		}
+	}
 	d, ok := b.display(u, true)
 	if !ok {
 		return nil, 0, 0

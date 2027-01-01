@@ -225,7 +225,7 @@ func bandsOf(rep *band, own band) []band {
 // surelyShown reports a cell at row r that its page draws, whatever its
 // format makes of it: see [pageStructFloor].
 func surelyShown(g *grid, r int, c *Cell) bool {
-	if _, ok := g.covers.covering(r, c.Column); ok || g.colHidden(c.Column) || g.colWidth(c.Column) <= 0 {
+	if _, ok := g.covers.covering(r, c.Column); ok || g.formulas || g.colHidden(c.Column) || g.colWidth(c.Column) <= 0 {
 		return false
 	}
 	st := g.baseStyle(r, c.Column, c)

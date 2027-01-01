@@ -226,7 +226,7 @@ func (p *Package) parseXML(ctx context.Context, name string, understood []string
 		return nil, office.TreeHold{}, err
 	}
 	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
-	root, hold, err := p.parsePart(ctx, name, office.NewTokenReader(rc, limits.BudgetFrom(ctx)), understood)
+	root, hold, err := p.parsePart(ctx, name, office.NewTokenReader(rc, limits.BudgetFrom(ctx)), understood, false)
 	if err != nil {
 		err = fmt.Errorf("parsing %s: %w", warn.Shown(name), err)
 		// Kept whatever the part's size: a caller that goes on without the
@@ -244,18 +244,37 @@ func (p *Package) parseXML(ctx context.Context, name string, understood []string
 	return root, hold, nil
 }
 
+// FirstChild returns the first element in the root of the part name, XML or
+// binary ([Package.ReadBinary]), without what it holds, for a caller that needs
+// none of a part that may hold much more. It reads the part no further, and
+// fails as [Package.ParseXML] does for what comes before. An element of markup
+// compatibility is passed over for the first it holds.
+func (p *Package) FirstChild(ctx context.Context, name string) (*Element, error) {
+	rc, err := p.open(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
+	el, _, err := p.parsePart(ctx, name, office.NewTokenReader(rc, limits.BudgetFrom(ctx)), nil, true)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", warn.Shown(name), err)
+	}
+	return el, nil
+}
+
 // parsePart parses the part name, which in reads, or has its binary records
 // read: a part says which it is by its first bytes, whatever its name and its
-// content type.
-func (p *Package) parsePart(ctx context.Context, name string, in *office.TokenReader, understood []string) (*Element, office.TreeHold, error) {
+// content type. With first set it reads to the first element in the root, and
+// returns that one ([Package.FirstChild]).
+func (p *Package) parsePart(ctx context.Context, name string, in *office.TokenReader, understood []string, first bool) (*Element, office.TreeHold, error) {
 	if p.binary.Begins == nil || !p.binary.Begins(in.Peek(BinaryHead)) {
-		return parse(ctx, in, understood, p.elements)
+		return parse(ctx, in, understood, p.elements, first)
 	}
 	if err := p.countBinary(name); err != nil {
 		return nil, office.TreeHold{}, err
 	}
 	charge := NewTreeCharge(limits.BudgetFrom(ctx), p.elements)
-	root, err := p.binary.Read(ctx, name, in, charge)
+	root, err := p.binary.Read(ctx, name, in, charge, first)
 	if err != nil {
 		return nil, office.TreeHold{}, err
 	}
@@ -277,7 +296,7 @@ func (p *Package) keep(key string, root *Element, err error) {
 // Parse parses data as [Package.ParseXML] does a part.
 func Parse(ctx context.Context, data []byte, understood []string) (*Element, error) {
 	n := 0
-	root, _, err := parse(ctx, office.NewTokenReader(bytes.NewReader(data), limits.BudgetFrom(ctx)), understood, &n)
+	root, _, err := parse(ctx, office.NewTokenReader(bytes.NewReader(data), limits.BudgetFrom(ctx)), understood, &n, false)
 	return root, err
 }
 
@@ -344,9 +363,10 @@ func (f *parseFrame) blank() bool {
 	return strings.TrimSpace(f.text) == ""
 }
 
-// parse is [Parse] over in, with the package's element count. It returns
-// what the tree holds of the memory budget.
-func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int) (*Element, office.TreeHold, error) {
+// parse is [Parse] over in, with the package's element count, to the first
+// element in the root when first is set, and that one alone. It returns what
+// the tree holds of the memory budget.
+func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int, first bool) (*Element, office.TreeHold, error) {
 	tokens := 0
 	dec := xml.NewDecoder(in)
 	dec.Strict = true
@@ -418,6 +438,10 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 					uris = append(uris, resolvePrefix(ns, prefix, false))
 				}
 				el.Attrs = append(el.Attrs, xml.Attr{Name: xml.Name{Local: requiresURIs}, Value: strings.Join(uris, " ")})
+			}
+			if first && len(stack) > 1 && el.Space != NSMC {
+				hold, err := tree.Hold()
+				return el, hold, err
 			}
 			if len(kids) == parent.first && parent.blank() {
 				*parent = parseFrame{el: parent.el, ns: parent.ns, raw: parent.raw, first: parent.first}

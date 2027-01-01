@@ -244,6 +244,8 @@ const (
 	brtBeginListParts    recordType = 660
 	brtListPart          recordType = 661
 	brtEndListParts      recordType = 662
+
+	brtSheetProtection recordType = 535
 )
 
 // The records of the conditional formats of a sheet, and of its extensions.

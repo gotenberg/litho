@@ -135,7 +135,7 @@ func TestFlags(t *testing.T) {
 		{name: "a sheet", bits: 16, part: func(f uint32) []byte { return sheet(record(brtWsProp, w16(f), make([]byte, 21))) }, gives: map[int]string{8: "+sheetPr +pageSetUpPr +pageSetUpPr@fitToPage=1"}},
 		{name: "a view", bits: 16, part: func(f uint32) []byte {
 			return sheet(record(brtBeginWsViews), record(brtBeginWsView, w16(f), make([]byte, 28)), record(brtEndWsViews))
-		}, gives: map[int]string{4: "-sheetView@showZeros=0", 5: "+sheetView@rightToLeft=1"}},
+		}, gives: map[int]string{1: "+sheetView@showFormulas=1", 4: "-sheetView@showZeros=0", 5: "+sheetView@rightToLeft=1"}},
 		{name: "the default row", bits: 16, part: func(f uint32) []byte {
 			return sheet(record(brtWsFmtInfo, noText, uint16(8), uint16(300), w16(f), uint16(0)))
 		}, gives: map[int]string{0: "+sheetFormatPr@customHeight=1", 1: "+sheetFormatPr@zeroHeight=1"}},
@@ -179,6 +179,7 @@ func TestFlags(t *testing.T) {
 		{name: "an alignment", bits: 32, part: func(f uint32) []byte { return styles(record(brtBeginCellXFs), record(brtXF, make([]byte, 12), f)) }, gives: map[int]string{
 			0: "+alignment@horizontal=left", 1: "+alignment@horizontal=center", 2: "+alignment@horizontal=fill", 3: "-alignment@vertical=top +alignment@vertical=center", 4: "-alignment -alignment@vertical=top",
 			5: "-alignment@vertical=top +alignment@vertical=distributed", 6: "+alignment@wrapText=1", 8: "+alignment@shrinkToFit=1", 10: "+alignment@readingOrder=1", 11: "+alignment@readingOrder=2",
+			13: "+protection +protection@hidden=1",
 		}},
 		{name: "a cell style", bits: 16, part: func(f uint32) []byte {
 			return styles(record(brtBeginStyles), record(brtStyle, uint32(0), w16(f), uint8(4), uint8(0), "s"))

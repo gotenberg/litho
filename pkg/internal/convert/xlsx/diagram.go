@@ -303,6 +303,10 @@ func (w *sheetReader) printedSize(d *sheet.Drawing) (width, height float64) {
 		}
 		width += float64(float64(n) * (cw - sh.DefaultColumnWidth))
 	}
+	if sh.ShowFormulas {
+		// Its columns print twice as wide.
+		width += width - (to.DX - from.DX)
+	}
 	unlisted := sh.DefaultRowHeight
 	if sh.UnlistedRowsHidden {
 		unlisted = 0

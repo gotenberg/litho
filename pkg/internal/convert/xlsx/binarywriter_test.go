@@ -502,13 +502,13 @@ var unwritable = map[string]bool{
 	"workbook/workbookProtection": true, "workbook/fileRecoveryPr": true, "workbook/customWorkbookViews": true,
 	"workbook/fileSharing": true, "workbook/functionGroups": true, "workbook/smartTagPr": true, "workbook/smartTagTypes": true,
 	"workbook/webPublishing": true, "workbook/oleSize": true, "workbook/webPublishObjects": true,
-	"worksheet/dimension": true, "worksheet/sheetProtection": true, "worksheet/phoneticPr": true, "worksheet/dataValidations": true,
+	"worksheet/dimension": true, "sheetProtection@*": true, "worksheet/phoneticPr": true, "worksheet/dataValidations": true,
 	"worksheet/ignoredErrors": true, "worksheet/sheetCalcPr": true, "worksheet/customSheetViews": true,
 	"worksheet/protectedRanges": true, "worksheet/sortState": true, "worksheet/customProperties": true, "worksheet/cellWatches": true,
 	"worksheet/smartTags": true, "worksheet/webPublishItems": true, "worksheet/scenarios": true, "worksheet/dataConsolidate": true,
 	"chartsheet/sheetProtection": true, "chartsheet/customSheetViews": true, "chartsheet/webPublishItems": true,
 	"sheetView/pane": true, "sheetView/selection": true, "sheetView/pivotSelection": true, "sheetView/extLst": true,
-	"sheetPr/tabColor": true, "sheetPr/outlinePr": true, "xf/protection": true, "xf/extLst": true, "font/family": true, "font/charset": true,
+	"sheetPr/tabColor": true, "sheetPr/outlinePr": true, "protection@*": true, "xf/extLst": true, "font/family": true, "font/charset": true,
 	"font/outline": true, "font/shadow": true, "font/condense": true, "font/extend": true, "rPr/family": true, "rPr/charset": true,
 	"rPr/outline": true, "rPr/shadow": true, "rPr/condense": true, "rPr/extend": true, "si/rPh": true, "si/phoneticPr": true,
 	"is/rPh": true, "is/phoneticPr": true, "dxf/alignment": true, "dxf/protection": true, "dxf/extLst": true, "colors/mruColors": true,
@@ -929,7 +929,7 @@ func (w *binaryTwin) styleSheet(root *xmlNode) []byte {
 			if _, ok := a.get("vertical"); ok {
 				vertical = w.index(a, "vertical", []string{"top", "center", "bottom", "justify", "distributed"})
 			}
-			flags |= uint32(vertical)<<3 | bit(a.yes("wrapText", false), 6) | bit(a.yes("shrinkToFit", false), 8) | uint32(a.whole("readingOrder", 0))<<10 | 1<<12 //nolint:gosec // test data
+			flags |= uint32(vertical)<<3 | bit(a.yes("wrapText", false), 6) | bit(a.yes("shrinkToFit", false), 8) | uint32(a.whole("readingOrder", 0))<<10 | bit(n.child("protection").yes("locked", true), 12) | bit(n.child("protection").yes("hidden", false), 13) //nolint:gosec // test data
 			if h, ok := a.get("horizontal"); ok && h == "general" {
 				if a.whole("textRotation", 0) != 0 {
 					w.leave("a turned text aligned as general")
@@ -1201,12 +1201,19 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 			views = []*xmlNode{nil}
 		}
 		for _, v := range views {
-			flags := 0x038C | bit(v.yes("showZeros", true), 4) | bit(v.yes("rightToLeft", false), 5)
+			flags := 0x038C | bit(v.yes("showFormulas", false), 1) | bit(v.yes("showZeros", true), 4) | bit(v.yes("rightToLeft", false), 5)
 			r.rec(137, uint16(flags), uint32(0), uint32(0), uint32(0), byte(64), [3]byte{}, uint16(100), [3]uint16{}, uint32(0))
 			r.rec(138)
 		}
 		r.rec(134)
 		w.cells(&r, root)
+	}
+	if e := root.child("sheetProtection"); e != nil && !chart {
+		on, rest := uint32(bit(e.yes("sheet", false), 0)), [15]uint32{} //nolint:gosec // test data
+		if _, ok := e.get("algorithmName"); ok {
+			r.rec(677, uint32(0), on, rest)
+		}
+		r.rec(535, uint16(0), on, rest)
 	}
 	w.autoFilter(&r, root)
 	w.customViews(&r, root, chart)

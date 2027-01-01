@@ -401,6 +401,7 @@ func (p *part) format(f *fields) {
 		alignmentMask    = 1<<alignmentBits - 1
 		wrap             = 1 << 6
 		shrink           = 1 << 8
+		hidden           = 1 << 13
 		readingOrderFrom = 10
 		readingOrderMask = 1<<2 - 1
 		contextRotation  = 254
@@ -426,28 +427,32 @@ func (p *part) format(f *fields) {
 	horizontal := named(horizontals[:], flags&alignmentMask)
 	vertical := named(verticals[:], flags>>alignmentBits&alignmentMask)
 	reading := flags >> readingOrderFrom & readingOrderMask
-	if horizontal == "" && vertical == "" && rotation == 0 && indent == 0 && reading == 0 && flags&(wrap|shrink) == 0 {
-		return
+	if horizontal != "" || vertical != "" || rotation != 0 || indent != 0 || reading != 0 || flags&(wrap|shrink) != 0 {
+		p.begin("alignment", noEnd)
+		if horizontal != "" {
+			p.set("horizontal", horizontal)
+		}
+		if vertical != "" {
+			p.set("vertical", vertical)
+		}
+		if rotation != 0 {
+			p.num("textRotation", uint32(rotation))
+		}
+		p.flag("wrapText", flags&wrap != 0)
+		if indent != 0 {
+			p.num("indent", uint32(indent))
+		}
+		p.flag("shrinkToFit", flags&shrink != 0)
+		if reading != 0 {
+			p.num("readingOrder", reading)
+		}
+		p.end()
 	}
-	p.begin("alignment", noEnd)
-	if horizontal != "" {
-		p.set("horizontal", horizontal)
+	if flags&hidden != 0 {
+		p.begin("protection", noEnd)
+		p.set("hidden", "1")
+		p.end()
 	}
-	if vertical != "" {
-		p.set("vertical", vertical)
-	}
-	if rotation != 0 {
-		p.num("textRotation", uint32(rotation))
-	}
-	p.flag("wrapText", flags&wrap != 0)
-	if indent != 0 {
-		p.num("indent", uint32(indent))
-	}
-	p.flag("shrinkToFit", flags&shrink != 0)
-	if reading != 0 {
-		p.num("readingOrder", reading)
-	}
-	p.end()
 }
 
 // cellStyle reads a cell style ([MS-XLSB] 2.4.811 BrtStyle): the number of a

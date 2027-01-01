@@ -475,6 +475,7 @@ func (p *part) sheetProperties(f *fields) {
 // sheetView reads a view of the sheet ([MS-XLSB] 2.4.307 BrtBeginWsView).
 func (p *part) sheetView(f *fields) {
 	const (
+		formulas    = 1 << 1
 		zeros       = 1 << 4
 		rightToLeft = 1 << 5
 	)
@@ -484,6 +485,7 @@ func (p *part) sheetView(f *fields) {
 	}
 	p.begin("sheetView", noEnd)
 	if !f.short {
+		p.flag("showFormulas", flags&formulas != 0)
 		if flags&zeros == 0 {
 			p.set("showZeros", "0")
 		}
@@ -491,6 +493,28 @@ func (p *part) sheetView(f *fields) {
 	}
 	p.set("workbookViewId", "0")
 	p.end()
+}
+
+// protection reads whether the sheet is protected ([MS-XLSB] 2.4.794
+// BrtSheetProtection). A longer hash of the password has a record of its own
+// before this one, which says the same (2.4.795 BrtSheetProtectionIso). No
+// reader of a workbook asks what stays allowed and what lifts it.
+//
+// A sheet hides the formulas of its cells by it, and a damaged part must not
+// show them: the record counts amid a section too, whose end its element then
+// waits for, and one too short to say protects the sheet.
+func (p *part) protection(f *fields) {
+	f.skip(2) // the hash of the password
+	if on := f.u32(); on == 0 && !f.short {
+		return
+	}
+	inPlace := p.leafOfRoot()
+	p.begin("sheetProtection", noEnd)
+	p.set("sheet", "1")
+	p.end()
+	if !inPlace {
+		p.open[0].last = p.takeLast()
+	}
 }
 
 // widthUnits are the units of a column's width in a character.

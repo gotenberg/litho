@@ -53,7 +53,7 @@ func header(typ recordType, size int) []byte {
 func readPart(ctx context.Context, w *Workbook, records ...[]byte) (*ooxml.Element, error) {
 	mem := limits.BudgetFrom(ctx)
 	in := office.NewTokenReader(bytes.NewReader(bytes.Join(records, nil)), mem)
-	return w.read(ctx, "", in, ooxml.NewTreeCharge(mem, new(int)))
+	return w.read(ctx, "", in, ooxml.NewTreeCharge(mem, new(int)), false)
 }
 
 // show writes a tree as XML, whose prefixes stand for the namespaces of an

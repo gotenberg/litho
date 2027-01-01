@@ -3,11 +3,18 @@ package xlsb
 import (
 	"encoding/xml"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
 // cellPlace is a cell by its row and its column.
 type cellPlace struct{ row, col uint32 }
+
+// name returns the cell as a reference names it.
+func (c cellPlace) name() string {
+	return sheet.CellName(intconv.Clamp(c.row), intconv.Clamp(c.col))
+}
 
 // cellFormula adds to the cell open, which stands at at, the formula f begins
 // with, after the flags of its record ([MS-XLSB] 2.5.70 GrbitFmla). One whose
@@ -90,13 +97,33 @@ func (p *part) arrayFormula(f *fields) {
 }
 
 // dataTable reads the table whose results the cells of a range hold
-// ([MS-XLSB] 2.4.846 BrtTable), which has no text.
+// ([MS-XLSB] 2.4.846 BrtTable): its formula has no text, and names the cells it
+// takes its input from, those the sheet still has.
 func (p *part) dataTable(f *fields) {
 	area := f.area()
+	first := cellPlace{f.u32(), f.u32()}
+	second := cellPlace{f.u32(), f.u32()}
+	flags := f.u8()
 	if f.short || !p.follows(nil) {
 		return
 	}
-	p.tell("", attr("t", "dataTable"), attr("ref", area))
+	attrs := []xml.Attr{attr("t", "dataTable"), attr("ref", area)}
+	flag := func(name string, bit uint8) bool {
+		on := flags>>bit&1 != 0
+		if on {
+			attrs = append(attrs, attr(name, "1"))
+		}
+		return on
+	}
+	flag("dtr", 0)
+	both := flag("dt2D", 1)
+	if !flag("del1", 2) {
+		attrs = append(attrs, attr("r1", first.name()))
+	}
+	if both && !flag("del2", 3) {
+		attrs = append(attrs, attr("r2", second.name()))
+	}
+	p.tell("", attrs...)
 }
 
 // sharedFormula reads the formula the cells of a range share ([MS-XLSB]

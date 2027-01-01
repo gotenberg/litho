@@ -236,7 +236,7 @@ func TestFormula(t *testing.T) {
 				cell = append(header(brtFmlaNum, 18+len(parsedFormula(tc.tokens, tc.extra))), le(uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tc.tokens, tc.extra))...)
 			}
 			part := bytes.Join([][]byte{record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), cell, record(brtEndSheetData), record(brtEndSheet)}, nil)
-			root, err := w.read(context.Background(), "/xl/worksheets/Data.bin", office.NewTokenReader(bytes.NewReader(part), nil), ooxml.NewTreeCharge(nil, new(int)))
+			root, err := w.read(context.Background(), "/xl/worksheets/Data.bin", office.NewTokenReader(bytes.NewReader(part), nil), ooxml.NewTreeCharge(nil, new(int)), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,7 +264,7 @@ func TestFormula_HiddenName(t *testing.T) {
 	for part, want := range map[string]string{"xl/worksheets/My Sheet.bin": "<f>[0]!Rate+rate</f>", "xl/worksheets/Data.bin": "<f>Rate+&#39;My Sheet&#39;!rate</f>"} {
 		tokens := toks(0x23, le(uint32(1)), 0x23, le(uint32(2)), 0x03)
 		records := slicesConcat(record(brtBeginSheet), record(brtBeginSheetData), rowOf(0), record(brtFmlaNum, uint32(0), uint32(0), 1.0, uint16(0), parsedFormula(tokens, nil)), record(brtEndSheet))
-		root, err := w.read(context.Background(), part, office.NewTokenReader(bytes.NewReader(records), nil), ooxml.NewTreeCharge(nil, new(int)))
+		root, err := w.read(context.Background(), part, office.NewTokenReader(bytes.NewReader(records), nil), ooxml.NewTreeCharge(nil, new(int)), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +315,7 @@ func TestWorkbook_NamesCanceled(t *testing.T) {
 	defer cancel()
 	part := slicesConcat(record(brtBeginBook), record(brtName, uint32(0), uint8(0), uint32(math.MaxUint32), "Rate", parsedFormula(num(7), nil)), record(brtEndBook))
 	w := testWorkbook()
-	_, err := w.read(ctx, "", office.NewTokenReader(lastBytes{bytes.NewReader(part), cancel}, nil), ooxml.NewTreeCharge(nil, new(int)))
+	_, err := w.read(ctx, "", office.NewTokenReader(lastBytes{bytes.NewReader(part), cancel}, nil), ooxml.NewTreeCharge(nil, new(int)), false)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("the names of a canceled reading: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestFormula_PartsNamedAgain(t *testing.T) {
 			}
 			fields := le(uint32(times), xtis) //nolint:gosec // test data
 			book = slicesConcat(book, header(brtExternSheet, len(fields)), fields, record(brtEndBook))
-			if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(book), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+			if _, err := w.read(context.Background(), "xl/workbook.bin", office.NewTokenReader(bytes.NewReader(book), nil), ooxml.NewTreeCharge(nil, new(int)), false); err != nil {
 				t.Fatal(err)
 			}
 			start := time.Now()
@@ -401,7 +401,7 @@ func TestFormula_LongPart(t *testing.T) {
 		least := time.Duration(math.MaxInt64)
 		for range 3 {
 			start := time.Now()
-			if _, err := w.read(context.Background(), strings.Repeat("n", length), office.NewTokenReader(bytes.NewReader(part), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+			if _, err := w.read(context.Background(), strings.Repeat("n", length), office.NewTokenReader(bytes.NewReader(part), nil), ooxml.NewTreeCharge(nil, new(int)), false); err != nil {
 				t.Fatal(err)
 			}
 			least = min(least, time.Since(start))
@@ -434,7 +434,11 @@ func TestSheet_Formulas(t *testing.T) {
 		sheet("shared at the first cell", `<row r="1"><c><f t="shared" ref="A1" si="0">XFD1048576+A2:$C$1</f><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtShrFmla, rfx(0, 0, 0, 0), relative)),
 		sheet("shared of no token", `<row r="1"><c><f/><v>1</v></c><c><f/><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtShrFmla, rfx(0, 0, 0, 1), broken), held(1, 0, 0)),
 		sheet("array", `<row r="1"><c><f t="array" ref="A1:B1">7</f><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtArrFmla, rfx(0, 0, 0, 1), uint8(0), parsedFormula(num(7), nil)), held(1, 0, 0)),
-		sheet("data table", `<row r="1"><c><f t="dataTable" ref="A1:B1"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), rfx(1, 1, 2, 2), uint8(3)), held(1, 0, 0)),
+		sheet("data table of a column input cell", `<row r="1"><c><f t="dataTable" ref="A1:B1" r1="B2"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), []uint32{1, 1, 2, 2}, uint8(0)), held(1, 0, 0)),
+		sheet("data table of a row input cell", `<row r="1"><c><f t="dataTable" ref="A1:B1" dtr="1" r1="B2"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), []uint32{1, 1, 2, 2}, uint8(1)), held(1, 0, 0)),
+		sheet("data table of two input cells", `<row r="1"><c><f t="dataTable" ref="A1:B1" dt2D="1" r1="B2" r2="C3"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), []uint32{1, 1, 2, 2}, uint8(2)), held(1, 0, 0)),
+		sheet("data table of an input cell that is gone", `<row r="1"><c><f t="dataTable" ref="A1:B1" del1="1"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), []uint32{1, 1, 2, 2}, uint8(4)), held(1, 0, 0)),
+		sheet("data table of two that are gone", `<row r="1"><c><f t="dataTable" ref="A1:B1" dt2D="1" del1="1" del2="1"/><v>1</v></c><c><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtTable, rfx(0, 0, 0, 1), []uint32{1, 1, 2, 2}, uint8(14)), held(1, 0, 0)),
 		sheet("held by no cell", `<row r="1"><c><f/><v>1</v></c><c><f/><v>1</v></c></row>`, rowOf(0), held(0, 5, 5), held(1, 0, 1)),
 		sheet("cut short", `<row r="1"><c><f/><v>1</v></c><c><f/><v>1</v></c><c><f/><v>1</v></c></row>`, rowOf(0), held(0, 0, 0), record(brtShrFmla, rfx(0, 0)), held(1, 0, 1), record(brtArrFmla), held(2, 0, 2), record(brtTable)),
 		sheet("of no cell", `<row r="1"><c><v>7</v></c></row>`, rowOf(0), record(brtCellRk, uint32(0), uint32(0), uint32(7<<2|2)), record(brtShrFmla, rfx(0, 0, 0, 0), relative), record(brtArrFmla, rfx(0, 0, 0, 0), uint8(0), relative), record(brtTable, rfx(0, 0, 0, 0))),
@@ -567,7 +571,7 @@ func TestFormula_Growth(t *testing.T) {
 		ctx, mem := budget(t, 2<<20)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		_, err = most.read(ctx, "", office.NewTokenReader(repeated(open, cell, shut, 1<<20), mem), ooxml.NewTreeCharge(mem, new(int)))
+		_, err = most.read(ctx, "", office.NewTokenReader(repeated(open, cell, shut, 1<<20), mem), ooxml.NewTreeCharge(mem, new(int)), false)
 		runtime.ReadMemStats(&after)
 		if err == nil || !strings.Contains(err.Error(), "memory") {
 			t.Errorf("%s without end in 2 MiB: %v", what, err)

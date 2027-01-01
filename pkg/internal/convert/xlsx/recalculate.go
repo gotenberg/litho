@@ -1,11 +1,13 @@
 package xlsx
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -56,11 +58,15 @@ func (w *sheetReader) recalculated(f *ooxml.Element, row, col int) string {
 
 // keepFormula counts the formula f of a cell when the builder is not given it
 // to compute though the mode asks for it: any [sheetReader.recalculated] leaves
-// out, and one without text where a result is wanted of it. Such a one is a data
-// table, or a formula of a binary workbook that has no text. A cell that shares
-// the formula of another comes without one only when no result is wanted of the
-// workbook. shown says that the cell has a result.
+// out, and one without text where a result is wanted of it. Such a one is a
+// data table, or a formula of a binary workbook that has no text. A cell that
+// shares the formula of another comes without one only when no result is wanted
+// of the workbook. shown says that the cell has a result. A cell that shows its
+// formula in place of it is not counted ([sheetReader.showFormula]).
 func (r *reader) keepFormula(f *ooxml.Element, shown bool) {
+	if !shown && r.recalculation == models.RecalculateAsNeeded && !formulaFits(f.Text) {
+		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", sheet.MaxFormulaLen))
+	}
 	switch {
 	case r.recalculation == models.RecalculateAlways:
 	case r.recalculation != models.RecalculateAsNeeded || strings.TrimSpace(f.Text) != "":

@@ -121,12 +121,12 @@ type part struct {
 
 // read reads the part in into the tree of its XML form, as
 // [ooxml.BinaryReader] says.
-func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
+func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader, charge *ooxml.TreeCharge, first bool) (*ooxml.Element, error) {
 	recs := &records{in: in}
-	typ, first, err := recs.next()
+	typ, head, err := recs.next()
 	// The group before a pivot table, a pivot cache or a table identifies it to
 	// those who edit it together ([MS-XLSB] 2.4.857 BrtUid).
-	for before := typ == brtACBegin; before && err == nil; typ, first, err = recs.next() {
+	for before := typ == brtACBegin; before && err == nil; typ, head, err = recs.next() {
 		before = typ != brtACEnd
 	}
 	if err != nil {
@@ -143,16 +143,23 @@ func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader
 	p.begin(k.root, k.end)
 	root := p.open[0].el
 	if k.begin != nil {
-		k.begin(p, first)
+		k.begin(p, head)
 	}
 	// passed counts the groups open that are not for Excel as it is now, or
 	// that this package does not know, each in the one before, and extending
 	// says that one it may know is open around them.
 	passed, extending := 0, false
 	for len(p.open) > 0 && p.err == nil {
+		if of := p.open[0].first; first && len(p.kids) > of {
+			p.endTo(1)
+			return p.kids[of], p.err
+		}
 		typ, f, err := recs.next()
 		if err != nil {
 			return nil, unfinished(err)
+		}
+		if typ == brtSheetProtection {
+			p.protection(f) // wherever it stands
 		}
 		switch {
 		case typ == brtFRTBegin && k.extension != nil && passed == 0 && !extending:

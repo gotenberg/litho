@@ -240,7 +240,7 @@ func TestPivotCache(t *testing.T) {
 	pkg := ooxml.NewPackage(nil)
 	pkg.Relate("xl/pivotCache/definition.bin", ooxml.Relationship{ID: "rId1", Type: ooxml.NSR + "/externalLinkPath", Target: "book.xlsb", External: true})
 	another := slicesConcat(record(brtBeginPivotCacheDef), source(0, record(brtBeginPCDSRange, uint8(1), uint8(0), uint8(3), "S", "rId1", "T")), record(brtEndPivotCacheDef))
-	got, err := NewWorkbook(pkg).read(context.Background(), "xl/pivotCache/definition.bin", office.NewTokenReader(bytes.NewReader(another), nil), ooxml.NewTreeCharge(nil, new(int)))
+	got, err := NewWorkbook(pkg).read(context.Background(), "xl/pivotCache/definition.bin", office.NewTokenReader(bytes.NewReader(another), nil), ooxml.NewTreeCharge(nil, new(int)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,12 +350,12 @@ func TestPivotRecords_Empty(t *testing.T) {
 	t.Parallel()
 	const n = 100_000
 	w := testWorkbook()
-	if _, err := w.read(context.Background(), "", office.NewTokenReader(repeated(slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, uint32(n))), cacheFieldOf(0, ""), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef)), n), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+	if _, err := w.read(context.Background(), "", office.NewTokenReader(repeated(slicesConcat(record(brtBeginPivotCacheDef), record(brtBeginPCDFields, uint32(n))), cacheFieldOf(0, ""), slicesConcat(record(brtEndPCDFields), record(brtEndPivotCacheDef)), n), nil), ooxml.NewTreeCharge(nil, new(int)), false); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := w.read(ctx, "", office.NewTokenReader(repeated(record(brtBeginPivotCacheRecords, uint32(n)), record(brtPCRRecord), record(brtEndPivotCacheRecords), n), nil), ooxml.NewTreeCharge(nil, new(int))); err != nil {
+	if _, err := w.read(ctx, "", office.NewTokenReader(repeated(record(brtBeginPivotCacheRecords, uint32(n)), record(brtPCRRecord), record(brtEndPivotCacheRecords), n), nil), ooxml.NewTreeCharge(nil, new(int)), false); err != nil {
 		t.Error(err)
 	}
 }

@@ -111,6 +111,9 @@ type sheetReader struct {
 	// arrayEnd is, for each column, the row after the last that the ranges of
 	// the array formulas read so far reach in it (18.3.1.40 f, t array, ref).
 	arrayEnd []int
+	// shows is what the formulas of a sheet that shows them are read with, nil
+	// for another sheet.
+	shows *shownFormulas
 }
 
 // arrayMember reports whether the cell at row and col lies in the range
@@ -163,6 +166,9 @@ func (w *sheetReader) read(root *ooxml.Element) error {
 	if v := root.Child(nsMain, "sheetViews").Child(nsMain, "sheetView"); v != nil {
 		sh.RightToLeft = boolAttr(v, "rightToLeft")
 		sh.HideZeros = hidesZeros(v)
+		if sh.ShowFormulas = boolAttr(v, "showFormulas"); sh.ShowFormulas && w.printed {
+			w.shows = &shownFormulas{shared: map[string]sharedText{}, protected: boolAttr(root.Child(nsMain, "sheetProtection"), "sheet")}
+		}
 	}
 	if f := root.Child(nsMain, "sheetFormatPr"); f != nil {
 		w.formatPr(f)
@@ -485,6 +491,10 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 				continue
 			}
 			col = ci + 1
+			if w.listed(idx, ci, cells) {
+				w.listedTwice()
+				continue
+			}
 			cell, ok := w.cell(c, ci, &row)
 			if !ok {
 				continue
@@ -493,6 +503,7 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 				return err
 			}
 			cells = append(cells, cell)
+			w.place(idx, ci)
 		}
 		if len(cells) == 0 && row.Height == 0 && !row.Hidden && row.Style == nil {
 			if !sh.UnlistedRowsHidden {
@@ -524,6 +535,7 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 		sh.Rows[at].Cells = w.dedupCells(sh.Rows[at].Cells)
 	}
 	sort.SliceStable(sh.Rows, func(i, j int) bool { return sh.Rows[i].Index < sh.Rows[j].Index })
+	sh.OrderShown()
 	for i, row := range sh.Rows {
 		w.rowAt[row.Index] = i
 	}
@@ -550,12 +562,17 @@ func (w *sheetReader) dedupCells(cells []sheet.Cell) []sheet.Cell {
 	out := cells[:0]
 	for i, c := range cells {
 		if i > 0 && c.Column == out[len(out)-1].Column {
-			w.r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("a cell that sheet %q lists twice shows its first record", warn.Shown(w.sh.Name)))
+			w.listedTwice()
 			continue
 		}
 		out = append(out, c)
 	}
 	return out
+}
+
+// listedTwice warns of a cell with several records, the first of which prints.
+func (w *sheetReader) listedTwice() {
+	w.r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("a cell that sheet %q lists twice shows its first record", warn.Shown(w.sh.Name)))
 }
 
 // cell reads a c element at column col of row (ECMA-376 Part 1,
@@ -599,6 +616,7 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 			}
 		}
 	}
+	days := 0.0
 	switch t := attr(c, "t"); t {
 	case "s", "inlineStr":
 		if (v != nil || c.Child(nsMain, "is") != nil) && member {
@@ -651,7 +669,8 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 			if n, err := strconv.ParseFloat(strings.TrimSpace(v.Text), 64); err == nil && numeric.Finite(n) {
 				cell.Value = sheet.Value{Kind: sheet.Number, Number: n}
 				if r.date1904 {
-					cell.Value.Number += w.dateShift(cell.Style, row, col)
+					days = w.dateShift(cell.Style, row, col)
+					cell.Value.Number += days
 				}
 			} else {
 				r.unreadValue(v.Text)
@@ -700,10 +719,7 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 			}
 		}
 	}
-	if f != nil && cell.Formula == "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText && r.recalculation == models.RecalculateAsNeeded && !formulaFits(f.Text) {
-		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a formula of more than %d characters is not computed: its cell prints empty", sheet.MaxFormulaLen))
-	}
-	if f != nil && cell.Formula == "" {
+	if f != nil && cell.Formula == "" && w.shows == nil {
 		r.keepFormula(f, cell.Value.Kind != sheet.Empty || cell.EmptyText)
 	}
 	cell.NoResult = cell.Formula != "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText
@@ -723,6 +739,9 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 		}
 		w.linkFormula(f, row.Index, col, shown)
 		cell.Subtotal = w.callsSubtotal(f)
+	}
+	if w.shows != nil && w.showFormula(c, f, row.Index, &cell, days) {
+		return cell, true
 	}
 	if cell.Value.Kind == sheet.Empty && cell.Style == nil && cell.Formula == "" && !cell.EmptyText {
 		return cell, false

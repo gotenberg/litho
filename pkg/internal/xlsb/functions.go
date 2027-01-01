@@ -1,5 +1,7 @@
 package xlsb
 
+import "sync"
+
 // function is a function of a formula: its name and how many arguments it
 // takes, or [variable] when a call says how many it has.
 type function struct {
@@ -20,6 +22,35 @@ func functionAt(n uint16) (function, bool) {
 	}
 	return functions[n], true
 }
+
+// HasFunction reports whether Excel has a function of this name, in capitals,
+// that its files write without the mark of a newer one: those with a number,
+// and three of Excel 2010. Any other name without a mark is a function of the
+// user.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/functions-excel-2010.xlsx and sc/ceiling-floor.xlsx,
+//     saved by Excel, hold WORKDAY.INTL, NETWORKDAYS.INTL and ISO.CEILING
+//     without "_xlfn.". Of the functions that 793 workbooks call without a
+//     mark, every other that has no number is one of the user or of another
+//     application.
+func HasFunction(name string) bool {
+	switch name {
+	case "ISO.CEILING", "NETWORKDAYS.INTL", "WORKDAY.INTL":
+		return true
+	}
+	return functionNames()[name]
+}
+
+// functionNames returns the names of the functions.
+var functionNames = sync.OnceValue(func() map[string]bool {
+	names := make(map[string]bool, len(functions))
+	for _, f := range functions {
+		names[f.name] = true
+	}
+	return names
+})
 
 // functions are the functions by number, those of a macro sheet too, with
 // their arguments where the grammar of the specification allows one count

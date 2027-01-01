@@ -152,6 +152,11 @@ func TestPrintedSize(t *testing.T) {
 	if pw, ph := w.printedSize(d); pw != 50+80+50+5 || ph != 10+30+10+1 {
 		t.Errorf("size %v by %v, want 185 by 51", pw, ph)
 	}
+	w.sh.ShowFormulas = true
+	if pw, _ := w.printedSize(d); pw != 2*(50+80+50)+5 {
+		t.Errorf("width %v on a sheet that shows its formulas, want its columns twice as wide", pw)
+	}
+	w.sh.ShowFormulas = false
 	w.sh.UnlistedRowsHidden = true
 	if _, ph := w.printedSize(d); ph != 30+1 {
 		t.Errorf("height %v with unlisted rows hidden, want 31", ph)

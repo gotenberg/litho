@@ -658,6 +658,15 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // cell. A sheet holds, as Excel's and Calc's do, 1,048,576 rows of 16,384
 // columns.
 //
+// A sheet of an XLSX workbook that is set to show its formulas (showFormulas,
+// ECMA-376 Part 1, 18.3.1.87) prints them as Excel does: each formula in place
+// of its result, each constant as it was typed, without its number format, at
+// the left of a column twice as wide. A formula prints its stored result, or
+// nothing without one, where the file holds no text for it or does not name the
+// workbook it reads, and the report counts those. On a protected sheet, one its
+// author hid prints its result too. An OpenDocument spreadsheet prints its
+// values, as LibreOffice Calc does.
+//
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the
 // default. A workbook's sheet that prints them at the end (cellComments

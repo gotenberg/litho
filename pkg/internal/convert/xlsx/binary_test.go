@@ -265,6 +265,62 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 	}
 }
 
+// TestConvert_BinaryShowFormulas prints the workbooks of the repository that
+// hold formulas with their sheets set to show them, and again with each sheet
+// protected and half its formats hiding the formulas, and expects the same
+// bytes and warnings of both forms.
+func TestConvert_BinaryShowFormulas(t *testing.T) {
+	t.Parallel()
+	const own = `<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews>`
+	view, head, format := regexp.MustCompile(`<sheetView\b`), regexp.MustCompile(`<(sheetFormatPr|cols|sheetData)\b`), regexp.MustCompile(`<xf\b([^>]*)/>`)
+	for _, name := range []string{"formulas", "dynamic_arrays", "external_links", "defined_names", "workbook_protection_calc", "tables"} {
+		for _, hidden := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s hidden=%v", name, hidden), func(t *testing.T) {
+				t.Parallel()
+				files := readParts(t, filepath.Join("../../../../test/integration/corpus/litho/xlsx/parts", name))
+				values := maps.Clone(files)
+				for part, data := range files {
+					x := string(data)
+					switch {
+					case strings.HasPrefix(part, "xl/worksheets/sheet"):
+						if view.MatchString(x) {
+							x = view.ReplaceAllString(x, `$0 showFormulas="1"`)
+						} else if at := head.FindStringIndex(x); at != nil {
+							x = x[:at[0]] + own + x[at[0]:]
+						}
+						if hidden && !strings.Contains(x, "<sheetProtection") {
+							x = strings.Replace(x, "</sheetData>", `</sheetData><sheetProtection sheet="1"/>`, 1)
+						}
+					case part == "xl/styles.xml" && hidden:
+						before, after, _ := strings.Cut(x, "<cellXfs")
+						formats, rest, _ := strings.Cut(after, "</cellXfs>")
+						n := 0
+						formats = format.ReplaceAllStringFunc(formats, func(xf string) string {
+							if n++; n%2 == 0 {
+								return xf
+							}
+							return strings.TrimSuffix(xf, "/>") + `><protection hidden="1"/></xf>`
+						})
+						x = before + "<cellXfs" + formats + "</cellXfs>" + rest
+					}
+					files[part] = []byte(x)
+				}
+				twin, err := newBinaryTwin(files)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := sameForms(t, twin, xlsx.FontDir(t)); diff != "" {
+					t.Error(diff)
+				}
+				without, _ := convertBook(t, packFiles(t, values), xlsx.FontDir(t))
+				if with, says := convertBook(t, packFiles(t, twin.binary), xlsx.FontDir(t)); bytes.Equal(with, without) {
+					t.Errorf("the .xlsb prints its values: %s", says)
+				}
+			})
+		}
+	}
+}
+
 var updateBinaryParts = flag.Bool("update-xlsb-parts", false, "rewrite the workbooks of the litho/xlsb corpus from those of litho/xlsx")
 
 // TestConvert_BinaryParts checks that each workbook of the litho/xlsb corpus

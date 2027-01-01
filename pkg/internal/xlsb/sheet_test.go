@@ -62,8 +62,10 @@ func TestSheet_RowsAmidOthers(t *testing.T) {
 	cell := func(col uint32) []byte { return record(brtCellRk, col, uint32(0), uint32(7<<2|2)) }
 	link := record(brtHLink, make([]byte, 16), "", "A1", "", "")
 	merged := slicesConcat(record(brtBeginMergeCells, uint32(1)), record(brtMergeCell, uint32(0), uint32(0), uint32(0), uint32(1)), record(brtEndMergeCells))
-	begin, end := record(brtBeginSheetData), record(brtEndSheetData)
+	begin, end, protection := record(brtBeginSheetData), record(brtEndSheetData), record(brtSheetProtection, uint16(0), uint32(1), make([]byte, 60))
 	const (
+		protected = `<sheetProtection sheet="1"/>`
+
 		links  = `<hyperlinks><hyperlink ref="A1" location="A1"/></hyperlinks>`
 		merges = `<mergeCells><mergeCell ref="A1:B1"/></mergeCells>`
 		c      = `<c><v>7</v></c>`
@@ -77,6 +79,11 @@ func TestSheet_RowsAmidOthers(t *testing.T) {
 		{"margins amid a row", [][]byte{begin, rowOf(0), cell(0), record(brtMargins, make([]byte, 48)), cell(1), end}, `<sheetData><row r="1" ht="15">` + c + c + `</row></sheetData>`},
 		{"no beginning", [][]byte{link, rowOf(0), cell(0), rowOf(1), cell(0), end, merged}, links + `<sheetData>` + row1 + row2 + `</sheetData>` + merges},
 		{"after the end", [][]byte{begin, rowOf(0), end, merged, cell(0), rowOf(1), cell(0)}, `<sheetData>` + row1 + row2 + `</sheetData>` + merges},
+		{"a protection between rows", [][]byte{begin, rowOf(0), cell(0), protection, rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>` + protected},
+		{"a protection amid a row", [][]byte{begin, rowOf(0), cell(0), protection, protection, cell(1), end, link}, `<sheetData><row r="1" ht="15">` + c + c + `</row></sheetData>` + links + protected},
+		{"a protection amid merges", [][]byte{begin, rowOf(0), cell(0), end, merged[:len(merged)-len(record(brtEndMergeCells))], protection, record(brtEndMergeCells)}, `<sheetData>` + row1 + `</sheetData>` + merges + protected},
+		{"a protection in views of users", [][]byte{begin, rowOf(0), cell(0), end, record(brtBeginUserShViews), protection, record(brtEndUserShViews)}, `<sheetData>` + row1 + `</sheetData>` + protected},
+		{"a protection in a group of another version", [][]byte{begin, rowOf(0), cell(0), end, record(brtACBegin, uint16(0)), protection, record(brtACEnd)}, `<sheetData>` + row1 + `</sheetData>` + protected},
 		{"begun twice", [][]byte{begin, rowOf(0), cell(0), end, begin, rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>`},
 	})
 	const ofError = "the error of a value"
@@ -150,6 +157,9 @@ func TestSheet_Setup(t *testing.T) {
 			record(brtMargins, 0.7, 0.7, 0.75, 0.75, 0.3, 0.3),
 		}, `<hyperlinks><hyperlink ref="B1" id="rId1"/><hyperlink ref="B2" location="Sheet2!A1"/></hyperlinks><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>`},
 		{"margins that are no numbers", [][]byte{record(brtMargins, math.NaN(), 0.7, math.Inf(-1), 0.75, 0.3, 0.3)}, `<pageMargins right="0.7" bottom="0.75" header="0.3" footer="0.3"/>`},
+		{"a protected sheet", [][]byte{record(brtSheetProtection, uint16(0xFFFF), uint32(1), make([]byte, 60))}, `<sheetProtection sheet="1"/>`},
+		{"a sheet not protected", [][]byte{record(brtSheetProtection, uint16(0xFFFF), uint32(0), bytes.Repeat([]byte{1}, 60))}, ``},
+		{"a protection cut short", [][]byte{record(brtSheetProtection, uint16(0), uint16(0))}, `<sheetProtection sheet="1"/>`},
 		{"print options", [][]byte{record(brtPrintOptions, uint16(0x1F))}, `<printOptions horizontalCentered="1" verticalCentered="1" headings="1" gridLines="1"/>`},
 		{"page setup", [][]byte{setup(9, 85, 1, 1, 0, 0)}, `<pageSetup paperSize="9" scale="85" fitToWidth="1" fitToHeight="0" orientation="portrait"/>`},
 		{

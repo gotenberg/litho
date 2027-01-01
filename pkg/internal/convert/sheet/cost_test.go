@@ -166,10 +166,12 @@ func TestConvert_KeepsNoElementPastTheCap(t *testing.T) {
 }
 
 // TestPageStructFloor_NeverPassesTheElementsBuilt locks that the elements
-// counted for each page before it is laid out never pass those its
-// structure holds: on a dense sheet of numbers, where they are close, and
-// on one of hidden rows and columns, merges, repeated rows and columns,
-// zeros, formats, turned and unprinted cells, empty and styled cells.
+// counted for each page before it is laid out never pass those its structure
+// holds: on a dense sheet of numbers, where they are close, and on one of
+// hidden rows and columns, merges, repeated rows and columns, zeros, formats,
+// turned and unprinted cells, empty and styled cells. A sheet that shows its
+// formulas counts none: most cells of this one are of a dynamic array, and show
+// nothing.
 func TestPageStructFloor_NeverPassesTheElementsBuilt(t *testing.T) {
 	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "layout", "testdata")})
 	if err != nil || fonts.Len() == 0 {
@@ -218,7 +220,13 @@ func TestPageStructFloor_NeverPassesTheElementsBuilt(t *testing.T) {
 		}
 		mixed.Rows = append(mixed.Rows, row)
 	}
-	for name, sh := range map[string]*Sheet{"dense": dense, "mixed": mixed} {
+	spilled := &Sheet{Name: "S", Rows: dense.Rows, ShowFormulas: true}
+	for r := range int32(2000) {
+		for c := range int32(12) {
+			spilled.Shown = append(spilled.Shown, ShownCell{Row: r, Column: c, Formula: ShowsNothing})
+		}
+	}
+	for name, sh := range map[string]*Sheet{"dense": dense, "mixed": mixed, "spilled": spilled} {
 		doc := newDoc(sh)
 		sink := &pageSink{}
 		out, err := Convert(context.Background(), doc, fonts, office.Options{Sink: sink})
@@ -246,7 +254,7 @@ func TestPageStructFloor_NeverPassesTheElementsBuilt(t *testing.T) {
 				floor += pageStructFloor(p)
 			}
 		}
-		if floor < 100 || floor > built {
+		if floor < 100 && !sh.ShowFormulas || floor > built {
 			t.Errorf("%s: %d elements counted before layout, %d built on %d pages: want at least 100, at most the elements built", name, floor, built, sink.pages)
 		}
 		t.Logf("%s: %d elements counted before layout, %d built on %d pages", name, floor, built, sink.pages)

@@ -214,13 +214,18 @@ func (e *formulaEval) text(v Value) string {
 		}
 		return numfmt.General.Apply(numfmt.Value{Kind: numfmt.Number, Number: v.Number}).Text
 	case v.Kind == Number:
-		if x := math.Abs(v.Number); x != 0 && x < 1e21 && x >= 1e-19 {
-			// Its 15 digits, without an exponent.
-			return strconv.FormatFloat(excelDigits(v.Number), 'f', -1, 64)
-		}
-		return strings.ToUpper(textOfValue(v))
+		return excelNumber(v.Number)
 	}
 	return textOfValue(v)
+}
+
+// excelNumber returns x as Excel writes a number in full, with a ".": its 15
+// digits, in an exponent from 1E+21 on and below 1E-19.
+func excelNumber(x float64) string {
+	if a := math.Abs(x); a != 0 && a < 1e21 && a >= 1e-19 {
+		return strconv.FormatFloat(excelDigits(x), 'f', -1, 64)
+	}
+	return strings.ToUpper(textOfValue(Value{Kind: Number, Number: x}))
 }
 
 // chars returns the characters of s as the text functions count them: Excel

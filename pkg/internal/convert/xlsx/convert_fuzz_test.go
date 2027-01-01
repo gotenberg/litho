@@ -52,6 +52,8 @@ func FuzzConvert(f *testing.F) {
 		`<cfRule type="top10" percent="1" rank="50"/></conditionalFormatting><extLst><ext><x14:conditionalFormattings xmlns:x14="` + nsX14 + `"><x14:conditionalFormatting xmlns:xm="` + nsXM + `">` +
 		`<x14:cfRule type="dataBar" id="{1}"><x14:dataBar axisPosition="middle"><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule>` +
 		`<x14:cfRule type="containsText" priority="3" operator="containsText"><xm:f>x</xm:f><xm:f>'T'!$A$1</xm:f><x14:dxf><font><b/></font></x14:dxf></x14:cfRule><xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`))
+	f.Add([]byte(showsFormulas + `<sheetData><row r="2"><c r="B2"><f t="shared" ref="B2:C3" si="0">A1*T[[#This Row],[a]]</f><v>1</v></c><c r="C2"><f t="shared" si="0"/></c><c r="A2"><f t="dataTable" ref="A2:A3" r1="B1"/></c></row>` +
+		`<row r="1"><c r="A1" cm="1"><f t="array" ref="A1:B1">_xlfn.SINGLE([1]S!A:A)</f></c><c r="B1"><v>45000</v></c></row></sheetData><sheetProtection sheet="1"/>`))
 	fonts := testFonts(f)
 	f.Fuzz(func(t *testing.T, ws []byte) {
 		files := workbookFiles([]testSheet{{name: "S", xml: string(ws), rels: fuzzRels}, {name: "T", state: "hidden", xml: string(ws)}}, fuzzStyles, `<workbookPr date1904="1"/>`,
@@ -89,6 +91,14 @@ func checkModel(t *testing.T, doc *sheet.Document) {
 				if j > 0 && c.Column <= r.Cells[j-1].Column {
 					t.Fatalf("cells out of order in row %d", r.Index)
 				}
+			}
+		}
+		for i, c := range sh.Shown {
+			if c.Formula < sheet.ShowsValue || int(c.Formula) >= len(sh.Formulas) {
+				t.Fatalf("the cell %+v shows none of %d formulas", c, len(sh.Formulas))
+			}
+			if i > 0 && (c.Row < sh.Shown[i-1].Row || c.Row == sh.Shown[i-1].Row && c.Column < sh.Shown[i-1].Column) {
+				t.Fatalf("formulas out of order at %+v", c)
 			}
 		}
 		for _, d := range sh.Drawings {

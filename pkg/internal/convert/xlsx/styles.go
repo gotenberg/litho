@@ -95,6 +95,9 @@ type xf struct {
 	// indent is the alignment's indent level, resolved to points with the
 	// Normal font once it is known.
 	indent int
+	// hidden keeps the formula of a cell of a protected sheet from showing
+	// (18.8.33 protection hidden).
+	hidden bool
 }
 
 // borderSet is one border record (ECMA-376 Part 1, 18.8.4 border).
@@ -255,6 +258,7 @@ func (r *reader) xfs(table *ooxml.Element, cell bool) []xf {
 			x.styleXf = max(0, intAttr(c, "xfId", 0))
 		}
 		x.align, x.indent = alignment(c.Child(nsMain, "alignment"))
+		x.hidden = boolAttr(c.Child(nsMain, "protection"), "hidden")
 		out = append(out, x)
 	}
 	return out

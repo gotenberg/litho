@@ -226,6 +226,13 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	if doc, err = b.applyPivots(doc); err != nil {
 		return nil, err
 	}
+	printed, err := printedSheets(doc, opts)
+	if err != nil {
+		return nil, err
+	}
+	if doc, err = b.showFormulas(doc, printed); err != nil {
+		return nil, err
+	}
 	shared := *doc
 	shared.grids = make([]*grid, len(doc.Sheets))
 	doc = &shared
@@ -235,10 +242,6 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	var pages []*pagePlan
 	// starts holds the index in pages of each plan's first page.
 	var starts []int
-	printed, err := printedSheets(doc, opts)
-	if err != nil {
-		return nil, err
-	}
 	// full counts the pages the book prints by its program's rule.
 	var full int64
 	for i, sh := range doc.Sheets {
@@ -619,6 +622,7 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	if err := b.optimalHeights(g); err != nil {
 		return nil, err
 	}
+	g.showFormulas()
 	if n, why := unevaluated(g); n > 0 {
 		b.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("sheet %s: %d conditional formatting rules are not applied (%s)", quote(sh.Name), n, strings.Join(why, ", ")))
 	}

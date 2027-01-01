@@ -93,6 +93,14 @@ type Document struct {
 	Names, PrintNames []DefinedName
 	// Tables are the tables the structured references of the formulas name.
 	Tables []Table
+	// Books are the names of the workbooks the formulas number from 1, "" for
+	// one without (ECMA-376 Part 1, 18.17.2.3, 18.2.15 externalReferences), for
+	// the sheets that show their formulas.
+	Books []string
+	// BuiltInFunction, when not nil, reports whether the application has a
+	// function of a name, in capitals, among those a file writes without a
+	// mark: a sheet that shows its formulas tells by it those of the user.
+	BuiltInFunction func(name string) bool
 	// LinkFormulas are the formulas that call HYPERLINK, whose cells the
 	// builder links to the places they compute ([builder.applyLinks]).
 	LinkFormulas []LinkFormula
@@ -107,6 +115,9 @@ type Document struct {
 	// rules of the conditional formats read, shared by the sheets that hold
 	// them.
 	grids []*grid
+	// tables are the Tables by name in lower case, for the formulas a sheet
+	// shows ([placedFormula]), nil when none does.
+	tables map[string]*Table
 	// GeneralDecimals, when LimitGeneral is set, is the most decimals a
 	// number in the General format shows under Calc's rules, rounded to
 	// them (ODF 1.3 Part 3, 20.255 style:decimal-places of the default
@@ -160,6 +171,19 @@ type Sheet struct {
 	// style:print on the page layout without zero-values; ECMA-376 Part 1,
 	// 18.3.1.87 sheetView showZeros false).
 	HideZeros bool
+	// ShowFormulas prints the formulas of the sheet in place of their results
+	// (ECMA-376 Part 1, 18.3.1.87 sheetView showFormulas; [grid.showFormulas]).
+	// Shown lists the cells that then print another text than their value, by
+	// rising row and column, and Formulas the texts. TextlessFormulas counts
+	// the formulas the file holds no text for, whose cells print their values,
+	// EmptyFormulas those of them whose cells hold none, and MissingCells the
+	// cells array formulas and data tables fill that the file does not hold.
+	ShowFormulas     bool
+	Shown            []ShownCell
+	Formulas         []ShownFormula
+	TextlessFormulas int
+	EmptyFormulas    int
+	MissingCells     int64
 	// DefaultColumnWidth is the width of a column no Column covers, and
 	// DefaultRowHeight the height of a row no Row lists or whose Height is
 	// 0; both positive.
