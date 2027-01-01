@@ -235,8 +235,26 @@ func (s *ImageSource) hasSamples() bool {
 	return len(s.Samples) > 0 || s.stored != nil && s.stored.samples.Len() > 0
 }
 
+// alphaHolder returns the picture that holds the alpha of s: s, or the one it
+// is a silhouette of.
+func (s *ImageSource) alphaHolder() *ImageSource {
+	if s.alphaOf != nil {
+		return s.alphaOf
+	}
+	return s
+}
+
+// alphaBits returns the depth of the alpha of s, for an s that has one.
+func (s *ImageSource) alphaBits() int {
+	if l := s.alphaHolder().Layout; l != nil {
+		return l.AlphaBits
+	}
+	return 8
+}
+
 // hasAlpha reports whether s holds a compressed alpha.
 func (s *ImageSource) hasAlpha() bool {
+	s = s.alphaHolder()
 	return s.Alpha != nil || s.stored != nil && s.stored.alpha.Len() > 0
 }
 
@@ -257,6 +275,7 @@ func (s *ImageSource) samplesReader() io.Reader {
 }
 
 func (s *ImageSource) alphaReader() io.Reader {
+	s = s.alphaHolder()
 	if s.stored != nil {
 		return s.stored.alpha.Reader()
 	}

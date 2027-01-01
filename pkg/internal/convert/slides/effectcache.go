@@ -29,6 +29,32 @@ type effectBitmaps struct {
 	// pictures numbers the pictures the keys name, which it keeps so that
 	// none gives its address to another.
 	pictures map[*typeset.ImageSource]uint64
+	// cast holds the pictures in the colors of the hard shadows they cast
+	// ([builder.castPicture]), nil for one that casts none.
+	cast map[castKey]*typeset.ImageSource
+}
+
+// castKey is a picture and the color of its hard shadow.
+type castKey struct {
+	picture *typeset.ImageSource
+	color   [3]uint8
+}
+
+// castKeyOf returns the key of what src casts in the color c.
+func castKeyOf(src *typeset.ImageSource, c typeset.Color) castKey {
+	rgb := effect.ColorOf(c)
+	return castKey{src, [3]uint8{rgb.R, rgb.G, rgb.B}}
+}
+
+// keepCast keeps what the picture of k casts, up to [maxKeptBitmaps] of them.
+func (e *effectBitmaps) keepCast(k castKey, src *typeset.ImageSource) {
+	if len(e.cast) >= maxKeptBitmaps {
+		return
+	}
+	if e.cast == nil {
+		e.cast = map[castKey]*typeset.ImageSource{}
+	}
+	e.cast[k] = src
 }
 
 // bitmap returns the bitmap draw draws on g for the effect kind of the plan,

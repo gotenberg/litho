@@ -421,17 +421,7 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 	if t := l.Transparent; t != nil {
 		dict["Mask"] = ast.PdfArray{ast.PdfInt(t[0]), ast.PdfInt(t[1])}
 	} else if src.hasAlpha() {
-		mask := w.alloc.Alloc(src.stream(ast.PdfDict{
-			"Type":             ast.PdfName("XObject"),
-			"Subtype":          ast.PdfName("Image"),
-			"Width":            ast.PdfInt(src.Width),
-			"Height":           ast.PdfInt(src.Height),
-			"ColorSpace":       ast.PdfName("DeviceGray"),
-			"BitsPerComponent": ast.PdfInt(l.AlphaBits),
-			"Filter":           ast.PdfName("FlateDecode"),
-		}, src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha }))
-		w.shared[mask.ObjectNum] = true
-		dict["SMask"] = mask
+		dict["SMask"] = w.softMask(src)
 	}
 	return src.stream(dict, src.Samples, func(st *storedPicture) writer.Blob { return st.samples }), nil
 }

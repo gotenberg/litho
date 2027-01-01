@@ -283,6 +283,74 @@ func TestShape_PictureShadow(t *testing.T) {
 	}
 }
 
+// TestShape_HardShadowOfSoftEdge checks that a shape its soft edge draws as a
+// bitmap casts that bitmap, faded as it is, as its hard shadow.
+func TestShape_HardShadowOfSoftEdge(t *testing.T) {
+	ps, warns := effectPage(t, EffectsPowerPoint, &Shape{
+		Box: typeset.Rect{X: 100, Y: 100, Width: 100, Height: 60}, Geometry: &shape.Geometry{Preset: "rect"}, Fill: Fill{Kind: FillSolid, Color: red}, SoftEdge: 10,
+		Shadow: &Shadow{Color: css.Color{B: 1, A: 1}, Opacity: 0.5, OffsetX: 20, OffsetY: 5},
+	})
+	if len(ps) != 2 || ps[0].img == nil || ps[1].img == nil || len(warns) != 0 {
+		t.Fatalf("%d fragments, warnings %v, want the shadow's bitmap then the shape's", len(ps), warns)
+	}
+	want := ps[1].bounds()
+	want.X, want.Y = want.X+20, want.Y+5
+	if got := ps[0].bounds(); !rectNear(got, want, 0.01) {
+		t.Errorf("shadow bounds %+v, want %+v", got, want)
+	}
+	if got := decoded(t, ps[0].img.Source).NRGBAAt(5, 5); got.R != 0 || got.B != 0xFF {
+		t.Errorf("shadow color %v, want blue", got)
+	}
+	if got, of := alphaAt(t, ps[0], 129.2, 135), alphaAt(t, ps[1], 109.2, 130); got != of || got == 0xFF {
+		t.Errorf("shadow alpha %d, 9.2 points in, want the shape's %d", got, of)
+	}
+}
+
+// TestEffectBitmaps_KeepCast checks that a conversion keeps so many pictures in
+// the colors of hard shadows, and no more.
+func TestEffectBitmaps_KeepCast(t *testing.T) {
+	var e effectBitmaps
+	src := source(t, image.NewNRGBA(image.Rect(0, 0, 1, 1)))
+	for i := range maxKeptBitmaps + 1 {
+		e.keepCast(castKey{src, [3]uint8{uint8(i >> 8), uint8(i)}}, src) // test values wrap on purpose
+	}
+	if len(e.cast) != maxKeptBitmaps {
+		t.Errorf("%d pictures kept, want %d", len(e.cast), maxKeptBitmaps)
+	}
+}
+
+// TestShape_HardShadowOfGlow checks that the glow's bitmap casts its alpha in the
+// shadow's color, and that shapes of one glow share what it casts while another
+// color has its own.
+func TestShape_HardShadowOfGlow(t *testing.T) {
+	glowing := func(x float64, c css.Color) *Shape {
+		return &Shape{
+			Box: typeset.Rect{X: x, Y: 50, Width: 40, Height: 40}, Fill: Fill{Kind: FillSolid, Color: red},
+			Glow: &Glow{Color: css.Color{G: 1, A: 1}, Opacity: 1, Radius: 6}, Shadow: &Shadow{Color: c, Opacity: 0.5, OffsetX: 20},
+		}
+	}
+	black, blue := css.Color{A: 1}, css.Color{B: 1, A: 1}
+	d := deck(&Slide{Shapes: []*Shape{glowing(50, black)}}, &Slide{Shapes: []*Shape{glowing(50, black)}}, &Slide{Shapes: []*Shape{glowing(50, blue)}})
+	d.Effects = EffectsPowerPoint
+	var cast []*typeset.ImageSource
+	for i, pg := range convert(t, d, office.Options{}).Pages {
+		var ps []placed
+		flatten(pg.Content, typeset.Identity, 1, &ps)
+		if len(ps) == 0 || ps[0].img == nil {
+			t.Fatalf("slide %d: %d fragments, want the shadow of the glow first", i+1, len(ps))
+		}
+		cast = append(cast, ps[0].img.Source)
+	}
+	if cast[0] != cast[1] || cast[0] == cast[2] {
+		t.Errorf("shadows %p, %p and, in blue, %p, want the first two one", cast[0], cast[1], cast[2])
+	}
+	got := decoded(t, cast[2])
+	corner, middle := got.NRGBAAt(0, 0), got.NRGBAAt(got.Rect.Dx()/2, got.Rect.Dy()/2)
+	if corner.A != 0 || middle != (color.NRGBA{B: 0xFF, A: 0xFF}) {
+		t.Errorf("the blue shadow is %v in its corner and %v in its middle, want transparent and blue", corner, middle)
+	}
+}
+
 // TestShadowMatrix_SkewThenScale checks that a shadow's transform skews
 // about the centre of the bounds before it scales, then moves by the
 // offsets.

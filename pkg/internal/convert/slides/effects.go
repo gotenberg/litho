@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -539,7 +540,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 			}
 			top = append(top, b.hardShadow(b.ctx, sh, glows, copied(sh), toSlide, sil.bounds)...)
 			if drawn != nil {
-				top = append(top, p.recolorBitmap(b.ctx, drawn[0], sh)...)
+				top = append(top, b.castBitmap(b.ctx, drawn[0], sh, sil.bounds)...)
 			}
 		}
 	}
@@ -706,9 +707,7 @@ func (b *builder) hardShadow(ctx context.Context, sh *Shadow, glows, frags []typ
 	var content []typeset.Fragment
 	for _, g := range glows {
 		if img, ok := g.(*typeset.Image); ok {
-			if src := retint(ctx, img.Source, c); src != nil {
-				content = append(content, &typeset.Image{Rect: img.Rect, Source: src})
-			}
+			content = append(content, b.castPicture(ctx, img, c)...)
 		}
 	}
 	content = append(content, group(toSlide, b.outlinedText(officefx.Recolor(frags, c, sh.KeepAlpha)))...)
@@ -760,53 +759,43 @@ func (b *builder) outlinedText(frags []typeset.Fragment) []typeset.Fragment {
 	return out
 }
 
-// recolorBitmap returns the hard shadow of the bitmap f that stands for
-// the shape, in slide coordinates: its alpha in the shadow's color, moved
-// and faded.
-func (p *effectPlan) recolorBitmap(ctx context.Context, f typeset.Fragment, sh *Shadow) []typeset.Fragment {
+// castBitmap returns the hard shadow of the bitmap f that stands for the
+// shape, in slide coordinates: its alpha in the shadow's color, moved by the
+// shadow's transform about bounds and faded.
+func (b *builder) castBitmap(ctx context.Context, f typeset.Fragment, sh *Shadow, bounds typeset.Rect) []typeset.Fragment {
 	img, ok := f.(*typeset.Image)
 	if !ok {
 		return nil
 	}
 	c := typeset.Color(sh.Color)
 	c.A = 1
-	src := retint(ctx, img.Source, c)
+	content := b.castPicture(ctx, img, c)
+	if len(content) == 0 {
+		return nil
+	}
+	return []typeset.Fragment{&typeset.Group{Transform: shadowMatrix(sh, bounds), Opacity: min(sh.Opacity, 1), Content: content}}
+}
+
+// castPicture returns the picture f in the one color c, its alpha kept: what
+// it casts as a hard shadow. Nothing for one of a size no picture has, with a
+// warning. The end of ctx or of the memory budget ends the conversion.
+func (b *builder) castPicture(ctx context.Context, f *typeset.Image, c typeset.Color) []typeset.Fragment {
+	if f.Source == nil {
+		return nil
+	}
+	k := castKeyOf(f.Source, c)
+	src, known := b.effectBitmaps.cast[k]
+	if !known {
+		var err error
+		if src, err = f.Source.Silhouette(ctx, k.color); err != nil && !limits.Stop(ctx, err) {
+			b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of a picture that cannot be read is not drawn")
+		}
+		b.effectBitmaps.keepCast(k, src)
+	}
 	if src == nil {
 		return nil
 	}
-	cp := &typeset.Image{Rect: img.Rect, Source: src}
-	return []typeset.Fragment{&typeset.Group{Transform: shadowMatrix(sh, p.sil.bounds), Opacity: min(sh.Opacity, 1), Content: []typeset.Fragment{cp}}}
-}
-
-// retint returns the effect bitmap src in the one colour c, its alpha
-// kept; nil for a picture that is not an effect bitmap or when ctx ends
-// first.
-func retint(ctx context.Context, src *typeset.ImageSource, c typeset.Color) *typeset.ImageSource {
-	if src == nil || len(src.JPEG) > 0 || src.Gray {
-		return nil
-	}
-	pixels, err := src.Decode(ctx)
-	if err != nil {
-		return nil
-	}
-	defer typeset.ReleaseImage(ctx, pixels)
-	img, ok := pixels.(*image.NRGBA)
-	if !ok {
-		return nil
-	}
-	w, h := img.Rect.Dx(), img.Rect.Dy()
-	if err := typeset.ChargeImage(ctx, w, h, color.NRGBAModel); err != nil {
-		return nil
-	}
-	a := make([]uint8, w*h) // fits int: w*h of a decoded NRGBA held in memory: 4*w*h <= len(img.Pix)
-	for i := range a {
-		a[i] = img.Pix[4*i+3]
-	}
-	out, err := typeset.EncodeImage(ctx, officefx.Tint(a, w, h, effect.ColorOf(c)))
-	if err != nil {
-		return nil
-	}
-	return out
+	return []typeset.Fragment{&typeset.Image{Rect: f.Rect, Source: src}}
 }
 
 // glowMask returns a glow's coverage on g of the silhouette moved by tr:

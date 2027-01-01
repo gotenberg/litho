@@ -220,6 +220,9 @@ type docWriter struct {
 	fonts     map[string]*fontEntry
 	fontOrder []*fontEntry
 	images    map[*ImageSource]ast.PdfIndirectRef
+	// masks are the soft masks written, by the picture that holds the alpha
+	// ([ImageSource.alphaHolder]).
+	masks map[*ImageSource]ast.PdfIndirectRef
 	// profiles are the ICC profile streams written, by their bytes.
 	profiles map[string]ast.PdfIndirectRef
 	// shadings maps the key of a shading ([appendShadingKey]) to the

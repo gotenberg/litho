@@ -339,15 +339,15 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	return img, nil
 }
 
-// inflateAlpha reads the 8-bit alpha of s into img.
+// inflateAlpha reads the alpha of s into img.
 func inflateAlpha(ctx context.Context, s *ImageSource, img *image.NRGBA) error {
-	return inflateRows(ctx, s.alphaReader(), s.Height, s.Width, func(y int, row []byte) error {
+	_, err := s.AlphaRows(ctx, func(y int, row []byte) {
 		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 		for x, a := range row {
 			pix[4*x+3] = a
 		}
-		return nil
 	})
+	return err
 }
 
 // AlphaRows hands use the opacity of the picture a row at a time, top row
@@ -366,7 +366,7 @@ func (s *ImageSource) AlphaRows(ctx context.Context, use func(y int, row []byte)
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return false, err
 	}
-	wide := s.Layout != nil && s.Layout.AlphaBits == 16
+	wide := s.alphaBits() == 16
 	stride := s.Width
 	if wide {
 		stride *= 2 // fits int: at most 2*maxImagePixels, checkPixels
@@ -641,11 +641,33 @@ func (w *docWriter) pictureXObject(src *ImageSource) ast.PdfStream {
 		main["DecodeParms"] = predictorParms(src.Width, 3, 8)
 	}
 	if src.hasAlpha() {
-		mask := w.alloc.Alloc(src.stream(dict("DeviceGray"), src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha }))
-		w.shared[mask.ObjectNum] = true
-		main["SMask"] = mask
+		main["SMask"] = w.softMask(src)
 	}
 	return src.stream(main, src.Samples, samples)
+}
+
+// softMask returns the soft mask of src's alpha (ISO 32000-1, 11.6.5.3),
+// writing it on first use: a picture and its silhouettes share one.
+func (w *docWriter) softMask(src *ImageSource) ast.PdfIndirectRef {
+	holder := src.alphaHolder()
+	if ref, written := w.masks[holder]; written {
+		return ref
+	}
+	ref := w.alloc.Alloc(holder.stream(ast.PdfDict{
+		"Type":             ast.PdfName("XObject"),
+		"Subtype":          ast.PdfName("Image"),
+		"Width":            ast.PdfInt(holder.Width),
+		"Height":           ast.PdfInt(holder.Height),
+		"ColorSpace":       ast.PdfName("DeviceGray"),
+		"BitsPerComponent": ast.PdfInt(holder.alphaBits()),
+		"Filter":           ast.PdfName("FlateDecode"),
+	}, holder.Alpha, func(st *storedPicture) writer.Blob { return st.alpha }))
+	w.shared[ref.ObjectNum] = true
+	if w.masks == nil {
+		w.masks = make(map[*ImageSource]ast.PdfIndirectRef)
+	}
+	w.masks[holder] = ref
+	return ref
 }
 
 // NRGBAAt returns the pixel of img at (x, y) as color.NRGBAModel converts
