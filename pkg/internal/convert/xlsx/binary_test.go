@@ -205,6 +205,11 @@ var expectedLeft = []string{
 	"a fraction of col@width",
 }
 
+// pairRaceSample is the share of the workbooks [TestConvert_BinaryWorkbook]
+// prints under the race detector, one in this many: all of them take 47
+// seconds under it, and 4 without.
+const pairRaceSample = 6
+
 // TestConvert_BinaryWorkbook prints each workbook of the repository twice,
 // from its .xlsx and from the .xlsb Excel would save of it, and expects the
 // same bytes and the same warnings.
@@ -216,7 +221,10 @@ func TestConvert_BinaryWorkbook(t *testing.T) {
 		t.Fatal(err)
 	}
 	fonts := xlsx.FontDir(t)
-	for _, d := range dirs {
+	for i, d := range dirs {
+		if raceEnabled && i%pairRaceSample != 0 {
+			continue
+		}
 		t.Run(d.Name(), func(t *testing.T) {
 			t.Parallel()
 			twin, err := newBinaryTwin(readParts(t, filepath.Join(parts, d.Name())))
