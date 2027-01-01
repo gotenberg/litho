@@ -23,9 +23,9 @@
 //     (2.2.2): what it names by a number, a sheet, a name, a table or another
 //     workbook, it has by its name. One this package has no text for, such as
 //     one that calls an add-in or reads the table of another workbook, is a
-//     formula without text: the cell keeps the result it stores, and the rule
-//     of a conditional format is one the reader of a workbook does not apply
-//     and reports.
+//     formula without text: the cell keeps the result it stores, and the
+//     reader of a workbook reports the rule of a conditional format it does
+//     not apply and the sparkline it does not draw.
 //   - What a newer Excel adds, an .xlsx holds in extensions and an .xlsb in
 //     groups of future records (2.1.6): those of a sheet that hold
 //     conditional formats and sparklines become the extensions of it, and the

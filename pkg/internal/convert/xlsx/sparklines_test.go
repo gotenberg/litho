@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -34,5 +35,25 @@ func TestSparklines_Read(t *testing.T) {
 	green, red := typeset.Color{G: 1, A: 1}, typeset.Color{R: 1, A: 1}
 	if len(fills) != 3 || fills[0] != green || fills[1] != red || fills[2] != green {
 		t.Errorf("columns %v", fills)
+	}
+}
+
+// TestSparklines_Unread checks that a sparkline whose values are not given by
+// a range is reported, and one that has none in Excel either is not.
+func TestSparklines_Unread(t *testing.T) {
+	t.Parallel()
+	for f, want := range map[string]bool{
+		"<xm:f>S!A1:C1</xm:f>":        false,
+		"":                            false,
+		"<xm:f>S!#REF!</xm:f>":        false,
+		"<xm:f></xm:f>":               true,
+		"<xm:f>Sales</xm:f>":          true,
+		"<xm:f>OFFSET(A1,1,1)</xm:f>": true,
+	} {
+		_, warnings := readBytes(t, oneSheet(t, `<sheetData/><extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="`+nsX14+`"><x14:sparklineGroups xmlns:xm="`+nsXM+`">`+
+			`<x14:sparklineGroup><x14:sparklines><x14:sparkline>`+f+`<xm:sqref>D1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>`))
+		if got := len(warnings) == 1 && strings.Contains(warnings[0].Message, "1 sparklines are left out"); got != want || len(warnings) > 1 {
+			t.Errorf("%q: warnings %v", f, warnings)
+		}
 	}
 }

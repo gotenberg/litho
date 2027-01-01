@@ -28,14 +28,14 @@ func (p *part) sparklines(typ recordType, f *fields) {
 	}
 }
 
-// sparklineRange adds the range of the first formula of h, if it has one.
+// sparklineRange adds the range of the first formula of h, if it has one: an
+// empty text for one that has none, which a reader tells from no range.
 func (p *part) sparklineRange(h futureHeader) {
 	if !h.formulas[0].given {
 		return
 	}
-	if text, ok := p.formula(h.formulas[0].tokens, h.formulas[0].extra, place{row: h.first.row, col: h.first.col, scope: p.sheetIndex()}); ok {
-		p.textLeaf(ooxml.NSXM, "f", text)
-	}
+	text, _ := p.formula(h.formulas[0].tokens, h.formulas[0].extra, place{row: h.first.row, col: h.first.col, scope: p.sheetIndex()})
+	p.textLeaf(ooxml.NSXM, "f", text)
 }
 
 // sparklineTypes, emptyCells and sparklineColors are the types of a group of

@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,15 +11,19 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // sparklines reads the sparkline groups of the worksheet's extLst
 // (MS-XLSX, 2.6.90 CT_SparklineGroup, 2.6.88 CT_Sparkline): each
 // sparkline becomes a drawing of its cell (xm:sqref) that draws the
 // values of its range (xm:f), resolved when the page is drawn, so that a
-// range on a later sheet is read.
+// range on a later sheet is read. One whose xm:f says something else than
+// ranges, as a defined name or a formula no text was found for, has no values
+// and is reported; one without an xm:f has none in Excel either, nor has a
+// deleted range, #REF!.
 func (w *sheetReader) sparklines(root *ooxml.Element) {
-	r := w.r
+	r, unread := w.r, 0
 	for _, x := range root.Child(nsMain, "extLst").Kids() {
 		for _, gs := range x.Kids() {
 			if !gs.Is(nsX14, "sparklineGroups") {
@@ -43,7 +48,12 @@ func (w *sheetReader) sparklines(root *ooxml.Element) {
 						From: sheet.Anchor{Row: row, Column: col}, To: &to, Shape: true, InCell: true,
 						Name: "sparkline", Picture: g.Picture(len(refs)),
 					})
-					refs = append(refs, strings.TrimSpace(textOf(sp.Child(nsXM, "f"))))
+					f := sp.Child(nsXM, "f")
+					ref := strings.TrimSpace(textOf(f))
+					if f != nil && !plainAreas(ref) {
+						unread++
+					}
+					refs = append(refs, ref)
 				}
 				g.Count = len(refs)
 				r.charts = true
@@ -52,6 +62,9 @@ func (w *sheetReader) sparklines(root *ooxml.Element) {
 				}
 			}
 		}
+	}
+	if unread > 0 {
+		r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("sheet %q: %d sparklines are left out: their values are not given by ranges of cells", warn.Shown(w.sh.Name), unread))
 	}
 }
 
