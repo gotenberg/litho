@@ -232,6 +232,7 @@ func TestSheet_ConditionalFormats14(t *testing.T) {
 		partCase{"its records outside an extension", [][]byte{record(brtBeginConditionalFormattings), record(brtBeginSparklineGroups)}, ""},
 		partCase{"those of Excel 2007 in an extension", [][]byte{extensionOf(formatOf([4]uint32{}))}, ""},
 		partCase{"an extension in a section", [][]byte{record(brtBeginMergeCells), extensionOf(record(brtBeginConditionalFormattings), record(brtEndConditionalFormattings)), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells)}, `<mergeCells><mergeCell ref="A1"/></mergeCells>`},
+		partCase{"an extension for an older Excel", [][]byte{record(brtACBegin, uint16(1), uint16(0x0C00), uint16(0)), extensionOf(record(brtBeginConditionalFormattings)), record(brtACEnd), record(brtBeginMergeCells), record(brtMergeCell, make([]byte, 16)), record(brtEndMergeCells)}, `<mergeCells><mergeCell ref="A1"/></mergeCells>`},
 		partCase{"two extensions", [][]byte{extensionOf(record(brtBeginConditionalFormattings)), extensionOf(record(brtBeginSparklineGroups))}, uri[:len(uri)-1] + `/></ext><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups/></ext></extLst>`},
 	)
 	checkParts(t, brtBeginSheet, brtEndSheet, "worksheet", cases)

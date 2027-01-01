@@ -1082,7 +1082,6 @@ func (w *binaryTwin) readTables(part string, sheet int) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel.target, err)
 		}
-		w.strip(root, "autoFilter", "tableStyleInfo", "extLst")
 		ref, _ := root.get("ref")
 		area, _ := areaOf(ref)
 		name, _ := root.get("displayName")
@@ -1091,6 +1090,7 @@ func (w *binaryTwin) readTables(part string, sheet int) error {
 		none := uint32(math.MaxUint32)
 		r.rec(343, area, uint32(0), t.id, uint32(root.whole("headerRowCount", 1)), uint32(root.whole("totalsRowCount", 0)), uint32(0), //nolint:gosec // test data
 			[6]uint32{none, none, none, none, none, none}, uint32(0), root.orNull("name"), units(name), null{}, null{}, null{}, null{})
+		w.autoFilter(&r, root)
 		columns := root.child("tableColumns").all("tableColumn")
 		r.rec(345, uint32(len(columns))) //nolint:gosec // test data
 		for _, c := range columns {
@@ -1100,11 +1100,50 @@ func (w *binaryTwin) readTables(part string, sheet int) error {
 			r.rec(348)
 		}
 		r.rec(346)
+		style := root.child("tableStyleInfo")
+		r.rec(513, uint16(bit(style.yes("showFirstColumn", false), 0)|bit(style.yes("showLastColumn", false), 1)|bit(style.yes("showRowStripes", false), 2)|bit(style.yes("showColumnStripes", false), 3)), style.orNull("name"))
 		r.rec(344)
 		w.book.tables = append(w.book.tables, t)
 		w.save(rel.target, root, r.Bytes())
 	}
 	return nil
+}
+
+// autoFilter writes the filter of a sheet or of a table ([MS-XLSB] 2.4.8). Of
+// what each column chooses, it writes the values and the comparisons.
+func (w *binaryTwin) autoFilter(r *recordWriter, root *xmlNode) {
+	n := root.child("autoFilter")
+	if n == nil {
+		return
+	}
+	ref, _ := n.get("ref")
+	area, ok := areaOf(ref)
+	if !ok {
+		w.without(root, n, "a filter of no range")
+		return
+	}
+	r.rec(161, area)
+	for _, c := range n.all("filterColumn") {
+		r.rec(163, uint32(c.whole("colId", 0)), uint16(bit(c.yes("hiddenButton", false), 0)|bit(c.yes("showButton", true), 1))) //nolint:gosec // test data
+		if k := c.child("filters"); k != nil {
+			r.rec(165, bit(k.yes("blank", false), 0), uint32(0))
+			for _, v := range k.all("filter") {
+				val, _ := v.get("val")
+				r.rec(167, units(val))
+			}
+			r.rec(166)
+		}
+		if k := c.child("customFilters"); k != nil {
+			r.rec(172, bit(!k.yes("and", false), 0))
+			for _, v := range k.all("customFilter") {
+				val, _ := v.get("val")
+				r.rec(174, byte(6), byte(2), uint64(0), units(val))
+			}
+			r.rec(173)
+		}
+		r.rec(164)
+	}
+	r.rec(162)
 }
 
 func decodeUnits(s string) string { return string(utf16.Decode(units(s))) }

@@ -45,9 +45,15 @@ func (p *part) table(f *fields) {
 	}
 }
 
-// tableColumn reads a record of a table part ([MS-XLSB] 2.1.7.51).
-func (p *part) tableColumn(typ recordType, f *fields) {
+// tableRecord reads a record of a table part ([MS-XLSB] 2.1.7.51). The
+// formulas of a column are not read, as the reader of a workbook takes each
+// from the cells that hold it.
+func (p *part) tableRecord(typ recordType, f *fields) {
 	switch typ {
+	case brtBeginAFilter, brtBeginFilterColumn:
+		p.filter(typ, f)
+	case brtTableStyleClient:
+		p.tableStyleInfo(f)
 	case brtBeginListCols:
 		p.section("tableColumns", brtEndListCols)
 	case brtBeginListCol: // [MS-XLSB] 2.4.101
@@ -64,6 +70,51 @@ func (p *part) tableColumn(typ recordType, f *fields) {
 		p.num("id", id)
 		p.set("name", caption)
 		p.end()
+	}
+}
+
+// tableStyleInfo reads the style of a table and the parts of it that show
+// ([MS-XLSB] 2.4.849 BrtTableStyleClient; ECMA-376 Part 1, 18.5.1.5
+// tableStyleInfo). A table without a style has the record too, without the
+// name.
+func (p *part) tableStyleInfo(f *fields) {
+	const (
+		firstColumn = 1 << iota
+		lastColumn
+		rowStripes
+		columnStripes
+	)
+	flags := f.u16()
+	name, named := f.text()
+	if f.short || !p.leafOfRoot() {
+		return
+	}
+	p.begin("tableStyleInfo", noEnd)
+	if named {
+		p.set("name", name)
+	}
+	p.flag("showFirstColumn", flags&firstColumn != 0)
+	p.flag("showLastColumn", flags&lastColumn != 0)
+	p.flag("showRowStripes", flags&rowStripes != 0)
+	p.flag("showColumnStripes", flags&columnStripes != 0)
+	p.end()
+}
+
+// filter reads a record of the filter of a sheet or of a table. Of a column
+// whose cells it chooses by, only the place is read: the rows say which of them
+// the filter hides, as they do in an .xlsx.
+func (p *part) filter(typ recordType, f *fields) {
+	switch typ {
+	case brtBeginAFilter: // [MS-XLSB] 2.4.8
+		if area := f.area(); !f.short {
+			p.section("autoFilter", brtEndAFilter)
+			p.set("ref", area)
+		}
+	case brtBeginFilterColumn: // [MS-XLSB] 2.4.84
+		if column := f.u32(); !f.short && p.in("autoFilter") {
+			p.begin("filterColumn", brtEndFilterColumn)
+			p.num("colId", column)
+		}
 	}
 }
 

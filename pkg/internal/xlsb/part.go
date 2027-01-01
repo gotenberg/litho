@@ -67,7 +67,7 @@ func kindOf(typ recordType) (kind, bool) {
 	case brtBeginSheet:
 		return kind{root: "worksheet", end: brtEndSheet, record: (*part).sheet, extension: (*part).sheetExtension}, true
 	case brtBeginList:
-		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableColumn, named: true}, true
+		return kind{root: "table", end: brtEndList, begin: (*part).table, record: (*part).tableRecord, named: true}, true
 	case brtBeginSupBook:
 		return kind{root: "externalLink", end: brtEndSupBook, begin: (*part).link, record: (*part).linkName, named: true}, true
 	}

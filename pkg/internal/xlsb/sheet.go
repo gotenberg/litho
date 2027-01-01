@@ -90,6 +90,8 @@ func (p *part) sheet(typ recordType, f *fields) {
 		p.mergeCell(f)
 	case brtHLink:
 		p.hyperlink(f)
+	case brtBeginAFilter, brtBeginFilterColumn:
+		p.filter(typ, f)
 	case brtBeginConditionalFormatting, brtBeginCFRule, brtBeginColorScale, brtBeginDatabar, brtBeginIconSet, brtCFVO, brtColor:
 		p.conditionalFormats(typ, f)
 	default:
@@ -153,6 +155,14 @@ func (p *part) sheetSetup(typ recordType, f *fields) {
 		p.related("legacyDrawingHF", f)
 	case brtBkHim:
 		p.related("picture", f)
+	case brtBeginListParts:
+		p.section("tableParts", brtEndListParts)
+	case brtListPart: // [MS-XLSB] 2.4.707
+		if id, ok := f.text(); p.holds(f, "a table of a sheet") && ok && p.in("tableParts") {
+			p.begin("tablePart", noEnd)
+			p.relation(id, true)
+			p.end()
+		}
 	}
 }
 

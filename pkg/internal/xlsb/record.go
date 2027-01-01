@@ -45,11 +45,12 @@ const (
 	brtSupNameStart recordType = 577
 	brtEndSupBook   recordType = 588
 
-	brtBeginList     recordType = 343
-	brtEndList       recordType = 344
-	brtBeginListCols recordType = 345
-	brtEndListCols   recordType = 346
-	brtBeginListCol  recordType = 347
+	brtBeginList        recordType = 343
+	brtEndList          recordType = 344
+	brtBeginListCols    recordType = 345
+	brtEndListCols      recordType = 346
+	brtBeginListCol     recordType = 347
+	brtTableStyleClient recordType = 513
 
 	brtSSTItem  recordType = 19
 	brtBeginSst recordType = 159
@@ -117,6 +118,10 @@ const (
 	brtBeginSheetData    recordType = 145
 	brtEndSheetData      recordType = 146
 	brtWsProp            recordType = 147
+	brtBeginAFilter      recordType = 161
+	brtEndAFilter        recordType = 162
+	brtBeginFilterColumn recordType = 163
+	brtEndFilterColumn   recordType = 164
 	brtMergeCell         recordType = 176
 	brtBeginMergeCells   recordType = 177
 	brtEndMergeCells     recordType = 178
@@ -145,6 +150,9 @@ const (
 	brtCsPageSetup       recordType = 652
 	brtBeginUserCsViews  recordType = 653
 	brtEndUserCsViews    recordType = 654
+	brtBeginListParts    recordType = 660
+	brtListPart          recordType = 661
+	brtEndListParts      recordType = 662
 )
 
 // The records of the conditional formats of a sheet, and of its extensions.

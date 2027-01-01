@@ -320,7 +320,7 @@ func newBinaryTwin(files map[string][]byte) (*binaryTwin, error) {
 		if sheet.space != nsWorkbook {
 			return nil, fmt.Errorf("%s: a sheet of %s", r.target, sheet.space)
 		}
-		w.strip(sheet, "tableParts", "AlternateContent", "controls", "oleObjects")
+		w.strip(sheet, "AlternateContent", "controls", "oleObjects")
 		if err := w.stripRelations(r.target, "comments", "pivotTable", "ctrlProp", "slicer", "timeline"); err != nil {
 			return nil, err
 		}
@@ -518,7 +518,7 @@ var unwritable = map[string]bool{
 	"workbook/fileSharing": true, "workbook/functionGroups": true, "workbook/smartTagPr": true, "workbook/smartTagTypes": true,
 	"workbook/webPublishing": true, "workbook/oleSize": true, "workbook/webPublishObjects": true,
 	"worksheet/dimension": true, "worksheet/sheetProtection": true, "worksheet/phoneticPr": true, "worksheet/dataValidations": true,
-	"worksheet/ignoredErrors": true, "worksheet/autoFilter": true, "worksheet/sheetCalcPr": true, "worksheet/customSheetViews": true,
+	"worksheet/ignoredErrors": true, "worksheet/sheetCalcPr": true, "worksheet/customSheetViews": true,
 	"worksheet/protectedRanges": true, "worksheet/sortState": true, "worksheet/customProperties": true, "worksheet/cellWatches": true,
 	"worksheet/smartTags": true, "worksheet/webPublishItems": true, "worksheet/scenarios": true, "worksheet/dataConsolidate": true,
 	"chartsheet/sheetProtection": true, "chartsheet/customSheetViews": true, "chartsheet/webPublishItems": true,
@@ -532,7 +532,8 @@ var unwritable = map[string]bool{
 	"row@outlineLevel": true, "col@bestFit": true, "col@customWidth": true, "col@outlineLevel": true, "col@collapsed": true, "col@phonetic": true,
 	"f@ca": true, "f@aca": true, "f@bx": true, "definedName@*": true, "externalBook/sheetDataSet": true, "table@*": true,
 	"tableColumn@*": true, "tableColumn/calculatedColumnFormula": true, "tableColumn/totalsRowFormula": true, "tableColumn/xmlColumnPr": true,
-	"tableColumn/extLst": true, "table/sortState": true,
+	"tableColumn/extLst": true, "table/sortState": true, "table/extLst": true, "autoFilter/sortState": true, "autoFilter/extLst": true,
+	"filterColumn/*": true, "filterColumn@hiddenButton": true, "filterColumn@showButton": true,
 	"row@ph": true, "c@ph": true, "sheetFormatPr@outlineLevelRow": true, "sheetFormatPr@outlineLevelCol": true, "sheetFormatPr@thickTop": true,
 	"sheetFormatPr@thickBottom": true, "xf@applyNumberFormat": true, "xf@applyFont": true, "xf@applyFill": true, "xf@applyBorder": true,
 	"xf@applyAlignment": true, "xf@applyProtection": true, "xf@quotePrefix": true, "xf@pivotButton": true, "alignment@justifyLastLine": true,
@@ -540,7 +541,7 @@ var unwritable = map[string]bool{
 	"rowBreaks@manualBreakCount": true, "colBreaks@manualBreakCount": true, "brk@min": true, "brk@max": true, "brk@pt": true,
 	"printOptions@gridLinesSet": true, "pageSetup@horizontalDpi": true, "pageSetup@verticalDpi": true, "pageSetup@copies": true,
 	"pageSetup@id": true, "hyperlink@display": true, "hyperlink@tooltip": true, "xf@xfId": true, "border@outline": true,
-	"tableStyle@count": true, "dxf/": true,
+	"tableStyle@count": true,
 	// What the other extensions of a sheet and those of the styles hold shows
 	// on no page.
 	"styleSheet/extLst": true,
@@ -556,7 +557,7 @@ func (w *binaryTwin) unwritten(n *xmlNode) {
 		}
 	}
 	for _, k := range n.kids {
-		if k.name == "" || unwritable[n.name+"/"+k.name] {
+		if k.name == "" || unwritable[n.name+"/*"] || unwritable[n.name+"/"+k.name] {
 			continue
 		}
 		w.unwritten(k)
@@ -1198,6 +1199,7 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		r.rec(134)
 		w.cells(&r, root)
 	}
+	w.autoFilter(&r, root)
 	w.customViews(&r, root, chart)
 	if m := root.child("mergeCells"); m != nil {
 		r.rec(177, uint32(len(m.all("mergeCell")))) //nolint:gosec // test data
@@ -1232,6 +1234,13 @@ func (w *binaryTwin) sheet(root *xmlNode) ([]byte, error) {
 		if k := root.child(d.name); k != nil {
 			r.rec(d.typ, k.orNull("id"))
 		}
+	}
+	if t := root.child("tableParts"); t != nil {
+		r.rec(660, uint32(len(t.all("tablePart")))) //nolint:gosec // test data
+		for _, k := range t.all("tablePart") {
+			r.rec(661, k.orNull("id"))
+		}
+		r.rec(662)
 	}
 	w.extensions(&r, root)
 	r.rec(130)

@@ -149,12 +149,10 @@ func readParts(t testing.TB, dir string) map[string][]byte {
 
 // expectedLeft are what the workbooks of the repository hold that the pairs
 // lack in both forms. An .xlsb has no place for the fractions, for a formula
-// without a result or for a sheet that says nothing of its default height. This
-// package reads no comments, controls and pivot tables of one, nor its tables
-// and filters.
+// without a result or for a sheet that says nothing of its default height. Its
+// comments, controls and pivot tables are not read.
 var expectedLeft = []string{
-	"element tableParts",
-	"element pivotCaches", "element autoFilter", "element tableStyleInfo", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "a formula without a result", "a formula of a syntax of its own",
+	"element pivotCaches", "element controls", "element oleObjects", "element AlternateContent", "relationship comments", "a formula without a result", "a formula of a syntax of its own",
 	"relationship pivotTable", "relationship ctrlProp", "a sheet without sheetFormatPr", "a sheet without defaultRowHeight", "a fraction of color@tint",
 	"a fraction of col@width",
 }
