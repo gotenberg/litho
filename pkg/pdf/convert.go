@@ -321,10 +321,10 @@ func (k convertKind) name() string {
 //     is laid out level and in one column where LibreOffice sets it
 //     vertically, in columns, inside the outline of an ellipse or a polygon,
 //     along a leaning line or upside down in a mirrored shape, and opaque
-//     where it is transparent; the line of a caption is straight; an
-//     extruded shape prints flat; a transparency gradient prints at its
-//     mean. The text over an embedded object and the links of an embedded
-//     PDF page are left out.
+//     where it is transparent; the text of a connector wraps in the box of
+//     its line; the line of a caption is straight; an extruded shape prints
+//     flat; a transparency gradient prints at its mean. The text over an
+//     embedded object and the links of an embedded PDF page are left out.
 //   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
 //     alone, AVIF, HEIF and JPEG XL, within an HTML or Office document JPEG
 //     2000, and within an OpenDocument file ICO too, which [FromImage]

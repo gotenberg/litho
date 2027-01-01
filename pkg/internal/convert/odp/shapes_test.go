@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -574,6 +575,37 @@ func TestRead_EmbeddedPDFFallsBack(t *testing.T) {
 		}
 		if !said {
 			t.Errorf("%s: warnings %+v, want one saying the replacement is drawn", name, w)
+		}
+	}
+}
+
+// TestDrawShape_ConnectorText checks that the text of a connector stands
+// upright whichever way its line runs, and that the line keeps its ends, with
+// text or without.
+func TestDrawShape_ConnectorText(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"line", "standard", "curve"} {
+		for _, ends := range [][4]float64{{1, 8, 6, 2}, {6, 8, 1, 2}, {1, 2, 6, 8}, {6, 2, 1, 8}} {
+			for _, text := range []string{"", "<text:p>Yes</text:p>"} {
+				s := firstShape(t, flat{body: fmt.Sprintf(`<draw:page draw:name="p" draw:master-page-name="Default"><draw:connector draw:type="%s" svg:x1="%vcm" svg:y1="%vcm" svg:x2="%vcm" svg:y2="%vcm">%s</draw:connector></draw:page>`, kind, ends[0], ends[1], ends[2], ends[3], text)})
+				if text != "" && (s.FlipV || s.Rotation != 0) {
+					t.Errorf("%s over %v: flipped %v, turned %v, want its text upright", kind, ends, s.FlipV, s.Rotation)
+				}
+				ops := shape.Paths(s.Geometry, s.Box)[0].Ops
+				last := ops[len(ops)-1]
+				for i, p := range []typeset.Point{ops[0].P[0], last.P[last.Kind.Points()-1]} {
+					c := typeset.Point{X: s.Box.X + s.Box.Width/2, Y: s.Box.Y + s.Box.Height/2}
+					if s.FlipH {
+						p.X = 2*c.X - p.X
+					}
+					if s.FlipV {
+						p.Y = 2*c.Y - p.Y
+					}
+					if !near(p.X, cm(ends[2*i])) || !near(p.Y, cm(ends[2*i+1])) {
+						t.Errorf("%s over %v, text %q: end %d at %v", kind, ends, text, i+1, p)
+					}
+				}
+			}
 		}
 	}
 }

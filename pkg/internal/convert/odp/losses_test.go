@@ -82,7 +82,7 @@ func TestRead_Losses(t *testing.T) {
 		{"line to the left", "", "", "", line("line", "9", "1", "1", "1"), level},
 		{"leaning line", "", "", "", line("line", "1", "1", "9", "2"), level},
 		{"wide connector", "", "", "", line("connector", "1", "1", "9", "2"), ""},
-		{"rising connector", "", "", "", line("connector", "1", "2", "9", "1"), label},
+		{"rising connector", "", "", "", line("connector", "1", "2", "9", "1"), ""},
 		{"upright connector", `fo:wrap-option="wrap"`, "", "", line("connector", "1", "1", "1", "9"), label},
 		{"upright connector of lines that run on", `fo:wrap-option="no-wrap"`, "", "", line("connector", "1", "1", "1", "9"), ""},
 		{"transparent text", "", "", "", span("faint"), faint},

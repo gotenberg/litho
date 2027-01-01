@@ -69,8 +69,8 @@ func (r *reader) textLosses(el *odf.Element, ss *shapeStyle, s *slides.Shape) {
 			r.approximated("line-text", "the text of a line is set level, not along it")
 		}
 	case "connector":
-		if s.FlipV || s.Text.Wrap && width > s.Box.Width {
-			r.approximated("connector-text", "the text of a connector is broken into the lines its box holds, upside down where the connector rises")
+		if s.Text.Wrap && width > s.Box.Width {
+			r.approximated("connector-text", "the text of a connector is broken into the lines its box holds")
 		}
 	}
 }

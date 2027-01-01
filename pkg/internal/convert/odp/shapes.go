@@ -469,6 +469,9 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 //     draw:mirror-vertical and draw:transform rotate (-0.349) leans 20
 //     degrees the other way in the pinned LibreOffice; with both mirrors,
 //     a half turn, it does not.
+//   - probe, odg, odp: the text of a straight and of an elbow connector that
+//     rises to the right prints upright in the top left corner of its box, as
+//     that of one that falls does.
 func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	ss := r.shapeStyle(el, pc)
 	if el.Name.Local == "measure" {
@@ -525,6 +528,11 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.Text = r.textBody(el, ss, pc)
 		r.inFontwork = false
 		r.textBodyProps(s.Text, ss.graphic, false)
+		if el.Name.Local == "connector" && s.FlipV {
+			// Its line alone is mirrored: its text stands upright.
+			s.Geometry.MirrorH, s.Geometry.MirrorV = s.FlipH, true
+			s.FlipH, s.FlipV = false, false
+		}
 		if el.Name.Local == "custom-shape" {
 			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
 		}
