@@ -627,8 +627,8 @@ func (p *part) pivotRecordsRecord(typ recordType, f *fields) {
 	}
 }
 
-// recordValue reads the value of a field of kind kind in a record, whose type
-// is typ: the number of an item is one of those the field has.
+// recordValue reads the value of a field, which its records hold as kind says,
+// from one of the type typ: the number of an item is one of those the field has.
 func (p *part) recordValue(kind cacheKind, typ recordType, f *fields) {
 	index := fields{b: f.b}
 	if typ == brtPCDIIndex && !p.agrees(index.u32() < kind.items, "the items of a pivot cache") {
