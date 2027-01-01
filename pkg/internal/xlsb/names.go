@@ -55,7 +55,6 @@ const (
 
 // definedName is a name of the workbook, in the order the formulas count them.
 type definedName struct {
-	// text is the name, "" for one whose record is damaged.
 	text string
 	// id tells the names apart whatever their case.
 	id int32
@@ -444,8 +443,8 @@ func (p *part) definedName(f *fields) {
 	scope := f.u32()
 	name, _ := f.text()
 	tokens, extra := f.formula()
-	if f.short {
-		name, tokens = "", nil
+	if !p.holds(f, "a defined name") {
+		return
 	}
 	if flags&builtIn != 0 && name != "" {
 		name = builtInPrefix + name

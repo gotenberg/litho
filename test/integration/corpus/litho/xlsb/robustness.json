@@ -1,7 +1,11 @@
 {
+  "hostile-bad-error": {
+    "result": "pdf",
+    "why": "A cell whose error is none of those the format has: the sheet is left out, as one cut short is."
+  },
   "hostile-bad-indexes": {
     "result": "pdf",
-    "why": "Shared string and style indexes past their tables, an error and a boolean of no value the format has, an infinity and a NaN."
+    "why": "Shared string and style indexes past their tables, a boolean of no value the format has, an infinity and a NaN."
   },
   "hostile-bad-refs": {
     "result": "pdf",

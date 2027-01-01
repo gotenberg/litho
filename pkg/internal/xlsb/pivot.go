@@ -660,7 +660,7 @@ func (p *part) cacheItem(typ recordType, f *fields) {
 			value = "1"
 		}
 	case brtPCDIError:
-		name, value = "e", errorValue(f.u8())
+		name, value = "e", p.errorOf(f.u8())
 	case brtPCDIString:
 		name = "s"
 		value, _ = f.text()

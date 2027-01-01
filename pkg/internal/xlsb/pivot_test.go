@@ -259,6 +259,7 @@ func TestPivotCache(t *testing.T) {
 		"fewer items than said":              {dated(itemsOfField(1<<3, 2, record(brtPCDIString, "x"))), "sharedItems has 1 of the 2 parts"},
 		"a blank among none":                 {typed(1<<3, record(brtPCDIMissing)), ofTypes},
 		"a text among numbers":               {typed(1<<6, record(brtPCDIString, "x")), ofTypes},
+		"an error of no name":                {typed(1<<3, record(brtPCDIError, uint8(99))), "the error of a value"},
 		"an error among numbers":             {typed(1<<6, record(brtPCDIError, uint8(7))), ofTypes},
 		"a number among texts":               {typed(1<<3, record(brtPCDINumber, 1.0)), ofTypes},
 		"a date among numbers":               {typed(1<<6, record(brtPCDIDatetime, dateOf(2024, 1, 2, 3))), ofTypes},

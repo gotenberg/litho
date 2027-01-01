@@ -271,7 +271,8 @@ func (p *part) styleNumber(style uint32) string {
 // gives a formula that makes one: no cell holds an infinity or a NaN.
 const outOfRange = "#NUM!"
 
-// errorValue returns the text of an error ([MS-XLSB] 2.5.98.2 BErr).
+// errorValue returns the text of an error, "" for a number of none ([MS-XLSB]
+// 2.5.98.2 BErr).
 func errorValue(v uint8) string {
 	switch v {
 	case 0x00:
@@ -292,6 +293,14 @@ func errorValue(v uint8) string {
 		return "#GETTING_DATA"
 	}
 	return ""
+}
+
+// errorOf returns the text of the error a value is, and fails the part for a
+// number of none, whose value would print as nothing.
+func (p *part) errorOf(v uint8) string {
+	s := errorValue(v)
+	p.agrees(s != "", "the error of a value")
+	return s
 }
 
 // cell reads a cell at the column col of the row open ([MS-XLSB] 2.5.10
@@ -320,7 +329,7 @@ func (p *part) cell(typ recordType, f *fields, col uint32) {
 		}
 	case brtCellError, brtFmlaError: // [MS-XLSB] 2.4.321 and 2.4.685
 		typeName = "e"
-		value = errorValue(f.u8())
+		value = p.errorOf(f.u8())
 	case brtCellIsst: // [MS-XLSB] 2.4.324
 		typeName, value = "s", integer(f.u32())
 	case brtFmlaString: // [MS-XLSB] 2.4.687

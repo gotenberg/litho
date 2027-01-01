@@ -36,6 +36,6 @@ func TestWorkbook(t *testing.T) {
 			[][]byte{record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(7), "rId9"), record(387), record(brtEndPivotCacheIDs)},
 			`<pivotCaches><pivotCache cacheId="7" id="rId9"/></pivotCaches>`,
 		},
-		{"unknown records", [][]byte{record(3000, uint64(1)), record(brtEndSheetData), record(39)}, ``},
+		{"unknown records", [][]byte{record(3000, uint64(1)), record(brtEndSheetData)}, ``},
 	})
 }

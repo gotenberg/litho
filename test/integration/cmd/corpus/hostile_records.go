@@ -295,9 +295,10 @@ func binaryHostile() []hostileDoc {
 		{"bad-indexes", rows(
 			binaryRow(0, record(brtCellIsst, uint32(0), uint32(0), uint32(999_999)), record(brtCellIsst, uint32(1), uint32(0), uint32(noneRecord)),
 				record(brtCellReal, uint32(2), uint32(99_999), 1.0), record(brtCellReal, uint32(3), uint32(0xFFFFFF), 2.0)),
-			binaryRow(1, record(brtCellError, uint32(0), uint32(0), byte(0x99)), record(brtCellBool, uint32(1), uint32(0), byte(7)),
+			binaryRow(1, record(brtCellBool, uint32(1), uint32(0), byte(7)),
 				record(brtCellReal, uint32(2), uint32(0), math.Inf(1)), record(brtCellReal, uint32(3), uint32(0), math.NaN())),
 		)},
+		{"bad-error", rows(binaryRow(0, textCell(0, "before"), record(brtCellError, uint32(1), uint32(0), byte(0x99))))},
 		{"bad-refs", rows(
 			binaryRow(2, textCell(0, "three")), binaryRow(0, textCell(0, "one")), binaryRow(2, textCell(0, "three again")),
 			binaryRow(lastRow+1, textCell(0, "past the last row")), binaryRow(noneRecord, textCell(0, "negative row")),

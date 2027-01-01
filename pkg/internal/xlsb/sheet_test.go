@@ -51,12 +51,12 @@ func TestSheet_Cells(t *testing.T) {
 		cells("flags of a style", `<c s="16777215"/><c/>`, cell(brtCellBlank, 0, 0xFFFFFFFF), cell(brtCellBlank, 1, 0xFF000000)),
 		cells("metadata", `<c cm="1" vm="2"/><c/>`, record(brtCellMeta, int32(1)), record(brtValueMeta, int32(2)), cell(brtCellBlank, 0, 0), cell(brtCellBlank, 1, 0)),
 		cells("runs", `<c t="inlineStr"><is><r><t>a</t></r><r><t>b</t></r></is></c>`, cell(brtCellRString, 0, 0, uint8(1), "ab", uint32(1), uint16(1), uint16(0))),
-		cells("an unknown error", `<c t="e"><v/></c>`, cell(brtCellError, 0, 0, uint8(99))),
 	})
 }
 
 // TestSheet_RowsAmidOthers checks that a sheet keeps each of its rows and cells
-// wherever the records around them stand, or is refused.
+// wherever the records around them stand, or is refused, as it is for a value
+// that would print as nothing.
 func TestSheet_RowsAmidOthers(t *testing.T) {
 	t.Parallel()
 	cell := func(col uint32) []byte { return record(brtCellRk, col, uint32(0), uint32(7<<2|2)) }
@@ -79,6 +79,7 @@ func TestSheet_RowsAmidOthers(t *testing.T) {
 		{"after the end", [][]byte{begin, rowOf(0), end, merged, cell(0), rowOf(1), cell(0)}, `<sheetData>` + row1 + row2 + `</sheetData>` + merges},
 		{"begun twice", [][]byte{begin, rowOf(0), cell(0), end, begin, rowOf(1), cell(0), end}, `<sheetData>` + row1 + row2 + `</sheetData>`},
 	})
+	const ofError = "the error of a value"
 	sheet := func(records ...[]byte) []byte {
 		return slicesConcat(record(brtBeginSheet), slicesConcat(records...), record(brtEndSheet))
 	}
@@ -86,6 +87,8 @@ func TestSheet_RowsAmidOthers(t *testing.T) {
 		"a cell before the first row": {sheet(begin, cell(0), rowOf(0), end), "the row of a cell"},
 		"a cell of no row":            {sheet(cell(0)), "the row of a cell"},
 		"a row amid merges":           {sheet(record(brtBeginMergeCells, uint32(1)), rowOf(0), record(brtEndMergeCells)), "where the rows of a sheet are"},
+		"an error of no name":         {sheet(begin, rowOf(0), record(brtCellError, uint32(0), uint32(0), uint8(99)), end), ofError},
+		"the error of a formula":      {sheet(begin, rowOf(0), record(brtFmlaError, uint32(0), uint32(0), uint8(99), uint16(0), uint64(0)), end), ofError},
 		"a cell amid merges":          {sheet(begin, rowOf(0), end, record(brtBeginMergeCells, uint32(1)), cell(0)), "where the rows of a sheet are"},
 	})
 }
@@ -202,6 +205,7 @@ func TestRead_ShortContent(t *testing.T) {
 	inRow := [][]byte{record(brtBeginSheet), record(brtBeginSheetData), rowOf(0)}
 	for name, records := range map[string][][]byte{
 		"a sheet":          {record(brtBeginBook), record(brtBeginBundleShs), record(brtBundleSh, uint32(0), uint32(1), "rId1"), record(brtEndBundleShs), record(brtEndBook)},
+		"a defined name":   {record(brtBeginBook), record(brtName, uint32(1<<5), uint8(0), uint32(0), "Print_Area"), record(brtEndBook)},
 		"a pivot cache":    {record(brtBeginBook), record(brtBeginPivotCacheIDs), record(brtBeginPivotCacheID, uint32(1)), record(brtEndPivotCacheIDs), record(brtEndBook)},
 		"a string":         {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(2), uint16('a')), record(brtEndSst)},
 		"a string of 2^31": {record(brtBeginSst), record(brtSSTItem, uint8(0), uint32(1<<31)), record(brtEndSst)},
