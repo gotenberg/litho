@@ -172,8 +172,9 @@ func TestRewriteContents_ReadsAStreamOnce(t *testing.T) {
 	convert()
 	runtime.ReadMemStats(&after)
 	// A second reading of the page's operations and operands takes more than
-	// what the bound leaves.
-	if per := (after.TotalAlloc - before.TotalAlloc) / colours; per > 1400 {
+	// what the bound leaves. Under the race detector a pool drops buffers at
+	// random, which are then made again.
+	if per := (after.TotalAlloc - before.TotalAlloc) / colours; per > 1400 && !raceEnabled {
 		t.Errorf("%d bytes for each colour and its path, want 1,400 at most", per)
 	} else {
 		t.Logf("%d bytes for each colour and its path", per)
