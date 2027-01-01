@@ -240,8 +240,8 @@ func (r *reader) textFits(st *shapeText, box typeset.Rect) bool {
 	}
 	size := func(st *shapeText) (typeset.Rect, bool) {
 		at := typeset.Rect{Width: lay.Width, Height: lay.Height}
-		_, idx, top := st.layout(limits.WithLayoutRuns(r.ctx), r.fonts, at, ins, nothing)
-		return idx.extent(at, ins, top, typeset.Identity, false)
+		_, idx, top := st.layout(limits.WithLayoutRuns(r.ctx), r.fonts, at, ins, sheet.NoLine)
+		return extentOf(idx, at, ins, top, typeset.Identity, false)
 	}
 	lines, ok := size(st)
 	if !ok {

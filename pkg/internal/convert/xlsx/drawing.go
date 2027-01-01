@@ -1009,7 +1009,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					if !ok {
 						m = typeset.Identity
 					}
-					b := everything
+					b := sheet.EveryLine
 					if l.scene == nil {
 						// A 3-D camera projects the text, which no band maps.
 						b = l.text.bandIn(tb, m, area)

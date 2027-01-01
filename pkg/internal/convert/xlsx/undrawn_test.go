@@ -63,7 +63,7 @@ func TestShapeText_NotLaidOut(t *testing.T) {
 		t.Fatalf("warnings %v for text that lays out", got)
 	}
 	st := &shapeText{paras: []shapePara{{size: -1}}}
-	st.layout(ctx, testFonts(t), typeset.Rect{Width: 100, Height: 100}, [4]float64{}, everything)
+	st.layout(ctx, testFonts(t), typeset.Rect{Width: 100, Height: 100}, [4]float64{}, sheet.EveryLine)
 	if got := late.take(); len(got) != 1 || got[0].Code != warn.TextNotLaidOut {
 		t.Errorf("warnings %v, want one for the text not laid out", got)
 	}

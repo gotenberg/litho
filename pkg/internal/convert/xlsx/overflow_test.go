@@ -114,7 +114,7 @@ func TestRead_ShapeTextOverflowReachesApart(t *testing.T) {
 
 // TestRead_ShapeTextOverflowReachHoldsNothing locks that measuring the
 // lines of overflowing text for a drawing's reach leaves nothing charged
-// past what the text's index holds ([textIndex]): the lines are dropped,
+// past what the text's index holds ([sheet.TextIndex]): the lines are dropped,
 // and charged glyph runs would stay held until the document is written,
 // one charge a measure.
 func TestRead_ShapeTextOverflowReachHoldsNothing(t *testing.T) {

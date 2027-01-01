@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -56,10 +55,10 @@ type shapeText struct {
 	// scene is the text's own 3-D scene (bodyPr scene3d), nil for none or
 	// a camera that is not parallel.
 	scene *shape.Scene
-	// index is where its paragraphs sit ([textIndex]); reach is how far
-	// past its lines' box a paragraph draws, banded set when that is
-	// bounded ([shapeText.pad]).
-	index  indexed
+	// lines lays it out for the pages that show it; reach is how far past
+	// its lines' box a paragraph draws, banded set when that is bounded
+	// ([shapeText.pad]).
+	lines  sheet.TextLines
 	reach  float64
 	banded bool
 }
@@ -201,6 +200,57 @@ func (st *shapeText) scaled(k float64) *shapeText {
 	}
 	out.reach, out.banded = out.pad()
 	return out
+}
+
+// pad returns how far past its lines' box what a paragraph of the text
+// draws reaches, up or down: the em above and the fifth below its
+// baselines that a page tests a run by, the lines its glyphs are stroked
+// with and its runs' effects; false for effects whose reach a shear or
+// a preset leaves unbounded.
+func (st *shapeText) pad() (float64, bool) {
+	pad := 0.0
+	for _, p := range st.paras {
+		size := p.size
+		for _, r := range p.runs {
+			size = max(size, r.Style.Size)
+		}
+		reach := size
+		for _, paint := range p.paint {
+			if paint.stroked() {
+				reach = max(reach, size+paint.line.Width)
+			}
+			fx := paint.fx
+			if fx == nil {
+				continue
+			}
+			if fx.Preset != nil {
+				return 0, false
+			}
+			for _, sh := range [2]*css.OfficeShadow{fx.Shadow, fx.InnerShadow} {
+				if sh == nil {
+					continue
+				}
+				if sh.KX != 0 || sh.KY != 0 {
+					return 0, false
+				}
+				reach = max(reach, math.Abs(sh.Dist)+effectRadius(sh.Blur)+float64(size*(1+math.Abs(sh.SY))))
+			}
+			if g := fx.Glow; g != nil {
+				reach = max(reach, size+effectRadius(g.Radius))
+			}
+			if rf := fx.Reflection; rf != nil {
+				if rf.KX != 0 || rf.KY != 0 {
+					return 0, false
+				}
+				reach = max(reach, math.Abs(rf.Dist)+effectRadius(rf.Blur)+float64(size*(1+math.Abs(rf.SY))))
+			}
+			if bl := fx.Blur; bl != nil {
+				reach = max(reach, size+effectRadius(bl.Radius))
+			}
+		}
+		pad = max(pad, reach)
+	}
+	return pad, numeric.Finite(pad)
 }
 
 // textVerticalOf reads a text body's vert (ECMA-376 Part 1, 21.1.2.1.1 bodyPr
@@ -455,18 +505,18 @@ const maxRunLine = maxShapeTextPt
 // the box its direction turns ([sheet.TurnText]). Text that does not
 // lay out draws nothing.
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
-	out, _, _ := st.drawSpan(ctx, fonts, box, everything, pixels, late)
+	out, _, _ := st.drawSpan(ctx, fonts, box, sheet.EveryLine, pixels, late)
 	return out
 }
 
 // drawSpan returns what [shapeText.draw] returns, of the paragraphs that
 // reach b alone, and the box all its lines take ([shapeText.extent]).
 // [shapeText.bandIn] gives b for a page.
-func (st *shapeText) drawSpan(ctx context.Context, fonts *text.Fonts, box typeset.Rect, b band, pixels *effect.Page, late *lateWarnings) ([]typeset.Fragment, typeset.Rect, bool) {
+func (st *shapeText) drawSpan(ctx context.Context, fonts *text.Fonts, box typeset.Rect, b sheet.Band, pixels *effect.Page, late *lateWarnings) ([]typeset.Fragment, typeset.Rect, bool) {
 	lay, ins, m, turned := sheet.TurnText(st.vert, box, st.insets)
 	lines, idx, top := st.layout(ctx, fonts, lay, ins, b)
-	ext, ok := idx.extent(lay, ins, top, m, turned)
-	out := st.drawIn(ctx, lines, pixels, late)
+	ext, ok := extentOf(idx, lay, ins, top, m, turned)
+	out := st.drawIn(ctx, lay, ins, lines, pixels, late)
 	if !turned || len(out) == 0 {
 		return out, ext, ok
 	}
@@ -477,15 +527,15 @@ func (st *shapeText) drawSpan(ctx context.Context, fonts *text.Fonts, box typese
 // showing area needs, area in the coordinates the text's box, carried
 // through outer, lands in: everything for text whose effects reach
 // without bound ([shapeText.pad]).
-func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset.Rect) band {
+func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset.Rect) sheet.Band {
 	if !st.banded {
-		return everything
+		return sheet.EveryLine
 	}
 	_, _, m, turned := sheet.TurnText(st.vert, box, st.insets)
 	if !turned {
 		m = typeset.Identity
 	}
-	return bandOf(area, m.Then(outer))
+	return sheet.BandOf(area, m.Then(outer))
 }
 
 // extent returns the box the lines of the text laid out in box take, as
@@ -497,14 +547,14 @@ func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset
 // document is written.
 func (st *shapeText) extent(ctx context.Context, fonts *text.Fonts, box typeset.Rect) (typeset.Rect, bool) {
 	lay, ins, m, turned := sheet.TurnText(st.vert, box, st.insets)
-	_, idx, top := st.layout(limits.WithLayoutRuns(ctx), fonts, lay, ins, nothing)
-	return idx.extent(lay, ins, top, m, turned)
+	_, idx, top := st.layout(limits.WithLayoutRuns(ctx), fonts, lay, ins, sheet.NoLine)
+	return extentOf(idx, lay, ins, top, m, turned)
 }
 
-// extent returns the box the lines of a text indexed by x take, laid out
+// extentOf returns the box the lines of a text indexed by x take, laid out
 // in box inside ins from top, under m when turned ([shapeText.extent]).
-func (x *textIndex) extent(box typeset.Rect, ins [4]float64, top float64, m typeset.Matrix, turned bool) (typeset.Rect, bool) {
-	if x == nil || !x.lines {
+func extentOf(x *sheet.TextIndex, box typeset.Rect, ins [4]float64, top float64, m typeset.Matrix, turned bool) (typeset.Rect, bool) {
+	if x == nil || !x.Lines {
 		return typeset.Rect{}, false
 	}
 	t := typeset.Identity
@@ -513,124 +563,54 @@ func (x *textIndex) extent(box typeset.Rect, ins [4]float64, top float64, m type
 	}
 	left := box.X + ins[css.Left]
 	b := newInk()
-	b.box(t, left+x.x0, top, left+x.x1, top+x.y1)
+	b.box(t, left+x.X0, top, left+x.X1, top+x.Y1)
 	return b.rect()
-}
-
-// placedLine is a line of a shape's text where [shapeText.layout] sets
-// it: its start x and its baseline y, the paragraph it belongs to.
-type placedLine struct {
-	line text.Line
-	para int
-	x, y float64
 }
 
 // layout lays the text out in box inside the insets ins, each paragraph's
 // lines aligned and the whole anchored to the top, middle or bottom,
 // unturned, and returns the lines of the paragraphs that reach b, the
-// text's index and the top its lines start from. Text that does not lay
-// out sets no line and is warned of.
-//
-// The first layout at a width lays every paragraph out and indexes where
-// each sits ([textIndex]); a later one lays out only the paragraphs that
-// reach b, each from where the index puts it, so that a text drawn on
-// each of many pages is laid out about once, not once a page. Every
-// layout places a paragraph's lines from its indexed start, so a page
-// sets the lines it shares with another alike.
-func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64, b band) ([]placedLine, *textIndex, float64) {
+// text's index and the top its lines start from ([sheet.TextLines.Lay]).
+// Text that does not lay out sets no line and is warned of.
+func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64, b sheet.Band) ([]sheet.TextLine, *sheet.TextIndex, float64) {
 	avail := box.Width - ins[css.Left] - ins[css.Right]
 	w := avail
 	if !st.wrap || w <= 0 {
 		w = 1 << 16
 	}
-	type placed struct {
-		line  text.Line
-		align string
-		para  int
-	}
-	var lines []placed
-	lay := func(pi int) []text.Line {
-		p := &st.paras[pi]
-		runs := p.runs
-		if len(runs) == 0 || allEmpty(runs) {
-			runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{"Calibri"}}}}
-		}
-		ls, _, err := fonts.Layout(ctx, runs, w, text.Options{Whitespace: text.Preserve})
-		if err != nil {
-			lateOf(ctx).notLaidOut("a drawing's text", err)
-			return nil
-		}
-		for _, l := range ls {
-			lines = append(lines, placed{l, p.align, pi})
-		}
-		return ls
-	}
-	// laid is set once every paragraph is laid out.
-	laid := b.all
-	idx := st.index.get(w, avail)
-	if idx == nil {
-		idx = &textIndex{width: w, avail: avail, at: make([]float64, len(st.paras)+1), x0: math.Inf(1), x1: math.Inf(-1)}
-		cursor := 0.0
-		for pi := range st.paras {
-			if ctx.Err() != nil {
-				return nil, nil, 0
+	return st.lines.Lay(ctx, sheet.TextLayout{
+		Paras: len(st.paras),
+		Width: w,
+		Avail: avail,
+		Lines: func(pi int) []text.Line {
+			p := &st.paras[pi]
+			runs := p.runs
+			if len(runs) == 0 || allEmpty(runs) {
+				runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{"Calibri"}}}}
 			}
-			idx.at[pi] = cursor
-			for _, l := range lay(pi) {
-				idx.height += l.Ascent + l.Descent + l.LineGap
-				x := lineShift(st.paras[pi].align, avail, l.Width)
-				idx.x0, idx.x1 = min(idx.x0, x), max(idx.x1, x+l.Width)
-				idx.y1 = cursor + l.Ascent + l.Descent
-				cursor += l.Ascent + l.Descent + l.LineGap
-				idx.lines = true
+			ls, _, err := fonts.Layout(ctx, runs, w, text.Options{Whitespace: text.Preserve})
+			if err != nil {
+				lateOf(ctx).notLaidOut("a drawing's text", err)
+				return nil
 			}
-		}
-		idx.at[len(st.paras)] = cursor
-		if mem := limits.BudgetFrom(ctx); mem.Take(int64(len(idx.at)), 8, "shape text index") && mem.Take(1, textIndexCost, "shape text index") {
-			st.index.put(idx)
-		}
-		laid = true
-	} else if b.all {
-		for pi := range st.paras {
-			if ctx.Err() != nil {
-				return nil, idx, 0
+			return ls
+		},
+		Shift: func(pi int, width float64) float64 { return lineShift(st.paras[pi].align, avail, width) },
+		Top: func(height float64) float64 {
+			top := box.Y + ins[css.Top]
+			inner := box.Height - ins[css.Top] - ins[css.Bottom]
+			switch st.anchor {
+			case "ctr":
+				top += float64((inner - height) / 2)
+			case "b":
+				top += inner - height
 			}
-			lay(pi)
-		}
-	}
-	top := box.Y + ins[css.Top]
-	inner := box.Height - ins[css.Top] - ins[css.Bottom]
-	switch st.anchor {
-	case "ctr":
-		top += float64((inner - idx.height) / 2)
-	case "b":
-		top += inner - idx.height
-	}
-	if !laid {
-		// The paragraphs that reach the band, found by where the index
-		// puts them: their starts grow down the text.
-		n := len(st.paras)
-		first := sort.Search(n, func(p int) bool { return top+idx.at[p+1]+st.reach >= b.y0 })
-		for pi := first; pi < n && top+idx.at[pi]-st.reach <= b.y1; pi++ {
-			if ctx.Err() != nil {
-				return nil, idx, top
-			}
-			lay(pi)
-		}
-	}
-	out := make([]placedLine, 0, len(lines))
-	para, y := -1, top
-	for _, pl := range lines {
-		l := pl.line
-		if pl.para != para {
-			para, y = pl.para, top+idx.at[pl.para]
-		}
-		y += l.Ascent
-		x := box.X + ins[css.Left] + lineShift(pl.align, avail, l.Width)
-		out = append(out, placedLine{line: l, para: pl.para, x: x, y: y})
-		y += l.Descent + l.LineGap
-	}
-	return out, idx, top
+			return top
+		},
+		Reach: st.reach,
+		// An underline reads the lines of its paragraph from the first on.
+		Whole: true,
+	}, b)
 }
 
 // lineShift returns how far right of the left inset a line width wide
@@ -645,9 +625,9 @@ func lineShift(align string, avail, width float64) float64 {
 	return 0
 }
 
-// drawIn returns the glyph runs of the lines [shapeText.layout] set, as
-// [shapeText.draw] does, unturned.
-func (st *shapeText) drawIn(ctx context.Context, lines []placedLine, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
+// drawIn returns the glyph runs of the lines [shapeText.layout] set in box
+// inside ins, as [shapeText.draw] does, unturned.
+func (st *shapeText) drawIn(ctx context.Context, box typeset.Rect, ins [4]float64, lines []sheet.TextLine, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
 	var out []typeset.Fragment
 	// outlines reads the glyphs of the runs whose line strokes them or
 	// whose effects are drawn from them.
@@ -657,11 +637,11 @@ func (st *shapeText) drawIn(ctx context.Context, lines []placedLine, pixels *eff
 	var under *underlineReader
 	of := -1
 	for _, pl := range lines {
-		l := pl.line
-		x, y := pl.x, pl.y
-		if p := &st.paras[pl.para]; p.under != nil {
-			if of != pl.para {
-				under, of = &underlineReader{p: p, src: p.text()}, pl.para
+		l, y := pl.Line, pl.Y
+		x := box.X + ins[css.Left] + lineShift(st.paras[pl.Para].align, box.Width-ins[css.Left]-ins[css.Right], l.Width)
+		if p := &st.paras[pl.Para]; p.under != nil {
+			if of != pl.Para {
+				under, of = &underlineReader{p: p, src: p.text()}, pl.Para
 			}
 			out = append(out, under.underlines(&l, x, y)...)
 		}
@@ -673,7 +653,7 @@ func (st *shapeText) drawIn(ctx context.Context, lines []placedLine, pixels *eff
 			}
 			t := *run
 			t.Origin = typeset.Point{X: x + run.Origin.X, Y: y}
-			paint := st.paras[pl.para].paintOf(run)
+			paint := st.paras[pl.Para].paintOf(run)
 			t.Invisible = paint.noFill && paint.stroked() || paint.fill != nil
 			if paint.fx != nil && effects {
 				var fx []typeset.Fragment
