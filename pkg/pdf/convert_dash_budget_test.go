@@ -49,6 +49,8 @@ func TestConvert_LinesShareTheirDashes(t *testing.T) {
 	}{
 		{"odp shapes", formatODP, dashedODF(formatODP, rect), false},
 		{"odp dimension lines", formatODP, dashedODF(formatODP, measure), false},
+		{"odg shapes", formatODG, asDrawing(dashedODF(formatODP, rect)), false},
+		{"odg dimension lines", formatODG, asDrawing(dashedODF(formatODP, measure)), false},
 		{"ods shapes", formatODS, dashedODF(formatODS, rect), false},
 		{"ods dimension lines", formatODS, dashedODF(formatODS, measure), false},
 		{"odt dimension lines", formatODT, dashedODF(formatODT, measure), false},
