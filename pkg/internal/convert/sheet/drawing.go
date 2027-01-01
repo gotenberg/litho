@@ -225,14 +225,15 @@ func (b *pageBuilder) drawingLinks(d *Drawing) []linkTarget {
 //     refused; charged by the text stack, it is refused at 1.6 GB.
 func (b *pageBuilder) vector(pic *layout.Picture, draw func(context.Context, typeset.Rect, typeset.Rect) []typeset.Fragment, r, shown typeset.Rect, c pageCull) ([]typeset.Fragment, bool) {
 	mem := limits.BudgetFrom(b.ctx)
+	ctx := limits.WithDrawn(b.ctx, &b.shapes)
 	if draw == nil {
 		var laid limits.RunTally
-		content, culled := c.part(pic.Vector(limits.WithRunTally(b.ctx, &laid), r), typeset.Identity, shown)
+		content, culled := c.part(pic.Vector(limits.WithRunTally(ctx, &laid), r), typeset.Identity, shown)
 		mem.Release(laid.Charged())
 		mem.Take(1, typeset.TextHeld(&typeset.Page{Content: content}), "glyph runs")
 		return content, culled
 	}
-	frags := draw(limits.WithLayoutRuns(b.ctx), r, shown.Grow(c.pad))
+	frags := draw(limits.WithLayoutRuns(ctx), r, shown.Grow(c.pad))
 	content, culled := c.part(frags, typeset.Identity, shown)
 	if culled {
 		mem.Release(typeset.TextHeld(&typeset.Page{Content: frags}) - typeset.TextHeld(&typeset.Page{Content: content}))

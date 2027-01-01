@@ -132,6 +132,8 @@ type builder struct {
 	// controls of the slide being built hold, charged to the budget until
 	// its page is handed over.
 	warped int64
+	// shapes counts the hatch lines of the slide being built, charged alike.
+	shapes limits.Drawn
 }
 
 // warn records a warning once per code, effect and message.
@@ -273,6 +275,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		return nil, fmt.Errorf("laying the %s out: %w", document, text.ErrNoFonts)
 	}
 	b := &builder{ctx: ctx, mem: limits.BudgetFrom(ctx), doc: doc, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(), lang: cmp.Or(doc.Meta.Lang, statedLang(doc), opts.DefaultLang), warned: map[string]bool{}, metrics: map[string]faceEntry{}}
+	b.ctx = limits.WithDrawn(ctx, &b.shapes)
 	var shown []*Slide
 	for _, s := range doc.Slides {
 		if s != nil && (!s.Hidden || opts.HiddenSlides) {
@@ -542,6 +545,7 @@ func (b *builder) handOver(out *typeset.Document, pg *typeset.Page) error {
 	}
 	b.mem.Release(typeset.TextHeld(pg) + b.warped)
 	b.warped = 0
+	b.shapes.Release(b.mem)
 	return nil
 }
 

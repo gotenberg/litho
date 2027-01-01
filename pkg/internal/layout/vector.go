@@ -5,6 +5,7 @@ import (
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -48,7 +49,10 @@ func (e *engine) pictureFrag(pic *Picture, r typeset.Rect, parent *typeset.Struc
 	if pic.Vector == nil {
 		return &typeset.Image{Rect: r, Source: pic.Source, Parent: parent}
 	}
-	frags := pic.Vector(e.ctx, r)
+	var drawn limits.Drawn
+	frags := pic.Vector(limits.WithDrawn(e.ctx, &drawn), r)
+	// The display list counts them from here on.
+	defer drawn.Release(e.mem)
 	if len(frags) == 0 {
 		return nil
 	}

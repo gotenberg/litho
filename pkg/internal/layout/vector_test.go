@@ -260,6 +260,41 @@ func TestVector_TakesOverTheMakersCharge(t *testing.T) {
 	}
 }
 
+// TestVector_GivesBackItsDrawingsCharge checks that the layout gives back what
+// drawing a vector picture charges ([limits.TakeDrawn]), for its boxes and for
+// the shape of a float: pictures that charge half the budget each fit in it.
+func TestVector_GivesBackItsDrawingsCharge(t *testing.T) {
+	const budget = 4 << 20
+	draw := func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+		limits.TakeDrawn(ctx, 1, budget/2, "a drawing")
+		return []typeset.Fragment{&typeset.Path{Ops: typeset.RectOps(r), Fill: &typeset.Fill{Color: typeset.Color{A: 1}}}}
+	}
+	shape := css.ShapeOutside{Set: true, Box: css.GeoContent, Image: css.MaskImage{URL: "v"}}
+	pic := &Picture{Width: px(10), Height: px(10), Vector: draw}
+	for name, node := range map[string]func(side float64) *Node{
+		"boxes": func(float64) *Node { return &Node{Kind: Replaced, Style: sty(), Picture: pic} },
+		"floats": func(side float64) *Node {
+			return el(sty(float(css.FloatLeft), width(side), height(side), shapeOutside(shape)))
+		},
+	} {
+		ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: budget})
+		var kids []*Node
+		for i := range 8 {
+			kids = append(kids, node(float64(10+i)))
+		}
+		res, err := Layout(ctx, doc(append(kids, ib(20, 20))...), ahem(t), Options{Page: page(400, 300), MaxPages: 10, Image: func(context.Context, string) (*Picture, error) { return pic, nil }})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else {
+			res.Release()
+		}
+		if mem.Peak() < budget/2 {
+			t.Errorf("%s: nothing was drawn", name)
+		}
+		done()
+	}
+}
+
 // TestVector_ChargesItsCopies checks that a layout charges the copies it
 // makes of a picture's shared fragments, which live beside the picture's.
 func TestVector_ChargesItsCopies(t *testing.T) {

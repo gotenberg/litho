@@ -68,6 +68,8 @@ type builder struct {
 	// vectors is what the lines and fills of the page being built are
 	// charged ([pageBuilder.chargeVectors]), given back once it is written.
 	vectors int64
+	// shapes counts the hatch lines of its drawings, charged alike.
+	shapes limits.Drawn
 	// laid holds the margins laid out that later pages show again.
 	laid office.SharedMargins[marginsKey]
 	// record, when not nil, takes the warnings of a page built ahead
@@ -477,8 +479,10 @@ func (b *builder) handOver(out *typeset.Document, pg *typeset.Page) error {
 		// The stream names the page it refuses.
 		return err
 	}
-	limits.BudgetFrom(b.ctx).Release(typeset.TextHeld(pg) + b.vectors)
+	mem := limits.BudgetFrom(b.ctx)
+	mem.Release(typeset.TextHeld(pg) + b.vectors)
 	b.vectors = 0
+	b.shapes.Release(mem)
 	return nil
 }
 

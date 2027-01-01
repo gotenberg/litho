@@ -130,13 +130,16 @@ func (h Hatch) Draw(ctx context.Context, ops []typeset.PathOp, r typeset.Rect, o
 		h.Color.A *= 1 - bare
 		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: h.Color}}}
 	case count > maxHatchLines:
+		if !takeLines(ctx, int64(len(set.lines))*hatchCellLines) {
+			return nil
+		}
 		out := make([]typeset.Fragment, len(set.lines))
 		for i, l := range set.lines {
 			out[i] = &typeset.Path{Ops: ops, Fill: &typeset.Fill{Tiling: set.tiling(l, h.Distance, stroke, back)}}
 		}
 		return out
 	}
-	lines := set.ops(limits.BudgetFrom(ctx), h.Distance)
+	lines := set.ops(ctx, h.Distance)
 	if lines == nil {
 		return nil
 	}
@@ -188,6 +191,12 @@ func (h Hatch) over(r typeset.Rect) hatchSets {
 	return out
 }
 
+// takeLines charges the budget of ctx n lines of a hatch
+// ([limits.TakeDrawn]).
+func takeLines(ctx context.Context, n int64) bool {
+	return limits.TakeDrawn(ctx, n, typeset.PathOpsCost(2), "the lines of hatches")
+}
+
 // count returns how many lines h has.
 func (h *hatchSets) count() float64 {
 	n := 0.0
@@ -220,16 +229,14 @@ func (h *hatchSets) tiling(l hatchSet, distance float64, stroke *typeset.Stroke,
 	}
 }
 
-// ops returns the lines of h, distance apart. mem is charged for them while
-// they are built: the page they go to is charged for them then.
-func (h *hatchSets) ops(mem *limits.Budget, distance float64) []typeset.PathOp {
-	cost := typeset.PathOpsCost(2)
-	held := int64(h.count()) // at most maxHatchLines
-	if !mem.Take(held, cost, "the lines of a hatch") {
+// ops returns the lines of h, distance apart; nil when the budget of ctx
+// refuses them.
+func (h *hatchSets) ops(ctx context.Context, distance float64) []typeset.PathOp {
+	count := int64(h.count()) // at most maxHatchLines
+	if !takeLines(ctx, count) {
 		return nil
 	}
-	defer mem.Release(held * cost)
-	ops := make([]typeset.PathOp, 0, 2*held)
+	ops := make([]typeset.PathOp, 0, 2*count)
 	for _, l := range h.lines {
 		// With y down, a counterclockwise angle runs up the page.
 		dx, dy := l.c, -l.s

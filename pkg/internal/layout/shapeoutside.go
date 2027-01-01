@@ -228,7 +228,9 @@ func (e *engine) vectorShape(pic *Picture, k shapeKey, cols, n int) (*effect.Sur
 	if pic.view != nil {
 		return nil, nil
 	}
-	frags := pic.Vector(e.ctx, typeset.Rect{Width: k.w, Height: k.h})
+	var drawn limits.Drawn
+	defer drawn.Release(e.mem)
+	frags := pic.Vector(limits.WithDrawn(e.ctx, &drawn), typeset.Rect{Width: k.w, Height: k.h})
 	// The pixels are square: a grid coarser than one a CSS pixel in one
 	// direction is as coarse in the other.
 	scale := min(float64(cols)/k.w, float64(n)/k.h)

@@ -43,7 +43,7 @@ func TestHatchLines(t *testing.T) {
 	}
 	for _, tc := range cases {
 		sets := (Hatch{Style: tc.style, Distance: 7, Angle: tc.angle}).over(r)
-		ls := lines(sets.ops(nil, 7))
+		ls := lines(sets.ops(t.Context(), 7))
 		seen := map[float64]int{}
 		for _, l := range ls {
 			seen[l.angle]++
