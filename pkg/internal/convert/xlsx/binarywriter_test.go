@@ -448,11 +448,25 @@ func (w *binaryTwin) rename() {
 	for name, data := range w.xml {
 		switch {
 		case name == "[Content_Types].xml":
-			s := string(data)
-			for part, bin := range own {
-				s = strings.ReplaceAll(s, `"/`+part+`"`, `"/`+bin+`"`)
+			root, err := parseNode(data)
+			if err != nil {
+				continue // as damaged in both
 			}
-			w.binary[name] = []byte(s)
+			for _, k := range root.all("Override") {
+				part, _ := k.get("PartName")
+				bin := own[strings.TrimPrefix(part, "/")]
+				if bin == "" {
+					continue
+				}
+				typ, _ := k.get("ContentType")
+				typ = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(typ, typeMain), typeExcel), "+xml")
+				if strings.HasSuffix(typ, ".main") {
+					typ = "sheet.binary.macroEnabled.main"
+				}
+				k.put("PartName", "/"+bin)
+				k.put("ContentType", typeExcel+typ)
+			}
+			w.binary[name] = root.bytes()
 		case strings.HasSuffix(name, ".rels"):
 			root, err := parseNode(data)
 			if err != nil {
