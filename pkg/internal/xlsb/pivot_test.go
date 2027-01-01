@@ -70,6 +70,11 @@ func TestPivotTable(t *testing.T) {
 				`<pivotField sortType="ascending"/></pivotFields>`,
 		},
 		{
+			"a subtotal in place of the default one", viewOf(0, grand),
+			[][]byte{list(brtBeginSXVDs, brtEndSXVDs, field(1<<8|1<<9|1<<28, 1<<5|1<<6|1<<8, items(item(0), item(2))))},
+			`><pivotFields><pivotField sumSubtotal="1"><items><item x="0"/><item t="sum"/></items></pivotField></pivotFields>`,
+		},
+		{
 			"its axes", viewOf(0, grand),
 			[][]byte{
 				fields, record(brtBeginISXVDRws, uint32(2), int32(0), int32(-2)), record(310), record(brtBeginSXLIRws, uint32(2)), line(0, 0, 0, 3), line(1, 13, 1), record(brtEndSXLIRws),
