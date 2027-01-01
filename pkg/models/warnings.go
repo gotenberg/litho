@@ -147,8 +147,9 @@ const (
 	// WarningFormFieldOmitted is a form control
 	// [github.com/gotenberg/litho/pkg/pdf.WithFormFields] asked to become a
 	// field that prints as it shows, without one: a control that breaks across
-	// pages or shows nothing, and a sheet's control a page cuts or that is
-	// turned. DOCX, ODT, RTF, XLSX and ODS report it.
+	// pages or shows nothing, a sheet's control a page cuts or that is
+	// turned, and a control longer than 14,400 points, the most a field takes,
+	// of a slide or a drawing. DOCX, ODT, RTF, XLSX, ODS, ODP and ODG report it.
 	//
 	// Its effect is always [EffectApproximated]: the control prints.
 	WarningFormFieldOmitted ConvertWarningCode = "form-field-omitted"

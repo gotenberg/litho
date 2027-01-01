@@ -641,7 +641,9 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 // fields returns the form fields of the slide s on its page, placed by
 // m, each widget's Form element under sect, and adds to pg what each
 // control prints on the page, under a P element before its Form element.
-// A field of no size is left out. What each control draws is
+// A field of no size is left out; one longer than the 14,400 points of a
+// page's side, the most a field takes, prints as it shows, with a warning.
+// What each control draws is
 // charged to the budget as it is drawn, until the page is handed over; a
 // refusal leaves the rest out and stops the conversion, which reports it.
 func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
@@ -663,6 +665,13 @@ func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typ
 		b.warped += cost
 		return true
 	}
+	show := func(frags []typeset.Fragment) {
+		p := &typeset.StructElem{Role: "P"}
+		if adopted(frags, p) {
+			sect.Kids = append(sect.Kids, p)
+		}
+		pg.Content = append(pg.Content, wrap(frags)...)
+	}
 	for _, sf := range s.Fields {
 		if b.ctx.Err() != nil {
 			break
@@ -672,11 +681,7 @@ func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typ
 			if !charge(page) {
 				return out
 			}
-			p := &typeset.StructElem{Role: "P"}
-			if adopted(page, p) {
-				sect.Kids = append(sect.Kids, p)
-			}
-			pg.Content = append(pg.Content, wrap(page)...)
+			show(page)
 		}
 		if sf.Face == nil {
 			continue
@@ -689,9 +694,17 @@ func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typ
 		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
 			continue
 		}
+		f := sf.Field
+		if max(r.Width, r.Height) > office.MaxPageSide {
+			b.warn(warn.FormFieldOmitted, warn.Approximated, fmt.Sprintf("a form control longer than %d points prints without its field", office.MaxPageSide))
+			if !f.Checked && (f.Kind == typeset.FieldCheckBox || f.Kind == typeset.FieldRadio) {
+				on = off
+			}
+			show(on)
+			continue
+		}
 		form := &typeset.StructElem{Role: "Form"}
 		sect.Kids = append(sect.Kids, form)
-		f := sf.Field
 		f.Rect, f.Parent, f.Appearance = r, form, wrap(on)
 		if f.Kind == typeset.FieldCheckBox || f.Kind == typeset.FieldRadio {
 			f.OffAppearance = wrap(off)

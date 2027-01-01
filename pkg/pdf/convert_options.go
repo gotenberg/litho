@@ -1391,7 +1391,8 @@ func WithComments(view models.Comments) OfficeOption {
 // circle. A date field holds the date its control shows, where
 // LibreOffice writes it empty. A control a page cuts, one turned, or one
 // of a sheet laid out from the right prints whole, without its field,
-// with a [models.WarningFormFieldOmitted].
+// with a [models.WarningFormFieldOmitted], and so does a control of an ODP or
+// ODG longer than the 14,400 points a field takes.
 //
 // Every field is written whole, charged to
 // [models.Limits.MaxConvertMemoryBytes]: its name, its description, its value
