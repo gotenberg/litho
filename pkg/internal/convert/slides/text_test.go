@@ -3,6 +3,7 @@ package slides
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -175,6 +176,66 @@ func TestText_UnwrappedOverflow(t *testing.T) {
 			t.Errorf("align %d: line at %.2f, %.2f wide", tc.align, rs[0].x, w)
 		}
 	}
+}
+
+// TestText_WiderThanAPage checks that the text of a box wider than the 14,400
+// points of a page prints where the slide shows it, centered, set at the right
+// and on one line that does not wrap: no clip leaves out a word of it.
+func TestText_WiderThanAPage(t *testing.T) {
+	t.Parallel()
+	words := strings.TrimSpace(strings.Repeat("MMMM ", 16))
+	for name, tc := range map[string]struct {
+		box    typeset.Rect
+		align  css.TextAlign
+		nowrap bool
+		text   string
+		size   float64
+		// at is where the middle of the line lies, lo and hi what it covers.
+		at, lo, hi float64
+	}{
+		"centered":     {typeset.Rect{X: 360 - 20_000, Width: 40_000, Height: 60}, css.AlignCenter, false, "middle", 30, 360, 330, 390},
+		"at the right": {typeset.Rect{X: 700 - 40_000, Width: 40_000, Height: 60}, css.AlignRight, false, "end", 30, 675, 660, 699},
+		"on one line":  {typeset.Rect{X: 310, Width: 100, Height: 60}, css.AlignCenter, true, words, 400, 360, -8_500, 9_200},
+	} {
+		p := para(tc.text, arial(tc.size))
+		p.Align = tc.align
+		sh := box(tc.box.X, 100, tc.box.Width, tc.box.Height, p)
+		sh.Text.Wrap = !tc.nowrap
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+		rs := runs(pg)
+		if len(rs) != 1 || rs[0].text != tc.text {
+			t.Errorf("%s: runs %v, want one line", name, rs)
+			continue
+		}
+		if end := 2*tc.at - rs[0].x; rs[0].x > tc.lo || end < tc.hi || rs[0].x < tc.lo-3_000 {
+			t.Errorf("%s: a line from %.2f to %.2f, want one from %v or less to %v or more", name, rs[0].x, end, tc.lo, tc.hi)
+		}
+		if x0, x1 := clipSpan(pg.Content, typeset.Identity, math.Inf(-1), math.Inf(1)); x0 > tc.lo || x1 < tc.hi {
+			t.Errorf("%s: the text is cut from %.2f to %.2f, want all of it from %v to %v", name, x0, x1, tc.lo, tc.hi)
+		}
+	}
+}
+
+// clipSpan returns the sides of the narrowest clip around a text run of frags,
+// drawn under m within x0 and x1, in page coordinates.
+func clipSpan(frags []typeset.Fragment, m typeset.Matrix, x0, x1 float64) (lo, hi float64) {
+	lo, hi = math.Inf(-1), math.Inf(1)
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Text:
+			lo, hi = max(lo, x0), min(hi, x1)
+		case *typeset.Group:
+			inner := v.Transform.OrIdentity().Then(m)
+			in0, in1 := x0, x1
+			if v.Clip != nil {
+				b := inner.Bounds(bounds(v.Clip.Ops))
+				in0, in1 = max(in0, b.X), min(in1, b.X+b.Width)
+			}
+			a, b := clipSpan(v.Content, inner, in0, in1)
+			lo, hi = max(lo, a), min(hi, b)
+		}
+	}
+	return lo, hi
 }
 
 // TestText_Clip checks that a clipped body leaves out the lines whose

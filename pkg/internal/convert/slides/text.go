@@ -797,7 +797,7 @@ func (b *builder) contentWidth(body *TextBody, f fit, words bool) float64 {
 			best = w
 		}
 	}
-	return min(best, office.MaxPageSide)
+	return min(best, b.farthest())
 }
 
 // overflowShare returns the share of the overflow of a body's unwrapped
@@ -1011,7 +1011,7 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	out := &laidBody{res: res}
 	labels := bulletRecodings(res.Structure, b.recode)
 	if len(res.Pages) > 0 {
-		out.frags = unclipped(res.Pages[0].Content, min(max(w, 1), office.MaxPageSide), res.Pages[0].Height)
+		out.frags = unclipped(res.Pages[0].Content, max(w, 1), res.Pages[0].Height)
 		out.links = res.Pages[0].Links
 		if len(labels) > 0 {
 			out.frags = b.recodeLabels(out.frags, labels)
@@ -1034,13 +1034,13 @@ func (l *laidBody) drop() {
 	}
 }
 
-// unclipped returns frags, the content of a text body's one page laid out
-// w wide and h tall, with the clip of the page area the layout cuts each run of the
+// unclipped returns frags, the content of a text body w wide laid out on one
+// page h tall, with the clip of the page area the layout cuts each run of the
 // flow at opened above and below: a text body is no page, and what its
 // lines draw past their tops, a bullet larger than its text or glyphs
 // taller than a line that spacing narrows, prints, as PowerPoint prints
-// it. The clip keeps the page's sides. The groups are copied, frags left
-// unchanged.
+// it. The clip keeps the body's sides, which may lie farther apart than those
+// of the page. The groups are copied, frags left unchanged.
 //
 // # Corpus evidence
 //
