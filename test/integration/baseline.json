@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-31T14:28:06Z",
+  "captured_at": "2027-01-01T02:41:19Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -82638,7 +82638,7 @@
     "litho/html": {
       "features": {
         "diff": {
-          "matched": 254,
+          "matched": 260,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -82646,7 +82646,7 @@
             "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 0,
-            "pages_equal": 254,
+            "pages_equal": 260,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -84622,6 +84622,15 @@
               "strict": 1,
               "text_f1": 1
             },
+            "svg-animation": {
+              "layout": 0.9557,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "svg-cascade": {
               "layout": 0.964,
               "link_recall": 1,
@@ -84684,6 +84693,42 @@
               "pages": 1,
               "strict": 1,
               "text_f1": 1
+            },
+            "svg-filter-kernels": {
+              "layout": 0.9762,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "svg-filter-lighting": {
+              "layout": 0.9819,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "svg-filter-noise": {
+              "layout": 0.9769,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "svg-filter-pages": {
+              "layout": 0.7858,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 0.6,
+              "text_f1": 0.9368
             },
             "svg-font-shorthand": {
               "layout": 0.9633,
@@ -84819,6 +84864,15 @@
               "pages": 1,
               "strict": 1,
               "text_f1": 1
+            },
+            "svg-text-vertical": {
+              "layout": 0.9532,
+              "link_recall": 1,
+              "missing_words": 0,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9272
             },
             "svg-textpath": {
               "layout": 0.9971,
