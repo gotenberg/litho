@@ -80,10 +80,14 @@ func kindOf(typ recordType) (kind, bool) {
 
 // begins reports whether head begins a part this package reads. No XML does:
 // the type of each record that begins a part takes two bytes, the first of
-// them past ASCII and in no byte order mark.
+// them past ASCII and in no byte order mark, or is that of the group a later
+// version of Excel writes before it, a percent sign.
 func begins(head []byte) bool {
-	if len(head) < ooxml.BinaryHead || head[0]&moreBytes == 0 {
+	if len(head) < ooxml.BinaryHead {
 		return false
+	}
+	if head[0]&moreBytes == 0 {
+		return recordType(head[0]) == brtACBegin
 	}
 	_, ok := kindOf(longType(head[0], head[1]))
 	return ok
@@ -104,6 +108,11 @@ type part struct {
 func (w *Workbook) read(ctx context.Context, name string, in *office.TokenReader, charge *ooxml.TreeCharge) (*ooxml.Element, error) {
 	recs := &records{ctx: ctx, in: in}
 	typ, first, err := recs.next()
+	// The group before a pivot table, a pivot cache or a table identifies it to
+	// those who edit it together ([MS-XLSB] 2.4.857 BrtUid).
+	for before := typ == brtACBegin; before && err == nil; typ, first, err = recs.next() {
+		before = typ != brtACEnd
+	}
 	if err != nil {
 		return nil, unfinished(err)
 	}

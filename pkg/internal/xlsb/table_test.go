@@ -37,6 +37,7 @@ func TestTable(t *testing.T) {
 			named + ` totalsRowCount="1"><autoFilter ref="B2:C9"><filterColumn colId="1"/><filterColumn colId="0"/></autoFilter>` + year +
 				`<tableStyleInfo name="TableStyleMedium2" showFirstColumn="1" showLastColumn="1" showRowStripes="1" showColumnStripes="1"/></table>`,
 		},
+		{"what identifies it before", slicesConcat(record(brtACBegin, uint16(1), uint32(0x80001000)), record(3072, make([]byte, 16)), record(brtACEnd), begin(1, 0), columns, record(brtEndList)), named + `>` + year + `</table>`},
 		{"no header and no style", slicesConcat(begin(0, 0), columns, style(4, noText), record(brtEndList)), named + ` headerRowCount="0">` + year + `<tableStyleInfo showRowStripes="1"/></table>`},
 		{"a style cut short", slicesConcat(begin(1, 0), columns, style(1, uint32(9)), record(brtEndList)), named + `>` + year + `</table>`},
 		{"a style among the columns", slicesConcat(begin(1, 0), record(brtBeginListCols), style(1, noText), record(brtEndListCols), record(brtEndList)), named + `><tableColumns/></table>`},

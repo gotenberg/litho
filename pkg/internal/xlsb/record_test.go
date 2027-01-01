@@ -338,12 +338,12 @@ func TestRead_NestedBegins(t *testing.T) {
 // TestBegins tells the parts this package reads from any other.
 func TestBegins(t *testing.T) {
 	t.Parallel()
-	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet, brtBeginList, brtBeginSupBook} {
+	for _, typ := range []recordType{brtBeginBook, brtBeginSst, brtBeginStyleSheet, brtBeginSheet, brtBeginList, brtBeginSupBook, brtACBegin} {
 		if !begins(record(typ)) {
 			t.Errorf("record %d begins no part", typ)
 		}
 	}
-	for _, head := range []string{"", "<", "<?", "<w", "\xEF\xBB", "\xFE\xFF", "\xFF\xFE", "\x00<", "<\x00", "\x83", "\x84\x01", "PK", "\xD0\xCF", "\x89P", "\xFF\xD8"} {
+	for _, head := range []string{"", "%", "&\x00", "<", "<?", "<w", "\xEF\xBB", "\xFE\xFF", "\xFF\xFE", "\x00<", "<\x00", "\x83", "\x84\x01", "PK", "\xD0\xCF", "\x89P", "\xFF\xD8"} {
 		if begins([]byte(head)) {
 			t.Errorf("%q begins a part", head)
 		}
