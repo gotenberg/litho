@@ -110,6 +110,10 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls of a master page are not drawn")
 		return nil
 	case el.Is(odf.NSDraw, "page-thumbnail"):
+		if pc.handout {
+			// The builder draws the slides in boxes of its own.
+			return nil
+		}
 		r.warn("page-thumbnail", warn.ContentUnsupported, warn.Omitted, "the box of a page thumbnail is drawn on notes pages and handouts alone")
 		return nil
 	case el.Is(odf.NSOffice, "forms"), el.Is(odf.NSPresentation, "notes"),

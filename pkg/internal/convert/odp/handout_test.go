@@ -66,12 +66,15 @@ func TestHandoutMaster(t *testing.T) {
 		{"no handouts", "", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc, _, err := readDocument(context.Background(), office.NewSource(handoutDoc(tc.flags)), nil, handoutOptions(tc.handouts), &impress)
+			doc, warnings, err := readDocument(context.Background(), office.NewSource(handoutDoc(tc.flags)), nil, handoutOptions(tc.handouts), &impress)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := handoutTexts(doc.HandoutShapes); strings.Join(got, "|") != strings.Join(tc.want, "|") {
 				t.Errorf("handout shapes %q, want %q", got, tc.want)
+			}
+			if len(warnings) != 0 {
+				t.Errorf("warnings %+v, want none for the thumbnails", warnings)
 			}
 			if !tc.handouts {
 				return

@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestRead_Document(t *testing.T) {
@@ -241,6 +242,21 @@ func TestRead_NotesMaster(t *testing.T) {
 	}
 	if len(doc.NotesShapes) != 1 || !nearRect(doc.NotesShapes[0].Box, rect(1, 1, 1, 1)) {
 		t.Errorf("notes shapes = %+v, want the rectangle alone", doc.NotesShapes)
+	}
+}
+
+// TestRead_NotesThumbnail checks that the box of the slide on a notes page,
+// of no class as a converted document writes it, is no shape of the page and
+// no loss.
+func TestRead_NotesThumbnail(t *testing.T) {
+	t.Parallel()
+	src := flat{body: page(`<presentation:notes><draw:page-thumbnail svg:x="2cm" svg:y="3cm" svg:width="15cm" svg:height="8cm" draw:page-number="1"/><draw:rect svg:width="1cm" svg:height="1cm"/></presentation:notes>`)}
+	doc, warnings, err := readDocument(context.Background(), office.NewSource(src.bytes()), nil, office.Options{Notes: models.NotesOnly}, &impress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Slides[0].NotesShapes; len(got) != 1 || len(warnings) != 0 {
+		t.Errorf("the notes page has %d shapes, want the rectangle; warnings %+v, want none", len(got), warnings)
 	}
 }
 

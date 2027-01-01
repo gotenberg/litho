@@ -727,7 +727,8 @@ func (r *reader) notes(s *slides.Slide, notes *odf.Element, pc *pageCtx) {
 	}
 	for _, el := range notes.Children {
 		class := el.A(odf.NSPresentation, "class")
-		if el.IsText() || el.A(odf.NSPresentation, "placeholder") == "true" {
+		if el.IsText() || el.A(odf.NSPresentation, "placeholder") == "true" || el.Is(odf.NSDraw, "page-thumbnail") {
+			// A notes page draws its slide in the box its master gives.
 			continue
 		}
 		if r.annotate && (el.Is(odf.NSOffice, "annotation") || el.Is(odf.NSOfficeOOO, "annotation")) {
