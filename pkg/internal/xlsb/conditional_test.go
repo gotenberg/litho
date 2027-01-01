@@ -71,6 +71,19 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 	value := func(kind uint32, v float64, above, size uint32, more ...any) []byte {
 		return record(brtCFVO, kind, v, uint32(1), above, size, le(more...))
 	}
+	theme := record(brtColor, []byte{3 << 1, 4, 0, 0, 0, 0, 0, 0})
+	// The rules of a scale, a bar and a set of icons, with what they hold.
+	scale := func(more ...[]byte) []byte {
+		return slicesConcat(record(brtBeginCFRule, ruleHead(3, 2, 5, 1, 0, 0), noText), record(brtBeginColorScale), slicesConcat(more...), record(brtEndColorScale), endRule)
+	}
+	bar := func(shortest, longest, shown uint8, more ...[]byte) []byte {
+		return slicesConcat(record(brtBeginCFRule, ruleHead(4, 3, 5, 1, 0, 0), noText), record(brtBeginDatabar, shortest, longest, shown), slicesConcat(more...), record(brtEndDatabar), endRule)
+	}
+	icons := func(set uint32, more ...[]byte) []byte {
+		return slicesConcat(record(brtBeginCFRule, ruleHead(6, 4, 5, 1, 0, 0), noText), record(brtBeginIconSet, set, uint16(0)), slicesConcat(more...), record(brtEndIconSet), endRule)
+	}
+	const unread = `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"/></conditionalFormatting>`
+	low, high := value(2, 0, 1, 0), value(3, 0, 1, 0)
 	var cases []partCase
 	for _, tc := range []struct {
 		name    string
@@ -108,14 +121,18 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 		{"at or above the average", rule(ruleHead(2, 29, 0, 1, 0, 1<<2), noText), `<cfRule type="aboveAverage" priority="1" equalAverage="1" dxfId="0"/>`},
 		{"at or below the average", rule(ruleHead(2, 30, 0, 1, 0, 0), noText), `<cfRule type="aboveAverage" priority="1" aboveAverage="0" equalAverage="1" dxfId="0"/>`},
 		{"the bottom percent", rule(ruleHead(5, 5, 0, 1, 20, 1<<3|1<<4), noText), `<cfRule type="top10" priority="1" rank="20" bottom="1" percent="1" dxfId="0"/>`},
-		{"a kind there is not", rule(ruleHead(9, 0, 0, 1, 0, 0), noText), ""},
-		{"a text operator there is not", rule(ruleHead(2, 8, 0, 1, 4, 0), "a"), ""},
-		{"a rule cut short", record(brtBeginCFRule, uint32(1)), ""},
+		{"a rule cut short", record(brtBeginCFRule, uint32(1)), `<cfRule type="expression" priority="0"/>`},
+		{"two rules of one", slicesConcat(rule(ruleHead(2, 9, 0, 1, 0, 0), noText), rule(ruleHead(2, 10, 0, 2, 0, 0), noText)), `<cfRule type="containsBlanks" priority="1" dxfId="0"/><cfRule type="notContainsBlanks" priority="2" dxfId="0"/><cfRule type="expression" priority="1"/>`},
 		{
 			"a color scale",
-			slicesConcat(record(brtBeginCFRule, ruleHead(3, 2, 5, 1, 0, 0), noText), record(brtBeginColorScale), value(2, 9, 1, 0), value(4, 50, 0, 0), value(7, 0, 1, 7, parsedFormula(ref(4, 1), nil)), value(7, 0, 1, 1, parsedFormula([]byte{1}, nil)),
-				record(brtColor, red), record(brtColor, uint16(0)), record(brtColor, []byte{3 << 1, 4, 0, 0, 0, 0, 0, 0}), record(brtEndColorScale), endRule),
-			`<cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><cfvo type="formula" val="$B$5"/><cfvo type="num"/><color rgb="FFFF0000"/><color theme="4"/></colorScale></cfRule>`,
+			slicesConcat(record(brtBeginCFRule, ruleHead(3, 2, 5, 1, 0, 0), noText), record(brtBeginColorScale), value(2, 9, 1, 0), value(4, 50, 0, 0), value(7, 0, 1, 7, parsedFormula(ref(4, 1), nil)),
+				record(brtColor, red), theme, record(brtColor, red), record(brtEndColorScale), endRule),
+			`<cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="percent" val="50"/><cfvo type="formula" val="$B$5"/><color rgb="FFFF0000"/><color theme="4"/><color rgb="FFFF0000"/></colorScale></cfRule>`,
+		},
+		{
+			"a threshold of a formula without a text",
+			scale(value(7, 0, 1, 1, parsedFormula([]byte{1}, nil)), value(3, 0, 1, 99), theme, theme),
+			`<cfRule type="colorScale" priority="1"><colorScale><cfvo type="num"/><cfvo type="max"/><color theme="4"/><color theme="4"/></colorScale></cfRule>`,
 		},
 		{
 			"a data bar with more in the extension",
@@ -126,13 +143,8 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 		},
 		{
 			"icons in the other order without the values",
-			slicesConcat(record(brtBeginCFRule, ruleHead(6, 4, 5, 1, 0, 0), noText), record(brtBeginIconSet, uint32(16), uint16(1<<0|1<<1|1<<2)), value(4, 0, 1, 0), value(1, 33.5, 0, 0), value(5, math.NaN(), 1, 0), value(6, 1, 1, 0), record(brtEndIconSet), endRule),
-			`<cfRule type="iconSet" priority="1"><iconSet iconSet="5Quarters" showValue="0" reverse="1"><cfvo type="percent" val="0"/><cfvo type="num" gte="0" val="33.5"/><cfvo type="percentile"/></iconSet></cfRule>`,
-		},
-		{
-			"icons of an unknown set",
-			slicesConcat(record(brtBeginCFRule, ruleHead(6, 4, 5, 1, 0, 0), noText), record(brtBeginIconSet, uint32(99), uint16(0)), value(4, 0, 1, 0), record(brtColor, red), record(brtEndIconSet), endRule),
-			`<cfRule type="iconSet" priority="1"/>`,
+			slicesConcat(record(brtBeginCFRule, ruleHead(6, 4, 5, 1, 0, 0), noText), record(brtBeginIconSet, uint32(16), uint16(1<<0|1<<1|1<<2)), value(4, 0, 1, 0), value(5, 33.5, 0, 0), value(1, math.NaN(), 1, 0), value(4, 60, 1, 0), value(4, 80, 1, 0), record(brtEndIconSet), endRule),
+			`<cfRule type="iconSet" priority="1"><iconSet iconSet="5Quarters" showValue="0" reverse="1"><cfvo type="percent" val="0"/><cfvo type="percentile" gte="0" val="33.5"/><cfvo type="num"/><cfvo type="percent" val="60"/><cfvo type="percent" val="80"/></iconSet></cfRule>`,
 		},
 	} {
 		want := `<conditionalFormatting sqref="C2">` + tc.want + `</conditionalFormatting>`
@@ -141,12 +153,60 @@ func TestSheet_ConditionalFormats(t *testing.T) {
 		}
 		cases = append(cases, partCase{tc.name, [][]byte{one, tc.records, end}, want})
 	}
+	// What does not hold together is a rule no reader applies.
+	for name, records := range map[string][]byte{
+		"a kind there is not":                    rule(ruleHead(9, 0, 0, 1, 0, 0), noText),
+		"a comparison of another condition":      rule(ruleHead(1, 9, 0, 1, 5, 0, 3), noText, parsedFormula(num(1), nil)),
+		"a comparison there is not":              rule(ruleHead(1, 0, 0, 1, 9, 0, 3), noText, parsedFormula(num(1), nil)),
+		"a comparison with nothing":              rule(ruleHead(1, 0, 0, 1, 5, 0), noText),
+		"a comparison with one value of two":     rule(ruleHead(1, 0, 0, 1, 2, 0, 3), noText, parsedFormula(num(1), nil)),
+		"an expression of none":                  rule(ruleHead(2, 1, 0, 1, 0, 0), noText),
+		"an expression of a scale":               rule(ruleHead(2, 2, 0, 1, 0, 0), noText),
+		"an expression of no condition":          rule(ruleHead(2, 99, 0, 1, 0, 0), noText),
+		"a text operator there is not":           rule(ruleHead(2, 8, 0, 1, 4, 0), "a"),
+		"a period of another number":             rule(ruleHead(2, 15, 0, 1, 1, 0), noText),
+		"four deviations of the average":         rule(ruleHead(2, 25, 0, 1, 4, 1<<2), noText),
+		"the first none":                         rule(ruleHead(5, 5, 0, 1, 0, 0), noText),
+		"the first 1001":                         rule(ruleHead(5, 5, 0, 1, 1001, 0), noText),
+		"the first 101 percent":                  rule(ruleHead(5, 5, 0, 1, 101, 1<<4), noText),
+		"equal to a deviation of the average":    rule(ruleHead(2, 30, 0, 1, 1, 0), noText),
+		"above the average and below it":         rule(ruleHead(2, 25, 0, 1, 0, 0), noText),
+		"below the average and above it":         rule(ruleHead(2, 26, 0, 1, 0, 1<<2), noText),
+		"at the average and above it":            rule(ruleHead(2, 29, 0, 1, 0, 0), noText),
+		"at the average and below it":            rule(ruleHead(2, 30, 0, 1, 0, 1<<2), noText),
+		"the first percent of another condition": rule(ruleHead(5, 1, 0, 1, 10, 1<<4), noText),
+		"the first of another condition":         rule(ruleHead(5, 1, 0, 1, 10, 0), noText),
+		"a scale of another condition":           slicesConcat(record(brtBeginCFRule, ruleHead(3, 3, 5, 1, 0, 0), noText), record(brtBeginColorScale), low, high, theme, theme, record(brtEndColorScale), endRule),
+		"a scale that is not there":              rule(ruleHead(3, 2, 5, 1, 0, 0), noText),
+		"a scale of one color":                   scale(low, theme),
+		"a scale of more thresholds":             scale(low, high, high, theme, theme),
+		"a scale with a color cut short":         scale(low, high, theme, record(brtColor, uint16(0))),
+		"a scale with a threshold cut short":     scale(low, record(brtCFVO), theme, theme),
+		"a scale with an unknown threshold":      scale(low, value(6, 1, 1, 0), theme, theme),
+		"a threshold of a formula it has not":    scale(low, value(7, 1, 1, 0), theme, theme),
+		"a threshold of 101 percent":             scale(low, value(4, 101, 1, 0), theme, theme),
+		"a threshold below zero percent":         scale(low, value(5, -1, 1, 0), theme, theme),
+		"a threshold whose formula is longer":    scale(low, value(7, 0, 1, 6, parsedFormula(ref(4, 1), nil)), theme, theme),
+		"a bar of another condition":             slicesConcat(record(brtBeginCFRule, ruleHead(4, 2, 5, 1, 0, 0), noText), record(brtBeginDatabar, uint8(5), uint8(80), uint8(0)), low, high, theme, record(brtEndDatabar), endRule),
+		"a bar of one threshold":                 bar(10, 90, 1, low, theme),
+		"a bar without a color":                  bar(10, 90, 1, low, high),
+		"a bar longer than its cell":             bar(10, 101, 1, low, high, theme),
+		"a bar whose longest is the shortest":    bar(90, 10, 1, low, high, theme),
+		"a bar that shows its value in part":     bar(10, 90, 2, low, high, theme),
+		"a bar cut short":                        slicesConcat(record(brtBeginCFRule, ruleHead(4, 3, 5, 1, 0, 0), noText), record(brtBeginDatabar, uint16(0)), low, high, theme, record(brtEndDatabar), endRule),
+		"icons of another condition":             slicesConcat(record(brtBeginCFRule, ruleHead(6, 3, 5, 1, 0, 0), noText), record(brtBeginIconSet, uint32(0), uint16(0)), low, high, high, record(brtEndIconSet), endRule),
+		"icons of an unknown set":                icons(99, low, high, high),
+		"three icons of two thresholds":          icons(0, low, high),
+		"three icons of four":                    icons(0, low, high, high, high),
+	} {
+		cases = append(cases, partCase{name, [][]byte{one, records, end}, `<conditionalFormatting sqref="C2"><cfRule type="expression" priority="1"/></conditionalFormatting>`})
+	}
 	cases = append(cases,
-		partCase{"two ranges", [][]byte{formatOf([4]uint32{0, 9, 0, 1}, [4]uint32{3, 3, 3, 3}), end}, `<conditionalFormatting sqref="A1:B10 D4"/>`},
+		partCase{"two ranges", [][]byte{record(brtBeginConditionalFormatting, uint64(0), rangesOf([4]uint32{0, 9, 0, 1}, [4]uint32{3, 3, 3, 3})), end}, `<conditionalFormatting sqref="A1:B10 D4"/>`},
 		partCase{"no range", [][]byte{formatOf(), rule(ruleHead(2, 9, 0, 1, 0, 0), noText), end}, ""},
-		partCase{"a null range", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(math.MaxUint32)), end}, ""},
-		partCase{"more ranges than the record holds", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(1<<31-1), make([]byte, 40)), end}, ""},
-		partCase{"a scale in no rule", [][]byte{formatOf([4]uint32{}), record(brtBeginColorScale), record(brtColor, red), record(brtEndColorScale), end}, `<conditionalFormatting sqref="A1"/>`},
+		partCase{"a null range", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(math.MaxUint32)), end}, unread},
+		partCase{"more ranges than the record holds", [][]byte{record(brtBeginConditionalFormatting, uint64(0), uint32(1<<31-1), make([]byte, 40)), rule(ruleHead(2, 9, 0, 3, 0, 0), noText), end}, `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="3"/></conditionalFormatting>`},
+		partCase{"a scale in no rule", [][]byte{formatOf([4]uint32{}), record(brtBeginColorScale), record(brtColor, red), record(brtEndColorScale), end}, unread},
 		partCase{"a rule in no format", [][]byte{rule(ruleHead(2, 9, 0, 1, 0, 0), noText), record(brtColor, red), value(2, 0, 1, 0)}, ""},
 	)
 	checkParts(t, brtBeginSheet, brtEndSheet, "worksheet", cases)
@@ -170,6 +230,19 @@ func TestSheet_ConditionalFormats14(t *testing.T) {
 	blank := le(uint32(0))
 	color := func(c byte) []byte { return record(brtColor14, blank, []byte{3, c, 0, 0, 0, 0, 0, 0}) }
 	endRule := record(brtEndCFRule14)
+	low, high := value(blank, 2, 0, 1, 0), value(blank, 3, 0, 1, 0)
+	icon := func(set, index int32) []byte { return record(brtCFIcon, blank, set, index) }
+	// The rules of a scale, a bar and a set of icons, with what they hold.
+	scale := func(more ...[]byte) []byte {
+		return slicesConcat(rule(blank, ruleHead(3, 2, noFormat, 1, 0, 0), false, noText), record(brtBeginColorScale14, blank), slicesConcat(more...), record(brtEndColorScale14), endRule)
+	}
+	bar := func(shown, direction, axis uint8, flags uint16, more ...[]byte) []byte {
+		return slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 1, 0, 0), false, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), shown, direction, axis, flags), slicesConcat(more...), record(brtEndDatabar14), endRule)
+	}
+	icons := func(flags uint16, more ...[]byte) []byte {
+		return slicesConcat(rule(blank, ruleHead(6, 4, noFormat, 1, 0, 0), false, noText), record(brtBeginIconSet14, blank, uint32(17), flags), slicesConcat(more...), record(brtEndIconSet14), endRule)
+	}
+	const unread = `<x14:cfRule type="expression" priority="1"/>`
 	outer := func(records ...[]byte) [][]byte {
 		return [][]byte{extensionOf(record(brtBeginConditionalFormattings), record(brtBeginConditionalFormatting14, ofFormat(rangesOf([4]uint32{1, 1, 2, 2})), uint32(1), uint32(0)),
 			slicesConcat(records...), record(brtEndConditionalFormatting14), record(brtEndConditionalFormattings))}
@@ -199,35 +272,56 @@ func TestSheet_ConditionalFormats14(t *testing.T) {
 		{
 			"a data bar with each color",
 			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 2, 0, 0), true, noText), record(brtBeginDatabar14, blank, uint8(0), uint8(100), uint8(1), uint8(2), uint8(1), uint16(0b1101)), value(blank, 8, 0, 1, 0), value(blank, 9, 0, 1, 0),
-				color(1), color(2), color(3), color(4), color(5), color(6), record(brtEndDatabar14), endRule),
+				color(1), color(2), color(3), color(4), color(5), record(brtEndDatabar14), endRule),
 			`<x14:cfRule type="dataBar" priority="2" id="{00112233-4455-6677-8899-AABBCCDDEEFF}"><x14:dataBar minLength="0" maxLength="100" direction="rightToLeft" axisPosition="middle" border="1" gradient="0" negativeBarBorderColorSameAsPositive="0">` +
 				`<x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/><x14:fillColor indexed="1"/><x14:borderColor indexed="2"/><x14:negativeFillColor indexed="3"/><x14:negativeBorderColor indexed="4"/><x14:axisColor indexed="5"/></x14:dataBar></x14:cfRule>`,
 		},
 		{
 			"a data bar that says more of another",
-			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, -1, 0, 0), true, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(0), uint8(0), uint8(2), uint16(0b0111)), color(1), color(2), color(3), record(brtEndDatabar14), endRule),
-			`<x14:cfRule type="dataBar" id="{00112233-4455-6677-8899-AABBCCDDEEFF}"><x14:dataBar minLength="10" maxLength="90" showValue="0" axisPosition="none" border="1"><x14:borderColor indexed="1"/><x14:negativeFillColor indexed="2"/></x14:dataBar></x14:cfRule>`,
+			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, -1, 0, 0), true, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(0), uint8(0), uint8(2), uint16(0b0111)), low, high, color(1), color(2), record(brtEndDatabar14), endRule),
+			`<x14:cfRule type="dataBar" id="{00112233-4455-6677-8899-AABBCCDDEEFF}"><x14:dataBar minLength="10" maxLength="90" showValue="0" axisPosition="none" border="1"><x14:cfvo type="min"/><x14:cfvo type="max"/><x14:borderColor indexed="1"/><x14:negativeFillColor indexed="2"/></x14:dataBar></x14:cfRule>`,
 		},
 		{
 			"a data bar with a border below zero alone",
-			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 1, 0, 0), false, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(1), uint8(0), uint8(2), uint16(0b1010)), color(1), color(2), record(brtCFIcon, blank, uint32(0), uint32(0)), record(brtEndDatabar14), endRule),
-			`<x14:cfRule type="dataBar" priority="1"><x14:dataBar minLength="10" maxLength="90" axisPosition="none" negativeBarColorSameAsPositive="1" negativeBarBorderColorSameAsPositive="0"><x14:fillColor indexed="1"/></x14:dataBar></x14:cfRule>`,
+			slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 1, 0, 0), false, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(1), uint8(0), uint8(2), uint16(0b1010)), low, high, color(1), record(brtCFIcon, blank, uint32(0), uint32(0)), record(brtEndDatabar14), endRule),
+			`<x14:cfRule type="dataBar" priority="1"><x14:dataBar minLength="10" maxLength="90" axisPosition="none" negativeBarColorSameAsPositive="1" negativeBarBorderColorSameAsPositive="0"><x14:cfvo type="min"/><x14:cfvo type="max"/><x14:fillColor indexed="1"/></x14:dataBar></x14:cfRule>`,
 		},
 		{
 			"chosen icons",
-			slicesConcat(rule(blank, ruleHead(6, 4, noFormat, 1, 0, 0), false, noText), record(brtBeginIconSet14, blank, uint32(17), uint16(1)), value(blank, 4, 0, 1, 0), value(blank, 4, 50, 0, 0),
-				record(brtCFIcon, blank, uint32(19), uint32(4)), record(brtCFIcon, blank, int32(-1), int32(-1)), record(brtCFIcon, blank, uint32(20), uint32(0)), record(brtEndIconSet14), endRule),
-			`<x14:cfRule type="iconSet" priority="1"><x14:iconSet iconSet="3Stars" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="percent" gte="0"><xm:f>50</xm:f></x14:cfvo>` +
-				`<x14:cfIcon iconSet="5Boxes" iconId="4"/><x14:cfIcon iconSet="NoIcons" iconId="0"/></x14:iconSet></x14:cfRule>`,
+			icons(1, value(blank, 4, 0, 1, 0), value(blank, 4, 50, 0, 0), high, icon(19, 4), icon(-1, -1), icon(0, 2)),
+			`<x14:cfRule type="iconSet" priority="1"><x14:iconSet iconSet="3Stars" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="percent" gte="0"><xm:f>50</xm:f></x14:cfvo><x14:cfvo type="max"/>` +
+				`<x14:cfIcon iconSet="5Boxes" iconId="4"/><x14:cfIcon iconSet="NoIcons" iconId="0"/><x14:cfIcon iconSet="3Arrows" iconId="2"/></x14:iconSet></x14:cfRule>`,
 		},
 		{"an extension of a rule of the extension", slicesConcat(rule(blank, ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), record(brtCFRuleExt, blank, guidBytes), endRule), `<x14:cfRule type="containsBlanks" priority="1"/>`},
-		{"a header with references", rule(le(uint32(1)), ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), ""},
-		{"a header of too many formulas", rule(le(uint32(4), uint32(4), make([]byte, 48)), ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), ""},
+		{"a header with references", rule(le(uint32(1)), ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), `<x14:cfRule type="expression" priority="0"/>`},
+		{"a header of too many formulas", rule(le(uint32(4), uint32(4), make([]byte, 48)), ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), `<x14:cfRule type="expression" priority="0"/>`},
+		{"no rule of the one said", nil, unread},
+		{"a formula the header does not hold", slicesConcat(rule(blank, ruleHead(1, 0, noFormat, 1, 5, 0, 3), false, noText), endRule), unread},
+		{"a formula the rule does not say", slicesConcat(rule(ofFormat(nil, num(1)), ruleHead(2, 9, noFormat, 1, 0, 0), false, noText), endRule), unread},
+		{"a number the header does not hold", scale(low, value(blank, 1, 0, 1, 7), color(1), color(2)), unread},
+		{"a threshold the header does not hold", scale(low, value(blank, 7, 0, 1, 7), color(1), color(2)), unread},
+		{"a threshold of another size", scale(low, value(ofFormat(nil, ref(4, 1)), 7, 0, 1, 6), color(1), color(2)), unread},
+		{"a color cut short", scale(low, high, color(1), record(brtColor14, blank)), unread},
+		{"a bar without the color it says", bar(1, 2, 2, 0b0101, low, high, color(1)), unread},
+		{"a bar with a color it does not say", bar(1, 0, 2, 0b0010, low, high, color(1), color(2)), unread},
+		{"a bar of one threshold", bar(1, 0, 2, 0b0010, low, color(1)), unread},
+		{"a bar in no direction", bar(1, 3, 2, 0b0010, low, high, color(1)), unread},
+		{"a bar on no axis", bar(1, 0, 3, 0b0010, low, high, color(1), color(2)), unread},
+		{"a bar cut short", slicesConcat(rule(blank, ruleHead(4, 3, noFormat, 1, 0, 0), false, noText), record(brtBeginDatabar14, blank, uint8(10), uint8(90), uint8(1)), low, high, color(1), color(2), record(brtEndDatabar14), endRule), unread},
+		{"a bar with a color cut short", bar(1, 0, 2, 0b0010, low, high, record(brtColor14, blank)), unread},
+		{"chosen icons of fewer thresholds", icons(1, low, high, high, icon(0, 0), icon(0, 1)), unread},
+		{"chosen icons of two thresholds", icons(1, low, high, icon(0, 0), icon(0, 1)), unread},
+		{"chosen icons of six thresholds", icons(1, low, high, high, high, high, high, icon(0, 0), icon(0, 0), icon(0, 0), icon(0, 0), icon(0, 0), icon(0, 0)), unread},
+		{"chosen icons not said", icons(0, low, high, high, icon(0, 0), icon(0, 1), icon(0, 2)), unread},
+		{"an icon past its set", icons(1, low, high, high, icon(0, 0), icon(0, 3), icon(0, 2)), unread},
+		{"an icon of an unknown set", icons(1, low, high, high, icon(0, 0), icon(20, 0), icon(0, 2)), unread},
+		{"an icon of no set", icons(1, low, high, high, icon(0, 0), icon(-1, 0), icon(0, 2)), unread},
+		{"an icon cut short", icons(1, low, high, high, icon(0, 0), record(brtCFIcon, blank), icon(0, 2)), unread},
 	} {
 		cases = append(cases, partCase{tc.name, outer(tc.records), uri + `<x14:conditionalFormatting>` + tc.want + `<xm:sqref>C2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`})
 	}
 	cases = append(cases,
-		partCase{"a format of two lists of ranges", [][]byte{extensionOf(record(brtBeginConditionalFormattings), record(brtBeginConditionalFormatting14, le(uint32(2), uint32(2), uint32(2), rangesOf([4]uint32{})), make([]byte, 40)))}, uri[:len(uri)-1] + `/></ext></extLst>`},
+		partCase{"a format of two lists of ranges", [][]byte{extensionOf(record(brtBeginConditionalFormattings), record(brtBeginConditionalFormatting14, le(uint32(2), uint32(2), uint32(2), rangesOf([4]uint32{})), make([]byte, 40)), record(brtEndConditionalFormatting14))}, uri + `<x14:conditionalFormatting>` + unread + `<xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`},
 		partCase{"a format in no group", [][]byte{extensionOf(record(brtBeginConditionalFormatting14, ofFormat(rangesOf([4]uint32{})), uint32(1), uint32(0)))}, ""},
 		partCase{"its records outside an extension", [][]byte{record(brtBeginConditionalFormattings), record(brtBeginSparklineGroups)}, ""},
 		partCase{"those of Excel 2007 in an extension", [][]byte{extensionOf(formatOf([4]uint32{}))}, ""},

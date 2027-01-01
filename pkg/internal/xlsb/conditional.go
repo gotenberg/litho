@@ -1,7 +1,9 @@
 package xlsb
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
@@ -16,16 +18,15 @@ import (
 func (p *part) conditionalFormats(typ recordType, f *fields) {
 	switch typ {
 	case brtBeginConditionalFormatting: // [MS-XLSB] 2.4.34
-		// The count of the rules, and whether the cells are those of a pivot
-		// table.
-		const beforeRanges = 2 * 4
-		f.skip(beforeRanges)
+		n := f.u32()
+		f.skip(4)
 		ranges, first := f.ranges()
-		if f.short || ranges == "" {
+		if ranges == "" && !f.short {
 			return
 		}
 		p.section("conditionalFormatting", brtEndConditionalFormatting)
-		p.set("sqref", ranges)
+		p.conditionalFormat(ooxml.NSSpreadsheet, n, f.short)
+		p.set("sqref", cmp.Or(ranges, firstCell))
 		p.formatAt = first
 	case brtBeginCFRule: // [MS-XLSB] 2.4.23
 		r := f.rule()
@@ -35,9 +36,7 @@ func (p *part) conditionalFormats(typ recordType, f *fields) {
 				r.formulas[i].tokens, r.formulas[i].extra = f.formula()
 			}
 		}
-		if !f.short {
-			p.rule(ooxml.NSSpreadsheet, &r, brtEndCFRule)
-		}
+		p.rule(ooxml.NSSpreadsheet, &r, brtEndCFRule, f.short)
 	case brtBeginColorScale: // [MS-XLSB] 2.4.28
 		p.ofRule(ooxml.NSSpreadsheet, "colorScale", brtEndColorScale)
 	case brtBeginDatabar: // [MS-XLSB] 2.4.43
@@ -51,11 +50,10 @@ func (p *part) conditionalFormats(typ recordType, f *fields) {
 		if t.formula.given {
 			t.formula.tokens, t.formula.extra = f.formula()
 		}
-		if !f.short {
-			p.threshold(ooxml.NSSpreadsheet, &t)
-		}
+		p.threshold(ooxml.NSSpreadsheet, &t, f.short)
 	case brtColor: // [MS-XLSB] 2.4.337
-		if c := f.color(); !f.short && (p.in("colorScale") || p.in("dataBar")) {
+		if c := f.color(); p.in("colorScale") || p.in("dataBar") {
+			p.damagedRule = p.damagedRule || f.short
 			p.color("color", c)
 		}
 	}
@@ -71,11 +69,13 @@ func (p *part) conditionalFormats14(typ recordType, f *fields) {
 		}
 	case brtBeginConditionalFormatting14: // [MS-XLSB] 2.4.35
 		h := f.futureHeader()
-		if f.short || h.ranges == "" || !p.in("conditionalFormattings") {
+		n := f.u32()
+		if h.ranges == "" && !f.short || !p.in("conditionalFormattings") {
 			return
 		}
 		p.beginNS(ooxml.NSX14, "conditionalFormatting", brtEndConditionalFormatting14)
-		p.textLeaf(ooxml.NSXM, "sqref", h.ranges)
+		p.conditionalFormat(ooxml.NSX14, n, f.short)
+		p.textLeaf(ooxml.NSXM, "sqref", cmp.Or(h.ranges, firstCell))
 		p.atEnd(p.takeLast())
 		p.formatAt = h.first
 	case brtBeginCFRule14: // [MS-XLSB] 2.4.24
@@ -87,10 +87,12 @@ func (p *part) conditionalFormats14(typ recordType, f *fields) {
 			r.id = id
 		}
 		r.text, _ = f.text()
-		r.formulas = h.formulas
-		if !f.short {
-			p.rule(ooxml.NSX14, &r, brtEndCFRule14)
+		damaged := f.short
+		for i := range r.formulas {
+			damaged = damaged || r.formulas[i].given != h.formulas[i].given
 		}
+		r.formulas = h.formulas
+		p.rule(ooxml.NSX14, &r, brtEndCFRule14, damaged)
 	case brtBeginColorScale14: // [MS-XLSB] 2.4.29
 		p.ofRule(ooxml.NSX14, "colorScale", brtEndColorScale14)
 	case brtBeginDatabar14:
@@ -101,10 +103,11 @@ func (p *part) conditionalFormats14(typ recordType, f *fields) {
 	case brtCFVO14: // [MS-XLSB] 2.4.335
 		h := f.futureHeader()
 		t := f.threshold()
-		t.formula = h.formulas[0]
-		if !f.short {
-			p.threshold(ooxml.NSX14, &t)
+		damaged := f.short || t.formula.given && !h.formulas[0].given
+		if t.formula.given {
+			t.formula = h.formulas[0]
 		}
+		p.threshold(ooxml.NSX14, &t, damaged)
 	case brtColor14: // [MS-XLSB] 2.4.338
 		f.skip(blankHeader)
 		p.color14(f)
@@ -117,6 +120,19 @@ func (p *part) conditionalFormats14(typ recordType, f *fields) {
 	}
 }
 
+// ruleState is what is known of the conditional format and of the rule open.
+type ruleState struct {
+	// formatAt is the first cell of the format.
+	formatAt cellPlace
+	// barExtends says that the rule tells more of the data bar of another, and
+	// barColors what the next colors of the bar are of.
+	barExtends bool
+	barColors  []string
+	// damagedFormat and damagedRule say that what the records tell of the
+	// format or of the rule does not hold together.
+	damagedFormat, damagedRule bool
+}
+
 // The kinds of a rule ([MS-XLSB] 2.5.18 CFType).
 const (
 	ruleCellIs = 1 + iota
@@ -127,8 +143,22 @@ const (
 	ruleIconSet
 )
 
-// The conditions of a [ruleExpression] ([MS-XLSB] 2.5.16 CFTemp).
+// The flags of a rule ([MS-XLSB] 2.4.23 BrtBeginCFRule).
 const (
+	ruleStop    = 1 << 1
+	ruleAbove   = 1 << 2
+	ruleBottom  = 1 << 3
+	rulePercent = 1 << 4
+)
+
+// The conditions of a rule ([MS-XLSB] 2.5.16 CFTemp), those from [whenUnique] on
+// and [whenFormula] of a [ruleExpression].
+const (
+	whenFormula           = 0x01
+	whenScale             = 0x02
+	whenBar               = 0x03
+	whenIcon              = 0x04
+	whenTop               = 0x05
 	whenUnique            = 0x07
 	whenText              = 0x08
 	whenBlank             = 0x09
@@ -207,32 +237,29 @@ func (f *fields) rule() cfRule {
 
 // rule opens a rule (ECMA-376 Part 1, 18.3.1.10 cfRule; [MS-XLSX] 2.6.16
 // CT_CfRule), which the record end closes. One with a formula that has no text
-// has none of them, so that no reader takes it for one it can apply.
-func (p *part) rule(ns string, r *cfRule, end recordType) {
-	const (
-		stop    = 1 << 1
-		bottom  = 1 << 3
-		percent = 1 << 4
-	)
-	kind := r.typeName()
-	if kind == "" || !p.in("conditionalFormatting") {
+// has none of them, so that no reader takes it for one it can apply, and so has
+// one that is damaged or whose fields do not hold together.
+func (p *part) rule(ns string, r *cfRule, end recordType, damaged bool) {
+	if !p.in("conditionalFormatting") {
 		return
 	}
 	p.beginNS(ns, "cfRule", end)
-	p.set("type", kind)
+	p.damagedRule = damaged || p.damagedFormat || !r.sound()
+	p.open[len(p.open)-1].check = p.endRule
+	p.set("type", r.typeName())
 	// A rule that says more of the data bar of another has the priority -1.
 	p.barExtends = int32(r.priority) < 0 //nolint:gosec // the bits of a signed field
 	if !p.barExtends {
 		p.num("priority", r.priority)
 	}
-	p.flag("stopIfTrue", r.flags&stop != 0)
+	p.flag("stopIfTrue", r.flags&ruleStop != 0)
 	switch r.kind {
 	case ruleCellIs:
 		p.set("operator", named(ruleOperators[:], r.param))
 	case ruleTop:
 		p.num("rank", r.param)
-		p.flag("bottom", r.flags&bottom != 0)
-		p.flag("percent", r.flags&percent != 0)
+		p.flag("bottom", r.flags&ruleBottom != 0)
+		p.flag("percent", r.flags&rulePercent != 0)
 	case ruleExpression:
 		p.expression(r)
 	}
@@ -241,6 +268,137 @@ func (p *part) rule(ns string, r *cfRule, end recordType) {
 	}
 	p.ruleFormat(ns, r)
 	p.ruleFormulas(ns, r)
+}
+
+// firstCell is where a conditional format or a sparkline whose own cells are
+// not known stands: what is left out of it has to be somewhere to be reported.
+const firstCell = "A1"
+
+// conditionalFormat says of the format open how many rules it has, in the
+// namespace ns, and whether its own record is damaged.
+func (p *part) conditionalFormat(ns string, rules uint32, damaged bool) {
+	p.damagedFormat = damaged
+	at := len(p.open) - 1
+	p.open[at].check = func() {
+		read := 0
+		for _, el := range p.kids[p.open[at].first:] {
+			if el.Local == "cfRule" {
+				read++
+			}
+		}
+		if damaged && read == 0 || !damaged && uint64(read) != uint64(rules) {
+			p.beginNS(ns, "cfRule", noEnd)
+			p.unread("1")
+			p.end()
+		}
+	}
+}
+
+// unread makes the rule open an expression without a formula, which a reader
+// reports as a rule it does not apply.
+func (p *part) unread(priority string) {
+	p.set("type", "expression")
+	p.set("priority", priority)
+}
+
+// endRule takes what the rule open holds from it when it does not hold
+// together: a color scale has a color for each of its two or three thresholds,
+// a data bar two thresholds and the colors it says, and a set of icons a
+// threshold for each icon.
+func (p *part) endRule() {
+	top := p.open[len(p.open)-1]
+	kids := p.kids[top.first:]
+	kind, _ := top.el.Attr("type")
+	if !p.damagedRule && wholeRule(kind, top.el.Space, kids) {
+		return
+	}
+	priority, ok := top.el.Attr("priority")
+	if !ok {
+		priority = "1"
+	}
+	top.el.Attrs, p.kids, p.open[len(p.open)-1].last = nil, p.kids[:top.first], nil
+	p.unread(priority)
+	p.keepAttrs()
+}
+
+// wholeRule reports whether a rule of the type kind, of the namespace ns, holds
+// in kids what its type says.
+func wholeRule(kind, ns string, kids []*ooxml.Element) bool {
+	if kind != "colorScale" && kind != "dataBar" && kind != "iconSet" {
+		return true
+	}
+	at := slices.IndexFunc(kids, func(el *ooxml.Element) bool { return el.Local == kind })
+	if at < 0 {
+		return false
+	}
+	held := kids[at]
+	values, colors, icons := 0, 0, 0
+	for _, el := range held.Children {
+		switch el.Local {
+		case "cfvo":
+			values++
+		case "cfIcon":
+			icons++
+		default:
+			colors++
+		}
+	}
+	switch kind {
+	case "colorScale":
+		return values == colors && (values == 2 || values == 3)
+	case "dataBar":
+		return values == 2 && (colors == 1 || ns == ooxml.NSX14)
+	}
+	if custom, ok := held.Attr("custom"); ok && custom == "1" {
+		return icons == values && values >= 3 && values <= 5
+	}
+	set, _ := held.Attr("iconSet")
+	return icons == 0 && values == int(set[0]-'0')
+}
+
+// periodParams are the parameters of the rules on a period, in the order of
+// [timePeriods] ([MS-XLSB] 2.5.12 CFDateOper).
+var periodParams = [...]uint32{0, 6, 1, 2, 5, 8, 3, 7, 4, 9}
+
+// sound reports whether the fields of r hold together ([MS-XLSB] 2.4.23): its
+// condition is one of its kind, its parameter one of the condition, and it has
+// the formulas they need.
+func (r *cfRule) sound() bool {
+	formula, second := r.formulas[0].given, r.formulas[1].given
+	switch r.kind {
+	case ruleCellIs:
+		operator := named(ruleOperators[:], r.param)
+		return r.condition == 0 && operator != "" && formula && (second || operator != "between" && operator != "notBetween")
+	case ruleColorScale:
+		return r.condition == whenScale
+	case ruleDataBar:
+		return r.condition == whenBar
+	case ruleIconSet:
+		return r.condition == whenIcon
+	case ruleTop:
+		const most, whole = 1000, 100
+		if r.flags&rulePercent != 0 {
+			return r.condition == whenTop && r.param <= whole
+		}
+		return r.condition == whenTop && r.param > 0 && r.param <= most
+	case ruleExpression:
+	default:
+		return false
+	}
+	switch r.condition {
+	case whenFormula:
+		return formula
+	case whenText:
+		return r.param < uint32(len(textRules))
+	case whenUnique, whenDuplicate, whenBlank, whenNotBlank, whenError, whenNoError:
+		return true
+	case whenAboveAverage, whenBelowAverage:
+		const most = 3
+		return r.param <= most && (r.condition == whenAboveAverage) == (r.flags&ruleAbove != 0)
+	case whenEqualAboveAverage, whenEqualBelowAverage:
+		return r.param == 0 && (r.condition == whenEqualAboveAverage) == (r.flags&ruleAbove != 0)
+	}
+	return r.period() != "" && r.param == periodParams[r.condition-whenToday]
 }
 
 // typeName returns the type of r (ECMA-376 Part 1, 18.18.12 ST_CfType), ""
@@ -374,9 +532,8 @@ func (p *part) ofRule(ns, name string, end recordType) bool {
 // cell shows its value.
 func (p *part) barLengths(f *fields) {
 	shortest, longest, value := f.u8(), f.u8(), f.u8()
-	if f.short {
-		return
-	}
+	const whole = 100
+	p.damagedRule = p.damagedRule || f.short || shortest > longest || longest > whole || value > 1
 	p.num("minLength", uint32(shortest))
 	p.num("maxLength", uint32(longest))
 	if value == 0 {
@@ -402,9 +559,7 @@ func (p *part) dataBar14(f *fields) {
 	p.barLengths(f)
 	direction, axis, flags := f.u8(), f.u8(), f.u16()
 	p.barColors = p.barColors[:0]
-	if f.short {
-		return
-	}
+	p.damagedRule = p.damagedRule || f.short || int(direction) >= len(barDirections) || int(axis) >= len(barAxes)
 	if name := named(barDirections[:], uint32(direction)); name != "" {
 		p.set("direction", name)
 	}
@@ -433,6 +588,7 @@ func (p *part) dataBar14(f *fields) {
 			p.barColors = append(p.barColors, c.name)
 		}
 	}
+	p.open[len(p.open)-1].check = func() { p.damagedRule = p.damagedRule || len(p.barColors) > 0 }
 }
 
 // barDirections and barAxes are the directions and the places of the axis of
@@ -447,12 +603,14 @@ var (
 func (p *part) color14(f *fields) {
 	c := f.color()
 	switch {
-	case f.short:
 	case p.in("colorScale"):
+		p.damagedRule = p.damagedRule || f.short
 		p.colorNS(ooxml.NSX14, "color", c)
-	case p.in("dataBar") && len(p.barColors) > 0:
-		p.colorNS(ooxml.NSX14, p.barColors[0], c)
-		p.barColors = p.barColors[1:]
+	case p.in("dataBar"):
+		if p.damagedRule = p.damagedRule || f.short || len(p.barColors) == 0; !p.damagedRule {
+			p.colorNS(ooxml.NSX14, p.barColors[0], c)
+			p.barColors = p.barColors[1:]
+		}
 	}
 }
 
@@ -471,7 +629,8 @@ func (p *part) iconSet(ns string, f *fields, end recordType) {
 	)
 	set, flags := f.u32(), f.u16()
 	name := iconSetName(set)
-	// A set without a name would be read as the default one.
+	// A set without a name would be read as the default one: the rule is left
+	// without it, and so unread.
 	if f.short || name == "" || !p.ofRule(ns, "iconSet", end) {
 		return
 	}
@@ -483,12 +642,15 @@ func (p *part) iconSet(ns string, f *fields, end recordType) {
 	p.flag("custom", ns == ooxml.NSX14 && flags&custom != 0)
 }
 
+// noIconSet is the set that has no icon.
+const noIconSet = "NoIcons"
+
 // iconSetName returns the name of an icon set, "" for none this package
 // knows.
 func iconSetName(set uint32) string {
 	const noIcons = math.MaxUint32
 	if set == noIcons {
-		return "NoIcons"
+		return noIconSet
 	}
 	return named(iconSets[:], set)
 }
@@ -498,12 +660,18 @@ func iconSetName(set uint32) string {
 func (p *part) icon(f *fields) {
 	set, index := f.u32(), f.u32()
 	name := iconSetName(set)
-	if f.short || name == "" || !p.in("iconSet") {
+	if !p.in("iconSet") {
+		return
+	}
+	// The first character of the name of a set is how many icons it has.
+	none := index == math.MaxUint32
+	if f.short || name == "" || none != (name == noIconSet) || !none && index >= uint32(name[0]-'0') {
+		p.damagedRule = true
 		return
 	}
 	p.beginNS(ooxml.NSX14, "cfIcon", noEnd)
 	p.set("iconSet", name)
-	if index == math.MaxUint32 {
+	if none {
 		index = 0
 	}
 	p.num("iconId", index)
@@ -515,6 +683,7 @@ type threshold struct {
 	kind    string
 	value   float64
 	above   bool
+	size    uint32 // of the tokens of its formula
 	formula optionalFormula
 }
 
@@ -523,27 +692,53 @@ func (f *fields) threshold() threshold {
 	t := threshold{kind: named(thresholds[:], f.u32()), value: f.xnum()}
 	f.skip(4) // whether the next one counts, which it does for the icons
 	t.above = f.u32() == 0
-	t.formula.given = f.u32() != 0
+	t.size = f.u32()
+	t.formula.given = t.size != 0 && !t.bare()
 	return t
+}
+
+// bare reports whether t is the least or the most of the cells, of which its
+// record says nothing else.
+func (t *threshold) bare() bool {
+	return slices.Contains([]string{"min", "max", "autoMin", "autoMax"}, t.kind)
+}
+
+// sound reports whether the fields of t hold together: its formula, which one
+// of the formula kind has, is as long as it says, and it is no percentage past
+// the whole.
+func (t *threshold) sound() bool {
+	switch {
+	case t.formula.given:
+		return uint64(t.size) == uint64(len(t.formula.tokens))
+	case t.kind == "percent", t.kind == "percentile":
+		const whole = 100
+		return t.value >= 0 && t.value <= whole
+	}
+	return t.kind != "" && t.kind != "formula"
 }
 
 // threshold adds t to what is open (ECMA-376 Part 1, 18.3.1.11 cfvo; [MS-XLSX]
 // 2.6.17 CT_Cfvo). One whose formula has no text is a number that is missing,
-// as no reader takes it for one it can apply.
-func (p *part) threshold(ns string, t *threshold) {
+// as no reader takes it for one it can apply, and so is the rule of one that is
+// damaged.
+func (p *part) threshold(ns string, t *threshold, damaged bool) {
 	icons := p.in("iconSet")
-	if t.kind == "" || !icons && !p.in("colorScale") && !p.in("dataBar") {
+	if !icons && !p.in("colorScale") && !p.in("dataBar") {
+		return
+	}
+	if damaged || !t.sound() {
+		p.damagedRule = true
 		return
 	}
 	kind, value, ok := t.kind, "", false
-	switch kind {
-	case "min", "max", "autoMin", "autoMax":
+	switch {
+	case t.bare():
+	case t.formula.given:
+		if value, ok = p.formatFormula(t.formula); !ok {
+			kind = "num"
+		}
 	default:
-		if t.formula.given {
-			if value, ok = p.formatFormula(t.formula); !ok {
-				kind = "num"
-			}
-		} else if ok = finite(t.value); ok {
+		if ok = finite(t.value); ok {
 			value = double(t.value)
 		}
 	}

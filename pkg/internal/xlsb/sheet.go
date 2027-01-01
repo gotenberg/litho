@@ -30,12 +30,7 @@ type sheetState struct {
 	// number in decimal: a run of cells of one style shares it.
 	style     uint32
 	styleText string
-	// formatAt is the first cell of the conditional format open. barExtends
-	// says that its rule tells more of the data bar of another, and barColors
-	// what the next colors of the bar are of.
-	formatAt   cellPlace
-	barExtends bool
-	barColors  []string
+	ruleState
 	// customViews is the record that ends the custom views being read, 0
 	// outside them: their records are those of the sheet.
 	customViews recordType
