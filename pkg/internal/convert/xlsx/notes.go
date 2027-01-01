@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -240,9 +239,9 @@ const (
 
 // noteBox adds the shape of the note n, shown, to the sheet's drawings, as
 // Excel prints a note as displayed: its box at the shape's x:Anchor
-// (ECMA-376 Part 4, 14.4.2.2) filled with its fillcolor, a shadow when its
-// v:shadow is on, its text, and the arrow from the box to its cell,
-// drawn first.
+// (ECMA-376 Part 4, 14.4.2.2) filled with its fillcolor, the yellow
+// of a tooltip without one that reads, a shadow when its v:shadow is on, its
+// text, and the arrow from the box to its cell, drawn first.
 func (w *sheetReader) noteBox(sp, cd *ooxml.Element, n sheet.Note) {
 	r := w.r
 	from, to, ok := clientAnchor(clientText(cd, "Anchor"))
@@ -250,7 +249,7 @@ func (w *sheetReader) noteBox(sp, cd *ooxml.Element, n sheet.Note) {
 		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the box of a note of sheet %q is left out: its anchor does not parse", warn.Shown(w.sh.Name)))
 		return
 	}
-	fill := css.Color{R: 0xFF, G: 0xFF, B: 0xE1, A: 1}
+	fill := ooxml.RGB(0xFFFFE1)
 	if c, ok := ooxml.VMLColor(attr(sp, "fillcolor")); ok {
 		fill = c
 	}

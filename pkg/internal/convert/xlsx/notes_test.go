@@ -13,11 +13,16 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// noteWorkbook returns a workbook of one sheet whose page setup prints its
-// notes as cellComments says, with a shown note on B2, by Ada, and a
-// hidden one on A3.
+// noteWorkbook returns the workbook of [noteFiles].
 func noteWorkbook(t *testing.T, cellComments string) []byte {
 	t.Helper()
+	return zipFiles(t, noteFiles(cellComments))
+}
+
+// noteFiles returns the parts of a workbook of one sheet whose page setup prints its
+// notes as cellComments says, with a shown note on B2, by Ada, and a
+// hidden one on A3.
+func noteFiles(cellComments string) map[string]string {
 	setup := ""
 	if cellComments != "" {
 		setup = `<pageSetup cellComments="` + cellComments + `"/>`
@@ -36,14 +41,13 @@ func noteWorkbook(t *testing.T, cellComments string) []byte {
 		}
 		return `<v:shape style="position:absolute;visibility:visible" fillcolor="#ffffe1"><v:shadow on="t" color="black" obscured="t"/><x:ClientData ObjectType="Note"><x:Anchor>` + anchor + `</x:Anchor><x:Row>` + row + `</x:Row><x:Column>` + col + `</x:Column>` + v + `</x:ClientData></v:shape>`
 	}
-	files := workbookFiles([]testSheet{sh}, minimalStyles, "", "", map[string]string{
+	return workbookFiles([]testSheet{sh}, minimalStyles, "", "", map[string]string{
 		"xl/comments1.xml": `<comments ` + nsDecl + `><authors><author>Ada</author></authors><commentList>` +
 			`<comment ref="B2" authorId="0"><text><r><rPr><b/><sz val="9"/></rPr><t>Ada:</t></r><r><t xml:space="preserve">` + "\n" + `Shown.</t></r></text></comment>` +
 			`<comment ref="A3" authorId="0"><text><t>Hidden.</t></text></comment></commentList></comments>`,
 		"xl/drawings/vmlDrawing1.vml": `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">` +
 			note("1", "1", "2, 15, 0, 10, 4, 15, 4, 4", true) + note("2", "0", "1, 15, 1, 10, 3, 15, 5, 4", false) + `</xml>`,
 	})
-	return zipFiles(t, files)
 }
 
 // TestNotes_AsThePageSetupAsks reads the notes of a sheet as its page
@@ -104,6 +108,37 @@ func TestNotes_AsThePageSetupAsks(t *testing.T) {
 		walk(box.Picture.Vector(t.Context(), typeset.Rect{Width: 140, Height: 50}))
 		if got := strings.Join(texts, ""); !strings.Contains(got, "Ada:") || !strings.Contains(got, "Shown.") {
 			t.Errorf("box draws %q", got)
+		}
+	}
+}
+
+// TestNotes_BoxFill fills the box of a note shown with the color its shape
+// names, and with the yellow of a tooltip, as Excel creates one, when it names
+// none or one that is no color of its own: a system color or an unknown name.
+func TestNotes_BoxFill(t *testing.T) {
+	t.Parallel()
+	const shape = ` fillcolor="#ffffe1"`
+	tooltip := typeset.RGB(0xFFFFE1)
+	for fill, want := range map[string]typeset.Color{
+		shape:                              tooltip,
+		"":                                 tooltip,
+		` fillcolor="infoBackground [80]"`: tooltip,
+		` fillcolor="nothing"`:             tooltip,
+		` fillcolor="red"`:                 typeset.RGB(0xFF0000),
+	} {
+		files := noteFiles("asDisplayed")
+		const part = "xl/drawings/vmlDrawing1.vml"
+		files[part] = strings.ReplaceAll(files[part], shape, fill)
+		doc, _ := readBytes(t, zipFiles(t, files))
+		box := doc.Sheets[0].Drawings[1].Picture.Vector(t.Context(), typeset.Rect{Width: 140, Height: 50})
+		var got []typeset.Color
+		for _, f := range box {
+			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil && p.Fill != nil {
+				got = append(got, p.Fill.Color)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%q fills %v, want %v", fill, got, want)
 		}
 	}
 }
