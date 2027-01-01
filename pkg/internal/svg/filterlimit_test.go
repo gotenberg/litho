@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/effect"
 )
 
 // layered returns the primitives of a shadow of a layer for each deviation of
@@ -58,5 +60,26 @@ func TestFilter_PagesOfShadowsDraw(t *testing.T) {
 				t.Errorf("warnings %+v, want a lower resolution %v", d.Warnings(), tc.lowered)
 			}
 		})
+	}
+}
+
+// TestFilterGraph_ReducedKeepsItsPixels checks that an image over the most pixels
+// of a bitmap holds as many as that allows: a whole number of them a user unit,
+// which aligns the others, would draw this one at 1 where 1.18 fits.
+func TestFilterGraph_ReducedKeepsItsPixels(t *testing.T) {
+	g, found := parse(t, `<svg><filter id="f" x="0" y="0" width="1" height="1"><feFlood flood-color="red"/></filter></svg>`).graph(t.Context(), "f", 3000, 4000)
+	if !found {
+		t.Fatal("no filter")
+	}
+	img, reduced, err := g.draw(t.Context(), nil, &effect.Page{})
+	if err != nil || !reduced {
+		t.Fatalf("reduced %t, error %v", reduced, err)
+	}
+	pic, err := img.Source.Decode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := pic.Bounds().Dx() * pic.Bounds().Dy(); n > effect.MaxPixels || n < effect.MaxPixels*9/10 {
+		t.Errorf("%v of pixels, want close to %d", pic.Bounds(), effect.MaxPixels)
 	}
 }
