@@ -1,6 +1,8 @@
 package shape
 
 import (
+	"context"
+	"math"
 	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
@@ -16,6 +18,9 @@ type LineEnd struct {
 	// Ops is the outline, filled by the even-odd rule. Lines share it:
 	// don't change it.
 	Ops []typeset.PathOp
+	// Extremes are the points of Ops its box is taken from, whichever way
+	// the end points ([Extremes]).
+	Extremes []typeset.Point
 	// Fit maps the outline to points: X across the line, to the right of
 	// someone who looks out of the line's end, Y back along the line from
 	// its end.
@@ -29,31 +34,83 @@ type LineEnd struct {
 	Cut float64
 }
 
-// Place returns the outline of e at the point tip of a line, pointing away
-// from the point back, filled with c; nil when the two are one point or mem
-// refuses the outline.
-func (e *LineEnd) Place(mem *limits.Budget, tip, back typeset.Point, c typeset.Color) *typeset.Path {
+// at returns the matrix that puts e at the point tip of a line, pointing away
+// from the point back; false when the two are one point.
+func (e *LineEnd) at(tip, back typeset.Point) (typeset.Matrix, bool) {
 	d, ok := unit(back.X-tip.X, back.Y-tip.Y)
-	if !ok || !mem.Take(int64(len(e.Ops)), typeset.PathOpsCost(1), "the ends of lines") {
+	return e.Fit.Then(typeset.Matrix{A: d.Y, B: -d.X, C: d.X, D: d.Y, E: tip.X, F: tip.Y}), ok
+}
+
+// Place returns the outline of e at the point tip of a line, pointing away
+// from the point back, filled with c; nil when the two are one point or the
+// budget of ctx refuses the outline, which it is charged for as long as what is
+// drawn lasts ([limits.TakeDrawn]).
+func (e *LineEnd) Place(ctx context.Context, tip, back typeset.Point, c typeset.Color) *typeset.Path {
+	m, ok := e.at(tip, back)
+	if !ok || !limits.TakeDrawn(ctx, int64(len(e.Ops)), typeset.PathOpsCost(1), "the ends of lines") {
 		return nil
 	}
-	m := e.Fit.Then(typeset.Matrix{A: d.Y, B: -d.X, C: d.X, D: d.Y, E: tip.X, F: tip.Y})
 	return &typeset.Path{Ops: typeset.MapOps(e.Ops, m), Fill: &typeset.Fill{Color: c, Rule: typeset.EvenOdd}}
 }
 
-// PlaceEnds puts start and end, either nil for none, on the ends of every
-// open subpath of ops, filled with c. It returns what is left of ops to
-// stroke, each subpath cut back along its length to where its ends say, and
-// nothing of one its ends cover whole, then the ends. A subpath that closes
-// or has no length keeps its outline and gets no ends. An end mem cannot
-// hold refuses it.
-//
-// PlaceEnds takes no context: it reads ops in passes linear in their length,
-// and mem charges the ends it makes.
-func PlaceEnds(mem *limits.Budget, ops []typeset.PathOp, start, end *LineEnd, c typeset.Color) ([]typeset.PathOp, []typeset.Fragment) {
+// extremeTurns is how many times an outline is turned within a quarter turn to
+// find its [Extremes]: an outline reaches past the box of its extremes by a
+// fortieth of its size at most, and not at all in the directions themselves.
+const extremeTurns = 16
+
+// Extremes returns the points of the outline ops that lie farthest in each of
+// 4 * [extremeTurns] directions, a curve's own among them, for the box of ops
+// under any [typeset.Matrix] at a cost that does not follow its length. It
+// returns fewer once ctx ends.
+func Extremes(ctx context.Context, ops []typeset.PathOp) []typeset.Point {
+	if len(ops) == 0 {
+		return nil
+	}
+	var out []typeset.Point
+	for i := range 2 * extremeTurns {
+		if ctx.Err() != nil {
+			break
+		}
+		s, c := detmath.SincosDegrees(float64(i) * 90 / extremeTurns)
+		along := func(p typeset.Point) float64 { return float64(p.X*c) + float64(p.Y*s) }
+		low, high := math.Inf(1), math.Inf(-1)
+		var first, last, cur typeset.Point
+		meet := func(p typeset.Point) {
+			v := along(p)
+			if v < low {
+				low, first = v, p
+			}
+			if v > high {
+				high, last = v, p
+			}
+		}
+		for _, op := range ops {
+			switch op.Kind {
+			case typeset.MoveTo, typeset.LineTo:
+				cur = op.P[0]
+				meet(cur)
+			case typeset.CurveTo:
+				at, n := typeset.CubicExtremes(along(cur), along(op.P[0]), along(op.P[1]), along(op.P[2]))
+				for _, u := range at[:n] {
+					meet(typeset.CubicAt(cur, op.P[0], op.P[1], op.P[2], u))
+				}
+				cur = op.P[2]
+				meet(cur)
+			case typeset.ClosePath:
+			}
+		}
+		out = append(out, first, last)
+	}
+	return out
+}
+
+// eachEnd calls put for start and end, either nil for none, at the two ends of
+// every open subpath of ops, with the points [LineEnd.Place] takes; put reports
+// whether it put the end there. It returns what is left of ops to stroke, as
+// [PlaceEnds] says, and stops early once ctx ends.
+func eachEnd(ctx context.Context, ops []typeset.PathOp, start, end *LineEnd, put func(e *LineEnd, tip, back typeset.Point) bool) []typeset.PathOp {
 	line := make([]typeset.PathOp, 0, len(ops))
-	var ends []typeset.Fragment
-	for len(ops) > 0 {
+	for len(ops) > 0 && ctx.Err() == nil {
 		n := 1
 		for n < len(ops) && ops[n].Kind != typeset.MoveTo {
 			n++
@@ -66,46 +123,56 @@ func PlaceEnds(mem *limits.Budget, ops []typeset.PathOp, start, end *LineEnd, c 
 			continue
 		}
 		from, to := 0.0, t.length()
-		if start != nil {
-			if p := start.Place(mem, t.point(0), t.point(start.Length), c); p != nil {
-				ends = append(ends, p)
-				from = start.Cut
-			}
+		if start != nil && put(start, t.point(0), t.point(start.Length)) {
+			from = start.Cut
 		}
-		if end != nil {
-			if p := end.Place(mem, t.point(t.length()), t.point(t.length()-end.Length), c); p != nil {
-				ends = append(ends, p)
-				to -= end.Cut
-			}
+		if end != nil && put(end, t.point(t.length()), t.point(t.length()-end.Length)) {
+			to -= end.Cut
 		}
 		line = t.appendPart(line, from, to)
 	}
+	return line
+}
+
+// PlaceEnds puts start and end, either nil for none, on the ends of every
+// open subpath of ops, filled with c. It returns what is left of ops to
+// stroke, each subpath cut back along its length to where its ends say, and
+// nothing of one its ends cover whole, then the ends. A subpath that closes
+// or has no length keeps its outline and gets no ends. An end the budget of ctx
+// cannot hold refuses it ([LineEnd.Place]).
+func PlaceEnds(ctx context.Context, ops []typeset.PathOp, start, end *LineEnd, c typeset.Color) ([]typeset.PathOp, []typeset.Fragment) {
+	var ends []typeset.Fragment
+	line := eachEnd(ctx, ops, start, end, func(e *LineEnd, tip, back typeset.Point) bool {
+		p := e.Place(ctx, tip, back, c)
+		if p != nil {
+			ends = append(ends, p)
+		}
+		return p != nil
+	})
 	return line, ends
 }
 
-// EndsBounds returns the box on the page, through m, of the ends [PlaceEnds]
-// puts on the lines ops; false for none. mem charges them while it reads them.
-func EndsBounds(mem *limits.Budget, ops []typeset.PathOp, start, end *LineEnd, m typeset.Matrix) (typeset.Rect, bool) {
+// EndsBounds returns what [PlaceEnds] leaves of ops to stroke, and the box on
+// the page, through m, of the ends it puts on them; false for none. It reads
+// [LineEnd.Extremes], not the outlines.
+func EndsBounds(ctx context.Context, ops []typeset.PathOp, start, end *LineEnd, m typeset.Matrix) ([]typeset.PathOp, typeset.Rect, bool) {
 	if start == nil && end == nil {
-		return typeset.Rect{}, false
+		return ops, typeset.Rect{}, false
 	}
-	_, ends := PlaceEnds(mem, ops, start, end, typeset.Color{})
-	var box typeset.Rect
-	found, held := false, 0
-	for _, e := range ends {
-		o := e.(*typeset.Path).Ops
-		held += len(o)
-		r, ok := typeset.OpsBounds(typeset.MapOps(o, m))
-		switch {
-		case !ok:
-		case found:
-			box = box.Union(r)
-		default:
-			box, found = r, true
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	line := eachEnd(ctx, ops, start, end, func(e *LineEnd, tip, back typeset.Point) bool {
+		at, ok := e.at(tip, back)
+		if !ok {
+			return false
 		}
-	}
-	mem.Release(typeset.PathOpsCost(held))
-	return box, found
+		at = at.Then(m)
+		for _, p := range e.Extremes {
+			x, y := at.ApplyXY(p.X, p.Y)
+			x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+		}
+		return true
+	})
+	return line, typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}, x0 <= x1
 }
 
 // trail is an open subpath measured along its length.

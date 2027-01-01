@@ -7,7 +7,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -17,16 +16,18 @@ import (
 // lineDrawing is a draw:line as Writer draws it (ODF 1.3 Part 3, 10.3.3):
 // a stroke between its ends, svg:stroke-width wide with butt caps, and
 // the outlines of its draw:marker-start and draw:marker-end filled in the
-// stroke's colour. Box is the bound of all of it in the coordinates of
+// stroke's color. box is the bound of all of it in the coordinates of
 // svg:x1 to svg:y2, the rectangle Writer wraps text around.
 type lineDrawing struct {
-	box   typeset.Rect
-	frags []typeset.Fragment
+	box typeset.Rect
+	// stroke draws it, nil for a line that draws nothing.
+	stroke func(ctx context.Context) []typeset.Fragment
 }
 
 // lineDrawing reads the line c and its graphic properties p, its ends as
 // [odf.DrawStyles.LineEnd] draws them. A line of draw:stroke none draws
-// nothing.
+// nothing. Line ends that reach farther than the page is high stay out of the
+// box: text has no room around them, and a line's ends make no pages.
 //
 // # Corpus evidence
 //
@@ -34,6 +35,8 @@ type lineDrawing struct {
 //     line with a 1.676 cm Arrow marker, the tip at svg:x2 and the stroke
 //     ending under the marker's base, and wraps the next paragraph below the
 //     marker's lowest point.
+//   - probe, odt: lines whose marker is ten to ten million times as long as it
+//     is wide print on one page.
 func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 	x1, _ := odf.Length(c.A(odf.NSSVG, "x1"))
 	y1, _ := odf.Length(c.A(odf.NSSVG, "y1"))
@@ -55,13 +58,20 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 	}
 	var d lineDrawing
 	if p.Get("draw:stroke") != "none" {
-		mem, ops := limits.BudgetFrom(b.ctx), typeset.LineOps(x1, y1, x2, y2)
+		ops := typeset.LineOps(x1, y1, x2, y2)
 		start, end := b.draws().LineEnd(b.ctx, p, "start", odf.WriterMarkerWidth, b.warn), b.draws().LineEnd(b.ctx, p, "end", odf.WriterMarkerWidth, b.warn)
-		line, ends := shape.PlaceEnds(mem, ops, start, end, color)
-		if len(line) > 0 {
-			d.frags = append(d.frags, &typeset.Path{Ops: line, Stroke: &typeset.Stroke{Color: color, Width: width, Cap: typeset.ButtCap, Join: typeset.RoundJoin}})
+		d.stroke = func(ctx context.Context) []typeset.Fragment {
+			line, ends := shape.PlaceEnds(ctx, ops, start, end, color)
+			if len(line) == 0 {
+				return ends
+			}
+			return append([]typeset.Fragment{&typeset.Path{Ops: line, Stroke: &typeset.Stroke{Color: color, Width: width, Cap: typeset.ButtCap, Join: typeset.RoundJoin}}}, ends...)
 		}
-		d.frags = append(d.frags, ends...)
+		line, ends, ok := shape.EndsBounds(b.ctx, ops, start, end, typeset.Identity)
+		if ok && ends.Height <= b.currentGeom().box.Height {
+			grow(ends.X, ends.Y)
+			grow(ends.X+ends.Width, ends.Y+ends.Height)
+		}
 		// The butt ends of the stroke reach half its width either side.
 		if length := detmath.Hypot(x2-x1, y2-y1); length > 0 {
 			nx, ny := float64(-(y2-y1)/length*width/2), float64((x2-x1)/length*width/2)
@@ -69,10 +79,6 @@ func (b *builder) lineDrawing(c *odf.Element, p odf.Props) lineDrawing {
 				grow(op.P[0].X+nx, op.P[0].Y+ny)
 				grow(op.P[0].X-nx, op.P[0].Y-ny)
 			}
-		}
-		if r, ok := shape.EndsBounds(mem, ops, start, end, typeset.Identity); ok {
-			grow(r.X, r.Y)
-			grow(r.X+r.Width, r.Y+r.Height)
 		}
 	}
 	d.box = typeset.Rect{X: minX, Y: minY, Width: maxX - minX, Height: maxY - minY}
@@ -113,11 +119,11 @@ func (b *builder) lineOf(c *odf.Element, g frameGeom) lineDrawing {
 func (d lineDrawing) picture() *layout.Picture {
 	return &layout.Picture{
 		Width: math.Max(d.box.Width, 1), Height: math.Max(d.box.Height, 1),
-		Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
-			if len(d.frags) == 0 {
+		Vector: func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+			if d.stroke == nil {
 				return nil
 			}
-			return []typeset.Fragment{&typeset.Group{Transform: typeset.Translate(r.X-d.box.X, r.Y-d.box.Y), Opacity: 1, Content: d.frags}}
+			return []typeset.Fragment{&typeset.Group{Transform: typeset.Translate(r.X-d.box.X, r.Y-d.box.Y), Opacity: 1, Content: d.stroke(ctx)}}
 		},
 	}
 }

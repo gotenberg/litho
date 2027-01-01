@@ -9,7 +9,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -686,7 +685,7 @@ func (s ShapeStyle) Paint(ctx context.Context, g *shape.Geometry, r typeset.Rect
 	if s.Fill == nil && s.Gradient == nil && s.Line == nil && s.Blip == nil {
 		return nil
 	}
-	mem, paths := limits.BudgetFrom(ctx), shape.Paths(ctx, g, r)
+	paths := shape.Paths(ctx, g, r)
 	var strokes []typeset.Fragment
 	for _, p := range paths {
 		if p.Stroke && s.Line != nil && s.LineWidth > 0 {
@@ -697,12 +696,12 @@ func (s ShapeStyle) Paint(ctx context.Context, g *shape.Geometry, r typeset.Rect
 				Dash: dash, Head: s.Head, Tail: s.Tail, Compound: s.Compound,
 			}
 			if g := s.LineGradient; g != nil {
-				if frags := shape.GradientStroke(mem, p.Ops, l, shape.Paint{Kind: shape.PaintGradient, Stops: g.Stops, Angle: g.Angle, Radial: g.Radial}, r); frags != nil {
+				if frags := shape.GradientStroke(ctx, p.Ops, l, shape.Paint{Kind: shape.PaintGradient, Stops: g.Stops, Angle: g.Angle, Radial: g.Radial}, r); frags != nil {
 					strokes = appendOwned(strokes, frags)
 					continue
 				}
 			}
-			strokes = appendOwned(strokes, shape.Stroke(mem, p.Ops, l))
+			strokes = appendOwned(strokes, shape.Stroke(ctx, p.Ops, l))
 		}
 	}
 	return appendOwned(s.fills(paths, r), strokes)
@@ -740,12 +739,12 @@ func appendOwned(dst, frags []typeset.Fragment) []typeset.Fragment {
 // PaintOps returns the fragments that fill the outline ops, fitted to r,
 // with the style's fill, then stroke it with the style's line, its dash,
 // cap and join.
-func (s ShapeStyle) PaintOps(ops []typeset.PathOp, r typeset.Rect) []typeset.Fragment {
+func (s ShapeStyle) PaintOps(ctx context.Context, ops []typeset.PathOp, r typeset.Rect) []typeset.Fragment {
 	out := s.fill(ops, r, shape.FillNorm)
 	if s.Line != nil && s.LineWidth > 0 {
 		c := typeset.Color(*s.Line)
 		dash, lc := s.dash()
-		out = appendOwned(out, shape.Stroke(nil, ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash, Compound: s.Compound}))
+		out = appendOwned(out, shape.Stroke(ctx, ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash, Compound: s.Compound}))
 	}
 	return out
 }

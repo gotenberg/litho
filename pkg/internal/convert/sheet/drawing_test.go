@@ -444,6 +444,31 @@ func TestPlan_DrawingReachesApart(t *testing.T) {
 	}
 }
 
+// TestDrawingCells_Cancelled checks that the drawings of a sheet are no longer
+// measured once the context ends, and that what measuring one charges is given
+// back.
+func TestDrawingCells_Cancelled(t *testing.T) {
+	ctx, mem, stop := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 1000})
+	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	sh := &Sheet{Name: "S", Page: a4()}
+	measured := 0
+	for range 10 {
+		sh.Drawings = append(sh.Drawings, Drawing{Width: 10, Height: 10, Shape: true, Reach: func(ctx context.Context, box typeset.Rect) []typeset.Rect {
+			if limits.TakeDrawn(ctx, 1, 600, "a drawing"); measured == 4 {
+				cancel()
+			}
+			measured++
+			return []typeset.Rect{box}
+		}})
+	}
+	g := newGrid(t.Context(), newDoc(sh), sh)
+	if g.drawn(ctx); measured != 5 || mem.Err() != nil || mem.Held() != 0 {
+		t.Errorf("%d drawings were measured, want 5; %d bytes stay charged, %v", measured, mem.Held(), mem.Err())
+	}
+}
+
 // TestDrawingCells_Reach locks the cells a drawing with a Reach covers:
 // the rows its painted box reaches, on a sheet printed at its scale and
 // on one fitted to a page across, whose fit counts them.

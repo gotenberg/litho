@@ -51,7 +51,7 @@ func line() []typeset.PathOp {
 // and a diamond centred on the start, the line stopping short of its
 // centre.
 func TestStroke_Arrowheads(t *testing.T) {
-	frags := Stroke(nil, line(), Line{
+	frags := Stroke(t.Context(), line(), Line{
 		Width: 2, Color: typeset.Color{A: 1},
 		Head: Arrowhead{Kind: ArrowDiamond}, Tail: Arrowhead{Kind: ArrowTriangle},
 	})
@@ -77,7 +77,7 @@ func TestStroke_Arrowheads(t *testing.T) {
 		t.Errorf("the diamond's tip %v, want 3 pt past the start", p)
 	}
 	// A thin line's arrowhead is sized from 0.7 mm.
-	thin := Stroke(nil, line(), Line{Width: 0.5, Tail: Arrowhead{Kind: ArrowTriangle, Width: ArrowLarge, Length: ArrowSmall}})
+	thin := Stroke(t.Context(), line(), Line{Width: 0.5, Tail: Arrowhead{Kind: ArrowTriangle, Width: ArrowLarge, Length: ArrowSmall}})
 	tri = thin[1].(*typeset.Path)
 	base := 70.0 * 72 / 2540
 	if p := tri.Ops[1].P[0]; math.Abs(p.X-(100-2*base)) > 1e-9 || math.Abs(p.Y-2.5*base) > 1e-9 {
@@ -85,10 +85,10 @@ func TestStroke_Arrowheads(t *testing.T) {
 	}
 	// A closed outline has none.
 	closed := append(line(), typeset.PathOp{Kind: typeset.ClosePath})
-	if got := Stroke(nil, closed, Line{Width: 1, Tail: Arrowhead{Kind: ArrowOval}}); len(got) != 1 {
+	if got := Stroke(t.Context(), closed, Line{Width: 1, Tail: Arrowhead{Kind: ArrowOval}}); len(got) != 1 {
 		t.Errorf("closed outline: %d fragments", len(got))
 	}
-	if Stroke(nil, line(), Line{}) != nil {
+	if Stroke(t.Context(), line(), Line{}) != nil {
 		t.Error("a zero width stroked")
 	}
 }
@@ -128,7 +128,7 @@ func TestStroke_ArrowheadsPastTheLine(t *testing.T) {
 		{"a curve", curved, Line{Width: 4, Tail: big(ArrowTriangle)}, []typeset.Point{{X: 5}}, true, typeset.Point{}},
 	} {
 		tc.line.Color = typeset.Color{A: 1}
-		frags := Stroke(nil, tc.ops, tc.line)
+		frags := Stroke(t.Context(), tc.ops, tc.line)
 		if tc.body {
 			ops := frags[0].(*typeset.Path).Ops
 			if end := pathEnd(ops[len(ops)-1]); math.Abs(end.X-tc.end.X) > 1e-9 || math.Abs(end.Y-tc.end.Y) > 1e-9 {
@@ -147,7 +147,7 @@ func TestStroke_ArrowheadsPastTheLine(t *testing.T) {
 		}
 	}
 	// A line of no length keeps the dot its caps draw.
-	if got := Stroke(nil, []typeset.PathOp{short[0], {Kind: typeset.LineTo, P: pt(0, 0)}}, Line{Width: 4, Cap: typeset.RoundCap, Tail: big(ArrowOval)}); len(got) != 1 {
+	if got := Stroke(t.Context(), []typeset.PathOp{short[0], {Kind: typeset.LineTo, P: pt(0, 0)}}, Line{Width: 4, Cap: typeset.RoundCap, Tail: big(ArrowOval)}); len(got) != 1 {
 		t.Errorf("a line of no length: %d fragments, want 1", len(got))
 	}
 }
@@ -370,7 +370,7 @@ func TestFill_RectGradient(t *testing.T) {
 func TestGradientStroke(t *testing.T) {
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 0, Y: 10}}}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 100, Y: 10}}}}
 	stops := []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}
-	frags := GradientStroke(nil, ops, Line{Width: 4}, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 100, Height: 20})
+	frags := GradientStroke(t.Context(), ops, Line{Width: 4}, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 100, Height: 20})
 	if len(frags) != 1 {
 		t.Fatalf("%d fragments", len(frags))
 	}
@@ -387,7 +387,7 @@ func TestGradientStroke(t *testing.T) {
 	if math.Abs(y0-8) > 1e-6 || math.Abs(y1-12) > 1e-6 {
 		t.Errorf("outline spans y %v..%v, want 8..12", y0, y1)
 	}
-	if GradientStroke(nil, ops, Line{}, Paint{}, typeset.Rect{}) != nil {
+	if GradientStroke(t.Context(), ops, Line{}, Paint{}, typeset.Rect{}) != nil {
 		t.Error("a line of no width painted")
 	}
 }
@@ -470,9 +470,9 @@ func TestGradientStrokeOfManyDashes(t *testing.T) {
 	const dashes = 840_000
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 2 * dashes}}}}
 	stops := []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 1}}, {Offset: 1, Color: typeset.Color{B: 1, A: 1}}}
-	_, mem, done := limits.WithBudget(t.Context(), models.Limits{})
+	ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{})
 	defer done()
-	frags := GradientStroke(mem, ops, Line{Width: 1, Dash: []float64{1}}, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 2 * dashes, Height: 1})
+	frags := GradientStroke(ctx, ops, Line{Width: 1, Dash: []float64{1}}, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 2 * dashes, Height: 1})
 	if len(frags) != 1 || mem.Err() != nil {
 		t.Fatalf("%d fragments, %v", len(frags), mem.Err())
 	}

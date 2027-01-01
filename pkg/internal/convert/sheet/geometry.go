@@ -293,9 +293,6 @@ func (g *grid) drawn(ctx context.Context) [][]Range {
 	if g.drawnParts == nil && len(g.sh.Drawings) > 0 {
 		g.drawnParts = make([][]Range, len(g.sh.Drawings))
 		for i := range g.sh.Drawings {
-			if ctx.Err() != nil {
-				break // the pages report it
-			}
 			g.drawnParts[i] = g.drawingParts(ctx, &g.sh.Drawings[i])
 		}
 	}
@@ -411,6 +408,9 @@ func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typ
 	}
 	var parts []typeset.Rect
 	var out typeset.Rect
+	if ctx.Err() != nil {
+		return typeset.Rect{}, false // no further drawing is measured, and the pages report why
+	}
 	// The boxes are all that stays of what Reach lays out.
 	var drawn limits.Drawn
 	defer drawn.Release(limits.BudgetFrom(ctx))

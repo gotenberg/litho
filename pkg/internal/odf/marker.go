@@ -3,7 +3,6 @@ package odf
 import (
 	"context"
 	"math"
-	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -31,6 +30,8 @@ type markerOutline struct {
 	ops []typeset.PathOp
 	// box is the box of ops.
 	box typeset.Rect
+	// extremes are the points its box is taken from wherever a line puts it.
+	extremes []typeset.Point
 	// cut is how far below the top of box a line that comes from below
 	// stops.
 	cut float64
@@ -111,13 +112,14 @@ func (m *Marker) outline(ctx context.Context) *markerOutline {
 		}
 		o.box, _ = typeset.OpsBounds(o.ops)
 		o.cut = markerCut(o.ops, o.box)
+		o.extremes = shape.Extremes(ctx, o.ops)
 	})
 	return &m.drawn
 }
 
-// wholeUnits rounds the points of ops to whole numbers in place, within 32
-// bits: the units LibreOffice reads a marker's outline in. An outline narrower
-// than half a unit has no width in them, and a longer one a finite proportion.
+// wholeUnits rounds the points of ops to whole numbers in place, the units
+// LibreOffice reads a marker's outline in. An outline narrower than half a unit
+// has no width in them.
 //
 // # Corpus evidence
 //
@@ -128,10 +130,9 @@ func (m *Marker) outline(ctx context.Context) *markerOutline {
 //   - probe, odg: a triangle 0.5 wide prints as one 1 wide, one 0.1 wide
 //     prints nothing, and one 10,000,000 times as long as it is wide prints.
 func wholeUnits(ops []typeset.PathOp) []typeset.PathOp {
-	whole := func(v float64) float64 { return math.Round(min(max(v, math.MinInt32), math.MaxInt32)) }
 	for i := range ops {
 		for j, p := range ops[i].P {
-			ops[i].P[j] = typeset.Point{X: whole(p.X), Y: whole(p.Y)}
+			ops[i].P[j] = typeset.Point{X: math.Round(p.X), Y: math.Round(p.Y)}
 		}
 	}
 	return ops
@@ -144,7 +145,7 @@ func (o *markerOutline) lineEnd(width float64, center bool) *shape.LineEnd {
 	if !numeric.PositiveFinite(o.box.Width) || !numeric.PositiveFinite(o.box.Height) {
 		return nil
 	}
-	e := &shape.LineEnd{Ops: o.ops, Width: width, Length: float64(o.box.Height * k), Cut: float64(o.cut * k)}
+	e := &shape.LineEnd{Ops: o.ops, Extremes: o.extremes, Width: width, Length: float64(o.box.Height * k), Cut: float64(o.cut * k)}
 	forward := 0.0
 	if center {
 		forward = float64(e.Length / 2)
@@ -162,17 +163,25 @@ func (o *markerOutline) lineEnd(width float64, center bool) *shape.LineEnd {
 func markerCut(ops []typeset.PathOp, box typeset.Rect) float64 {
 	axis := box.X + float64(box.Width/2)
 	slack := float64(1e-6 * box.Width)
-	var met []float64
+	// first is the highest crossing of the axis, and next the highest one
+	// below the top.
+	first, next, below := math.Inf(1), math.Inf(1), float64(1e-6*box.Height)
+	cross := func(y float64) {
+		first = min(first, y)
+		if y > below {
+			next = min(next, y)
+		}
+	}
 	meet := func(p typeset.Point) {
 		if math.Abs(p.X-axis) <= slack {
-			met = append(met, p.Y-box.Y)
+			cross(p.Y - box.Y)
 		}
 	}
 	side := func(p, q typeset.Point) {
 		meet(p)
 		meet(q)
 		if (p.X-axis)*(q.X-axis) < 0 {
-			met = append(met, p.Y+float64((q.Y-p.Y)*((axis-p.X)/(q.X-p.X)))-box.Y)
+			cross(p.Y + float64((q.Y-p.Y)*((axis-p.X)/(q.X-p.X))) - box.Y)
 		}
 	}
 	var start, cur typeset.Point
@@ -196,15 +205,8 @@ func markerCut(ops []typeset.PathOp, box typeset.Rect) float64 {
 		}
 	}
 	side(cur, start)
-	slices.Sort(met)
-	slack = float64(1e-6 * box.Height)
-	if len(met) == 0 || met[0] > slack {
+	if first > below {
 		return box.Height
 	}
-	for _, y := range met {
-		if y > slack {
-			return y
-		}
-	}
-	return box.Height
+	return min(next, box.Height)
 }

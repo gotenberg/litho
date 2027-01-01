@@ -2441,7 +2441,7 @@ func (b *builder) geometryPicture(geom *shape.Geometry, fill shapeFill, g frameG
 				out = append(out, fill.draw(ctx, p, r)...)
 			}
 			if p.Stroke {
-				strokes = append(strokes, shape.Stroke(limits.BudgetFrom(ctx), p.Ops, line)...)
+				strokes = append(strokes, shape.Stroke(ctx, p.Ops, line)...)
 			}
 		}
 		return append(out, strokes...)

@@ -442,13 +442,13 @@ func (r *reader) shapeLine(p odf.Props) *shape.Line {
 	return s
 }
 
-// stroke returns the fragments that stroke ops with s, nil for no line, the
-// ends of the line charged to mem.
-func stroke(mem *limits.Budget, ops []typeset.PathOp, s *shape.Line) []typeset.Fragment {
+// stroke returns the fragments that stroke ops with s, nil for no line
+// ([shape.Stroke]).
+func stroke(ctx context.Context, ops []typeset.PathOp, s *shape.Line) []typeset.Fragment {
 	if s == nil || s.Color.A <= 0 || len(ops) < 2 {
 		return nil
 	}
-	return shape.Stroke(mem, ops, *s)
+	return shape.Stroke(ctx, ops, *s)
 }
 
 // bounds returns the bounding box of the points pts, grown by pad.
@@ -495,7 +495,8 @@ func lineEndsArt(s *shape.Line, paths func(context.Context) []shape.Path) func(c
 				ops = append(ops, p.Ops...)
 			}
 		}
-		return shape.EndsBounds(limits.BudgetFrom(ctx), ops, s.Head.Outline, s.Tail.Outline, m)
+		_, box, ok := shape.EndsBounds(ctx, ops, s.Head.Outline, s.Tail.Outline, m)
+		return box, ok
 	}
 }
 
@@ -514,7 +515,7 @@ func lineArt(el *odf.Element, s *shape.Line, dx, dy float64) (shapeArt, bool) {
 		bounds: bounds([][2]float64{{x1, y1}, {x2, y2}}, s.Width),
 		ends:   lineEndsArt(s, func(context.Context) []shape.Path { return []shape.Path{{Ops: ops, Stroke: true}} }),
 		draw: func(ctx context.Context, _ view) []typeset.Fragment {
-			return stroke(limits.BudgetFrom(ctx), ops, s)
+			return stroke(ctx, ops, s)
 		},
 	}, true
 }
@@ -625,7 +626,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 				out = append(out, hatch(ctx, path.Ops, box, m)...)
 			}
 			if path.Stroke {
-				out = append(out, stroke(limits.BudgetFrom(ctx), path.Ops, s)...)
+				out = append(out, stroke(ctx, path.Ops, s)...)
 			}
 		}
 		return out

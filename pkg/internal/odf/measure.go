@@ -237,13 +237,12 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		return typeset.Point{X: ox + float64(u*ux) + float64(v*vx), Y: oy + float64(u*uy) + float64(v*vy)}
 	}
 	ax, ay := x1+float64(dist*vx), y1+float64(dist*vy)
-	mem := limits.BudgetFrom(ctx)
 	var ends [2]*shape.LineEnd
 	for i, end := range [2]string{"start", "end"} {
 		ends[i] = measureMarker(ctx, p, ds, app, end)
 	}
 	m := &Measure{}
-	txt := measureString(mem, el, p, app, measureValue(app, x1, y1, x2, y2))
+	txt := measureString(limits.BudgetFrom(ctx), el, p, app, measureValue(app, x1, y1, x2, y2))
 	var tl *text.Line
 	if strings.TrimSpace(txt) != "" && fonts != nil {
 		lines, _, err := fonts.Layout(ctx, []text.Run{{Text: txt, Style: text.Style{Families: ts.Families, Size: ts.Size, Color: ts.Color}}}, measureLineWidth, text.Options{Whitespace: text.Preserve})
@@ -276,7 +275,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 	arrowsOut := arrows > 0 && (textOut || n < 1.5*arrows || textW+float64(measureArrowRoom/2*arrows) > n)
 	var out []typeset.Fragment
 	seg := func(u0, u1 float64, l shape.Line) {
-		out = append(out, measureStroked(l, []typeset.PathOp{
+		out = append(out, measureStroked(ctx, l, []typeset.PathOp{
 			{Kind: typeset.MoveTo, P: [3]typeset.Point{at(ax, ay, u0, 0)}},
 			{Kind: typeset.LineTo, P: [3]typeset.Point{at(ax, ay, u1, 0)}},
 		})...)
@@ -319,7 +318,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 	}
 	guide := func(ox, oy, extra float64) {
 		g0, g1 := at(ox, oy, 0, gap-extra), at(ox, oy, 0, dist+over)
-		out = append(out, measureStroked(line, []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{g0}}, {Kind: typeset.LineTo, P: [3]typeset.Point{g1}}})...)
+		out = append(out, measureStroked(ctx, line, []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{g0}}, {Kind: typeset.LineTo, P: [3]typeset.Point{g1}}})...)
 	}
 	guide(x1, y1, startGuide)
 	guide(x2, y2, endGuide)
@@ -337,7 +336,7 @@ func LayMeasure(ctx context.Context, el *Element, p Props, ds *DrawStyles, app M
 		if arrowsOut {
 			dir = -dir
 		}
-		o := e.Place(mem, at(ax, ay, tip, 0), at(ax, ay, tip+dir, 0), line.Color)
+		o := e.Place(ctx, at(ax, ay, tip, 0), at(ax, ay, tip+dir, 0), line.Color)
 		if o == nil {
 			continue
 		}
@@ -428,11 +427,11 @@ func measureBounds(pts []typeset.Point, pad float64) typeset.Rect {
 }
 
 // measureStroked returns the fragments that stroke ops with l.
-func measureStroked(l shape.Line, ops []typeset.PathOp) []typeset.Fragment {
+func measureStroked(ctx context.Context, l shape.Line, ops []typeset.PathOp) []typeset.Fragment {
 	if l.Color.A <= 0 {
 		return nil
 	}
-	return shape.Stroke(nil, ops, l)
+	return shape.Stroke(ctx, ops, l)
 }
 
 // measureStroke reads the stroke of graphic properties p (ODF 1.3, Part

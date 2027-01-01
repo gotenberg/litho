@@ -58,7 +58,7 @@ func TestStroke_CompoundBands(t *testing.T) {
 		{CompoundThinThick, "##...#######"},
 		{CompoundTriple, "##..####..##"},
 	} {
-		frags := Stroke(nil, rect, Line{Width: 12, Color: black, Compound: tc.c})
+		frags := Stroke(t.Context(), rect, Line{Width: 12, Color: black, Compound: tc.c})
 		var got []byte
 		for x := 94.5; x < 106; x++ {
 			c := byte('.')
@@ -89,19 +89,19 @@ func TestStroke_CompoundPastCapIsSingle(t *testing.T) {
 		x := float64(i + 1)
 		ops = append(ops, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{{X: x - 0.7, Y: 1}, {X: x - 0.3, Y: 1}, {X: x}}})
 	}
-	frags := Stroke(nil, ops, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble})
+	frags := Stroke(t.Context(), ops, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble})
 	if len(frags) != 1 || frags[0].(*typeset.Path).Stroke == nil {
 		t.Errorf("%d fragments, want the single stroke past the cap", len(frags))
 	}
 	short := ops[:3]
-	if frags := Stroke(nil, short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble}); len(frags) != 2 {
+	if frags := Stroke(t.Context(), short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble}); len(frags) != 2 {
 		t.Errorf("%d fragments under the cap, want the two bands", len(frags))
 	}
-	frags = Stroke(nil, short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}})
+	frags = Stroke(t.Context(), short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}})
 	if len(frags) != 1 || frags[0].(*typeset.Path).Stroke == nil || len(frags[0].(*typeset.Path).Stroke.Dash) != 2 {
 		t.Errorf("dashed compound line %+v, want one dashed stroke", frags)
 	}
-	frags = Stroke(nil, short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}, DashBands: true})
+	frags = Stroke(t.Context(), short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}, DashBands: true})
 	if len(frags) != 2 {
 		t.Fatalf("%d fragments, want the two bands dashed", len(frags))
 	}

@@ -24,7 +24,7 @@ func TestGradientStroke_ArrowheadsAndBands(t *testing.T) {
 		"bands":        {Line{Width: 4, Compound: CompoundTriple}, 3, typeset.EvenOdd},
 		"dashed bands": {Line{Width: 4, Compound: CompoundDouble, Dash: []float64{4, 4}, DashBands: true}, 2, typeset.NonZero},
 	} {
-		frags := GradientStroke(nil, ops, tc.line, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 100, Height: 20})
+		frags := GradientStroke(t.Context(), ops, tc.line, Paint{Kind: PaintGradient, Stops: stops}, typeset.Rect{Width: 100, Height: 20})
 		if len(frags) != tc.want {
 			t.Errorf("%s: %d fragments, want %d", name, len(frags), tc.want)
 		}
@@ -65,7 +65,7 @@ func TestGradientStroke_LevelLine(t *testing.T) {
 			{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: tc.box.X, Y: tc.box.Y}}},
 			{Kind: typeset.LineTo, P: [3]typeset.Point{{X: tc.box.X + tc.box.Width, Y: tc.box.Y + tc.box.Height}}},
 		}
-		frags := GradientStroke(nil, ops, Line{Width: 4}, Paint{Kind: PaintGradient, Stops: stops, Angle: tc.angle, Scaled: tc.scaled}, tc.box)
+		frags := GradientStroke(t.Context(), ops, Line{Width: 4}, Paint{Kind: PaintGradient, Stops: stops, Angle: tc.angle, Scaled: tc.scaled}, tc.box)
 		if len(frags) != 1 {
 			t.Fatalf("%s: %d fragments", name, len(frags))
 		}

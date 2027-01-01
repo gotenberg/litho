@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -229,8 +230,27 @@ func TestLineDrawing_Reported(t *testing.T) {
 	}
 }
 
-// TestLineMarker_Charged counts the outline each line keeps of its end
-// against the conversion's memory: a long outline costs every line it ends.
+// TestLineMarker_LongerThanThePage checks that the box of a line takes its
+// ends in, and leaves out ends that reach farther than the page is high: they
+// make no pages.
+func TestLineMarker_LongerThanThePage(t *testing.T) {
+	for length, want := range map[string]bool{"60": true, "60000": false} {
+		b := newTestBuilder(t, doc{
+			styles:      `<draw:marker draw:name="long" svg:viewBox="0 0 10 10" svg:d="M5 0L10 ` + length + ` 0 ` + length + `Z"/>`,
+			contentAuto: `<style:style style:name="long" style:family="graphic"><style:graphic-properties draw:marker-start="long" svg:stroke-width="0.1cm"/></style:style>`,
+			body:        `<text:p><draw:line text:anchor-type="as-char" svg:x1="0cm" svg:y1="0cm" svg:x2="0cm" svg:y2="1cm"/></text:p>`,
+		})
+		line := odfBody(b).Child(odf.NSText, "p").Child(odf.NSDraw, "line")
+		height := b.lineDrawing(line, b.graphicProps("long")).box.Height
+		if in := height > 50; in != want || height > b.currentGeom().box.Height {
+			t.Errorf("a marker of a length of %s makes the line %g points high", length, height)
+		}
+	}
+}
+
+// TestLineMarker_Charged checks that the outline of a line's end is made as the
+// line is drawn, not as it is read, and counted against the conversion's memory
+// for as long as the drawing lasts.
 func TestLineMarker_Charged(t *testing.T) {
 	d := doc{
 		styles:      `<draw:marker draw:name="long" svg:viewBox="0 0 10 10" svg:d="M5 0` + strings.Repeat("L10 10 0 10", 500) + `Z"/>`,
@@ -238,14 +258,26 @@ func TestLineMarker_Charged(t *testing.T) {
 		body:        `<text:p><draw:line text:anchor-type="as-char" svg:x1="0cm" svg:y1="0cm" svg:x2="3cm" svg:y2="0cm"/></text:p>`,
 	}
 	b := newTestBuilder(t, d)
-	ctx, _, stop := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+	ctx, mem, stop := limits.WithBudget(t.Context(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
 	defer stop()
 	b.ctx = ctx
 	line := odfBody(b).Child(odf.NSText, "p").Child(odf.NSDraw, "line")
+	var pic *layout.Picture
 	for range 100 {
-		b.lineDrawing(line, b.graphicProps("long"))
+		pic = b.lineDrawing(line, b.graphicProps("long")).picture()
 	}
-	if limits.BudgetFrom(ctx).Err() == nil {
+	for range 100 {
+		var drawn limits.Drawn
+		pic.Vector(limits.WithDrawn(ctx, &drawn), typeset.Rect{Width: pic.Width, Height: pic.Height})
+		drawn.Release(mem)
+	}
+	if mem.Err() != nil {
+		t.Errorf("lines drawn one after the other: %v", mem.Err())
+	}
+	for range 100 {
+		pic.Vector(ctx, typeset.Rect{Width: pic.Width, Height: pic.Height})
+	}
+	if mem.Err() == nil {
 		t.Error("the memory limit let the outlines through")
 	}
 }

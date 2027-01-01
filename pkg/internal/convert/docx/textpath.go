@@ -157,7 +157,7 @@ func (d *document) vmlTextPath(k *ooxml.Element, st *css.Style, w, h, turn float
 			sh := typeset.MapOps(ops, typeset.Translate(shadowDX, shadowDY))
 			out = append(out, shape.Fill(sh, r, shape.Paint{Kind: shape.PaintSolid, Color: *shadow})...)
 		}
-		return append(out, ss.PaintOps(ops, r)...)
+		return append(out, ss.PaintOps(ctx, ops, r)...)
 	}
 	return &layout.Node{Kind: layout.Replaced, Style: ps, Picture: pic, Alt: str}
 }

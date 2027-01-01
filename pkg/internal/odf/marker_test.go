@@ -21,7 +21,7 @@ func markedLine(t *testing.T, d, props string) (line, end string, warned []warn.
 		ds.Markers["m"] = &Marker{D: d}
 	}
 	e := ds.LineEnd(t.Context(), p, "end", MarkerWidth, func(_ string, _ warn.Code, effect warn.Effect, _ string) { warned = append(warned, effect) })
-	for i, f := range shape.Stroke(nil, typeset.LineOps(0, 0, 100, 0), shape.Line{Width: 0.1, Color: typeset.Color{A: 1}, Tail: shape.Arrowhead{Outline: e}}) {
+	for i, f := range shape.Stroke(t.Context(), typeset.LineOps(0, 0, 100, 0), shape.Line{Width: 0.1, Color: typeset.Color{A: 1}, Tail: shape.Arrowhead{Outline: e}}) {
 		s := ""
 		for _, op := range f.(*typeset.Path).Ops {
 			for _, q := range op.P[:op.Kind.Points()] {
@@ -93,5 +93,15 @@ func TestMarker_OutlineReadOnce(t *testing.T) {
 	m := &Marker{D: "M0 20L10 0L20 20z"}
 	if a, b := m.outline(t.Context()).lineEnd(10, false), m.outline(t.Context()).lineEnd(20, true); &a.Ops[0] != &b.Ops[0] {
 		t.Error("the outline was read again")
+	}
+}
+
+// TestMarker_OutlineOfAnySize checks that a line end keeps a finite length
+// whatever numbers its marker writes.
+func TestMarker_OutlineOfAnySize(t *testing.T) {
+	for d, want := range map[string]float64{"M0 1e8L10 0L20 1e8z": 1e8, "M0 3e9L10 0L20 3e9z": 1e9, "M0 9e99L10 -9e99L20 9e99z": 2e9} {
+		if e := (&Marker{D: d}).outline(t.Context()).lineEnd(20, false); e == nil || e.Width != 20 || e.Length != want {
+			t.Errorf("%s ends a line with %+v, want it %g long", d, e, want)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package shape
 
 import (
+	"context"
 	"math"
 	"slices"
 
@@ -163,12 +164,10 @@ func arrowFactor(s ArrowSize, open bool) float64 {
 // straight line its arrowheads cover whole is its arrowheads alone. A closed
 // subpath has no arrowheads. An end of an outline of its own is placed as
 // [PlaceEnds] says, on every open subpath. A zero width strokes nothing. A
-// compound line is its bands ([CompoundBands]), with flat ends. An end mem
-// cannot hold refuses it.
-//
-// Stroke takes no context: it copies ops and reads them in passes linear in
-// their length, and makes at most two arrowheads, or the ends mem charges.
-func Stroke(mem *limits.Budget, ops []typeset.PathOp, l Line) []typeset.Fragment {
+// compound line is its bands ([CompoundBands]), with flat ends. What it returns
+// may share ops. The budget of ctx is charged for the ends of an outline of
+// their own and for the copy of a line an arrowhead shortens.
+func Stroke(ctx context.Context, ops []typeset.PathOp, l Line) []typeset.Fragment {
 	if len(ops) == 0 || !numeric.PositiveFinite(l.Width) {
 		return nil
 	}
@@ -177,7 +176,7 @@ func Stroke(mem *limits.Budget, ops []typeset.PathOp, l Line) []typeset.Fragment
 		// in a group of its transparency, so that none of it shows twice.
 		alpha := l.Color.A
 		l.Color.A = 1
-		line, out := PlaceEnds(mem, ops, l.Head.Outline, l.Tail.Outline, l.Color)
+		line, out := PlaceEnds(ctx, ops, l.Head.Outline, l.Tail.Outline, l.Color)
 		if len(line) > 0 {
 			out = append(strokeLine(line, l), out...)
 		}
@@ -186,8 +185,14 @@ func Stroke(mem *limits.Budget, ops []typeset.PathOp, l Line) []typeset.Fragment
 		}
 		return out
 	}
-	// A copy, so shortening leaves the caller's outline alone.
-	line := slices.Clone(ops)
+	line := ops
+	if l.Head.Kind != ArrowNone || l.Tail.Kind != ArrowNone {
+		// A copy, so shortening leaves the caller's outline alone.
+		if !takeOutline(ctx, len(ops)) {
+			return nil // the refusal stops the conversion
+		}
+		line = slices.Clone(ops)
+	}
 	var heads []typeset.Fragment
 	base := math.Max(l.Width, minArrowBase)
 	// Both ends are read before either is shortened: an arrowhead longer than
@@ -457,9 +462,9 @@ const strokeTolerance = 1e-4
 // painted with p over box: the outlines of the line, its bands and its
 // arrowheads ([StrokeOutlines]) filled with p, as a gradient line (ECMA-376
 // Part 1, 20.1.2.2.24 ln with a gradFill) paints. nil when the stroke paints
-// nothing or its outline cannot be built. An outline mem cannot hold refuses
-// it ([stroke.Outline]).
-func GradientStroke(mem *limits.Budget, ops []typeset.PathOp, l Line, p Paint, box typeset.Rect) []typeset.Fragment {
+// nothing or its outline cannot be built. An outline the budget of ctx cannot
+// hold refuses it ([stroke.Outline]).
+func GradientStroke(ctx context.Context, ops []typeset.PathOp, l Line, p Paint, box typeset.Rect) []typeset.Fragment {
 	fill := typeset.Fill{Color: p.Color}
 	if p.Kind == PaintGradient {
 		stops, _ := NormalStops(p.Stops)
@@ -472,7 +477,7 @@ func GradientStroke(mem *limits.Budget, ops []typeset.PathOp, l Line, p Paint, b
 		}
 	}
 	var out []typeset.Fragment
-	for _, o := range StrokeOutlines(mem, ops, l) {
+	for _, o := range StrokeOutlines(ctx, ops, l) {
 		f := fill
 		f.Rule = o.Fill.Rule
 		o.Fill = &f
@@ -484,18 +489,18 @@ func GradientStroke(mem *limits.Budget, ops []typeset.PathOp, l Line, p Paint, b
 // StrokeOutlines returns what [Stroke] draws of the outline ops as filled
 // paths: the outline of the line, or of its bands, and its arrowheads, each to
 // fill by its rule; nil when they paint nothing or cannot be built. An outline
-// mem cannot hold refuses it ([stroke.Outline]).
-func StrokeOutlines(mem *limits.Budget, ops []typeset.PathOp, l Line) []*typeset.Path {
+// the budget of ctx cannot hold refuses it ([stroke.Outline]).
+func StrokeOutlines(ctx context.Context, ops []typeset.PathOp, l Line) []*typeset.Path {
 	var out []*typeset.Path
 	l.Color.A = 1 // one path a part, no group
-	for _, f := range Stroke(mem, ops, l) {
+	for _, f := range Stroke(ctx, ops, l) {
 		p, ok := f.(*typeset.Path)
 		if !ok {
 			continue
 		}
 		if s := p.Stroke; s != nil {
 			// The outline is empty for a line its arrowheads leave no length.
-			o := StrokeOutline(mem, p.Ops, Line{Width: s.Width, Cap: s.Cap, Join: s.Join, Dash: s.Dash})
+			o := StrokeOutline(limits.BudgetFrom(ctx), p.Ops, Line{Width: s.Width, Cap: s.Cap, Join: s.Join, Dash: s.Dash})
 			p = &typeset.Path{Ops: o, Fill: &typeset.Fill{Rule: typeset.NonZero}}
 		}
 		if len(p.Ops) > 0 {
