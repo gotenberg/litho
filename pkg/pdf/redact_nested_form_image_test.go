@@ -223,6 +223,9 @@ func TestWriterRedactBlanksALossyTileInPlace(t *testing.T) {
 //     source.
 func TestWriterRedactCopiesASharedPhotographNextToALossyTile(t *testing.T) {
 	t.Parallel()
+	if raceEnabled {
+		t.Skip("the pixels of its pictures take too long under the race detector")
+	}
 	ctx := context.Background()
 	data, err := dct.Encode(ctx, photoSamples(lossyBlankSide), lossyBlankSide, lossyBlankSide, 3, dct.EncodeOptions{Quality: 90})
 	if err != nil {

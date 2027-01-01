@@ -351,6 +351,9 @@ func TestBackdropFilter_HoldsFixedAndAbsolute(t *testing.T) {
 // reaches past its page: a transformed element taller than the 14,400
 // points a drawing can hold filters the part the page shows.
 func TestBackdropFilter_CutToThePage(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the pixels of its tall element take too long under the race detector")
+	}
 	moved := func(s *css.Style) {
 		s.Transform = []css.TransformFunc{{Kind: css.TransformTranslate, X: css.Pts(px(1))}}
 	}

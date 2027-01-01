@@ -405,7 +405,7 @@ func TestAnimate_Ends(t *testing.T) {
 			}
 			start := time.Now()
 			Animate(ctx, doc, css.AnimationsAtStart, mem)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := time.Since(start); d > 3*time.Second && !raceEnabled {
 				t.Errorf("%v", d)
 			}
 			if ctx.Err() != nil {

@@ -39,6 +39,9 @@ func deviceRGBPDF(filler int) []byte {
 // the remediation rewrites the file whole, renumbering every object.
 func TestRemediatePDFA_OutputIntentPastAHundredThousandObjects(t *testing.T) {
 	t.Parallel()
+	if raceEnabled {
+		t.Skip("its hundred thousand objects take too long under the race detector")
+	}
 	ctx := context.Background()
 	residual := func(data []byte) []string {
 		t.Helper()

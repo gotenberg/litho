@@ -32,6 +32,9 @@ func formTextPDF() []byte {
 // edit queued before the redaction, which the fallback writes out first.
 func TestWriterRedactRasterFallback(t *testing.T) {
 	t.Parallel()
+	if raceEnabled {
+		t.Skip("the pixels of its pictures take too long under the race detector")
+	}
 	takeHeavySlot(t)
 	ctx := context.Background()
 	data := formTextPDF()

@@ -595,6 +595,9 @@ func TestFromEML_CentredTables(t *testing.T) {
 // follow the message's size.
 func TestFromEML_LargeAttachmentsUnderALowLimit(t *testing.T) {
 	t.Parallel()
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
 	fonts := WithConvertFontDirs(convertFontDir(t))
 	r := rand.New(rand.NewPCG(1, 1))
 	message := func(n int) string {

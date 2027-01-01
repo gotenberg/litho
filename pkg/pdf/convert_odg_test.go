@@ -177,7 +177,13 @@ func TestFromODG_Hostile(t *testing.T) {
 		{name: "pages", src: crowdedODG(a4, "", "", "", strings.Repeat(page(rect), 101)), says: "Limits.MaxConvertPages", err: ErrConvertTooManyPages},
 		{name: "shapes of one page", src: crowdedODG(a4, "", "", "", page(strings.Repeat(rect, 20_000))), says: "Limits.MaxConvertMemoryBytes", err: ErrConvertInputTooLarge},
 	} {
-		for form, src := range map[string][]byte{"flat": []byte(tc.src), "packed": packFlatODF(t, []byte(tc.src))} {
+		forms := map[string][]byte{"flat": []byte(tc.src), "packed": packFlatODF(t, []byte(tc.src))}
+		// Both forms read the same drawing, which takes long under the race
+		// detector: it sees the flat one of a page and of many.
+		if raceEnabled && tc.name != "a far shape in a group" && tc.name != "pages that link to one another" {
+			delete(forms, "flat")
+		}
+		for form, src := range forms {
 			var out bytes.Buffer
 			rep, err := FromODG(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithConvertLimits(limits)).WriteTo(t.Context(), &out)
 			if tc.err != nil {
