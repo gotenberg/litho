@@ -121,7 +121,7 @@ func TestConvert_BinaryCycles(t *testing.T) {
 		}},
 		"tables of each other": {"rich_text", func(files map[string][]byte) {
 			files["xl/worksheets/sheet1.xml"] = []byte(`<worksheet xmlns="` + nsWorkbook + `" xmlns:r="` + strings.TrimSuffix(relOffice, "/") + `"><sheetData><row r="1"><c r="A1" t="str"><v>x</v></c><c r="B1" t="str"><v>x</v></c></row><row r="2">` +
-				fmt.Sprintf(cell+cell, "A2", "SUM(T2[x])", "B2", "SUM(T1[x])") + `</row></sheetData><tableParts count="2"><tablePart r:id="t1"/><tablePart r:id="t2"/></tableParts></worksheet>`)
+				fmt.Sprintf(cell+cell+cell, "A2", "SUM(T2[x])", "B2", "SUM(T1[x])", "C2", "1+2+3") + `</row></sheetData><tableParts count="2"><tablePart r:id="t1"/><tablePart r:id="t2"/></tableParts></worksheet>`)
 			files[sheetRels] = fmt.Appendf(nil, rels, fmt.Sprintf(rel+rel, "t1", "table", "../tables/table1.xml", "t2", "table", "../tables/table2.xml"))
 			files["xl/tables/table1.xml"] = fmt.Appendf(nil, tableOf, 1, "A1:A2", 2)
 			files["xl/tables/table2.xml"] = fmt.Appendf(nil, tableOf, 2, "B1:B2", 1)
@@ -152,7 +152,8 @@ func TestConvert_BinaryCycles(t *testing.T) {
 				t.Error(diff)
 			}
 			if name == "tables of each other" {
-				// The reader of each form finds the sheet in the place of a table.
+				// The reader of each form finds the sheet in the place of a table,
+				// whose formulas are not read amid the one that names the table.
 				twin.xml[sheetRels] = bytes.Replace(twin.xml[sheetRels], []byte("../tables/table1.xml"), []byte("sheet1.xml"), 1)
 				binRels := relsName(binaryName("xl/worksheets/sheet1.xml"))
 				itself := bytes.Replace(twin.binary[binRels], []byte("tables/table1.bin"), []byte("worksheets/sheet1.bin"), 1)
@@ -160,8 +161,10 @@ func TestConvert_BinaryCycles(t *testing.T) {
 					t.Fatalf("no table in %s", itself)
 				}
 				twin.binary[binRels] = itself
-				if diff := sameBook(t, twin, fonts); diff != "" {
-					t.Error("a table that is its sheet: " + diff)
+				for _, r := range recalculations {
+					if diff := sameBook(t, twin, fonts, pdf.WithFormulaRecalculation(r.when)); diff != "" {
+						t.Errorf("a table that is its sheet, computed %s: %s", r.name, diff)
+					}
 				}
 			}
 		})
