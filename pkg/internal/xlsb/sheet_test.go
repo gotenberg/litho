@@ -148,8 +148,8 @@ func TestSheet_Setup(t *testing.T) {
 	checkParts(t, brtBeginSheet, brtEndSheet, "chartsheet", []partCase{
 		{
 			"chart sheet",
-			[][]byte{record(brtCsProp, uint16(0), make([]byte, 8), ""), record(brtBeginCsViews), record(141, make([]byte, 10)), record(142), record(140), chartSetup(-3, 1|1<<2|1<<4|1<<5), record(brtDrawing, "rId1")},
-			`<sheetViews><sheetView workbookViewId="0"/></sheetViews><pageSetup paperSize="9" orientation="landscape" blackAndWhite="1" draft="1" firstPageNumber="4294967293" useFirstPageNumber="1"/><drawing id="rId1"/>`,
+			[][]byte{record(brtCsProp, uint16(0), make([]byte, 8), ""), record(brtBeginCsViews), record(141, make([]byte, 10)), record(142), record(140), chartSetup(-3, 1|1<<2|1<<4|1<<5), record(brtDrawing, "rId1"), record(brtLegacyDrawingHF, "rId2")},
+			`<sheetViews><sheetView workbookViewId="0"/></sheetViews><pageSetup paperSize="9" orientation="landscape" blackAndWhite="1" draft="1" firstPageNumber="4294967293" useFirstPageNumber="1"/><drawing id="rId1"/><legacyDrawingHF id="rId2"/>`,
 		},
 		{
 			"custom views of a chart sheet",

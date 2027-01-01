@@ -14,8 +14,9 @@
 //   - It holds what the conversion of a spreadsheet reads. What the records
 //     say besides, such as the panes and the selection of a view, the outline
 //     of the rows, the criteria of a filter, whose rows are hidden, the
-//     formulas of the columns of a table, which its cells hold, or the
-//     resolution of a printer, it leaves out.
+//     formulas of the columns of a table, which its cells hold, the formats
+//     of a pivot table or the resolution of a printer, it leaves out. A field
+//     a pivot cache computes has the formula 0, which says that there is one.
 //   - A record always stores what Excel leaves out of an .xlsx when it is the
 //     default, and the reader of a workbook tells a value that is absent from
 //     one that says the default. The code that leaves one out says so.
@@ -47,6 +48,9 @@
 // without any, which stand at their defaults and keep the place that other
 // records count, or none where XML has no such element: a run of columns or a
 // page break says nothing without its place.
+//
+// The records of a pivot cache stand one after the other without their types,
+// which the definition of the cache gives: without it they are malformed.
 //
 // # Safety
 //
