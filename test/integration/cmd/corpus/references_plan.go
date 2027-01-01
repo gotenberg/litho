@@ -88,10 +88,11 @@ func (p referencePlan) unaskedNotices(corpus string, fixtures []Fixture) []strin
 }
 
 // planReferences reads the reference each fixture's source in m borrows, and
-// why no engine is asked for one (see [referencePlan]). It fails when a reference_of names
-// the fixture itself, a fixture the corpus does not list, a fixture that
-// borrows in turn or one that no engine is asked to print. A source that does not load borrows nothing and sets nothing: the
-// cells that convert it report why.
+// why no engine is asked for one (see [referencePlan]). It fails when a
+// reference_of names the fixture itself, a fixture the corpus does not list,
+// a fixture that borrows in turn or one that no engine is asked to print. A
+// source that does not load borrows nothing and sets nothing: the cells that
+// convert it report why.
 func planReferences(m *Manifest, fixtures []Fixture) (referencePlan, error) {
 	ids := make(map[string]bool, len(fixtures))
 	for _, fx := range fixtures {

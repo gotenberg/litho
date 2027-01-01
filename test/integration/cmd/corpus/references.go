@@ -676,27 +676,29 @@ func (g *gotenberg) convert(ctx context.Context, engine string, j referenceJob) 
 }
 
 // buildReferences converts each source of a corpus with the route its
-// manifest names, through the converter open starts, and writes the PDF to <name>.pdf of the corpus's reference directory
-// in its testdata: the committed sources/<name>/ directories (an Office
-// document or an html page, and an optional options.json each), the
-// documents a build corpus zips, and the documents the corpus's
-// documents.json lists, fetched by corpus fetch, each named by its ID with
-// "/" written "__". A key options.json leaves out keeps the route's default.
+// manifest names, through the converter open starts, and writes the PDF to
+// <name>.pdf of the corpus's reference directory in its testdata: the
+// committed sources/<name>/ directories (an Office document or an html page,
+// and an optional options.json each), the documents a build corpus zips, and
+// the documents the corpus's documents.json lists, fetched by corpus fetch,
+// each named by its ID with "/" written "__". A key options.json leaves out
+// keeps the route's default.
 //
 // The reference directory's manifest.json records, per reference, the image
-// (or [microsoftRenderer], with the day it was built),
-// the pin the fetched documents come from and its value, and the SHA-256 of
-// the source (see [sourceDigest]), of its options.json and of the PDF, so
-// corpus run refuses a reference built from another pin or from a source
-// that changed since. A source the route refuses is recorded under "failed"
-// with the route's answer, and gets no reference. So is a source that names
-// no reference_of and sets litho's own options, or is of a format the engine
-// does not convert, without being converted: no engine takes those options,
-// so its reference would print another document (see [noReference]). open is called only when a source is to
-// be converted, so a run that records only such sources needs no container
-// and no sign-in, and once for each set of installed fixture fonts the
-// sources to convert name: a source converts with exactly the fonts it
-// names, and its record holds their digest (see [installedFontsDigest]).
+// (or [microsoftRenderer], with the day it was built), the pin the fetched
+// documents come from and its value, and the SHA-256 of the source (see
+// [sourceDigest]), of its options.json and of the PDF, so corpus run refuses
+// a reference built from another pin or from a source that changed since. A
+// source the route refuses is recorded under "failed" with the route's
+// answer, and gets no reference. So is a source that names no reference_of
+// and sets litho's own options, or is of a format the engine does not
+// convert, without being converted: no engine takes those options, so its
+// reference would print another document (see [noReference]). open is called
+// only when a source is to be converted, so a run that records only such
+// sources needs no container and no sign-in, and once for each set of
+// installed fixture fonts the sources to convert name: a source converts with
+// exactly the fonts it names, and its record holds their digest (see
+// [installedFontsDigest]).
 func buildReferences(ctx context.Context, open func(ctx context.Context, fonts []string) (referenceConverter, error), m *Manifest, pins *resolvedPins, only []string) error {
 	if isBuildCorpus(m) || hasFlatPapers(m) {
 		if err := buildCorpus(ctx, m); err != nil {
