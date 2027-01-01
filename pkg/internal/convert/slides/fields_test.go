@@ -300,7 +300,8 @@ func groupScaleX(pg *typeset.Page) float64 {
 }
 
 // TestText_ShrinkGroup checks that the bodies of a shrink group share the
-// smallest scale any of them needs.
+// smallest scale any of them needs, one in a group with a shape too far from
+// its slide among them.
 func TestText_ShrinkGroup(t *testing.T) {
 	a20 := arial(20)
 	full := box(100, 100, 200, 30, para("One", a20), para("Two", a20), para("Three", a20))
@@ -317,6 +318,13 @@ func TestText_ShrinkGroup(t *testing.T) {
 	}
 	if oth.size != 20 {
 		t.Errorf("another group's body at %v, want 20", oth.size)
+	}
+	far := &Shape{Kind: KindGroup, Kids: []*Shape{{Box: typeset.Rect{X: 1e9, Width: 1, Height: 1}}, full}}
+	far.Box = far.Kids[0].Box.Union(full.Box)
+	far.Child = far.Box
+	pg = convert(t, deck(&Slide{Shapes: []*Shape{far, alone}}), office.Options{}).Pages[0]
+	if got := find(t, pg, "Fits"); got.size != one.size {
+		t.Errorf("a body beside a far group at %v, want %v", got.size, one.size)
 	}
 }
 

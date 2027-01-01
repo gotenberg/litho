@@ -91,6 +91,9 @@ func TestRead_Losses(t *testing.T) {
 		{"transparent text in the automatic color", "", "", "", span("automatic"), ""},
 		{"automatic color as written", "", "", "", span("plain"), ""},
 		{"transparent blank", "", "", "", strings.Replace(span("faint"), "words", " ", 1), ""},
+		{"transparent text without a color", "", "", "", span("thin"), faint},
+		{"link in transparent text", "", "", "", strings.Replace(span("thin"), "words", `<text:a xlink:href="https://example.com/">words</text:a>`, 1), ""},
+		{"transparent Fontwork", "", "", "", strings.Replace(strings.Replace(custom(`draw:text-path="true"`, `<text:p><text:span text:style-name="faint">words</text:span></text:p>`), "non-primitive", "fontwork-wave", 1), "L 10 0 10 10 Z N", "L 10 0 N M 0 10 L 10 10 N", 1), ""},
 		{"gradient beside an opacity", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="fade"`, "", "", ellipse, mean},
 		{"gradient beside a lower opacity", `draw:fill="solid" draw:opacity="50%" draw:opacity-name="fade"`, "", "", ellipse, ""},
 		{"opaque gradient", `draw:fill="solid" draw:opacity="100%" draw:opacity-name="full"`, "", "", ellipse, ""},
@@ -125,7 +128,7 @@ func TestRead_Losses(t *testing.T) {
 					`<style:style style:name="down" style:family="graphic"><style:paragraph-properties style:writing-mode="tb-rl"/></style:style>` +
 					`<draw:opacity draw:name="fade" draw:style="linear" draw:start="100%" draw:end="0%"/>` +
 					`<draw:opacity draw:name="full" draw:style="linear" draw:start="100%" draw:end="100%"/>` +
-					style("faint", "", `fo:color="#ff0000" loext:opacity="25%"`),
+					style("faint", "", `fo:color="#ff0000" loext:opacity="25%"`) + style("thin", "", `loext:opacity="25%"`),
 				auto: `<style:style style:name="s" style:family="graphic" style:parent-style-name="base"><style:graphic-properties ` + tc.graphic + `>` + tc.kids +
 					`</style:graphic-properties><style:paragraph-properties ` + tc.para + `/></style:style>` +
 					style("opaque", ` style:parent-style-name="faint"`, `fo:color="#0000ff"`) +

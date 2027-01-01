@@ -3,6 +3,7 @@ package slides
 import (
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -34,6 +35,25 @@ func TestStroke_PaintedLineOfSeveralParts(t *testing.T) {
 			if p, ok := f.(*typeset.Path); !ok || p.Fill == nil || p.Fill.Shading == nil {
 				t.Errorf("%s: %+v is not filled with the gradient", name, f)
 			}
+		}
+	}
+}
+
+// TestStroke_PaintedLineOfALongSlide checks that a gradient paints a line as
+// long as the slide on one longer than coordinates go on others, and there
+// alone.
+func TestStroke_PaintedLineOfALongSlide(t *testing.T) {
+	t.Parallel()
+	gradient := &Fill{Kind: FillGradient, Gradient: &Gradient{Stops: []Stop{{Color: css.Color{R: 1, A: 1}}, {Position: 1, Color: css.Color{B: 1, A: 1}}}}}
+	const long = 2 * maxCoordinate
+	for width, painted := range map[float64]bool{long: true, 720: false} {
+		sh := &Shape{Kind: KindGroup, Box: typeset.Rect{Y: 10, Width: long, Height: 10}, Kids: []*Shape{{Box: typeset.Rect{Y: 10, Width: long, Height: 10}, Line: Line{Width: 4, Color: css.Color{R: 1, A: 1}, Paint: gradient}}}}
+		sh.Child = sh.Box
+		out := convert(t, deck(&Slide{Width: width, Height: 540, Shapes: []*Shape{sh}}), office.Options{})
+		var all []placed
+		flatten(out.Pages[0].Content, typeset.Identity, 1, &all)
+		if got := len(all) == 1 && all[0].path != nil && all[0].path.Fill != nil && all[0].path.Fill.Shading != nil; got != painted || !painted && len(all) != 0 {
+			t.Errorf("a slide %v points wide paints %+v, want the gradient: %v", width, all, painted)
 		}
 	}
 }

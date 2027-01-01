@@ -253,8 +253,8 @@ func TestConvert_PageUnderTheShortest(t *testing.T) {
 }
 
 // TestConvert_ShapesOfALongSlide checks that a slide longer than coordinates go
-// on others draws what lies on it, its shapes, its text, its tables and its
-// links, and that a slide after it leaves out what lies as far.
+// on others draws what lies on it, its shapes, one that passes both its ends
+// among them, its text, its tables and its links, and that a slide after it leaves out what lies as far.
 func TestConvert_ShapesOfALongSlide(t *testing.T) {
 	t.Parallel()
 	const far = maxCoordinate + 1000
@@ -264,7 +264,7 @@ func TestConvert_ShapesOfALongSlide(t *testing.T) {
 	table := &Shape{Kind: KindTable, Box: typeset.Rect{Y: 300, Width: 1 << 20, Height: 50}, Table: &Table{ColumnWidths: []float64{1 << 20}, Rows: []TableRow{{Height: 50, Cells: []TableCell{{Fill: Fill{Kind: FillSolid, Color: sizedColors[1]}}}}}}}
 	child := at(far, 100)
 	group := &Shape{Kind: KindGroup, Box: child.Box, Child: child.Box, Kids: []*Shape{child}}
-	whole := at(0, 1<<20)
+	whole := at(-1<<18, 3<<19)
 	whole.Text = &TextBody{Paragraphs: []Paragraph{para("whole", arial(20))}, Wrap: true}
 	out := convert(t, deck(&Slide{Width: 1 << 20, Height: 900, Shapes: []*Shape{at(1<<20-100, 200), whole, group, table}}, &Slide{Shapes: []*Shape{at(far, 100)}}), office.Options{})
 	var all []placed
@@ -276,7 +276,7 @@ func TestConvert_ShapesOfALongSlide(t *testing.T) {
 			filled = append(filled, p.bounds())
 		}
 	}
-	want := []typeset.Rect{{X: 1<<20 - 100, Y: 100, Width: 200, Height: 50}, {Y: 100, Width: 1 << 20, Height: 50}, {X: far, Y: 100, Width: 100, Height: 50}, {Y: 300, Width: 1 << 20, Height: 50}}
+	want := []typeset.Rect{{X: 1<<20 - 100, Y: 100, Width: 200, Height: 50}, {X: -1 << 18, Y: 100, Width: 3 << 19, Height: 50}, {X: far, Y: 100, Width: 100, Height: 50}, {Y: 300, Width: 1 << 20, Height: 50}}
 	if !slices.EqualFunc(filled, want, func(a, b typeset.Rect) bool { return rectNear(a, b, 1e-6) }) || len(texts) != 1 || texts[0].text != "whole" || len(out.Pages[0].Links) != 3 {
 		t.Errorf("the long slide paints %+v, %+v and %d links, want %+v", filled, texts, len(out.Pages[0].Links), want)
 	}
