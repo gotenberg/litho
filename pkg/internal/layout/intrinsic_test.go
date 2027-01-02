@@ -1,10 +1,12 @@
 package layout
 
 import (
+	"context"
 	"image/color"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // findNode returns the first box under b, in tree order, that n generated.
@@ -167,5 +169,42 @@ func TestPercentageWidth_InContainersSizedByContent(t *testing.T) {
 		}, full, [3]float64{120, 40, 120}},
 	} {
 		t.Run(tt.name, func(t *testing.T) { check(t, tt.make, tt.mods, 400, tt.want) })
+	}
+}
+
+// A picture without a natural size takes the default object width, 300
+// pixels, when a percentage width is measured (CSS 2.1, 10.3.2), and
+// follows its container when its width is auto.
+func TestPercentageWidth_PictureWithoutNaturalSize(t *testing.T) {
+	calc := css.Dimension{Kind: css.Calc, Value: px(-10), Fraction: 1}
+	high := &Picture{Width: px(120), Height: px(40), NoNaturalWidth: true, Vector: func(context.Context, typeset.Rect) []typeset.Fragment { return nil }}
+	vector := func(w, h float64, noRatio bool) *Picture {
+		return &Picture{Width: px(w), Height: px(h), NoNaturalWidth: true, NoNaturalHeight: true, NoRatio: noRatio, Vector: func(context.Context, typeset.Rect) []typeset.Fragment { return nil }}
+	}
+	for _, tt := range []struct {
+		name string
+		pic  *Picture
+		mods []func(*css.Style)
+		page float64
+		want [2]float64
+	}{
+		{"wide", vector(300, 100, false), []func(*css.Style){widthDim(pct(1))}, 400, [2]float64{300, 100}},
+		{"tall", vector(50, 150, false), []func(*css.Style){widthDim(pct(1))}, 400, [2]float64{300, 900}},
+		{"half", vector(300, 100, false), []func(*css.Style){widthDim(pct(0.5))}, 400, [2]float64{150, 50}},
+		{"calc", vector(300, 100, false), []func(*css.Style){widthDim(calc)}, 400, [2]float64{290, 290.0 / 3}},
+		{"natural height", high, []func(*css.Style){widthDim(pct(1))}, 400, [2]float64{120, 40}},
+		{"narrow", vector(300, 100, false), []func(*css.Style){widthDim(pct(1))}, 60, [2]float64{60, 20}},
+		{"max-width", vector(300, 100, false), []func(*css.Style){widthDim(pct(1)), maxWidth(css.Pts(px(80)))}, 400, [2]float64{80, 80.0 / 3}},
+		{"max-height", vector(50, 150, false), []func(*css.Style){widthDim(pct(1)), func(s *css.Style) { s.MaxHeight = css.Pts(px(60)) }}, 400, [2]float64{20, 60}},
+		{"auto width", vector(300, 100, false), nil, 400, [2]float64{0, 0}},
+		{"preferred ratio", vector(300, 150, true), []func(*css.Style){widthDim(pct(1)), ratio(3, 1)}, 400, [2]float64{300, 100}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			img := &Node{Kind: Replaced, Style: inlineSty(tt.mods...), Picture: tt.pic}
+			b := findNode(boxes(t, doc(el(sty(float(css.FloatLeft)), img)), page(tt.page, 2000)), img)
+			if got := [2]float64{b.w / css.Pt, b.h / css.Pt}; !near(got[0], tt.want[0]) || !near(got[1], tt.want[1]) {
+				t.Errorf("picture %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

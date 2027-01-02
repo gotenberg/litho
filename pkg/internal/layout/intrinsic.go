@@ -41,7 +41,7 @@ func (e *engine) intrinsic(b *box) (float64, float64) {
 		} else if b.picture != nil {
 			// The box carries b's padding and borders, which a
 			// border-box min or max size takes out (CSS UI 3, 4.1).
-			w, _ = e.replacedSize(&box{st: autoWidth(src), picture: b.picture, kind: kindReplaced, pd: pd, bd: bd}, cblock{})
+			w, _ = e.replacedSize(&box{st: autoWidth(src), picture: defaultSized(src, b.picture), kind: kindReplaced, pd: pd, bd: bd}, cblock{})
 		}
 		lo, hi = w, w
 		if shrinksToNothing(src) && !e.acrossFlow(b) {
@@ -123,6 +123,33 @@ func shrinksToNothing(st *css.Style) bool {
 func (e *engine) acrossFlow(b *box) bool {
 	return b.st.WritingMode.Vertical() != e.frameOf(b).Vertical()
 }
+
+// defaultSized returns the picture pic of a replaced box of computed style
+// st as its width is measured: one without a natural size, such as an SVG
+// that states only its ratio, takes the default object width, 300 CSS
+// pixels (CSS 2.1, 10.3.2), when the width of st holds a percentage. pic
+// itself in every other case: an auto width then follows the container.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium of gotenberg/gotenberg:9.18.1 floats an SVG of
+//     viewBox 0 0 120 40 and width: 100% 300 by 100 pixels, one of viewBox
+//     0 0 40 120 300 by 900, and either of width: auto at 0.
+func defaultSized(st *css.Style, pic *Picture) *Picture {
+	if !st.Width.HasPercent() || !pic.NoNaturalWidth || !pic.NoNaturalHeight {
+		return pic
+	}
+	c := *pic
+	c.Width, c.NoNaturalWidth = defaultObjectWidth, false
+	if r := pictureRatio(pic); r > 0 {
+		c.Height = c.Width / r
+	}
+	return &c
+}
+
+// defaultObjectWidth is the width of a replaced box that nothing else
+// sizes, 300 CSS pixels (CSS 2.1, 10.3.2).
+const defaultObjectWidth = 300 * css.Pt
 
 // contribution returns the min- and max-content contributions of b to its
 // containing block: its margin box at its intrinsic widths (CSS Sizing 3,
