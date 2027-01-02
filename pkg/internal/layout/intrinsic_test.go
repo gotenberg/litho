@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -206,5 +207,104 @@ func TestPercentageWidth_PictureWithoutNaturalSize(t *testing.T) {
 				t.Errorf("picture %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// A form control of a percentage width is as wide as its default width
+// where its container leaves room. One whose default width is only a
+// convenient length shrinks where there is none, and the others keep their
+// width (CSS Sizing 3, 5.2.2). Every control holds "aa aa", which sizes only
+// those without a default width.
+func TestPercentageWidth_Controls(t *testing.T) {
+	full := widthDim(pct(1))
+	half := widthDim(css.Dimension{Kind: css.Calc, Value: px(10), Fraction: 0.5})
+	borderBox := func(s *css.Style) { s.BoxSizing = css.BorderBox }
+	sizeContained := func(s *css.Style) {
+		s.Contain, s.ContainIntrinsic = css.ContainSize, &css.IntrinsicSize{Width: px(70), Height: -1}
+	}
+	themed := func(s *css.Style) { s.Appearance = css.AppearanceAuto }
+	options := []ControlLabel{{Text: "aaaaaaaa"}}
+	for _, tt := range []struct {
+		name string
+		c    Control
+		mods []func(*css.Style)
+		// wide and narrow are the widths of a float holding the control in
+		// pages of 400 and 60 pixels, least that of a box of width:
+		// min-content.
+		wide, narrow, least float64
+	}{
+		{"text field", Control{Kind: ControlTextField, Chars: 20}, mods(full), 200, 60, 0},
+		{"calc", Control{Kind: ControlTextField, Chars: 20}, mods(half), 200, 60, 10},
+		{"border box", Control{Kind: ControlTextField, Chars: 20}, mods(full, padding(5), borderBox), 210, 60, 10},
+		{"border box calc", Control{Kind: ControlTextField, Chars: 20}, mods(half, padding(3), borderBox), 206, 60, 10},
+		{"text area", Control{Kind: ControlTextArea, Chars: 20, Rows: 2}, mods(full), 215, 60, 0},
+		{"range", Control{Kind: ControlRange}, mods(full), 129, 60, 0},
+		{"file", Control{Kind: ControlFile}, mods(full), 340, 60, 0},
+		{"drop-down box", Control{Kind: ControlDropDown, Labels: options}, mods(full), 80, 60, 0},
+		{"list box", Control{Kind: ControlListBox, Labels: options, Rows: 2}, mods(full), 84, 60, 0},
+		{"check box", Control{Kind: ControlCheckBox}, mods(full, themed), 13, 13, 13},
+		{"radio button", Control{Kind: ControlRadio}, mods(full, themed), 13, 13, 13},
+		{"date field", Control{Kind: ControlDate, Labels: options, Fields: 3}, mods(full), 110, 110, 110},
+		{"time field", Control{Kind: ControlTime, Labels: options, Fields: 2}, mods(full), 105, 105, 105},
+		{"button", Control{Kind: ControlButton}, mods(full), 50, 50, 20},
+		{"sized by its content", Control{Kind: ControlTextArea}, mods(full, func(s *css.Style) { s.FieldSizing = css.FieldContent }), 50, 50, 20},
+		{"max-width", Control{Kind: ControlRange}, mods(maxWidth(pct(1))), 129, 129, 129},
+		// The default width of a vertical field is its height: its width is
+		// that of its content, here two lines.
+		{"vertical", Control{Kind: ControlTextField, Chars: 20}, mods(full, func(s *css.Style) { s.WritingMode = css.VerticalRL }), 20, 20, 20},
+		// A preferred ratio and a definite height give the width.
+		{"ratio", Control{Kind: ControlTextField, Chars: 20}, mods(full, height(20), ratio(3, 1)), 60, 60, 60},
+		{"ratio of a check box", Control{Kind: ControlCheckBox}, mods(full, height(20), ratio(3, 1)), 60, 60, 60},
+		// Size containment puts contain-intrinsic-width in the place of
+		// the default width.
+		{"contained", Control{Kind: ControlTextField, Chars: 20}, mods(full, sizeContained), 70, 60, 0},
+		{"contained check box", Control{Kind: ControlCheckBox}, mods(full, sizeContained), 70, 70, 70},
+		{"min-width min-content", Control{Kind: ControlTextField, Chars: 20}, mods(full, minWidth(css.Dimension{Kind: css.MinContent})), 200, 60, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, in := range []struct {
+				name string
+				st   *css.Style
+				page float64
+				want float64
+			}{
+				{"wide", sty(float(css.FloatLeft)), 400, tt.wide},
+				{"narrow", sty(float(css.FloatLeft)), 60, tt.narrow},
+				{"min-content", sty(widthDim(css.Dimension{Kind: css.MinContent})), 400, tt.least},
+			} {
+				st := sty(append(mods(display(css.InlineBlock)), tt.mods...)...)
+				n := &Node{Kind: Element, Style: st, Control: &tt.c, Children: []*Node{txt(st, "aa aa")}}
+				c := el(in.st, n)
+				if got := findNode(boxes(t, doc(c), page(in.page, 400)), c).w / css.Pt; !near(got, in.want) {
+					t.Errorf("%s container %v wide, want %v", in.name, got, in.want)
+				}
+			}
+		})
+	}
+}
+
+// The default width of a control of a percentage width is measured in the
+// face its language picks, as that of an auto width is.
+func TestPercentageWidth_ControlInLanguage(t *testing.T) {
+	f := cjkSerif(t)
+	width := func(lang string, mods ...func(*css.Style)) float64 {
+		st := sty(append(mods, display(css.InlineBlock), func(s *css.Style) { s.FontFamilies = []string{"serif"} })...)
+		c := el(sty(float(css.FloatLeft)), &Node{Kind: Element, Style: st, Control: &Control{Kind: ControlDropDown, Labels: []ControlLabel{{Text: "XX"}}}})
+		c.Lang = lang
+		pb := page(400, 400)
+		e := newEngine(context.Background(), f, Options{Page: pb, Fallback: text.FallbackChromium}, pb.Width, pb.Height)
+		rb := e.generate(doc(c))
+		e.layoutRoot(rb)
+		if e.err != nil {
+			t.Fatal(e.err)
+		}
+		return findNode(rb, c).w / css.Pt
+	}
+	ja, en := width("ja"), width("en")
+	if near(ja, en) {
+		t.Fatalf("a drop-down box is %v wide in Japanese and in English, want two widths", ja)
+	}
+	if got := width("ja", widthDim(pct(1))); !near(got, ja) {
+		t.Errorf("width: 100%% in Japanese %v wide, want %v as width: auto", got, ja)
 	}
 }

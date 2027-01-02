@@ -49,7 +49,11 @@ func (e *engine) intrinsic(b *box) (float64, float64) {
 		}
 	} else {
 		lo, hi = formatterFor(b).intrinsic(e, b)
-		lo, hi = containedWidths(b, src, lo, hi)
+		if isControl(b) && src.Width.HasPercent() && !e.acrossFlow(b) {
+			lo, hi = e.cyclicControlWidths(b, lo, hi)
+		} else {
+			lo, hi = containedWidths(b, src, lo, hi)
+		}
 		lo, hi = ratioIntrinsic(b, src, pd, bd, lo, hi)
 		clo, chi = lo, hi
 		if src.Width.Kind == css.Points {
@@ -150,6 +154,60 @@ func defaultSized(st *css.Style, pic *Picture) *Picture {
 // defaultObjectWidth is the width of a replaced box that nothing else
 // sizes, 300 CSS pixels (CSS 2.1, 10.3.2).
 const defaultObjectWidth = 300 * css.Pt
+
+// cyclicControlWidths returns the min- and max-content widths of the form
+// control b, whose width holds a percentage of the container being
+// measured and whose content takes lo and hi. The default width of b, or
+// its contain-intrinsic-width under size containment, stands for its
+// content, and the min-content width of a control that compresses is what
+// its width comes to against 0 (CSS Sizing 3, 5.2.2). A control that its
+// content or the user agent sheet sizes keeps lo and hi.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium of gotenberg/gotenberg:9.18.1 floats every
+//     control of width: 100% as wide as one of width: auto but a color
+//     well, a progress bar and a meter, and a text field of width:
+//     calc(50% + 10px) takes 10 pixels and its padding and borders in a box
+//     of width: min-content. A percentage max-width compresses no control.
+func (e *engine) cyclicControlWidths(b *box, lo, hi float64) (float64, float64) {
+	src := b.sizeSrc()
+	st := e.controlStyle(b.node.Control, autoWidth(src), b.lang)
+	if st.Width.Kind != css.Points {
+		return containedWidths(b, src, lo, hi)
+	}
+	edges := boxSizingEdges(st, true)
+	w := max(st.Width.Value-edges, 0)
+	lo, hi = containedWidths(b, src, w, w)
+	if compresses(b.node.Control.Kind) {
+		lo = max(src.Width.Resolve(0)-edges, 0)
+	}
+	return lo, hi
+}
+
+// compresses reports whether the min-content width of a control of kind k
+// gives way to a percentage width: that of a control whose default width is
+// only a convenient length, such as a number of characters, the longest
+// option or the length of a track. A control that is as wide as the parts it
+// shows, the mark of a check box or the fields of a date, keeps its width.
+// CSS Sizing 3, 5.2.2 names selects, text areas and the inputs that are not
+// like buttons, which it says vary with the user agent.
+//
+// # Corpus evidence
+//
+//   - probe, html: in a box of width: min-content, Chromium of
+//     gotenberg/gotenberg:9.18.1 narrows text fields, text areas, ranges,
+//     file controls, drop-down and list boxes of width: 100% to their
+//     padding and borders, and keeps check boxes and radio buttons 13
+//     pixels wide and date, month, week, time and local date and time
+//     fields at their default width.
+func compresses(k ControlKind) bool {
+	switch k { //nolint:exhaustive // the other controls keep their width
+	case ControlTextField, ControlTextArea, ControlDropDown, ControlListBox, ControlRange, ControlFile:
+		return true
+	}
+	return false
+}
 
 // contribution returns the min- and max-content contributions of b to its
 // containing block: its margin box at its intrinsic widths (CSS Sizing 3,

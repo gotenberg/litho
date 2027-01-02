@@ -42,20 +42,21 @@ func tallFallback(t *testing.T) *text.Fonts {
 
 // cjkSerif indexes Ahem, a face named Liberation Serif covering X with
 // an ascent of 0.9 em and a descent of 0.1 em, and one named Noto Serif
-// CJK JP covering X with an ascent of 1.1 em and a descent of 0.3 em.
+// CJK JP covering X with an ascent of 1.1 em and a descent of 0.3 em. X is
+// 1 em wide in the first and 0.9 em in the second.
 func cjkSerif(t *testing.T) *text.Fonts {
 	t.Helper()
 	dir := t.TempDir()
 	for _, face := range []struct {
-		file, ps, family string
-		ascent, descent  uint16
+		file, ps, family         string
+		ascent, descent, advance uint16
 	}{
-		{"serif.ttf", "LiberationSerif", "Liberation Serif", 900, 100},
-		{"cjk.ttf", "NotoSerifCJKjp-Regular", "Noto Serif CJK JP", 1100, 300},
+		{"serif.ttf", "LiberationSerif", "Liberation Serif", 900, 100, 1000},
+		{"cjk.ttf", "NotoSerifCJKjp-Regular", "Noto Serif CJK JP", 1100, 300, 900},
 	} {
 		prog := fontbuild.TrueType{
 			PostScriptName: face.ps, Family: face.family, Subfamily: "Regular", NotdefAdvance: 1000, NoOS2: true,
-			Glyphs: []fontbuild.Glyph{{Name: "space", Unicode: ' ', Advance: 500, Empty: true}, {Name: "X", Unicode: 'X', Advance: 1000}},
+			Glyphs: []fontbuild.Glyph{{Name: "space", Unicode: ' ', Advance: 500, Empty: true}, {Name: "X", Unicode: 'X', Advance: face.advance}},
 		}.Build()
 		n := int(binary.BigEndian.Uint16(prog[4:]))
 		for i := range n {
