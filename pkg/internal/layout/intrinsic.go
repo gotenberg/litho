@@ -44,6 +44,9 @@ func (e *engine) intrinsic(b *box) (float64, float64) {
 			w, _ = e.replacedSize(&box{st: autoWidth(src), picture: b.picture, kind: kindReplaced, pd: pd, bd: bd}, cblock{})
 		}
 		lo, hi = w, w
+		if shrinksToNothing(src) && !e.acrossFlow(b) {
+			lo = 0
+		}
 	} else {
 		lo, hi = formatterFor(b).intrinsic(e, b)
 		lo, hi = containedWidths(b, src, lo, hi)
@@ -88,12 +91,37 @@ func (e *engine) intrinsic(b *box) (float64, float64) {
 	return lo, hi
 }
 
-// autoWidth returns a copy of st whose width is auto, for measuring a
-// replaced box whose percentage width has no reference yet.
+// autoWidth returns a copy of st whose width is auto and whose max-width
+// is none when it holds a percentage, for measuring a box whose
+// percentages have no reference yet (CSS Sizing 3, 5.2.1a).
 func autoWidth(st *css.Style) *css.Style {
 	c := *st
 	c.Width = css.Dimension{Kind: css.Auto}
+	if c.MaxWidth.HasPercent() {
+		c.MaxWidth = css.Dimension{Kind: css.None}
+	}
 	return &c
+}
+
+// shrinksToNothing reports whether a replaced box of computed style st has a
+// min-content contribution of 0: a percentage in its width or max-width
+// lets it shrink with its container (CSS Sizing 3, 5.2.2).
+func shrinksToNothing(st *css.Style) bool {
+	return st.Width.HasPercent() || st.MaxWidth.HasPercent()
+}
+
+// acrossFlow reports whether b is horizontal in a vertical flow or vertical
+// in a horizontal one (CSS Writing Modes 4, 7.3). The width of such a box
+// in the flow is its block size, which a percentage does not compress.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium of gotenberg/gotenberg:9.18.1 keeps a picture
+//     120 pixels wide of width: 100% and writing-mode: vertical-rl at 120
+//     pixels in a horizontal box of width: min-content, and narrows it to
+//     nothing without the writing mode.
+func (e *engine) acrossFlow(b *box) bool {
+	return b.st.WritingMode.Vertical() != e.frameOf(b).Vertical()
 }
 
 // contribution returns the min- and max-content contributions of b to its
